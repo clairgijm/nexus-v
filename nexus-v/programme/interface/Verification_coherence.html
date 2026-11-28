@@ -307,6 +307,8 @@
   select.tag option { background: var(--surface); color: var(--text); }
   .dialog-actions { margin: 0; }
   #diff-dialog, #conflict-dialog { width: 980px; }
+  /* Import d'exigences : les tomes sur deux colonnes (le nouveau tome, en dessous, sur toute la largeur). */
+  #import-tomes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
   /* Rapport de rejet, montré dès qu'un chargement est rejeté. */
   #reject-dialog { width: min(1100px, 94vw); }
   #reject-frame { width: 100%; height: 70vh; border: 1px solid var(--border); border-radius: 8px; background: #fff;
@@ -1111,6 +1113,11 @@
     <table class="data"><thead><tr><th>Fichier</th><th>Plateforme</th></tr></thead><tbody id="check-platform-rows"></tbody></table>
     <div class="toolbar"><button class="primary" id="check-run">Vérifier</button></div>
   </div>
+  <div id="check-sheets" hidden>
+    <p class="hint">Ces classeurs ont plusieurs feuilles : choisir, pour chacun, la feuille qui contient les exigences.</p>
+    <table class="data"><thead><tr><th>Fichier</th><th>Feuille</th></tr></thead><tbody id="check-sheet-rows"></tbody></table>
+    <div class="toolbar"><button class="primary" id="check-sheets-run">Vérifier</button></div>
+  </div>
   <p id="check-summary"></p>
   <input type="file" id="check-input" multiple hidden>
   <div class="toolbar dialog-actions">
@@ -1549,15 +1556,38 @@ for (const card of document.querySelectorAll(".drop[data-check]")) {
 }
 
 // Fichiers choisis : vérifiés aussitôt (exigences pour les deux imports, remplacement et complément).
-$("#check-input").addEventListener("change", e => {
+$("#check-input").addEventListener("change", async e => {
   const files = [...e.target.files];
   const step = e.target.dataset.check;
   if (!files.length) return;
   $("#check-title").textContent = `Vérification avant import — fichiers ${CHECKS[step].what}`;
   $("#check-platforms").hidden = step !== "fiches";
+  $("#check-sheets").hidden = true;
   $("#check-summary").textContent = "";
   $("#check-open").disabled = $("#check-save").disabled = true;
   $("#check-dialog").showModal();
+  if (step === "requirements") {
+    // Classeurs d'exigences : la feuille de chacun qui en a plusieurs est choisie d'abord, aucune n'est proposée (un
+    // classeur illisible est signalé par la vérification elle-même).
+    $("#check-summary").textContent = "Lecture des classeurs…";
+    const sheets = await Promise.all(files.map(async f => {
+      try { return (await store.analyseRequirements(await f.arrayBuffer(), { name: f.name })).sheets ?? []; }
+      catch { return []; }
+    }));
+    $("#check-summary").textContent = "";
+    const several = files.map((_, i) => i).filter(i => sheets[i].length > 1);
+    if (!several.length) return runCheck(step, files);
+    $("#check-sheet-rows").innerHTML = several.map(i => `<tr><td>${escapeHtml(files[i].name)}</td><td><select data-check-sheet="${i}">
+      <option value="">— choisir —</option>${sheets[i].map(s => `<option>${escapeHtml(s)}</option>`).join("")}</select></td></tr>`).join("");
+    $("#check-sheets").hidden = false;
+    $("#check-sheets-run").onclick = () => {
+      const chosen = files.map((_, i) => document.querySelector(`[data-check-sheet="${i}"]`)?.value ?? "");
+      if (several.some(i => !chosen[i])) { $("#check-summary").textContent = "Choisir la feuille de chaque classeur."; return; }
+      $("#check-sheets").hidden = true;
+      runCheck(step, files, null, chosen);
+    };
+    return;
+  }
   if (step !== "fiches") return runCheck(step, files);
   // Fiches : la plateforme de chaque fichier est choisie d'abord, aucune n'est proposée.
   const platforms = state.config.platforms ?? [];
@@ -1570,7 +1600,7 @@ $("#check-input").addEventListener("change", e => {
   };
 });
 
-async function runCheck(step, files, platforms = null) {
+async function runCheck(step, files, platforms = null, sheets = null) {
   const $checkSummary = $("#check-summary");
   const $checkOpen = $("#check-open");
   const $checkSave = $("#check-save");
@@ -1580,7 +1610,7 @@ async function runCheck(step, files, platforms = null) {
   checkReport = null;
   // Corps : la liste des fichiers (nom, taille) en JSON, puis leurs octets dans le même ordre.
   const manifest = new TextEncoder().encode(JSON.stringify(files.map((f, i) => ({ name: f.name, size: f.size,
-    ...(platforms ? { platform: platforms[i] } : {}) }))));
+    ...(platforms ? { platform: platforms[i] } : {}), ...(sheets?.[i] ? { sheet: sheets[i] } : {}) }))));
   try {
     const response = await request(`api/check/${step}?manifest_size=${manifest.length}`,
                                    { method: "POST", body: new Blob([manifest, ...files]) });
@@ -1624,7 +1654,7 @@ function chooseImport(fileName, sheetNames) {
     $("#import-file").textContent = fileName;
     $("#import-sheet-part").hidden = sheetNames.length < 2;
     $("#import-sheets").innerHTML = sheetNames.map((n, i) => `<label class="release-row">
-        <input type="radio" name="import-sheet" value="${escapeHtml(n)}" ${i === 0 ? "checked" : ""}><strong>${escapeHtml(n)}</strong></label>`).join("");
+        <input type="radio" name="import-sheet" value="${escapeHtml(n)}"><strong>${escapeHtml(n)}</strong></label>`).join("");
     const tomes = state.config.tomes ?? [];
     // Le tome est choisi par l'utilisateur, jamais deviné d'après le nom du fichier : aucun tome coché, le champ du
     // nouveau tome vide (choisi d'avance seulement quand il n'existe encore aucun tome).
@@ -1652,6 +1682,11 @@ function chooseImport(fileName, sheetNames) {
       const isNew = !choice || choice.id === "import-new-tome-choice";
       const tome = isNew ? $importNewTome.value.trim() : choice.value;
       if (!tome) { $importStatus.textContent = "Choisir un tome ou saisir le nom d'un nouveau tome."; return; }
+      // Un classeur de plusieurs feuilles : la feuille est choisie par l'utilisateur, aucune n'est cochée d'avance.
+      if (sheetNames.length > 1 && !document.querySelector("[name=import-sheet]:checked")) {
+        $importStatus.textContent = "Choisir la feuille qui contient les exigences.";
+        return;
+      }
       if (isNew && tomes.some(t => fold(t) === fold(tome))) {
         $importStatus.textContent = `Le tome « ${tome} » existe déjà : le choisir dans la liste.`;
         return;

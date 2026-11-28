@@ -499,7 +499,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not query.get("name") or not (query.get("tome") or "").strip():
                     raise ValueError("paramètres name / tome manquants")
                 # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
-                report = self.import_report("requirements", query["name"], content)
+                report = self.import_report("requirements", query["name"], content, sheet=query.get("sheet") or "")
                 # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
                 stdhl_marks = stdhl.marks()
                 summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
@@ -595,9 +595,11 @@ class Handler(SimpleHTTPRequestHandler):
                 manifest = json.loads(body[:size] or b"[]")
                 files, at = [], size
                 for f in manifest:
-                    # Un fichier de fiches vient avec la plateforme choisie pour lui.
+                    # Un fichier de fiches vient avec la plateforme choisie pour lui, un classeur d'exigences avec la
+                    # feuille choisie (s'il en a plusieurs).
                     files.append((str(f["name"]), body[at:at + int(f["size"])])
-                                 + ((str(f.get("platform") or ""),) if m[1] == "fiches" else ()))
+                                 + ((str(f.get("platform") or ""),) if m[1] == "fiches" else ())
+                                 + ((str(f.get("sheet") or ""),) if m[1] == "requirements" else ()))
                     at += int(f["size"])
                 if not files:
                     raise ValueError("aucun fichier à vérifier")
@@ -633,14 +635,14 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_json({"ok": True})
 
     @staticmethod
-    def import_report(kind, name, content, platform="") -> Optional[str]:
+    def import_report(kind, name, content, platform="", sheet="") -> Optional[str]:
         """Rapport HTML de l'import d'un fichier, le même que la vérification avant import, calculé sur la base telle
-        qu'elle est avant l'import ; None pour un fichier sans vérification (traçabilité Excel) ou quand le calcul
-        échoue (l'import, lui, se fait quand même)."""
+        qu'elle est avant l'import (pour un classeur d'exigences, sur la feuille importée) ; None pour un fichier sans
+        vérification (traçabilité Excel) ou quand le calcul échoue (l'import, lui, se fait quand même)."""
         # noinspection PyBroadException
         try:
             if kind == "requirements":
-                result = file_check.check_requirements([(name, content)])
+                result = file_check.check_requirements([(name, content, sheet)])
             elif kind == "plans":
                 result = file_check.check_plans([(name, content)])
             elif kind == "stdhl":
@@ -659,7 +661,8 @@ class Handler(SimpleHTTPRequestHandler):
         refus en tête ; le motif seul quand elle n'a pas pu être faite), puis renvoie l'erreur à la page."""
         name = query.get("name") or ""
         reason = f'<p class="reject"><strong>Chargement rejeté</strong> : {html.escape(message)}</p>'
-        report = self.import_report(kind, name, content, query.get("platform") or "") if content else None
+        report = (self.import_report(kind, name, content, query.get("platform") or "", query.get("sheet") or "")
+                  if content else None)
         if report:
             report = report.replace("</h1>", "</h1>\n" + reason, 1)
         else:

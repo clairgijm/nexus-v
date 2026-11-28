@@ -144,7 +144,8 @@ class FileCheck:
                             between_by_mode=between_by_mode)
 
     def _requirements_mode(self, files, mode="replace"):
-        """Vérifie des classeurs d'exigences [(nom, octets)] pour un import en `mode` : « replace » (le fichier
+        """Vérifie des classeurs d'exigences [(nom, octets, feuille choisie facultative)] pour un import en `mode` :
+        « replace » (le fichier
         remplace le tome où il est importé) ou « complement » (ses exigences s'ajoutent ou mettent à jour celles de
         même numéro, rien n'est retiré). Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence du
         fichier est cherchée dans toute la base, et les tomes concernés sont ceux qui la contiennent. Un résultat par
@@ -158,13 +159,15 @@ class FileCheck:
             if not r["deleted"]:
                 tomes.setdefault(r["tome"], {})[r["id"]] = {k: v for k, v in r.items() if k != "tome"}
         results, touched_all = [], set()
-        for name, content in files:
+        for name, content, *chosen in files:
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
             try:
                 sheets = RequirementsDatabase.sheet_names(content)
-                data = self.requirements.analyse(content, sheets[0] if len(sheets) > 1 else None, None, mode,
-                                                 self.config, [release])
+                # La feuille choisie par l'utilisateur (la page la demande pour un classeur de plusieurs feuilles) ;
+                # la première à défaut.
+                sheet = (chosen[0] if chosen and chosen[0] else sheets[0]) if len(sheets) > 1 else None
+                data = self.requirements.analyse(content, sheet, None, mode, self.config, [release])
             except ValueError as e:
                 found["problems"].append(problem(
                     BLOCKING, f"fichier illisible ou refusé : {e}",
@@ -174,9 +177,9 @@ class FileCheck:
                 continue
             p = found["problems"]
             if len(sheets) > 1:
-                p.append(problem(INFO, f"classeur de {len(sheets)} feuilles ({', '.join(sheets)}) : la première, "
-                                       f"« {sheets[0]} », a été vérifiée",
-                                 "à l'import, choisir la feuille à lire"))
+                p.append(problem(INFO, f"classeur de {len(sheets)} feuilles ({', '.join(sheets)}) : la feuille "
+                                       f"« {sheet} » a été vérifiée",
+                                 "à l'import, choisir la même feuille"))
             reqs = data["requirements"]
             outside = [r for g in data["outside"] for r in g["requirements"]]
             states = {s: sum(r["validation"] == s for r in data["requirements"]) for s in VALIDATION_STATES}
@@ -321,10 +324,12 @@ class FileCheck:
                                      "un import en remplacement remplace le tome : seul le dernier importé resterait ; "
                                      "les réunir en un fichier, ou importer les suivants en complément"))
         numbers = {}
-        for name, content in files:
+        for name, content, *chosen in files:
             try:
                 sheets = RequirementsDatabase.sheet_names(content)
-                data = RequirementsDatabase.read_excel(content, sheets[0], self.config)
+                # La feuille choisie (classeur de plusieurs feuilles), la première à défaut.
+                sheet = chosen[0] if chosen and chosen[0] in sheets else sheets[0]
+                data = RequirementsDatabase.read_excel(content, sheet, self.config)
             except ValueError:
                 continue
             for r in data["requirements"]:
