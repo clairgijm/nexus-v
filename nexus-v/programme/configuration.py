@@ -215,9 +215,6 @@ REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
                    "release_separator_regex", "code_separator_regex",
                    "delegation_separator_regex", "stdhl2_test_regex", "stdhl2_test_case_regex")
 
-# Variables retirées : ignorées à la lecture d'un ancien config.json, qui est réécrit sans elles.
-OBSOLETE_VARIABLES = ("requirements_tome_regex",)   # le tome n'est plus deviné d'après le nom du fichier
-
 # Variables gardées dans la base SQL (nexus_db.py) plutôt que dans le fichier JSON.
 REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")
 
@@ -363,12 +360,7 @@ class Configuration:
                     if name in SECTIONS:
                         for key, v in value.items():
                             var = SECTIONS[name].get(key, key)
-                            if var in OBSOLETE_VARIABLES:
-                                changed = True
-                                continue
                             self._values[var] = self._check(var, v)
-                    elif name in OBSOLETE_VARIABLES:
-                        changed = True
                     else:
                         self._values[name] = self._check(name, value)
             self._default_referential()

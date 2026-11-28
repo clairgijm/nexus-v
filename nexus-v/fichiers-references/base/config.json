@@ -18,7 +18,6 @@
   "requirements": {
     "folder": "exigences",
     "requirement_regex": "\\b(?:SSS_(?:T\\d+_)?[A-Za-z0-9_-]+?_REQ_\\d+|HQ1/2_WF_\\d+(?:_REQ_\\d+)?)\\b",
-    "requirements_tome_regex": "(?i)^\\d{4}-\\d{2}-\\d{2}[-_](.+?)(?:[-_]|\\.xls)",
     "release_separator_regex": ",",
     "iadt_moc_rules": {
       "D": [
