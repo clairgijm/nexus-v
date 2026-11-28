@@ -1,0 +1,399 @@
+[
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-entetes.xlsx",
+  "what": "colonne « Délégation » renommée « Plateforme »",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "en-tête non conforme",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-sans-release-a.xlsx",
+  "what": "aucune ligne n'a la release A dans « Specification releases »",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "aucune exigence en release A",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-hors-release.xlsx",
+  "what": "5 lignes sans la release A, 2 numéros hors format",
+  "severity": "Rejeté",
+  "expected": [
+   [
+    "hors de la release",
+    "Rejeté"
+   ],
+   [
+    "hors du format des exigences",
+    "Rejeté"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-doublon.xlsx",
+  "what": "SSS_FCT1_REQ_003 sur deux lignes, avec deux titres",
+  "severity": "À régler",
+  "expected": [
+   [
+    "présente sur plusieurs lignes",
+    "À régler"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-plateforme.xlsx",
+  "what": "3 exigences déléguées à PLT99_N-1, absente de la configuration",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "nouvelle plateforme à ajouter : PLT99_N-1",
+    "À vérifier"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-sans-titre.xlsx",
+  "what": "3 exigences sans titre",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "sans titre",
+    "À vérifier"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-reference.xlsx",
+  "what": "MOC4 pour l'IADT I (attendu MOC7), IADT « Z » inconnu, délégation vide",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "référence des exigences",
+    "Bloquant"
+   ],
+   [
+    "non attendu pour l'IADT",
+    "Bloquant"
+   ],
+   [
+    "délégation vide",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-deux-tomes.xlsx",
+  "what": "les exigences de fct1 et 5 exigences de fct2",
+  "severity": "À régler",
+  "expected": [
+   [
+    "exigences de 2 tomes",
+    "À régler"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-modifications.xlsx",
+  "what": "3 titres changés, 4 exigences retirées (SSS_FCT1_REQ_109, SSS_FCT1_REQ_110, SSS_FCT1_REQ_111, SSS_FCT1_REQ_112)",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "absente",
+    "À vérifier"
+   ],
+   [
+    "titre modifié",
+    "Information"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "exigences",
+  "file": "exigences/2026-03-01-erreur-deux-feuilles.xlsx",
+  "what": "classeur de deux feuilles (Exigences, Notes)",
+  "severity": "Information",
+  "expected": [
+   [
+    "classeur de 2 feuilles",
+    "Information"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "plans",
+  "file": "plans/2026-03-01_PA_FCT1_A-erreur-entetes.docx",
+  "what": "en-tête « Exigence » renommé « Numéro »",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "aucun tableau de plan trouvé",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "plans",
+  "file": "plans/2026-03-01_PA_FCT1_A-erreur-incomplet.docx",
+  "what": "un second tableau, sans colonne Validation, porte les 5 dernières exigences",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "tableau de plan incomplet",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "plans",
+  "file": "plans/2026-03-01_PA_FCT1_A-erreur-inconnues.docx",
+  "what": "10 numéros qui ne sont pas dans la base",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "aucune exigence du plan n'est dans la base",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "plans",
+  "file": "plans/2026-03-01_PA_FCT1_A-erreur-valeurs.docx",
+  "what": "IADT et MOC changés pour SSS_FCT1_REQ_003, SSS_FCT1_REQ_004, SSS_FCT1_REQ_005",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "IADT différente",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "plans",
+  "file": "plans/2026-03-01_PA_FCT1_A-erreur-absentes.docx",
+  "what": "4 exigences du tome absentes du plan",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "absente",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "plans",
+  "file": "plans/2026-03-01_PA_FCT1_A-erreur-autre-tome.docx",
+  "what": "les exigences de fct1 et 3 exigences de fct2",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "d'un autre tome que fct1",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/2026-03-01_STDHL_ERREUR-entetes_rev1.docx",
+  "what": "en-tête « Exigences associées » renommé « Exigences »",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "aucun tableau STDHL valide",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/2026-03-01_STDHL_ERREUR-inconnues_rev1.docx",
+  "what": "2 exigences absentes de la base (SSS_FCT1_REQ_990, 991)",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "exigences inconnues",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/2026-03-01_STDHL_ERREUR-plateforme_rev1.docx",
+  "what": "SSS_FCT1_REQ_003, SSS_FCT1_REQ_005 : déléguées à une autre plateforme que TOP",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "déléguée",
+    "À vérifier"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/2026-03-01_STDHL_ERREUR-sans-test_rev1.docx",
+  "what": "un tableau placé avant tout paragraphe SYS_",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "sans test SYS_",
+    "À vérifier"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/2026-03-01_STDHL_ERREUR-autre-test_rev1.docx",
+  "what": "SSS_FCT1_REQ_035 demandée pour un autre test (SYS_COM_FCT1_950)",
+  "severity": "Information",
+  "expected": [
+   [
+    "test demandé modifié",
+    "Information"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-xml_rev1.xml",
+  "what": "XML mal formé (balises non fermées)",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "XML mal formé",
+    "Bloquant"
+   ]
+  ],
+  "platform": "TOP"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-sans-exigence_rev1.xml",
+  "what": "aucune exigence citée",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "aucun numéro d'exigence trouvé",
+    "Bloquant"
+   ]
+  ],
+  "platform": "TOP"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-inconnues_rev1.xml",
+  "what": "SSS_FCT1_REQ_990, absente de la base",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "absent de la base des exigences",
+    "Bloquant"
+   ]
+  ],
+  "platform": "TOP"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-delegation_rev1.xml",
+  "what": "fiche de PLT1_N-1 qui cite 2 exigences de TOP",
+  "severity": "Information",
+  "expected": [
+   [
+    "déléguée",
+    "Information"
+   ]
+  ],
+  "platform": "PLT1_N-1"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
+  "what": "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande",
+  "severity": "Information",
+  "expected": [
+   [
+    "qu'aucun STDHL ne demande",
+    "Information"
+   ]
+  ],
+  "platform": "TOP"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-sans-titre_rev1.xml",
+  "what": "un test case sans titre",
+  "severity": "Information",
+  "expected": [
+   [
+    "sans titre",
+    "Information"
+   ]
+  ],
+  "platform": "TOP"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-resultats_rev1.xml",
+  "what": "un test case FAILED, un non exécuté",
+  "severity": "Information",
+  "expected": [
+   [
+    "FAILED",
+    "Information"
+   ],
+   [
+    "non exécuté",
+    "Information"
+   ]
+  ],
+  "platform": "TOP"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-hors-stdhl_rev1.xml",
+  "what": "SSS_FCT1_REQ_016, de TOP, citée par aucun STDHL",
+  "severity": "Information",
+  "expected": [
+   [
+    "par aucun STDHL",
+    "Information"
+   ]
+  ],
+  "platform": "TOP"
+ }
+]

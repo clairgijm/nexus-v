@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Project name="erreurs"><Tcr><Campaign name="Roadmap A">
+<TestSuites>
+<TestSuite name="SYS_PERF_FCT1_001"><Properties><Property name="Title">SYS_PERF_FCT1_001</Property></Properties><TestCases>
+<TestCase uid="1"><Properties><Property name="Title">TEST CASE#1 : cas 1</Property></Properties><TestSteps>
+<TestStep uid="2"><Properties><Property name="VerifiedRequirements">SSS_FCT1_REQ_035</Property><Property name="RunResult">FAILED</Property></Properties></TestStep>
+</TestSteps></TestCase>
+<TestCase uid="3"><Properties><Property name="Title">TEST CASE#2 : cas 2</Property></Properties><TestSteps>
+<TestStep uid="4"><Properties><Property name="VerifiedRequirements">SSS_FCT1_REQ_105</Property><Property name="RunResult"/></Properties></TestStep>
+</TestSteps></TestCase>
+</TestCases></TestSuite>
+</TestSuites></Campaign></Tcr></Project>

@@ -1,0 +1,342 @@
+"""Fichiers erronés pour essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet : un
+fichier par erreur, pour chaque type de fichier (exigences, plans, STDHL, fiches d'essai).
+
+Ils partent du jeu de test (generer_base_test.py) : à vérifier sur une base où le scénario de couverture partielle est
+chargé (exigences des 10 tomes, plans, STDHL par tome, fiches de fiches/plateformes). Écrit dans erreurs/<type>/, avec
+erreurs/LISEZMOI.html, qui donne pour chaque fichier l'erreur, sa criticité et le message attendu dans le rapport, et
+erreurs/cas.json, que verifier_fichiers_erreur.py relit pour vérifier chaque rapport.
+
+Usage (depuis nexus-v/programme) : python ../../base-test/generateurs/generer_fichiers_erreur.py ../../base-test
+"""
+import json
+import re
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+import openpyxl
+
+sys.path.insert(0, ".")
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py, à côté de ce script
+from lisezmoi import write_html
+from configuration import Configuration
+from requirements_db import RequirementsDatabase
+from stdhl_db import StdhlDatabase
+
+BASE = Path(sys.argv[1])
+OUT = BASE / "erreurs"
+SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
+cfg = Configuration(Path("../fichiers-references/base/config.json"))   # lecture seule
+RELEASE, SYSTEM = "A", "TOP"
+HEADER_REQ = ["ID", "Titre de l'exigence", "Specification releases", "IADT", "MOC", "Délégation", "Validation releases"]
+HEADER_PLAN = ["Exigence", "Méthodes de test V&V", "IADT", "MOC", "Délégation", "Validation"]
+HEADER_STDHL = ["Description du test", "Résultat attendu", "Exigences associées"]
+PLAN_TEXT = {"to_qualify": cfg.get("plan_validation_to_qualify"), "qualified": cfg.get("plan_validation_qualified"),
+             "out_of_scope": cfg.get("plan_validation_out_of_scope")}
+CASES = []   # (type, fichier, erreur, criticité, [textes attendus dans le rapport], plateforme)
+
+
+def case(kind, name, what, severity, expected, platform=""):
+    """Un fichier erroné : `expected`, les messages attendus dans le rapport, chacun avec la criticité `severity` ou
+    donné comme (message, criticité)."""
+    pairs = [list(e) if isinstance(e, tuple) else [e, severity] for e in expected]
+    CASES.append({"type": kind, "file": f"{kind}/{name}", "what": what, "severity": severity,
+                  "expected": pairs, "platform": platform})
+
+
+# ====================================================================== données du jeu de test
+def rows_of(k):
+    """Les lignes du fichier d'exigences de fctk, telles qu'écrites (liste de 7 valeurs)."""
+    ws = openpyxl.load_workbook(BASE / "exigences" / f"2026-01-01-fct{k}.xlsx").active
+    return [list(r) for r in ws.iter_rows(min_row=2, values_only=True)]
+
+
+def imported(k):
+    """Les exigences importées de fctk : {id, title, iadt, moc, delegation, state}."""
+    data = RequirementsDatabase.read_excel((BASE / "exigences" / f"2026-01-01-fct{k}.xlsx").read_bytes(), None, cfg)
+    out = []
+    for r in data["requirements"]:
+        if RELEASE not in [x.upper() for x in r.get("releases", [])]:
+            continue
+        out.append({"id": r["id"], "title": r["title"], "iadt": r["iadt"], "moc": r["moc"],
+                    "delegation": r["delegation"] or "",
+                    "state": RequirementsDatabase.validation_state(r.get("validation_releases", []), RELEASE)})
+    return out
+
+
+def stdhl_tests(k):
+    """Les tests du STDHL de fctk : {test: [exigences]}."""
+    name = f"2026-01-01_TEST_STDHL_FCT{k}_rev1.docx"
+    data = StdhlDatabase.read_docx((BASE / "stdhl" / "perTome" / name).read_bytes(), name, cfg)
+    tests = {}
+    for r in data["rows"]:
+        for i in r["requirements"]:
+            if i not in tests.setdefault(r["fiche"], []):
+                tests[r["fiche"]].append(i)
+    return tests
+
+
+ROWS1, REQS1, REQS2 = rows_of(1), imported(1), imported(2)
+TOP1 = [r for r in REQS1 if r["delegation"] == SYSTEM and r["state"] == "to_qualify"]
+OTHER1 = [r for r in REQS1 if r["delegation"] not in (SYSTEM, "") and r["state"] == "to_qualify"]
+TESTS1 = stdhl_tests(1)
+CITED1 = {i for ids in TESTS1.values() for i in ids}
+UNCITED_TOP1 = [r for r in TOP1 if r["id"] not in CITED1]
+
+
+# ====================================================================== écriture
+def write_xlsx(name, header, rows, sheets=None):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Exigences"
+    ws.append(header)
+    for r in rows:
+        ws.append(r)
+    for title in sheets or []:
+        wb.create_sheet(title).append(["Notes"])
+    path = OUT / "exigences" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+
+
+def p(text, style=""):
+    ppr = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+    return f'<w:p>{ppr}<w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
+
+
+def table(rows, width=1600):
+    border = '<w:{0} w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
+    borders = "".join(border.format(b) for b in ("top", "left", "bottom", "right", "insideH", "insideV"))
+    grid = "".join(f'<w:gridCol w:w="{width}"/>' for _ in rows[0])
+    body = "".join("<w:tr>" + "".join(f"<w:tc>{p(c)}</w:tc>" for c in r) + "</w:tr>" for r in rows)
+    return (f'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>{borders}</w:tblBorders></w:tblPr>'
+            f"<w:tblGrid>{grid}</w:tblGrid>{body}</w:tbl>")
+
+
+def write_docx(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(SKELETON) as z, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as w:
+        for info in z.infolist():
+            data = z.read(info.filename)
+            if info.filename == "word/document.xml":
+                x = data.decode("utf-8")
+                a, b = x.index("<w:body>") + len("<w:body>"), x.rindex("<w:sectPr")
+                x = x[:a] + "".join(body) + x[b:]
+                data = re.sub(r"<w:pgSz [^>]*/>", '<w:pgSz w:w="11906" w:h="16838" w:code="9"/>', x).encode("utf-8")
+            w.writestr(info, data)
+
+
+def plan_row(r, **change):
+    r = {**r, **change}
+    return [f"{r['id']} {r['title']}", f"V&V [{r['delegation']}]", r["iadt"], r["moc"], r["delegation"],
+            PLAN_TEXT[r["state"]]]
+
+
+def write_plan(name, rows, header=HEADER_PLAN, second=None):
+    """Un plan : un tableau ; `second` : (en-tête, lignes) d'un second tableau."""
+    body = [p("Plan d'acceptation FCT1", "Titre"), p("FCT1 — release A", "Titre2"), table([header] + rows)]
+    if second:
+        body += [p("Suite du plan", "Titre2"), table([second[0]] + second[1])]
+    write_docx(OUT / "plans" / name, body)
+
+
+def write_stdhl(name, tests, header=HEADER_STDHL, orphan=None):
+    body = [p("STDHL — fichier erroné", "Titre"), p("Description des tests", "Titre1")]
+    if orphan:
+        body += [p("TEST CASE#1 : tableau placé avant tout test"),
+                 table([header] + [["Vérifier l'exigence", "Conforme", i] for i in orphan], 3000)]
+    for test, ids in tests.items():
+        body += [p(test, "Titre2"), p("Procédure de test", "Titre3"), p("TEST CASE#1 : cas 1"),
+                 table([header] + [[f"Vérifier {i}", "Conforme à l'exigence", i] for i in ids], 3000)]
+    write_docx(OUT / "stdhl" / name, body)
+
+
+def write_campaign(name, tests, raw=None):
+    """tests : {test: [(titre du test case, [exigences], résultat PASSED | FAILED | "")]}."""
+    path = OUT / "fiches" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if raw is not None:
+        path.write_text(raw, encoding="utf-8")
+        return
+    prop = lambda n, v="": f'<Property name="{n}">{escape(v)}</Property>' if v else f'<Property name="{n}"/>'
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<Project name="erreurs"><Tcr><Campaign name="Roadmap A">',
+           "<TestSuites>"]
+    uid = 0
+    for test, cases in tests.items():
+        out.append(f'<TestSuite name="{escape(test)}"><Properties>{prop("Title", test)}</Properties><TestCases>')
+        for title, ids, result in cases:
+            uid += 1
+            out.append(f'<TestCase uid="{uid}"><Properties>{prop("Title", title)}</Properties><TestSteps>')
+            for i in ids:
+                uid += 1
+                out.append(f'<TestStep uid="{uid}"><Properties>{prop("VerifiedRequirements", i)}'
+                           f'{prop("RunResult", result)}</Properties></TestStep>')
+            out.append("</TestSteps></TestCase>")
+        out.append("</TestCases></TestSuite>")
+    out += ["</TestSuites></Campaign></Tcr></Project>"]
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+# ====================================================================== cas
+shutil.rmtree(OUT, ignore_errors=True)
+
+# ---------------- exigences (vérifiées sur la base : le tome cible est celui qui a le plus de leurs exigences)
+write_xlsx("2026-03-01-erreur-entetes.xlsx", [h if h != "Délégation" else "Plateforme" for h in HEADER_REQ], ROWS1)
+case("exigences", "2026-03-01-erreur-entetes.xlsx", "colonne « Délégation » renommée « Plateforme »", "Bloquant",
+     ["en-tête non conforme"])
+write_xlsx("2026-03-01-erreur-sans-release-a.xlsx", HEADER_REQ, [r[:2] + ["B, C"] + r[3:] for r in ROWS1])
+case("exigences", "2026-03-01-erreur-sans-release-a.xlsx", "aucune ligne n'a la release A dans « Specification "
+     "releases »", "Bloquant", ["aucune exigence en release A"])
+rows = [list(r) for r in ROWS1]
+for r in rows[:5]:
+    r[2] = "C"
+rows[5][0], rows[6][0] = "SSS_FCT1_REQ_A06", "SSS-FCT1-007"
+write_xlsx("2026-03-01-erreur-hors-release.xlsx", HEADER_REQ, rows)
+case("exigences", "2026-03-01-erreur-hors-release.xlsx", "5 lignes sans la release A, 2 numéros hors format",
+     "Rejeté", ["hors de la release", "hors du format des exigences"])
+rows = [list(r) for r in ROWS1]
+rows.insert(3, [rows[2][0], rows[2][1] + " (version 2)"] + rows[2][2:])
+write_xlsx("2026-03-01-erreur-doublon.xlsx", HEADER_REQ, rows)
+case("exigences", "2026-03-01-erreur-doublon.xlsx", f"{rows[2][0]} sur deux lignes, avec deux titres", "À régler",
+     ["présente sur plusieurs lignes"])
+rows = [list(r) for r in ROWS1]
+for r in rows[:3]:
+    r[5] = "PLT99_N-1"
+write_xlsx("2026-03-01-erreur-plateforme.xlsx", HEADER_REQ, rows)
+case("exigences", "2026-03-01-erreur-plateforme.xlsx", "3 exigences déléguées à PLT99_N-1, absente de la "
+     "configuration", "À vérifier", ["nouvelle plateforme à ajouter : PLT99_N-1"])
+rows = [list(r) for r in ROWS1]
+for r in rows[:3]:
+    r[1] = ""
+write_xlsx("2026-03-01-erreur-sans-titre.xlsx", HEADER_REQ, rows)
+case("exigences", "2026-03-01-erreur-sans-titre.xlsx", "3 exigences sans titre", "À vérifier", ["sans titre"])
+rows = [list(r) for r in ROWS1]
+first = next(n for n, r in enumerate(rows) if "A" in str(r[2]))
+rows[first][3], rows[first][4] = "I", "MOC4"
+rows[first + 1][3] = "Z"
+rows[first + 2][5] = ""
+write_xlsx("2026-03-01-erreur-reference.xlsx", HEADER_REQ, rows)
+case("exigences", "2026-03-01-erreur-reference.xlsx", "MOC4 pour l'IADT I (attendu MOC7), IADT « Z » inconnu, "
+     "délégation vide", "Bloquant", ["référence des exigences", "non attendu pour l'IADT", "délégation vide"])
+rows2 = rows_of(2)
+write_xlsx("2026-03-01-erreur-deux-tomes.xlsx", HEADER_REQ, ROWS1 + [r for r in rows2 if "A" in str(r[2])][:5])
+case("exigences", "2026-03-01-erreur-deux-tomes.xlsx", "les exigences de fct1 et 5 exigences de fct2", "À régler",
+     ["exigences de 2 tomes"])
+rows = [list(r) for r in ROWS1 if "A" in str(r[2])]
+for r in rows[:3]:
+    r[1] = r[1].replace(" doit ", " devra ")
+removed = [r[0] for r in rows[-4:]]
+write_xlsx("2026-03-01-erreur-modifications.xlsx", HEADER_REQ, rows[:-4])
+case("exigences", "2026-03-01-erreur-modifications.xlsx", f"3 titres changés, 4 exigences retirées "
+     f"({', '.join(removed)})", "À vérifier", [("absente", "À vérifier"), ("titre modifié", "Information")])
+write_xlsx("2026-03-01-erreur-deux-feuilles.xlsx", HEADER_REQ, ROWS1, sheets=["Notes"])
+case("exigences", "2026-03-01-erreur-deux-feuilles.xlsx", "classeur de deux feuilles (Exigences, Notes)",
+     "Information", ["classeur de 2 feuilles"])
+
+# ---------------- plans (fct1 ; le tome est celui des exigences citées)
+write_plan("2026-03-01_PA_FCT1_A-erreur-entetes.docx", [plan_row(r) for r in REQS1],
+           header=["Numéro"] + HEADER_PLAN[1:])
+case("plans", "2026-03-01_PA_FCT1_A-erreur-entetes.docx", "en-tête « Exigence » renommé « Numéro »", "Bloquant",
+     ["aucun tableau de plan trouvé"])
+write_plan("2026-03-01_PA_FCT1_A-erreur-incomplet.docx", [plan_row(r) for r in REQS1[:-5]],
+           second=(HEADER_PLAN[:5], [plan_row(r)[:5] for r in REQS1[-5:]]))
+case("plans", "2026-03-01_PA_FCT1_A-erreur-incomplet.docx", "un second tableau, sans colonne Validation, porte les "
+     "5 dernières exigences", "Bloquant", ["tableau de plan incomplet"])
+write_plan("2026-03-01_PA_FCT1_A-erreur-inconnues.docx",
+           [plan_row({**r, "id": r["id"].replace("_REQ_", "_REQ_9")}) for r in REQS1[:10]])
+case("plans", "2026-03-01_PA_FCT1_A-erreur-inconnues.docx", "10 numéros qui ne sont pas dans la base", "Bloquant",
+     ["aucune exigence du plan n'est dans la base"])
+changed = {r["id"] for r in REQS1[:3]}
+write_plan("2026-03-01_PA_FCT1_A-erreur-valeurs.docx",
+           [plan_row(r, iadt="I" if r["iadt"] != "I" else "T", moc="MOC7" if r["iadt"] != "I" else "MOC4")
+            if r["id"] in changed else plan_row(r) for r in REQS1])
+case("plans", "2026-03-01_PA_FCT1_A-erreur-valeurs.docx", f"IADT et MOC changés pour {', '.join(sorted(changed))}",
+     "Bloquant", ["IADT différente"])
+write_plan("2026-03-01_PA_FCT1_A-erreur-absentes.docx", [plan_row(r) for r in REQS1[:-4]])
+case("plans", "2026-03-01_PA_FCT1_A-erreur-absentes.docx", "4 exigences du tome absentes du plan", "Bloquant",
+     ["absente"])
+write_plan("2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", [plan_row(r) for r in REQS1 + REQS2[:3]])
+case("plans", "2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", "les exigences de fct1 et 3 exigences de fct2",
+     "Bloquant", ["d'un autre tome que fct1"])
+
+# ---------------- STDHL (format 1)
+first_test = next(iter(TESTS1))
+write_stdhl("2026-03-01_STDHL_ERREUR-entetes_rev1.docx", TESTS1,
+            header=["Description du test", "Résultat attendu", "Exigences"])
+case("stdhl", "2026-03-01_STDHL_ERREUR-entetes_rev1.docx", "en-tête « Exigences associées » renommé « Exigences »",
+     "Bloquant", ["aucun tableau STDHL valide"])
+write_stdhl("2026-03-01_STDHL_ERREUR-inconnues_rev1.docx",
+            {first_test: TESTS1[first_test] + ["SSS_FCT1_REQ_990", "SSS_FCT1_REQ_991"]})
+case("stdhl", "2026-03-01_STDHL_ERREUR-inconnues_rev1.docx", "2 exigences absentes de la base (SSS_FCT1_REQ_990, 991)",
+     "Bloquant", ["exigences inconnues"])
+write_stdhl("2026-03-01_STDHL_ERREUR-plateforme_rev1.docx",
+            {first_test: TESTS1[first_test] + [r["id"] for r in OTHER1[:2]]})
+case("stdhl", "2026-03-01_STDHL_ERREUR-plateforme_rev1.docx", f"{', '.join(r['id'] for r in OTHER1[:2])} : déléguées "
+     f"à une autre plateforme que {SYSTEM}", "À vérifier", ["déléguée"])
+write_stdhl("2026-03-01_STDHL_ERREUR-sans-test_rev1.docx", {}, orphan=TESTS1[first_test])
+case("stdhl", "2026-03-01_STDHL_ERREUR-sans-test_rev1.docx", "un tableau placé avant tout paragraphe SYS_",
+     "À vérifier", ["sans test SYS_"])
+moved = TESTS1[first_test][0]
+write_stdhl("2026-03-01_STDHL_ERREUR-autre-test_rev1.docx", {"SYS_COM_FCT1_950": [moved]})
+case("stdhl", "2026-03-01_STDHL_ERREUR-autre-test_rev1.docx", f"{moved} demandée pour un autre test "
+     "(SYS_COM_FCT1_950)", "Information", ["test demandé modifié"])
+
+# ---------------- fiches d'essai (format campagne)
+write_campaign("2026-03-01_FE_ERREUR-xml_rev1.xml", {}, raw="<Project><Tcr><Campaign><TestSuites><TestSuite>\n")
+case("fiches", "2026-03-01_FE_ERREUR-xml_rev1.xml", "XML mal formé (balises non fermées)", "Bloquant",
+     ["XML mal formé"], SYSTEM)
+write_campaign("2026-03-01_FE_ERREUR-sans-exigence_rev1.xml", {"SYS_COM_FCT1_001": [("TEST CASE#1 : cas 1", [], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-sans-exigence_rev1.xml", "aucune exigence citée", "Bloquant",
+     ["aucun numéro d'exigence trouvé"], SYSTEM)
+write_campaign("2026-03-01_FE_ERREUR-inconnues_rev1.xml",
+               {first_test: [("TEST CASE#1 : cas 1", TESTS1[first_test][:2] + ["SSS_FCT1_REQ_990"], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-inconnues_rev1.xml", "SSS_FCT1_REQ_990, absente de la base", "Bloquant",
+     ["absent de la base des exigences"], SYSTEM)
+write_campaign("2026-03-01_FE_ERREUR-delegation_rev1.xml",
+               {"ESSAI_PLT1_N-1_FCT1_950": [("TEST CASE#1 : cas 1", [r["id"] for r in TOP1[:2]], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-delegation_rev1.xml", f"fiche de PLT1_N-1 qui cite 2 exigences de {SYSTEM}",
+     "Information", ["déléguée"], "PLT1_N-1")
+write_campaign("2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
+               {"SYS_COM_FCT1_960": [("TEST CASE#1 : cas 1", TESTS1[first_test][:2], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-test-non-demande_rev1.xml", "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande",
+     "Information", ["qu'aucun STDHL ne demande"], SYSTEM)
+write_campaign("2026-03-01_FE_ERREUR-sans-titre_rev1.xml",
+               {first_test: [("", TESTS1[first_test][:2], "PASSED"),
+                             ("TEST CASE#2 : cas 2", TESTS1[first_test][:1], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-sans-titre_rev1.xml", "un test case sans titre", "Information",
+     ["sans titre"], SYSTEM)
+write_campaign("2026-03-01_FE_ERREUR-resultats_rev1.xml",
+               {first_test: [("TEST CASE#1 : cas 1", TESTS1[first_test][:1], "FAILED"),
+                             ("TEST CASE#2 : cas 2", TESTS1[first_test][1:2], "")]})
+case("fiches", "2026-03-01_FE_ERREUR-resultats_rev1.xml", "un test case FAILED, un non exécuté", "Information",
+     ["FAILED", "non exécuté"], SYSTEM)
+if UNCITED_TOP1:
+    write_campaign("2026-03-01_FE_ERREUR-hors-stdhl_rev1.xml",
+                   {first_test: [("TEST CASE#1 : cas 1", [UNCITED_TOP1[0]["id"]], "PASSED")]})
+    case("fiches", "2026-03-01_FE_ERREUR-hors-stdhl_rev1.xml", f"{UNCITED_TOP1[0]['id']}, de {SYSTEM}, citée par "
+         "aucun STDHL", "Information", ["par aucun STDHL"], SYSTEM)
+
+# ====================================================================== LISEZMOI et cas.json
+(OUT / "cas.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=1), encoding="utf-8")
+labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai"}
+lines = ["# Fichiers erronés", "",
+         "Générés par `generateurs/generer_fichiers_erreur.py` à partir du jeu de test : un fichier par erreur, pour "
+         "essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet. Prérequis : le "
+         "scénario de couverture partielle chargé (exigences des 10 tomes, plans, STDHL par tome, fiches de "
+         "`fiches/plateformes/`).", "",
+         "Vérifier chaque fichier avec la loupe de sa boîte (une fiche avec la plateforme indiquée) : le rapport "
+         "doit donner l'erreur avec la criticité attendue. Un fichier Bloquant est refusé à l'import, et son "
+         "rapport de rejet s'affiche aussitôt.", "",
+         "Vérification automatique, sur un serveur où le scénario est chargé : `python "
+         "../../base-test/generateurs/verifier_fichiers_erreur.py http://127.0.0.1:8000/api ../../base-test`.", ""]
+for kind, label in labels.items():
+    lines += [f"## {label}", "", "| Fichier | Erreur | Criticité | Message attendu dans le rapport |",
+              "| --- | --- | --- | --- |"]
+    lines += [f"| {c['file'].split('/', 1)[1]}{' (plateforme ' + c['platform'] + ')' if c['platform'] else ''} | "
+              f"{c['what']} | {c['severity']} | {' ; '.join(f'« {e} » ({sev})' for e, sev in c['expected'])} |"
+              for c in CASES if c["type"] == kind]
+    lines.append("")
+write_html(OUT / "LISEZMOI.html", lines)
+print(f"{len(CASES)} fichiers erronés dans {OUT}")
