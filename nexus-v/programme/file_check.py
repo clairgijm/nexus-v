@@ -220,8 +220,9 @@ class FileCheck:
 
             # Ce que fait l'import, calculé par les fonctions de l'import sur la base en mémoire (rien n'est écrit). Le
             # fichier va dans un tome : celui de la base qui contient le plus de ses exigences (un nouveau tome quand il
-            # n'y en a aucun ; le tome n'est jamais deviné d'après le nom du fichier). Les choix sont faits comme l'utilisateur peut les faire : la première ligne d'un numéro
-            # répété, la version du fichier pour un numéro d'un autre tome.
+            # n'y en a aucun ; le tome n'est jamais deviné d'après le nom du fichier). Un numéro répété garde sa
+            # première ligne ; une exigence d'un autre tome refuse le fichier (un fichier ne porte qu'un tome) et reste
+            # dans son tome.
             existing = [{**r, "tome": t} for t, rs in tomes.items() for r in rs.values()]
             before = {r["id"]: r for r in existing}
             fresh = list(dict.fromkeys(r["id"] for r in reqs))
@@ -231,22 +232,15 @@ class FileCheck:
                     touched.setdefault(before[i]["tome"], []).append(i)
             target = max(touched, key=lambda t: len(touched[t])) if touched else "(nouveau tome)"
             conflicts = self.requirements.conflicts(reqs, target, mode, existing)
-            choices = {"keep": {d["id"]: "new" for d in conflicts["duplicates"]}}
+            elsewhere = {d["id"] for d in conflicts["duplicates"]}
             # Les lignes d'un numéro répété : la première, telle qu'elle est lue.
             repeated = [{**r, "chosen": r["rows"][0]["row"]} for r in data["repeated"]]
-            resolved, moved = RequirementsDatabase._resolve(reqs, {**conflicts, "repeated": repeated}, choices, True)
+            resolved = [r for r in RequirementsDatabase._resolve(reqs, {**conflicts, "repeated": repeated}, None, True)
+                        if r["id"] not in elsewhere]
             plan = RequirementsDatabase.merge(list(tomes[target].values()) if target in tomes else None, resolved, mode)
             added, removed, changes = plan["added"], plan["removed"], plan["updated"]
             changes = {i: [f for f in fields if f in FIELD_LABELS] for i, fields in changes.items()}
             changes = {i: fields for i, fields in changes.items() if fields}
-            moved = [i for i in moved if i in before]
-            added = [i for i in added if i not in moved]
-            for i in moved:   # pris à un autre tome : comparé à sa version là-bas
-                fields = [f for f in RequirementsDatabase.changed_fields(before[i], next(r for r in plan["merged"]
-                                                                                        if r["id"] == i))
-                          if f in FIELD_LABELS]
-                if fields:
-                    changes[i] = fields
             unchanged = len([i for i in fresh if i in before]) - len(changes)
             found["reference_changes"] = {f: sum(f in fields for fields in changes.values()) for f, _ in REFERENCE_FIELDS}
             found["tomes"] = sorted(touched)
@@ -267,11 +261,10 @@ class FileCheck:
                     rejected[k]["text"] += f" ; dont {len(known)} déjà en base, {fate}"
             if conflicts["duplicates"]:
                 others = [d["id"] for d in conflicts["duplicates"]]
-                p.append(problem(SETTLE, f"le fichier contient des exigences de {len(touched)} tomes de la base "
-                                         f"({', '.join(sorted(touched))}) : importé dans {target}, "
-                                         f"{plural(len(others), 'exigence')} d'un autre tome à régler : " + listed(others),
-                                 "à l'import, garder la version de la base ou prendre celle du fichier (qui change "
-                                 "alors de tome) ; mieux : un fichier d'exigences ne porte qu'un tome, le scinder"))
+                p.append(problem(BLOCKING, f"le fichier contient des exigences de {len(touched)} tomes de la base "
+                                           f"({', '.join(sorted(touched))}) : importé dans {target}, "
+                                           f"{plural(len(others), 'exigence')} d'un autre tome : " + listed(others),
+                                 "un fichier d'exigences ne porte qu'un tome : le scinder, une partie par tome"))
             if added:
                 p.append(problem(INFO, f"{plural(len(added), 'exigence nouvelle', 'exigences nouvelles')}, absente"
                                        f"{'s' if len(added) > 1 else ''} de la base : " + listed(added),
@@ -292,11 +285,10 @@ class FileCheck:
                                  "l'import remplace le tome : elles seront retirées de la base, avec leur "
                                  "couverture ; les ajouter au fichier si elles doivent rester"))
 
-            # La base en mémoire après ce fichier, telle que l'import la laisse : le tome importé devient la fusion, les
-            # numéros pris à un autre tome le quittent.
-            for i in moved:
-                tomes[before[i]["tome"]].pop(i, None)
-            tomes[target] = {r["id"]: {**r, "manual": None, "deleted": False} for r in plan["merged"]}
+            # La base en mémoire après ce fichier, telle que l'import la laisse : le tome importé devient la fusion ; un
+            # fichier refusé (exigences d'un autre tome) la laisse telle quelle.
+            if not conflicts["duplicates"]:
+                tomes[target] = {r["id"]: {**r, "manual": None, "deleted": False} for r in plan["merged"]}
             touched_all |= set(touched) | {target}
         replaced = {t: list(tomes.get(t, {}).values()) for t in touched_all}
         between = self._between_requirements(results, files, mode)

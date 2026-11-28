@@ -105,12 +105,12 @@
  {
   "type": "exigences",
   "file": "exigences/2026-03-01-erreur-deux-tomes.xlsx",
-  "what": "les exigences de fct1 et 5 exigences de fct2",
-  "severity": "À régler",
+  "what": "les exigences de fct1 et 5 exigences de fct2 : un fichier d'exigences ne porte qu'un tome",
+  "severity": "Bloquant",
   "expected": [
    [
     "exigences de 2 tomes",
-    "À régler"
+    "Bloquant"
    ]
   ],
   "platform": ""

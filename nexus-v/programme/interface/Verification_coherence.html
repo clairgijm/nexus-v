@@ -1792,37 +1792,26 @@ function approveImport(fileName, { tome, mode }, analysis) {
 // la base. Renvoie les choix, null en cas d'annulation ; rien n'est demandé sans conflit.
 // Dans un complément d'un tome (`mode` « complement »), la version du nouveau fichier est cochée par défaut ; sinon
 // seule une exigence identique est cochée, sur sa version existante.
-function chooseConflicts(fileName, analysis, mode = "replace") {
+function chooseConflicts(fileName, analysis) {
+  // Une exigence déjà dans un autre tome refuse le fichier côté serveur (un fichier ne porte qu'un tome) : seules les
+  // lignes d'un numéro répété dans le fichier restent à choisir.
   const $conflictOk = $("#conflict-ok");
   const $conflictBody = $("#conflict-body");
   const repeated = (analysis.repeated ?? []).filter(r => r.chosen === null);
-  const duplicates = repeated.length ? [] : analysis.duplicates;
-  if (!repeated.length && !duplicates.length) return Promise.resolve({});
+  if (!repeated.length) return Promise.resolve({});
   const dialog = $("#conflict-dialog");
   $("#conflict-title").textContent = `Conflits dans ${fileName}`;
   const version = v => `<div class="wrap">${escapeHtml(v.title)}</div><div class="hint">${escapeHtml(v.releases.join(", ")) || "sans release"}</div>`;
-  $conflictBody.innerHTML =
-    (repeated.length ? `<h3>Exigences présentes plusieurs fois dans ce fichier (${repeated.length})</h3>
+  $conflictBody.innerHTML = `<h3>Exigences présentes plusieurs fois dans ce fichier (${repeated.length})</h3>
       <p class="hint">Une exigence ne peut être importée qu'une fois : choisir la ligne à conserver.
         <button class="small" data-row-all="first">Tout garder la première ligne</button></p>
       <div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Lignes du fichier</th></tr></thead>
       <tbody>${repeated.map(r => `<tr><td class="id">${escapeHtml(r.id)}</td><td class="wrap">${r.rows.map(v =>
         `<label class="check"><input type="radio" name="row:${escapeHtml(r.id)}" value="${v.row}"> ligne ${v.row}</label>${version(v)}`).join("")}</td>
-      </tr>`).join("")}</tbody></table></div>` : "") +
-    (duplicates.length ? `<h3>Exigences déjà dans la base (${duplicates.length})</h3>
-      <p class="hint">Une exigence ne peut être importée qu'une fois : choisir la version à conserver.
-        <button class="small" data-keep-all="existing">Garder l'existant</button>
-        <button class="small" data-keep-all="new">Prendre l'import</button></p>
-      <div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Existante</th><th>Dans ce fichier</th></tr></thead>
-      <tbody>${duplicates.map(d => `<tr><td class="id">${escapeHtml(d.id)}${d.same ? `<div class="hint">identique</div>` : ""}</td>
-        <td class="wrap"><label class="check"><input type="radio" name="keep:${escapeHtml(d.id)}" value="existing" ${mode !== "complement" && d.same ? "checked" : ""}>
-          tome ${escapeHtml(d.existing.tome)}${d.existing.file ? `, ${escapeHtml(d.existing.file)}` : ""}</label>${version(d.existing)}</td>
-        <td class="wrap"><label class="check"><input type="radio" name="keep:${escapeHtml(d.id)}" value="new" ${mode === "complement" ? "checked" : ""}> ce fichier</label>${version(d.new)}</td>
-      </tr>`).join("")}</tbody></table></div>` : "");
-  const picked = prefix => Object.fromEntries([...document.querySelectorAll(`#conflict-body input[name^="${prefix}:"]:checked`)]
-    .map(box => [box.name.slice(prefix.length + 1), box.value]));
-  const left = () => repeated.length + duplicates.length
-    - Object.keys(picked("row")).length - Object.keys(picked("keep")).length;
+      </tr>`).join("")}</tbody></table></div>`;
+  const picked = () => Object.fromEntries([...document.querySelectorAll('#conflict-body input[name^="row:"]:checked')]
+    .map(box => [box.name.slice(4), box.value]));
+  const left = () => repeated.length - Object.keys(picked()).length;
   // Continuer est cliquable une fois chaque choix fait.
   const update = () => {
     const n = left();
@@ -1830,8 +1819,6 @@ function chooseConflicts(fileName, analysis, mode = "replace") {
     $("#conflict-status").textContent = n ? `${plural(n, "choix", "choix")} à faire.` : "";
   };
   $conflictBody.onclick = e => {
-    const all = e.target.dataset.keepAll;
-    if (all) for (const box of document.querySelectorAll(`#conflict-body input[name^="keep:"][value="${all}"]`)) box.checked = true;
     if (e.target.dataset.rowAll) for (const r of repeated) document.querySelector(`#conflict-body input[name="row:${CSS.escape(r.id)}"]`).checked = true;
     update();
   };
@@ -1841,7 +1828,7 @@ function chooseConflicts(fileName, analysis, mode = "replace") {
     let choices = null;
     $conflictOk.onclick = () => {
       if (left()) return;
-      choices = repeated.length ? { row: picked("row") } : { keep: picked("keep") };
+      choices = { row: picked() };
       dialog.close();
     };
     $("#conflict-cancel").onclick = () => dialog.close();

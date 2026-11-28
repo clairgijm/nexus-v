@@ -129,14 +129,12 @@ class RequirementsDatabase:
                  r["validation"]))
 
     @staticmethod
-    def keep_facts(db, tome, moved=()):
-        """Faits techniques des exigences que l'import va réécrire (celles du tome et les numéros pris à un autre
-        tome), par numéro : [(numéro, fait_id)]. restore_facts les rattache aux exigences réécrites."""
-        moved = list(moved)
+    def keep_facts(db, tome):
+        """Faits techniques des exigences que l'import va réécrire (celles du tome), par numéro : [(numéro,
+        fait_id)]. restore_facts les rattache aux exigences réécrites."""
         return db.execute(
             "SELECT q.req_id, x.fait_id FROM exi_ft x JOIN requirements q ON q.id = x.requirement_id "
-            f"WHERE q.tome_id = (SELECT id FROM list_tomes WHERE name = ?) OR q.req_id IN ({', '.join('?' * len(moved))})",
-            (tome, *moved)).fetchall()
+            "WHERE q.tome_id = (SELECT id FROM list_tomes WHERE name = ?)", (tome,)).fetchall()
 
     @staticmethod
     def restore_facts(db, facts):
@@ -473,11 +471,11 @@ class RequirementsDatabase:
         return {"added": added, "updated": updated, "removed": removed}
 
     def conflicts(self, requirements, tome, mode, existing=None) -> dict[str, Any]:
-        """Ce que l'utilisateur doit régler avant l'import : {"duplicates" : exigences du fichier déjà dans un autre
-        tome de la base, quel que soit le mode (un numéro, un tome : garder la base ou prendre le fichier)}. Une
-        exigence déjà dans le tome importé n'est
-        pas un conflit : un remplacement ou un complément la met à jour. `existing` : les exigences de la base (avec
-        leur tome), lues quand elles ne sont pas données (la vérification avant import donne sa base en mémoire)."""
+        """Les exigences du fichier déjà dans un autre tome de la base : {"duplicates" : [...]}, quel que soit le mode.
+        Un fichier d'exigences ne porte qu'un tome : chacune refuse le fichier (refuse_other_tomes). Une exigence déjà
+        dans le tome importé n'est pas un conflit : un remplacement ou un complément la met à jour. `existing` : les
+        exigences de la base (avec leur tome), lues quand elles ne sont pas données (la vérification avant import
+        donne sa base en mémoire)."""
         # Un numéro déjà dans un autre tome de la base est un conflit ; dans le tome importé, le fichier le met à jour.
         existing = {r["id"]: r for r in (self._requirements() if existing is None else existing)}
         names = {r["id"]: r["name"] for r in self.sql.query("SELECT id, name FROM files")}
@@ -492,23 +490,28 @@ class RequirementsDatabase:
         return {"duplicates": duplicates}
 
     @staticmethod
+    def refuse_other_tomes(found, tome):
+        """ValueError quand le fichier a des exigences déjà dans un autre tome de la base que `tome` : un fichier
+        d'exigences ne porte qu'un tome."""
+        duplicates = found["duplicates"]
+        if duplicates:
+            others = sorted({d["existing"]["tome"] for d in duplicates})
+            shown = ", ".join(d["id"] for d in duplicates[:10]) + (f" … et {len(duplicates) - 10} autres"
+                                                                   if len(duplicates) > 10 else "")
+            raise ValueError(f"{plural(len(duplicates), 'exigence')} déjà dans un autre tome de la base que {tome} "
+                             f"({', '.join(others)}) : {shown} — un fichier d'exigences ne porte qu'un tome : fichier "
+                             "non importé")
+
+    @staticmethod
     def _resolve(requirements, found, choices, strict):
-        """(exigences à importer, numéros pris à un autre tome) avec les choix de l'utilisateur : {"row" : {numéro:
-        ligne du fichier}, "keep" : {numéro: "existing" ou "new"}} ; les lignes sont appliquées à la lecture
-        (read_excel). Avec `strict`, ValueError quand quelque chose n'est pas réglé."""
-        # Compte ce qui n'est pas encore réglé : doublons sans choix, numéros répétés sans ligne.
-        keep = (choices or {}).get("keep") or {}
-        duplicates = [d for d in found["duplicates"] if keep.get(d["id"]) in ("existing", "new")]
-        repeated = sum(r["chosen"] is None for r in found.get("repeated", ()))
-        left = len(found["duplicates"]) - len(duplicates) + repeated
+        """Les exigences à importer, avec la ligne choisie pour un numéro répété dans le fichier ({"row" : {numéro:
+        ligne du fichier}}, appliquée à la lecture par read_excel). Avec `strict`, ValueError quand une ligne reste à
+        choisir."""
+        left = sum(r["chosen"] is None for r in found.get("repeated", ()))
         if strict and left:
             raise ValueError(f"{plural(left, 'conflit')} à régler avant l'import : choisir la ligne d'une exigence "
-                             "présente plusieurs fois dans le fichier, ou l'exigence à conserver")
-        # « existing » : l'exigence de la base reste, la ligne du fichier est abandonnée ; « new » : la ligne du fichier
-        # est importée et l'exigence quitte son autre tome (`moved`).
-        kept = {d["id"] for d in duplicates if keep[d["id"]] == "existing"}
-        result = [r for r in requirements if r["id"] not in kept]
-        return result, [d["id"] for d in duplicates if keep[d["id"]] == "new"]
+                             "présente plusieurs fois dans le fichier")
+        return list(requirements)
 
     def analyse(self, content, sheet=None, tome=None, mode="replace", config=None, releases=None, choices=None):
         """Ce que ferait l'import d'un fichier d'exigences, pour les fenêtres d'approbation : feuilles, releases
@@ -533,8 +536,11 @@ class RequirementsDatabase:
         data = {**data, "requirements": reqs, "release_counts": counts, "outside": outside,
                 "new_platforms": new_platforms}
         found = self.conflicts(reqs, tome, mode) if tome else {"duplicates": []}
+        # Le tome choisi : une exigence d'un autre tome refuse le fichier (son rapport de rejet s'affiche aussitôt).
+        if tome:
+            self.refuse_other_tomes(found, tome)
         found["repeated"] = data["repeated"]
-        resolved, _ = self._resolve(reqs, found, choices, False)
+        resolved = self._resolve(reqs, found, choices, False)
         current = self.get(tome) if tome else None
         return {**data, **found, "count": len(reqs),
                 "tome_exists": current is not None,
@@ -553,7 +559,8 @@ class RequirementsDatabase:
         selected, outside = self.filter_releases(data["requirements"], releases)
         new_platforms = self.check_reference(selected, config)
         found = {**self.conflicts(selected, tome, mode), "repeated": data["repeated"]}
-        reqs, moved = self._resolve(selected, found, choices, True)
+        self.refuse_other_tomes(found, tome)
+        reqs = self._resolve(selected, found, choices, True)
         if not reqs:
             raise ValueError("aucune exigence à importer" + (f" dans la feuille « {data['sheet']} »" if sheet else ""))
         # Le tome avant l'import : ses fichiers deviennent inutiles après un remplacement.
@@ -564,7 +571,7 @@ class RequirementsDatabase:
             if new_platforms:
                 with self.sql.transaction() as db:
                     self.sql.ensure("platforms", list(new_platforms), db)
-            summary = self.import_requirements(tome, reqs, mode, record["id"], moved)
+            summary = self.import_requirements(tome, reqs, mode, record["id"])
         except Exception:
             files.remove(record["id"])   # rien d'importé : le fichier n'est pas gardé
             raise
@@ -584,13 +591,12 @@ class RequirementsDatabase:
     # Enregistrement des exigences
     # ------------------------------------------------------------------ #
 
-    def import_requirements(self, tome, requirements, mode="replace", file_id=None, moved=()) -> dict[str, Any]:
+    def import_requirements(self, tome, requirements, mode="replace", file_id=None) -> dict[str, Any]:
         """Enregistre dans un tome les exigences lues dans un fichier. Renvoie un résumé des changements.
 
         mode « replace » : le tome reçoit exactement ces exigences ;
         mode « complement » : les nouvelles exigences sont ajoutées, celles déjà dans le tome sont mises à jour.
         Un nouveau tome est créé (ajouté au référentiel) quel que soit le mode.
-        moved : numéros pris à un autre tome, d'où ils sont retirés.
         """
         tome = str(tome or "").strip()
         if not tome:
@@ -607,9 +613,7 @@ class RequirementsDatabase:
                 self.sql.ensure("tomes", [tome], db)
                 # Les numéros que l'utilisateur a pris à un autre tome le quittent avant l'écriture du tome (un numéro,
                 # un tome).
-                facts = self.keep_facts(db, tome, moved)
-                db.executemany("DELETE FROM requirements WHERE req_id = ? AND tome_id != (SELECT id FROM list_tomes WHERE name = ?)",
-                               [(number, tome) for number in moved])
+                facts = self.keep_facts(db, tome)
                 self._write_tome(db, tome, merged)
                 self.restore_facts(db, facts)
             return {"tome": tome, "mode": "replace" if current is None else mode, "created": current is None,

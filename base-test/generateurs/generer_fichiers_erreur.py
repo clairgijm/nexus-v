@@ -222,8 +222,8 @@ case("exigences", "2026-03-01-erreur-reference.xlsx", "MOC4 pour l'IADT I (atten
      "délégation vide", "Bloquant", ["référence des exigences", "non attendu pour l'IADT", "délégation vide"])
 rows2 = rows_of(2)
 write_xlsx("2026-03-01-erreur-deux-tomes.xlsx", HEADER_REQ, ROWS1 + [r for r in rows2 if "A" in str(r[2])][:5])
-case("exigences", "2026-03-01-erreur-deux-tomes.xlsx", "les exigences de fct1 et 5 exigences de fct2", "À régler",
-     ["exigences de 2 tomes"])
+case("exigences", "2026-03-01-erreur-deux-tomes.xlsx", "les exigences de fct1 et 5 exigences de fct2 : un fichier "
+     "d'exigences ne porte qu'un tome", "Bloquant", ["exigences de 2 tomes"])
 rows = [list(r) for r in ROWS1 if "A" in str(r[2])]
 for r in rows[:3]:
     r[1] = r[1].replace(" doit ", " devra ")
