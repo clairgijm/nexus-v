@@ -337,11 +337,11 @@ class RequirementsDatabase:
             cells = [cls._cell_text(v) for v in first]
             cols, missing = match_header(cells, headers)
             if missing:
-                # Un seul message : l'en-tête n'est pas celui attendu (les colonnes sont trouvées par leur nom,
-                # n'importe où).
-                raise ValueError(f"en-tête non conforme à l'attendu (ligne 1 de la feuille « {name} » : colonnes "
-                                 + ", ".join(f"« {h} »" for h in headers if headers[h] not in ("check", "ignore"))
-                                 + ")")
+                # L'erreur dite directement : les colonnes attendues introuvables en ligne 1 (les colonnes sont trouvées
+                # par leur nom, n'importe où).
+                raise ValueError(f"en-tête non conforme (ligne 1 de la feuille « {name} ») : "
+                                 + ("colonnes manquantes" if len(missing) > 1 else "colonne manquante") + " : "
+                                 + ", ".join(f"« {m} »" for m in missing))
             found, releases, rejected = {}, {}, []
             number_regex = re.compile(get("requirement_regex"))
             # Chaque ligne après l'en-tête ; `number` est le numéro de ligne montré à l'utilisateur (numérotation
@@ -422,10 +422,9 @@ class RequirementsDatabase:
                 problems.append(f"ligne {r['row']} ({r['id']}) : MOC « {r['moc']} » non attendu pour l'IADT "
                                 f"« {r['iadt']} » (attendu : {' ou '.join(expected)})")
         if problems:
-            more = len(problems) - 10
+            # Toutes les erreurs, une par ligne, après une ligne qui les compte.
             raise ValueError(f"{plural(len(problems), 'erreur')} dans la référence des exigences (IADT, MOC, délégation) : "
-                             + " ; ".join(problems[:10]) + (f" … et {more} autre{'s' if more > 1 else ''}" if more > 0 else "")
-                             + " : fichier non importé")
+                             "fichier non importé\n" + "\n".join(problems))
         return new
 
     @staticmethod
@@ -449,13 +448,25 @@ class RequirementsDatabase:
         return kept, groups
 
     def diff(self, tome, requirements, mode, config=None):
-        """Différences entre les exigences d'un tome (celles supprimées à la main laissées de côté) et celles d'un
-        fichier : {"added" : [exigence], "updated" : [{"id", "changes": [{"field", "before", "after"}]}], "removed" :
-        [exigence] (remplacement seulement)}."""
+        """Différences entre les exigences d'un tome de la base et celles d'un fichier (voir diff_of)."""
         current = self.get(tome)
-        # Comparées champ par champ (les releases en texte) ; dans un complément, rien n'est retiré.
-        old = {r["id"]: r for r in (current["requirements"] if current else []) if not r["deleted"]}
-        value = lambda r, f: ", ".join(r[f]) if isinstance(r[f], list) else r[f]
+        return self.diff_of(current["requirements"] if current else None, requirements, mode)
+
+    @classmethod
+    def diff_of(cls, current, requirements, mode):
+        """Différences entre les exigences `current` d'un tome (celles supprimées à la main laissées de côté) et celles
+        d'un fichier : {"added" : [exigence], "updated" : [{"id", "changes": [{"field", "before", "after"}]}],
+        "removed" : [exigence] (remplacement seulement)}. Les valeurs sont en texte : les releases jointes, la
+        validation par son libellé. Utilisé par la fenêtre d'import et par le rapport d'import."""
+        # Comparées champ par champ ; dans un complément, rien n'est retiré.
+        old = {r["id"]: r for r in current or () if not r.get("deleted")}
+
+        def value(r, f):
+            v = r.get(f)
+            if f == "validation":
+                return VALIDATION_STATES.get(v, v or "")
+            return ", ".join(v) if isinstance(v, list) else (v or "")
+
         added, updated, fresh = [], [], {}
         for r in requirements:
             fresh.setdefault(r["id"], r)
@@ -464,7 +475,7 @@ class RequirementsDatabase:
                 added.append(r)
                 continue
             changes = [{"field": f, "before": value(old[req_id], f), "after": value(r, f)}
-                       for f in self.changed_fields(old[req_id], r)]
+                       for f in cls.changed_fields(old[req_id], r)]
             if changes:
                 updated.append({"id": req_id, "changes": changes})
         removed = [r for i, r in old.items() if i not in fresh] if mode == "replace" else []

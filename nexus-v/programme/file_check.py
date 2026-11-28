@@ -34,8 +34,23 @@ MODE_LABELS = {"replace": "Si le fichier écrase la base (import en remplacement
 MODE_SHORT = {"replace": "écrase la base", "complement": "modifie la base"}
 FIELD_LABELS = {"title": "titre", "releases": "release", "validation": "validation", "iadt": "IADT", "moc": "MOC",
                 "delegation": "délégation"}
+# Les champs d'une exigence, comme la fenêtre d'import les nomme (différences avec le tome).
+DIFF_LABELS = {"title": "Titre", "releases": "Releases", "validation": "Validation", "iadt": "IADT", "moc": "MOC",
+               "delegation": "Délégation"}
 LIMIT = 30   # numéros listés dans un problème, au-delà : « … et N autres »
 # Champs de la référence d'une exigence, comptés dans le résumé du rapport des exigences.
+# Validation d'une exigence au singulier et au pluriel, pour les récapitulatifs du rapport (les autres libellés de
+# VALIDATION_STATES, « à qualifier » et « hors scope », ne changent pas au pluriel).
+STATE_WORDS = {"qualified": ("qualifiée", "qualifiées"), "to_qualify": ("à qualifier", "à qualifier"),
+               "out_of_scope": ("hors scope", "hors scope")}
+
+
+def concerned_tomes(touched):
+    """« tome de la base concerné : fct1 (93) », ou « tomes de la base concernés : fct1 (93), fct2 (5) »."""
+    head = "tomes de la base concernés" if len(touched) > 1 else "tome de la base concerné"
+    return f"{head} : " + ", ".join(f"{t} ({len(ids)})" for t, ids in sorted(touched.items()))
+
+
 REFERENCE_FIELDS = (("iadt", "IADT"), ("moc", "MOC"), ("delegation", "Délégation"), ("validation", "Validation"))
 
 
@@ -131,6 +146,7 @@ class FileCheck:
         for a, b in zip(rep["results"], comp["results"]):
             common = [x for x in a["problems"] if x in b["problems"]]
             results.append({**a, "problems": common, "facts": [f for f in a["facts"] if f in b["facts"]],
+                            "diffs": {"replace": a.get("diff"), "complement": b.get("diff")},
                             "by_mode": {"replace": [x for x in a["problems"] if x not in common],
                                         "complement": [x for x in b["problems"] if x not in common]},
                             "mode_facts": {"replace": [f for f in a["facts"] if f not in b["facts"]],
@@ -169,11 +185,15 @@ class FileCheck:
                 sheet = (chosen[0] if chosen and chosen[0] else sheets[0]) if len(sheets) > 1 else None
                 data = self.requirements.analyse(content, sheet, None, mode, self.config, [release])
             except ValueError as e:
+                # Un en-tête non conforme (les colonnes manquantes) et les erreurs de référence (une par ligne) sont
+                # dits tels quels ; une autre erreur de lecture est précédée de « fichier illisible ou refusé ».
+                header = str(e).startswith("en-tête non conforme")
+                direct = header or "dans la référence des exigences" in str(e)
                 found["problems"].append(problem(
-                    BLOCKING, f"fichier illisible ou refusé : {e}",
-                    "corriger le classeur : la ligne 1 doit porter les en-têtes attendus, dans n'importe quel ordre "
-                    "(textes réglés dans Configuration > Exigences)"
-                    if "en-tête" in str(e) else "corriger les lignes citées (IADT, MOC, délégation)"))
+                    BLOCKING, str(e) if direct else f"fichier illisible ou refusé : {e}",
+                    "ajouter en ligne 1 la ou les colonnes manquantes, dans n'importe quel ordre (textes réglés dans "
+                    "Configuration > Exigences)"
+                    if header else "corriger les lignes citées (IADT, MOC, délégation)"))
                 continue
             p = found["problems"]
             if len(sheets) > 1:
@@ -183,9 +203,10 @@ class FileCheck:
             reqs = data["requirements"]
             outside = [r for g in data["outside"] for r in g["requirements"]]
             states = {s: sum(r["validation"] == s for r in data["requirements"]) for s in VALIDATION_STATES}
-            found["facts"] += [f"{plural(data['count'], 'exigence')} en release {release}",
-                               "validation : " + ", ".join(f"{n} {VALIDATION_STATES[s]}" for s, n in states.items()),
-                               f"releases lues : {', '.join(f'{r} ({n})' for r, n in data['release_counts'].items()) or 'aucune'}"]
+            # « 90 exigences en release A : 80 à qualifier, 4 qualifiées, 6 hors scope ».
+            found["facts"].append(f"{plural(data['count'], 'exigence')} en release {release} : "
+                                  + ", ".join(plural(n, *STATE_WORDS.get(s, (VALIDATION_STATES[s],)))
+                                              for s, n in states.items()))
             if not reqs:
                 p.append(problem(BLOCKING, f"aucune exigence en release {release}",
                                  f"renseigner la colonne Specification releases (la base est en release {release})"))
@@ -238,6 +259,11 @@ class FileCheck:
             resolved = [r for r in RequirementsDatabase._resolve(reqs, {**conflicts, "repeated": repeated}, None, True)
                         if r["id"] not in elsewhere]
             plan = RequirementsDatabase.merge(list(tomes[target].values()) if target in tomes else None, resolved, mode)
+            # Les différences avec le tome, comme la fenêtre d'import les montre (un tome qui a déjà des exigences, un
+            # fichier qui n'est pas refusé pour des exigences d'un autre tome).
+            if target in tomes and not conflicts["duplicates"]:
+                found["diff"] = RequirementsDatabase.diff_of(list(tomes[target].values()), resolved, mode)
+                found["diff_tome"] = target
             added, removed, changes = plan["added"], plan["removed"], plan["updated"]
             changes = {i: [f for f in fields if f in FIELD_LABELS] for i, fields in changes.items()}
             changes = {i: fields for i, fields in changes.items() if fields}
@@ -245,11 +271,11 @@ class FileCheck:
             found["reference_changes"] = {f: sum(f in fields for fields in changes.values()) for f, _ in REFERENCE_FIELDS}
             found["tomes"] = sorted(touched)
             found["tome"] = ", ".join(found["tomes"]) or "aucun (exigences nouvelles)"
-            found["facts"].append(f"par rapport à la base : {len(added)} nouvelle(s), {len(changes)} modifiée(s), "
-                                  f"{unchanged} inchangée(s)" + (f", {len(removed)} retirée(s)" if mode == "replace" else ""))
+            found["facts"].append("par rapport à la base : " + ", ".join(
+                [plural(len(added), "nouvelle"), plural(len(changes), "modifiée"), plural(unchanged, "inchangée")]
+                + ([plural(len(removed), "retirée")] if mode == "replace" else [])))
             if touched:
-                found["facts"].append("tomes de la base concernés : "
-                                      + ", ".join(f"{t} ({len(ids)})" for t, ids in sorted(touched.items())))
+                found["facts"].append(concerned_tomes(touched))
             # Exigences hors release déjà dans la base : ce que l'import en fait.
             for k, group in enumerate(data["outside"]):
                 known = [r["id"] for r in group["requirements"] if r["id"] in before]
@@ -382,8 +408,7 @@ class FileCheck:
                                  "importer d'abord les exigences du tome, ou corriger les numéros"))
                 continue
             found["tome"] = tome
-            found["facts"].append("tomes de la base concernés : "
-                                  + ", ".join(f"{t} ({len(ids)})" for t, ids in sorted(touched.items())))
+            found["facts"].append(concerned_tomes(touched))
             # Les différences avec les exigences du tome, comme à l'import : chacune refuse le plan. Elles sont
             # regroupées par sorte (et par champ), avec les exigences et les emplacements de leurs lignes.
             # Toutes les exigences du tome et uniquement elles : une exigence d'un autre tome refuse toujours le plan.
@@ -557,11 +582,11 @@ class FileCheck:
                 tests.setdefault(i, set()).add(t)
             new = [i for i in tests if i not in asked]
             changed = [i for i in tests if i in asked and asked[i] != tests[i]]
-            found["facts"].append(f"par rapport aux STDHL de la base : {len(new)} exigence(s) nouvellement spécifiée(s), "
-                                  f"{len(changed)} au test modifié, {len(tests) - len(new) - len(changed)} inchangée(s)")
+            found["facts"].append(f"par rapport aux STDHL de la base : "
+                                  f"{plural(len(new), 'exigence nouvellement spécifiée', 'exigences nouvellement spécifiées')}, "
+                                  f"{len(changed)} au test modifié, {plural(len(tests) - len(new) - len(changed), 'inchangée')}")
             if touched:
-                found["facts"].append("tomes de la base concernés : "
-                                      + ", ".join(f"{t} ({len(ids)})" for t, ids in sorted(touched.items())))
+                found["facts"].append(concerned_tomes(touched))
             if new:
                 p.append(problem(INFO, f"{plural(len(new), 'exigence')} citée{'s' if len(new) > 1 else ''} par ce fichier "
                                        f"et par aucun STDHL déjà chargé : " + listed(new)))
@@ -800,6 +825,10 @@ class FileCheck:
                    "after": {m: self._tile_text(a["tiles"][k]) if k < len(a.get("tiles", [])) else "—"
                              for m, a in afters.items()}}
             row["changed"] = any(v != row["before"] for v in row["after"].values())
+            # Sens de chaque variation, pour la couleur de la valeur après import : « up » (hausse), « down » (baisse).
+            row["trend"] = {m: self._trend(b[k] if k < len(b) else None,
+                                           a["tiles"][k] if k < len(a.get("tiles", [])) else None)
+                            for m, a in afters.items()}
             # Une étape sans fichier (« à charger » dans la page) avant et après import : sa ligne est laissée de côté.
             if row["before"] == "—" and all(v == "—" for v in row["after"].values()):
                 continue
@@ -822,6 +851,7 @@ class FileCheck:
                 row: dict[str, Any] = {"label": label, "before": spread(self.requirements, field),
                        "after": {m: spread(q, field) for m, q in sources.items()}}
                 row["changed"] = any(v != row["before"] for v in row["after"].values())
+                row["trend"] = {}   # une répartition : pas de sens de variation
                 tiles.append(row)
         summary = {"files": len(results), "between": len(between) + sum(len(v) for v in (between_by_mode or {}).values())}
         changed = {f: sum((r.get("reference_changes") or {}).get(f, 0) for r in results) for f, _ in REFERENCE_FIELDS}
@@ -844,6 +874,18 @@ class FileCheck:
         return {"summary": summary, "file_name": f"verification-{FILE_NAMES[step]}-{stamp:%Y-%m-%d-%H%M}.html",
                 "html": self._html(step, results, between, tiles, hypothesis, stamp, list(modes or []),
                                    between_by_mode or {})}
+
+    @staticmethod
+    def _trend(before, after):
+        """Sens de la variation d'une tuile avant et après import : « up », « down » ou "" (inchangée, ou une étape sans
+        fichier d'un côté). Une étape de couverture se compare par son taux exact (exigences trouvées / attendues, sans
+        l'arrondi du pourcentage) : moins d'exigences attendues au même taux n'est pas une baisse. Une tuile sans
+        attendu (Exigences) se compare par sa valeur."""
+        if not before or not after or before.get("waiting") or after.get("waiting"):
+            return ""
+        measure = lambda t: (t["value"] / t["expected"] if t["expected"] else 1.0) if t.get("expected") is not None             else t["value"]
+        old, new = measure(before), measure(after)
+        return "up" if new > old else "down" if new < old else ""
 
     @staticmethod
     def _tile_text(tile):
@@ -877,13 +919,14 @@ h3 {{ font-size: 1rem; margin: 16px 0 6px; padding: 2px 0 2px 10px; color: #1c23
 table {{ border-collapse: collapse; width: 100%; margin: 8px 0 12px; }}
 th, td {{ border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }}
 th {{ background: var(--head); font-weight: 600; }}
-td.n {{ text-align: right; font-variant-numeric: tabular-nums; }}
+td.n {{ text-align: right; font-variant-numeric: tabular-nums; }} td.text {{ white-space: pre-line; }}
+td.old {{ color: var(--ko); text-decoration: line-through; }} td.new {{ color: var(--ok); }}
 .badge, .verdict {{ display: inline-block; border-radius: 10px; padding: 1px 8px; font-size: .85em; font-weight: 600;
   white-space: nowrap; }}
 .bloquant {{ background: var(--ko-bg); color: var(--ko); }} .regler {{ background: var(--warn-bg); color: var(--warn); }}
 .verifier {{ background: var(--info-bg); color: var(--info); }} .info {{ background: var(--ok-bg); color: var(--ok); }}
 .rejete {{ background: var(--rej-bg); color: var(--rej); }}
-tr.changed td {{ font-weight: 600; }} .facts {{ color: var(--muted); margin: 0 0 6px; }}
+tr.changed td {{ font-weight: 600; }} td.up {{ background: #d7f0df; }} td.down {{ background: #fde0c2; }} .facts {{ color: var(--muted); margin: 0 0 6px; }}
 .hint {{ color: var(--muted); font-size: .9em; }}
 @media print {{ body {{ margin: 0; max-width: none; }} h2 {{ break-after: avoid; }} tr {{ break-inside: avoid; }} }}
 </style></head><body>
@@ -909,9 +952,6 @@ rien n'a été importé</p>"""]
                        f'<td class="n">{r["counts"][BLOCKING]}</td><td class="n">{r["counts"][SETTLE]}</td>'
                        f'<td class="n">{r["counts"][REJECTED]}</td><td class="n">{r["counts"][CHECK]}</td></tr>')
         out.append("</tbody></table>")
-        if modes:
-            out.append('<p class="hint">Bloquants, À régler, Rejetés et À vérifier : les problèmes communs aux deux '
-                       "imports ; ceux d'un seul import sont détaillés fichier par fichier.</p>")
         if tiles:
             after_head = "".join(f"<th>Après import, s'il {e(MODE_SHORT[m])}</th>" for m in modes) or "<th>Après import</th>"
             out.append(f"<h2>Couverture avant et après import</h2><table><thead><tr><th>Étape</th><th>Avant</th>"
@@ -919,13 +959,10 @@ rien n'a été importé</p>"""]
             for t in tiles:
                 out.append(f'<tr class="{"changed" if t["changed"] else ""}"><td>{e(t["label"])}</td>'
                            f'<td class="n">{e(t["before"])}</td>'
-                           + "".join(f'<td class="n">{e(v)}</td>' for v in t["after"].values()) + "</tr>")
+                           # Après import : en vert une hausse, en orange une baisse.
+                           + "".join(f'<td class="n {t["trend"].get(m, "")}">{e(v)}</td>'
+                                     for m, v in t["after"].items()) + "</tr>")
             out.append("</tbody></table>")
-            if modes:
-                out += [f'<p class="hint">Calcul de la page Vérification, sans rien importer. S\'il '
-                        f'{e(MODE_SHORT[m])} : {e(hypothesis[m])}.</p>' for m in modes]
-            else:
-                out.append(f'<p class="hint">Calcul de la page Vérification, sans rien importer : {e(hypothesis)}.</p>')
         if between or any(between_by_mode.values()):
             out.append("<h2>Entre les fichiers</h2>")
             if between:
@@ -944,13 +981,48 @@ rien n'a été importé</p>"""]
                 out.append("<h3>Dans les deux cas</h3>")
             out.append(self._problem_table(r["problems"], e, badge) if r["problems"] else "<p>Aucun problème.</p>")
             for m, found in (r.get("by_mode") or {}).items():
-                out.append(f"<h3>{e(MODE_LABELS[m])}</h3>")
+                # Un import qui n'ajoute ni constat ni problème : rien à montrer pour lui.
                 extra = r.get("mode_facts", {}).get(m)
+                if not extra and not found:
+                    continue
+                out.append(f"<h3>{e(MODE_LABELS[m])}</h3>")
                 if extra:
                     out.append(f'<p class="facts">{e(" · ".join(extra))}</p>')
-                out.append(self._problem_table(found, e, badge) if found else "<p>Rien de plus.</p>")
+                if found:
+                    out.append(self._problem_table(found, e, badge))
+            out.append(self._diff_html(r, e))
         out.append("</body></html>")
         return "\n".join(out)
+
+    @staticmethod
+    def _diff_html(r, e):
+        """Les différences d'un fichier d'exigences avec son tome, comme dans la fenêtre d'import : exigences ajoutées,
+        modifiées (champ, avant, après) et retirées (seulement s'il écrase la base) ; "" sans tome existant."""
+        diffs = r.get("diffs") or {}
+        replace, complement = diffs.get("replace"), diffs.get("complement")
+        base = replace or complement
+        if not base:
+            return ""
+        removed = (replace or {}).get("removed", [])
+        rows = lambda reqs: "".join(f'<tr><td>{e(q["id"])}</td><td>{e(q.get("title", ""))}</td>'
+                                    f'<td>{e(", ".join(q.get("releases") or []))}</td></tr>' for q in reqs)
+        head = "<table><thead><tr><th>Exigence</th><th>Titre</th><th>Releases</th></tr></thead><tbody>"
+        out = [f"<h3>Différences avec le tome {e(r.get('diff_tome', ''))}</h3>",
+               f'<p class="facts">{plural(len(base["added"]), "exigence ajoutée", "exigences ajoutées")}, '
+               f'{plural(len(base["updated"]), "modifiée")} ; s\'il écrase la base, '
+               f'{plural(len(removed), "retirée")}.</p>']
+        if base["added"]:
+            out.append(f'<p><b>Exigences ajoutées ({len(base["added"])})</b></p>{head}{rows(base["added"])}</tbody></table>')
+        if base["updated"]:
+            lines = "".join(f'<tr><td>{e(u["id"]) if k == 0 else ""}</td><td>{e(DIFF_LABELS.get(c["field"], c["field"]))}</td>'
+                            f'<td class="old">{e(c["before"])}</td><td class="new">{e(c["after"])}</td></tr>'
+                            for u in base["updated"] for k, c in enumerate(u["changes"]))
+            out.append(f'<p><b>Exigences modifiées ({len(base["updated"])})</b></p><table><thead><tr><th>Exigence</th>'
+                       f'<th>Champ</th><th>Avant</th><th>Après</th></tr></thead><tbody>{lines}</tbody></table>')
+        if removed:
+            out.append(f'<p><b>Exigences retirées du tome, s\'il écrase la base ({len(removed)})</b></p>'
+                       f'{head}{rows(removed)}</tbody></table>')
+        return "".join(out)
 
     @staticmethod
     def _problem_table(problems, e, badge):
@@ -959,7 +1031,7 @@ rien n'a été importé</p>"""]
         rows = sorted(problems, key=lambda x: order[x["severity"]])
         with_place = any(x["place"] for x in rows)
         head = "<th>Criticité</th><th>Problème</th>" + ("<th>Emplacement</th>" if with_place else "") + "<th>Correction</th>"
-        body = "".join(f'<tr><td>{badge(x["severity"])}</td><td>{e(x["text"])}</td>'
+        body = "".join(f'<tr><td>{badge(x["severity"])}</td><td class="text">{e(x["text"])}</td>'
                        + (f'<td>{e(x["place"])}</td>' if with_place else "") + f'<td>{e(x["correction"])}</td></tr>'
                        for x in rows)
         return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"

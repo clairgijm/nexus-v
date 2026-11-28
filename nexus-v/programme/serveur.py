@@ -665,7 +665,9 @@ class Handler(SimpleHTTPRequestHandler):
         """Fichier rejeté à l'import : écrit son rapport de rejet (la vérification avant import, avec le motif du
         refus en tête ; le motif seul quand elle n'a pas pu être faite), puis renvoie l'erreur à la page."""
         name = query.get("name") or ""
-        reason = f'<p class="reject"><strong>Chargement rejeté</strong> : {html.escape(message)}</p>'
+        # Un motif de plusieurs lignes (erreurs de référence, une par ligne) garde ses sauts de ligne.
+        reason = (f'<p class="reject" style="white-space: pre-line"><strong>Chargement rejeté</strong> : '
+                  f'{html.escape(message)}</p>')
         report = (self.import_report(kind, name, content, query.get("platform") or "", query.get("sheet") or "")
                   if content else None)
         if report:

@@ -32,7 +32,7 @@ def check(c):
     page = result["html"]
     # Chaque problème est une ligne : un badge pour sa criticité, puis son texte.
     rows = [(html.unescape(sev), html.unescape(re.sub(r"<[^>]+>", " ", txt))) for sev, txt in
-            re.findall(r'<tr><td><span class="badge [^"]*">([^<]*)</span></td><td>(.*?)</td>', page, re.S)]
+            re.findall(r'<tr><td><span class="badge [^"]*">([^<]*)</span></td><td[^>]*>(.*?)</td>', page, re.S)]
     return rows, html.unescape(re.sub(r"<[^>]+>", " ", page)), None
 
 
