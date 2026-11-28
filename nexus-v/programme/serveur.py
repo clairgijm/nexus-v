@@ -337,14 +337,13 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/info":
             self.send_json(storage_info())
             return
-        # Rejets gardés par tome : la page met leurs chevrons au rouge.
-        elif path == "/api/rejects":
-            self.send_json(database.rejects())
+        elif path == "/api/reports/last":
+            # Le dernier rapport de chaque boîte de chargement (import ou rejet), pour son bouton « Rapport ».
+            self.send_json(database.last_reports())
             return
-        # Rapport du dernier rejet d'un type (?tome= : pour ce tome), ouvert depuis sa boîte ou son chevron.
+        # Rapport du dernier rejet d'un type, ouvert par le bouton Rapport de sa boîte.
         elif m := re.fullmatch(r"/api/rejects/(requirements|plans|stdhl|fiches|traceability)", path):
-            tome = (parse_qs(urlparse(self.path).query).get("tome") or [""])[0]
-            report = database.reject(m[1], tome or None)
+            report = database.reject(m[1])
             if report is None:
                 self.send_text_error(HTTPStatus.NOT_FOUND, "pas de rapport de rejet")
                 return
@@ -491,12 +490,10 @@ class Handler(SimpleHTTPRequestHandler):
                 choices = json.loads(content[:size]) if size else None
                 content = content[size:]
                 if url.path.endswith("/analyse"):
-                    # Avec le nom du fichier : le tome qu'il nomme, proposé dans la fenêtre d'import.
-                    self.send_json({**requirements.analyse(content, query.get("sheet") or None,
-                                                           (query.get("tome") or "").strip() or None,
-                                                           query.get("mode", "replace"),
-                                                           configuration, selected, choices),
-                                    "tome_name": requirements.tome_from_name(query.get("name"), configuration)})
+                    # Le tome n'est jamais deviné d'après le nom du fichier : l'utilisateur le choisit.
+                    self.send_json(requirements.analyse(content, query.get("sheet") or None,
+                                                        (query.get("tome") or "").strip() or None,
+                                                        query.get("mode", "replace"), configuration, selected, choices))
                     return
                 # Import : le fichier est enregistré et ses exigences écrites, les conflits étant réglés par les choix.
                 if not query.get("name") or not (query.get("tome") or "").strip():
@@ -511,7 +508,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if report:
                     database.save_report(summary["file_id"], report)
                 summary["report"] = bool(report)   # la page propose de l'ouvrir
-                database.remove_reject("requirements", query["tome"].strip())
+                database.remove_reject("requirements")
                 # Les exigences du tome ont changé : son plan d'acceptation est à recharger.
                 plans.mark_stale([summary["tome"]])
                 # Les STDHL et fiches ne gardent que des exigences de la base : relus, avec les changements faits à la
@@ -576,7 +573,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if report:
                     database.save_report(result["file_id"], report)
                 result["report"] = bool(report)   # la page propose de l'ouvrir
-                database.remove_reject(m[1], (query.get("tome") or "").strip())
+                database.remove_reject(m[1])
             except ValueError as e:
                 # Rejeté (analyse ou chargement) : son rapport de rejet est gardé.
                 self.reject(m[1], query, content, str(e))
@@ -669,21 +666,8 @@ class Handler(SimpleHTTPRequestHandler):
             report = (f'<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport d\'import — '
                       f'chargement rejeté</title></head><body style="font-family: sans-serif; margin: 24px">'
                       f'<h1>Rapport d\'import — chargement rejeté</h1><p>{html.escape(name)}</p>{reason}</body></html>')
-        # Le tome du fichier : celui choisi pour des exigences (sinon celui que nomme le nom du fichier), celui des
-        # exigences citées pour un plan ; le rejet est gardé pour ce tome (son chevron passe au rouge), et comme
-        # dernier rejet du type (sa boîte).
-        tome = (query.get("tome") or "").strip() if kind == "requirements" else ""
-        if not tome and kind == "requirements":
-            tome = requirements.tome_from_name(name, configuration) or ""
-        elif kind == "plans":
-            tome = plans.tome_of_content(content, configuration) if content else ""
-        if not tome:
-            # Rejeté avant le choix du tome (fichier illisible, par exemple) : le tome dont le nom figure dans le nom du
-            # fichier, comme mot entier (fct1 ne se confond pas avec fct10).
-            folded = fold(name)
-            found = [t for t in requirements.tomes() if re.search(rf"(?<![a-z0-9]){re.escape(fold(t))}(?![a-z0-9])", folded)]
-            tome = found[0] if len(found) == 1 else ""
-        database.save_reject(kind, tome, report)
+        # Gardé comme dernier rejet du type : le bouton Rapport de sa boîte l'ouvre.
+        database.save_reject(kind, report)
         self.send_text_error(HTTPStatus.BAD_REQUEST, message)
         return
 
@@ -696,22 +680,13 @@ class Handler(SimpleHTTPRequestHandler):
         # sont retirées d'abord pour dire ce qui a été retiré).
         group = database.group(file_id)
         removed = {"deleted": file_id, "group": group, "requirements_removed": {}}
-        # L'étape du fichier est à refaire pour ses tomes (tous pour un fichier sans tome) : leurs rejets de cette étape
-        # et des suivantes n'ont plus d'objet.
-        kinds = {"requirements": "requirements", "plan": "plans", "stdhl": "stdhl", "xml": "fiches",
-                 "traceability": "traceability"}
-        for i in group:
-            record = database.get(i)
-            if record and record["slot"] in kinds:
-                for tome in [record["tome"]] if record["tome"] else requirements.tomes():
-                    database.remove_reject(kinds[record["slot"]], tome)
         for i in group:
             for tome, n in requirements.remove_file(i).items():
                 removed["requirements_removed"][tome] = removed["requirements_removed"].get(tome, 0) + n
             database.remove(i)
         # Les exigences de ces tomes ont changé : leurs plans d'acceptation sont à recharger.
         plans.mark_stale(list(removed["requirements_removed"]))
-        # Les rejets d'un tome qui n'a plus d'exigences n'ont plus d'objet.
+        # Sans plus aucune exigence, les derniers rejets n'ont plus d'objet.
         database.prune_reports(requirements.tomes())
         return removed
 

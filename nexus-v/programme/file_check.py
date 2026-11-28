@@ -217,7 +217,7 @@ class FileCheck:
 
             # Ce que fait l'import, calculé par les fonctions de l'import sur la base en mémoire (rien n'est écrit). Le
             # fichier va dans un tome : celui de la base qui contient le plus de ses exigences (un nouveau tome quand il
-            # n'y en a aucun). Les choix sont faits comme l'utilisateur peut les faire : la première ligne d'un numéro
+            # n'y en a aucun ; le tome n'est jamais deviné d'après le nom du fichier). Les choix sont faits comme l'utilisateur peut les faire : la première ligne d'un numéro
             # répété, la version du fichier pour un numéro d'un autre tome.
             existing = [{**r, "tome": t} for t, rs in tomes.items() for r in rs.values()]
             before = {r["id"]: r for r in existing}
@@ -226,8 +226,7 @@ class FileCheck:
             for i in fresh + [r["id"] for r in outside]:
                 if i in before:
                     touched.setdefault(before[i]["tome"], []).append(i)
-            target = max(touched, key=lambda t: len(touched[t])) if touched else (
-                self.requirements.tome_from_name(name, self.config) or f"(nouveau : {name})")
+            target = max(touched, key=lambda t: len(touched[t])) if touched else "(nouveau tome)"
             conflicts = self.requirements.conflicts(reqs, target, mode, existing)
             choices = {"keep": {d["id"]: "new" for d in conflicts["duplicates"]}}
             # Les lignes d'un numéro répété : la première, telle qu'elle est lue.

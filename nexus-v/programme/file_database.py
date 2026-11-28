@@ -7,9 +7,9 @@ croissant à chaque chargement (jamais réutilisé, même après un retrait). Un
 
 Le rapport de l'import d'un fichier (le même que la vérification avant import) est gardé dans le sous-dossier
 « rapport » du dossier des fichiers, sous le nom « <n°>_rapport.html » ; il est supprimé avec le fichier. Un fichier
-rejeté à l'import laisse un rapport de rejet pour son type et son tome, « rejet_<type>_<tome>.html » (et
-« rejet_<type>.html », le dernier rejet du type), remplacé au rejet suivant et supprimé quand un fichier de ce type est
-chargé dans ce tome.
+rejeté à l'import laisse le rapport du dernier rejet de son type, « rejet_<type>.html », remplacé au rejet suivant et
+supprimé quand un fichier de ce type est chargé. Le bouton Rapport de chaque boîte de chargement ouvre le plus récent de
+ses rapports, d'import ou de rejet (last_reports).
 
 Le tome est celui d'un fichier d'exigences ou d'un plan, et pour un fichier STDHL ou de fiches celui choisi au
 chargement (None : tous les tomes). Le module lit aussi les documents Word (WordDocument), avec la seule bibliothèque
@@ -203,52 +203,55 @@ class FileDatabase:
         path = self.report_path(file_id)
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
-    def reject_path(self, kind, tome=None):
+    def reject_path(self, kind):
         """Chemin du rapport du dernier rejet d'un type de fichier (requirements, plans, stdhl, fiches,
-        traceability) pour un tome : <dossier des fichiers>/rapport/rejet_<type>_<tome>.html ; sans tome, le dernier
-        rejet du type, quel que soit le tome : rejet_<type>.html."""
-        # Le nom du tome sans caractère hors d'un nom de fichier (pas de barre oblique inverse dans une f-string :
-        # Python 3.9 la refuse).
-        suffix = "_" + re.sub(r"[^\w.-]", "_", tome) if tome else ""
-        return self.directory / "rapport" / f"rejet_{kind}{suffix}.html"
+        traceability) : <dossier des fichiers>/rapport/rejet_<type>.html."""
+        return self.directory / "rapport" / f"rejet_{kind}.html"
 
-    def save_reject(self, kind, tome, html):
-        """Écrit le rapport du rejet d'un fichier : comme dernier rejet de son type, et comme dernier rejet de son
-        tome pour ce type quand le tome est connu (chacun remplace le précédent)."""
-        for path in [self.reject_path(kind)] + ([self.reject_path(kind, tome)] if tome else []):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(html, encoding="utf-8")
+    def save_reject(self, kind, html):
+        """Écrit le rapport du rejet d'un fichier, comme dernier rejet de son type (il remplace le précédent)."""
+        path = self.reject_path(kind)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(html, encoding="utf-8")
 
-    def reject(self, kind, tome=None):
-        """Texte HTML du rapport du dernier rejet d'un type (pour un tome), ou None."""
-        path = self.reject_path(kind, tome)
-        return path.read_text(encoding="utf-8") if path.is_file() else None
+    # Boîtes de chargement de la page : leurs types de fichier (colonne source) et leurs types de rejet.
+    CARDS = {"requirements": (("requirements",), ("requirements",)), "plan": (("plan",), ("plans",)),
+             "stdhl": (("stdhl",), ("stdhl",)), "xml": (("xml", "traceability"), ("fiches", "traceability"))}
 
-    def rejects(self):
-        """Rejets gardés par tome : [{"kind", "tome"}] (les chevrons de ces tomes passent au rouge)."""
-        folder = self.directory / "rapport"
-        kinds = ("requirements", "plans", "stdhl", "fiches", "traceability")
-        found = []
-        for path in folder.glob("rejet_*_*.html") if folder.is_dir() else []:
-            kind, _, tome = path.stem[len("rejet_"):].partition("_")
-            if kind in kinds and tome:
-                found.append({"kind": kind, "tome": tome})
+    def last_reports(self):
+        """Le dernier rapport de chaque boîte de chargement : le plus récent des rapports d'import de ses fichiers et
+        de ses rapports de rejet. {boîte: {"url", "rejected", "name" (fichier importé, "" pour un rejet)}} ; une boîte
+        sans aucun rapport est absente."""
+        found = {}
+        records = self._records()
+        for card, (sources, kinds) in self.CARDS.items():
+            candidates = []
+            for r in records:
+                path = self.report_path(r["id"])
+                if r["slot"] in sources and path.is_file():
+                    candidates.append((path.stat().st_mtime, f"api/files/{r['id']}/rapport", False, r["name"]))
+            for kind in kinds:
+                path = self.reject_path(kind)
+                if path.is_file():
+                    candidates.append((path.stat().st_mtime, f"api/rejects/{kind}", True, ""))
+            if candidates:
+                _, url, rejected, name = max(candidates)
+                found[card] = {"url": url, "rejected": rejected, "name": name}
         return found
 
-    # Types de fichier dans l'ordre des étapes : un import réussi efface les rejets de son étape et des suivantes.
-    REJECT_ORDER = ("requirements", "plans", "stdhl", "fiches", "traceability")
+    def reject(self, kind):
+        """Texte HTML du rapport du dernier rejet d'un type, ou None."""
+        path = self.reject_path(kind)
+        return path.read_text(encoding="utf-8") if path.is_file() else None
 
-    def remove_reject(self, kind, tome=None):
-        """Un fichier de ce type vient d'être chargé dans le tome : ses rejets et ceux des étapes suivantes du tome,
-        à refaire de toute façon, sont retirés, ainsi que le dernier rejet du type."""
+    def remove_reject(self, kind):
+        """Un fichier de ce type vient d'être chargé : le dernier rejet du type n'a plus d'objet."""
         self.reject_path(kind).unlink(missing_ok=True)
-        if tome:
-            for later in self.REJECT_ORDER[self.REJECT_ORDER.index(kind):]:
-                self.reject_path(later, tome).unlink(missing_ok=True)
 
     def prune_reports(self, tomes):
-        """Retire les rapports devenus sans objet : ceux des fichiers qui ne sont plus dans la base, et les rejets
-        des tomes qui n'ont plus d'exigences (`tomes` : ceux qui en ont). Renvoie le nombre de rapports retirés."""
+        """Retire les rapports devenus sans objet : ceux des fichiers qui ne sont plus dans la base, les derniers
+        rejets quand il n'y a plus aucune exigence (`tomes` : les tomes qui en ont), et les anciens rejets par tome
+        (rejet_<type>_<tome>.html, plus utilisés). Renvoie le nombre de rapports retirés."""
         folder = self.directory / "rapport"
         if not folder.is_dir():
             return 0
@@ -260,9 +263,8 @@ class FileDatabase:
             stale = path.stem.endswith("_rapport") and number not in known
             if path.stem.startswith("rejet_"):
                 kind, _, tome = path.stem[len("rejet_"):].partition("_")
-                stale = bool(tome) and tome.casefold() not in kept
-                # Sans aucune exigence dans la base, les derniers rejets de chaque type partent aussi.
-                stale = stale or (not tome and not kept)
+                # Un ancien rejet par tome part ; sans aucune exigence dans la base, les derniers rejets aussi.
+                stale = bool(tome) or not kept
             if stale:
                 path.unlink(missing_ok=True)
                 gone += 1

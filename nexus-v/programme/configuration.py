@@ -30,7 +30,6 @@ Variables :
   show_moc_chart                  camembert « Exigences par MOC » montré sur la page d'accueil (réglé dans
                                   Configuration > MOC)
   requirement_regex               forme d'un numéro d'exigence
-  requirements_tome_regex         tome dans le nom d'un fichier d'exigences : proposé à l'import
   fiche_regex                     nom d'une fiche (test) dans un paragraphe d'un STDHL
   stdhl2_*                        STDHL de format 2 (un document, sans tableau STDHL) :
     stdhl2_test_regex             titre d'un test, groupe 1 = nom du test (« TEST-001 : ZOULOU »)
@@ -103,7 +102,6 @@ DEFAULT_CONFIG = {
     # Deux formes, regroupées pour que \b borne les deux : SSS_[T<n°>_]<fonctionnalités>_REQ_<n°> (la partie T<n°>_
     # facultative), et HQ1/2_WF_<n°>[_REQ_<n°>] (la barre oblique fait partie du nom).
     "requirement_regex": r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|HQ1/2_WF_\d+(?:_REQ_\d+)?)\b",
-    "requirements_tome_regex": r"(?i)^\d{4}-\d{2}-\d{2}[-_](.+?)(?:[-_]|\.xls)",
     # STDHL : fiche de test SYS_<type>_<fonctionnalités>_<n°> en début de paragraphe (éventuellement après une
     # numérotation), paragraphe TEST CASE, et nom du STDHL dans [date]_[texte]_STDHL_[Nom du STDHL]_rev[texte].docx.
     "fiche_regex": r"^\s*(?:[\d.]+\s+)?(SYS_[A-Za-z0-9-]+_[A-Za-z0-9_-]+?_\d+)(?![A-Za-z0-9_])",
@@ -190,7 +188,7 @@ SECTIONS = {
                                "qualified_color", "out_of_scope_color",
                                "storage_dir")},
     "requirements": {"folder": "requirements_folder",
-                     **{n: n for n in ("requirement_regex", "requirements_tome_regex", "release_separator_regex",
+                     **{n: n for n in ("requirement_regex", "release_separator_regex",
                                        "iadt_moc_rules",
                                        "headers_requirements")}},
     "plan": {"folder": "plan_folder",
@@ -213,9 +211,12 @@ FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "fiche
 TAG_VARIABLES = ("test_tag", "test_case_tag", "requirement_tag")
 
 # Variables qui contiennent une expression régulière.
-REGEX_VARIABLES = ("requirement_regex", "requirements_tome_regex", "fiche_regex",
+REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
                    "release_separator_regex", "code_separator_regex",
                    "delegation_separator_regex", "stdhl2_test_regex", "stdhl2_test_case_regex")
+
+# Variables retirées : ignorées à la lecture d'un ancien config.json, qui est réécrit sans elles.
+OBSOLETE_VARIABLES = ("requirements_tome_regex",)   # le tome n'est plus deviné d'après le nom du fichier
 
 # Variables gardées dans la base SQL (nexus_db.py) plutôt que dans le fichier JSON.
 REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")
@@ -362,7 +363,12 @@ class Configuration:
                     if name in SECTIONS:
                         for key, v in value.items():
                             var = SECTIONS[name].get(key, key)
+                            if var in OBSOLETE_VARIABLES:
+                                changed = True
+                                continue
                             self._values[var] = self._check(var, v)
+                    elif name in OBSOLETE_VARIABLES:
+                        changed = True
                     else:
                         self._values[name] = self._check(name, value)
             self._default_referential()

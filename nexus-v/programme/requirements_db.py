@@ -541,17 +541,6 @@ class RequirementsDatabase:
                 "tome_count": len([r for r in current["requirements"] if not r["deleted"]]) if current else 0,
                 "diff": self.diff(tome, resolved, mode, config) if current else None}
 
-    def tome_from_name(self, name, config):
-        """Tome nommé dans le nom d'un fichier d'exigences (configuration requirements_tome_regex) : un tome existant
-        (quelle que soit la casse), ou le nom trouvé pour un nouveau tome ; "" quand le nom ne correspond pas."""
-        # Le tome nommé dans le nom du fichier, écrit comme le tome existant si l'un correspond, quelle que soit la
-        # casse.
-        match = re.search(config.get("requirements_tome_regex"), name or "")
-        found = (match.group(match.lastindex or 0) if match else "").strip()
-        if not found:
-            return ""
-        return next((r["name"] for r in self.sql.query("SELECT name FROM list_tomes") if fold(r["name"]) == fold(found)), found)
-
     def import_file(self, files, content, name, tome, mode="replace", sheet=None, config=None, releases=None,
                     choices=None):
         """Importe un fichier d'exigences dans un tome : le fichier est enregistré (FileDatabase `files`), puis ses

@@ -13,7 +13,7 @@
     --state-none: #8a93a3; --state-requirements: #2563eb; --state-plan: #7c3aed; --state-stdhl: #c99a06;
     --state-fiches: #ea7a17; --state-done: #1d9a52; --state-gray: #c3c8d1; --state-reject: #e0251b;
     /* Chevrons des étapes de traçabilité : les mêmes quatre couleurs pour toutes les étapes. */
-    --chev-todo: #c3c8d1; --chev-doing: #e0a800; --chev-done: #1d9a52; --chev-reject: #e0251b;
+    --chev-todo: #c3c8d1; --chev-doing: #e0a800; --chev-done: #1d9a52;
     --check-bg: #e3edfb;   /* fond des loupes de vérification avant import */
     /* Lignes de la page Exigences selon leur validation : hors scope en orange, déjà qualifiée en vert. */
     --row-scope-bg: #fdebd6; --row-qualified-bg: #ddf3e4;
@@ -134,6 +134,13 @@
   .drop .step svg { width: 36px; height: 36px; color: var(--brand-dark); }
   .process .step-box svg { width: 18px; height: 18px; color: var(--brand-dark); }
   .drop.rejected .name { color: var(--ko); }
+  /* Lien vers le rapport du dernier chargement d'une boîte (rejet compris : sans tome, aucun chevron ne l'ouvre). */
+  .drop .drop-report { position: absolute; right: 10px; bottom: 8px; padding: 1px 8px; border: 1px solid var(--accent);
+                       border-radius: 6px; background: var(--surface); color: var(--accent); font-size: .75rem;
+                       cursor: pointer; }
+  .drop .drop-report:hover { background: var(--accent); color: var(--accent-text); }
+  .drop .drop-report.rejected { border-color: var(--ko); color: var(--ko); }
+  .drop .drop-report.rejected:hover { background: var(--ko); color: #fff; }
   .drop.loaded .name { color: var(--ok); }
   .drop.error .name { color: var(--ko); }
   .drop input { display: none; }
@@ -300,6 +307,10 @@
   select.tag option { background: var(--surface); color: var(--text); }
   .dialog-actions { margin: 0; }
   #diff-dialog, #conflict-dialog { width: 980px; }
+  /* Rapport de rejet, montré dès qu'un chargement est rejeté. */
+  #reject-dialog { width: min(1100px, 94vw); }
+  #reject-frame { width: 100%; height: 70vh; border: 1px solid var(--border); border-radius: 8px; background: #fff;
+                  margin: 8px 0 12px; }
   /* Traçabilité d'une exigence : trois colonnes (exigence, STDHL, test cases) et des traits entre leurs boîtes. */
   #trace-dialog { width: min(1300px, 96vw); max-height: 92vh; }
   #trace-body { overflow: auto; max-height: 74vh; margin: 8px 0 12px; }
@@ -867,8 +878,6 @@
       <div class="params">
         <label class="wide">Numéro d'exigence (aussi cherché dans les plans, STDHL et fiches)
           <input type="text" class="mono" data-var="requirement_regex" spellcheck="false"></label>
-        <label class="wide">Tome dans le nom d'un fichier d'exigences, proposé à l'import (par exemple <code>(?i)^\d{4}-\d{2}-\d{2}[-_](.+?)(?:[-_]|\.xls)</code>)
-          <input type="text" class="mono" data-var="requirements_tome_regex" spellcheck="false"></label>
         <label class="wide">Séparateur des releases d'une exigence
           <input type="text" class="mono" data-var="release_separator_regex" spellcheck="false"></label>
       </div>
@@ -1052,6 +1061,14 @@
     <button class="primary" id="conflict-ok">Continuer</button>
     <button id="conflict-cancel">Annuler</button>
     <span class="cfg-status ko" id="conflict-status"></span>
+  </div>
+</dialog>
+
+<dialog id="reject-dialog" aria-labelledby="reject-title">
+  <h2 id="reject-title">Import rejeté</h2>
+  <iframe id="reject-frame" title="Rapport de rejet"></iframe>
+  <div class="toolbar dialog-actions">
+    <button class="primary" id="reject-close">Fermer</button>
   </div>
 </dialog>
 
@@ -1269,7 +1286,7 @@ const serverStore = {
   getStdhl: () => request("api/stdhl").then(r => r.json()),
   getFiches: () => request("api/fiches").then(r => r.json()),
   getTraceability: () => request("api/traceability").then(r => r.json()),
-  getRejects: () => request("api/rejects").then(r => r.json()),
+  getLastReports: () => request("api/reports/last").then(r => r.json()),
   // Fichier d'exigences envoyé tel quel : le serveur le lit (RequirementsDatabase.analyse / import_file).
   analyseRequirements: (buffer, params, choices) => {
     const { body, size } = withChoices(buffer, choices);
@@ -1345,9 +1362,9 @@ const stepIcon = code => code === "PL" ? PLAN_ICON
   : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
 function renderTomeStates(states) {
   const steps = TOME_STEPS.filter(([, , , , key]) => !key || state.config?.[key]);
-  // Légende : quatre couleurs, les mêmes pour toutes les étapes.
+  // Légende : trois couleurs, les mêmes pour toutes les étapes (un rejet s'ouvre par le bouton Rapport de sa boîte).
   $("#tome-states-keys").innerHTML = states.length ? "<b>Étapes de traçabilité :</b>"
-    + [["todo", "à faire"], ["doing", "en cours"], ["done", "validé"], ["reject", "rejeté"]].map(([c, text]) =>
+    + [["todo", "à faire"], ["doing", "incomplet"], ["done", "terminé"]].map(([c, text]) =>
       `<span><i style="background: var(--chev-${c})"></i>${escapeHtml(text)}</span>`).join("") : "";
   // Dernier fichier d'une étape qui s'applique au tome (son tome, ou aucun pour un STDHL ou des fiches) et qui a un
   // rapport.
@@ -1356,21 +1373,13 @@ function renderTomeStates(states) {
     .sort((a, b) => b.id - a.id)[0];
   $("#tome-states").innerHTML = states.map(({ tome, has_requirements: loaded, done: validated }) => {
     const chevrons = steps.map(([code, step, slot, name, , kinds]) => {
-      // Dernier import de l'étape rejeté pour ce tome : rouge, et le chevron ouvre le rapport de rejet.
-      const reject = (state.rejects ?? []).find(x => kinds.includes(x.kind) && x.tome.toLowerCase() === tome.toLowerCase());
-      if (reject) {
-        const title = `${name} : rejeté — cliquer pour le rapport`;
-        return `<button type="button" class="chev" style="--chev: var(--chev-reject)"
-          data-open="api/rejects/${reject.kind}?tome=${encodeURIComponent(tome)}" title="${escapeHtml(title)}"
-          aria-label="${escapeHtml(title)}">${stepIcon(code)}</button>`;
-      }
       // Validé (vert) : toutes les exigences attendues du tome ont franchi l'étape ; les exigences, dès qu'il en a.
       const done = step === "requirements" ? loaded : validated.includes(step);
       // En cours (jaune) : l'étape n'est pas validée, mais un fichier de l'étape s'applique déjà au tome.
       const file = loaded ? reportOf(slot, tome) : null;
       const status = done ? "done" : file ? "doing" : "todo";
-      const title = `${name} : ${done ? (file ? `validé — rapport de ${file.name}` : "validé")
-        : file ? `en cours, pas encore complète — rapport de ${file.name}` : "à faire"}`;
+      const title = `${name} : ${done ? (file ? `terminé — rapport de ${file.name}` : "terminé")
+        : file ? `incomplet — rapport de ${file.name}` : "à faire"}`;
       return `<button type="button" class="chev" style="--chev: var(--chev-${status})"
         ${status === "todo" ? "disabled" : file ? `data-open="api/files/${file.id}/rapport"` : ""}
         title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${stepIcon(code)}</button>`;
@@ -1605,7 +1614,7 @@ function exportReport() {
 // tome appartiennent les exigences : un tome existant ou un nouveau, ajouté alors à la configuration.
 // Quand le tome a déjà des exigences, demande si le fichier les complète ou les remplace.
 // Résout en { sheet, tome, mode }, ou null en cas d'annulation.
-function chooseImport(fileName, sheetNames, tomeName = "") {
+function chooseImport(fileName, sheetNames) {
   const $importStatus = $("#import-status");
   const $importNewTomeChoice = $("#import-new-tome-choice");
   const $importNewTome = $("#import-new-tome");
@@ -1617,13 +1626,12 @@ function chooseImport(fileName, sheetNames, tomeName = "") {
     $("#import-sheets").innerHTML = sheetNames.map((n, i) => `<label class="release-row">
         <input type="radio" name="import-sheet" value="${escapeHtml(n)}" ${i === 0 ? "checked" : ""}><strong>${escapeHtml(n)}</strong></label>`).join("");
     const tomes = state.config.tomes ?? [];
-    // Le tome nommé dans le nom du fichier (trouvé par le serveur) est coché ; un nouveau est écrit dans le champ du
-    // nouveau tome.
-    const named = tomes.find(t => fold(t) === fold(tomeName));
+    // Le tome est choisi par l'utilisateur, jamais deviné d'après le nom du fichier : aucun tome coché, le champ du
+    // nouveau tome vide (choisi d'avance seulement quand il n'existe encore aucun tome).
     $importTomes.innerHTML = tomes.map(t => `<label class="release-row">
-        <input type="radio" name="import-tome" value="${escapeHtml(t)}" ${t === named ? "checked" : ""}><strong>${escapeHtml(t)}</strong></label>`).join("");
-    $importNewTome.value = named ? "" : tomeName;
-    $importNewTomeChoice.checked = !named && (!tomes.length || !!tomeName);
+        <input type="radio" name="import-tome" value="${escapeHtml(t)}"><strong>${escapeHtml(t)}</strong></label>`).join("");
+    $importNewTome.value = "";
+    $importNewTomeChoice.checked = !tomes.length;
     $importStatus.textContent = "";
     let result = null;
     // Le complément ou le remplacement n'est demandé que lorsque le tome choisi a déjà des exigences.
@@ -1953,8 +1961,9 @@ function renderCards() {
     const error = slots.map(s => state.errors[s]).filter(Boolean).join(" ; ");
     card.classList.toggle("loaded", count > 0 && !error);
     card.classList.toggle("error", !!error);
-    // Seule la dernière opération (« import fct1 », « import rejeté »…) : les rapports s'ouvrent par les chevrons des
-    // tomes, le détail est dans les autres pages.
+    // Seule la dernière opération (« import fct1 », « import rejeté »…) ; le bouton Rapport ouvre le dernier rapport
+    // de la boîte, donné par le serveur (un fichier rejeté avant le choix de son tome n'a aucun chevron qui l'ouvrirait).
+    // Le détail est dans les autres pages.
     const last = prefs.lastLoad?.[slot];
     const { text = "", report = null, rejected = false, file = "" } = typeof last === "object" && last ? last : { text: last ?? "" };
     card.classList.toggle("rejected", !error && rejected);
@@ -1964,6 +1973,18 @@ function renderCards() {
     const name = card.querySelector(".name");
     name.textContent = shown;
     name.title = !error && file ? `${file} : ${shown}` : shown;   // le fichier et le message entier au survol
+    card.querySelector(".drop-report")?.remove();
+    const latest = state.lastReports?.[slot];
+    if (latest) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "drop-report" + (latest.rejected ? " rejected" : "");
+      button.dataset.open = latest.url;
+      button.textContent = "Rapport";
+      button.title = latest.rejected ? "Ouvrir le dernier rapport : rejet du dernier fichier chargé"
+        : `Ouvrir le dernier rapport : import de ${latest.name}`;
+      card.append(button);
+    }
   }
 }
 
@@ -2839,10 +2860,10 @@ async function refresh() {
   // nouvelle liste des fichiers (après la suppression des fiches, elle se coche de nouveau).
   if (state.draft) renderProcess();
   try {
-    [state.plansDb, state.stdhlDb, state.fichesDb, state.traceDb, state.rejects] =
-      // Les contenus, et les rejets gardés par tome, sont demandés en même temps.
+    [state.plansDb, state.stdhlDb, state.fichesDb, state.traceDb, state.lastReports] =
+      // Les contenus et le dernier rapport de chaque boîte sont demandés en même temps.
       await Promise.all([store.getPlans(), store.getStdhl(), store.getFiches(), store.getTraceability(),
-                         store.getRejects()]);
+                         store.getLastReports()]);
   }
   catch (e) { showMessage("Base indisponible : " + (e.message || e)); }
 
@@ -2918,7 +2939,7 @@ async function loadFiles(slot, files) {
         // serveur analyse à nouveau le fichier avec tous les choix faits jusque-là (`choices`), pour que la fenêtre
         // suivante montre le résultat.
         const first = await store.analyseRequirements(buffer, { name: file.name });
-        const extra = await chooseImport(file.name, first.sheets, first.tome_name ?? "");
+        const extra = await chooseImport(file.name, first.sheets);
         if (!extra) { errors.push(`${file.name} — import annulé`); continue; }
         const params = { sheet: extra.sheet ?? "", tome: extra.tome, mode: extra.mode };
         // Seules les exigences de la release de la base sont importées (le serveur les filtre).
@@ -2984,8 +3005,11 @@ async function loadFiles(slot, files) {
     } catch (e) {
       // Rejeté par le serveur : la boîte le dit, avec le rapport de rejet de ce type de fichier ; une autre erreur
       // (serveur injoignable) reste un message.
-      if (e.status === 400) setLastLoad(slot, slot === "plan" ? "plan rejeté" : "import rejeté",
-                                        `api/rejects/${REJECT_KIND[slot]}`, true, file.name);
+      if (e.status === 400) {
+        setLastLoad(slot, slot === "plan" ? "plan rejeté" : "import rejeté",
+                    `api/rejects/${REJECT_KIND[slot]}`, true, file.name);
+        await showReject(file.name, `api/rejects/${REJECT_KIND[slot]}`);   // le rapport, sans avoir à cliquer
+      }
       else errors.push(`${file.name} — ${e.message || e}`);
     }
   }
@@ -2994,6 +3018,16 @@ async function loadFiles(slot, files) {
   state.errors[slot] = errors.join(" ; ");
   await refresh();
 }
+
+// Montre le rapport du rejet d'un fichier, aussitôt, dans une fenêtre de la page ; attend qu'elle soit fermée (le
+// rejet suivant remplace ce rapport).
+async function showReject(fileName, url) {
+  $("#reject-title").textContent = `Import rejeté : ${fileName}`;
+  $("#reject-frame").src = `${url}?t=${Date.now()}`;   // jamais la version gardée en cache d'un rejet précédent
+  $("#reject-dialog").showModal();
+  await new Promise(r => $("#reject-dialog").addEventListener("close", r, { once: true }));
+}
+$("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
 
 // Ouvre le rapport de l'import d'un fichier dans une nouvelle fenêtre.
 function openReport(id) {
@@ -3115,7 +3149,8 @@ for (const card of document.querySelectorAll(".drop")) {
   // L'icône de l'étape, sous le type de fichier ; les rapports s'ouvrent par les chevrons des tomes.
   card.querySelector(".step").insertAdjacentHTML("beforeend", stepIcon(SLOT_STEP[slot]));
   const take = files => [...files].slice(0, MULTI_SLOTS.has(slot) ? undefined : 1);
-  card.addEventListener("click", () => input.click());
+  // Un clic sur la boîte choisit des fichiers, sauf sur son lien « rapport ».
+  card.addEventListener("click", e => { if (!e.target.closest("[data-open]")) input.click(); });
   // La boîte Fiches d'Essai : chaque fichier lu selon son format, XML (fiches) ou Excel (traçabilité des autres
   // plateformes).
   const load = async files => {
@@ -3148,7 +3183,7 @@ $("#files-table").addEventListener("click", e => {
 const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str", plan_folder: "str", stdhl_folder: "str",
                       fiches_folder: "str", traceability_folder: "str", requirement_regex: "str", release_separator_regex: "str",
                       code_separator_regex: "str", delegation_separator_regex: "str", fiche_regex: "str",
-                      requirements_tome_regex: "str", test_tag: "str", test_case_tag: "str",
+                      test_tag: "str", test_case_tag: "str",
                       requirement_tag: "str", server_port: "int", chart_max_parts: "int", chart_max_parts_platforms: "int",
                       open_browser: "bool", system_platform: "str", stdhl2_test_regex: "str",
                       stdhl2_requirements_label: "str",
