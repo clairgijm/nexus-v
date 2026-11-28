@@ -19,6 +19,8 @@ sqlite3 fait partie de Python.
 """
 import colorsys
 import contextlib
+import json
+import os
 import random
 import re
 import sqlite3
@@ -131,8 +133,26 @@ def test_id(db, name):
     return db.execute("SELECT id FROM fe_tests WHERE name = ?", (name,)).fetchone()[0]
 
 
-# Migrations des bases d'une version plus ancienne : {version: fonction(connexion) -> version suivante}.
-MIGRATIONS = {}
+def migrate_1_0(db, schema, folder):
+    """1.0 -> 1.1 : les tables ne changent pas ; le réglage requirements_tome_regex (tome deviné d'après le nom d'un
+    fichier d'exigences, abandonné) est retiré du config.json du dossier de la base. Renvoie la nouvelle version."""
+    path = Path(folder) / CONFIG_NAME
+    if path.is_file():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        changed = data.pop("requirements_tome_regex", None) is not None
+        if isinstance(data.get("requirements"), dict):
+            changed = data["requirements"].pop("requirements_tome_regex", None) is not None or changed
+        if changed:
+            # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+    return "1.1"
+
+
+# Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
+# version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma.
+MIGRATIONS = {"1.0": migrate_1_0}
 
 
 class NexusDatabase:
@@ -167,7 +187,7 @@ class NexusDatabase:
             version = self.db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone() if stored else None
             version = version[0] if version else None
             while version in MIGRATIONS and version != self.version:
-                version = MIGRATIONS[version](self.db, schema)
+                version = MIGRATIONS[version](self.db, schema, self.path.parent)
             self.db.executescript(schema)
             self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             if version not in (None, self.version):
