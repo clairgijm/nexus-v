@@ -384,7 +384,7 @@ class RequirementsDatabase:
     @staticmethod
     def check_reference(requirements, config=None):
         """La référence de chaque exigence lue : un code IADT, un code MOC et une délégation, valeurs de la
-        configuration (écrites comme là-bas), la délégation obligatoire, le MOC parmi ceux que les règles IADT / MOC
+        configuration (écrites comme là-bas), tous les trois obligatoires, le MOC parmi ceux que les règles IADT / MOC
         attendent ; son champ validation fixé pour la release de la base d'après ses « Validation releases » (jamais
         une erreur). ValueError qui liste les lignes sinon. Une délégation vers une plateforme absente de la
         configuration n'est pas une erreur : renvoie ces nouvelles plateformes, {nom: [numéros]}."""
@@ -400,8 +400,8 @@ class RequirementsDatabase:
             for field in ("iadt", "moc", "delegation"):
                 value = r[field]
                 if not value:
-                    if field == "delegation":
-                        problems.append(f"ligne {r['row']} ({r['id']}) : délégation vide")
+                    # IADT, MOC et délégation sont obligatoires.
+                    problems.append(f"ligne {r['row']} ({r['id']}) : {names[field]} vide")
                     continue
                 match = next((k for k in known[field] if fold(k) == fold(value)), None)
                 if match:

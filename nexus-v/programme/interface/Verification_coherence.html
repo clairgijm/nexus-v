@@ -134,6 +134,11 @@
   .drop .step svg { width: 36px; height: 36px; color: var(--brand-dark); }
   .process .step-box svg { width: 18px; height: 18px; color: var(--brand-dark); }
   .drop.rejected .name { color: var(--ko); }
+  /* Icône d'information à côté du titre d'une boîte : la page des règles et des vérifications de ce type de fichier. */
+  .drop .kind-info { margin-left: 6px; padding: 0; border: none; background: none; color: var(--accent); cursor: pointer;
+                     vertical-align: -3px; line-height: 0; }
+  .drop .kind-info svg { width: 17px; height: 17px; }
+  .drop .kind-info:hover { filter: brightness(1.25); }
   /* Lien vers le rapport du dernier chargement d'une boîte (rejet compris : sans tome, aucun chevron ne l'ouvre). */
   .drop .drop-report { position: absolute; right: 10px; bottom: 8px; padding: 1px 8px; border: 1px solid var(--accent);
                        border-radius: 6px; background: var(--surface); color: var(--accent); font-size: .75rem;
@@ -574,7 +579,7 @@
     <section>
       <h2>1. Fichiers</h2>
       <div class="chain">
-        <div class="drop has-check" data-slot="requirements" data-check="requirements"><span class="drop-head"><span class="kind">Exigences</span><span class="step">Excel</span></span>
+        <div class="drop has-check" data-slot="requirements" data-check="requirements"><span class="drop-head"><span class="kind">Exigences<button type="button" class="kind-info" data-open="api/rules/requirements" title="Règles d'un fichier d'exigences et vérifications faites" aria-label="Règles d'un fichier d'exigences et vérifications faites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">Excel</span></span>
           <span class="name"></span><input type="file" accept=".xlsx,.xlsm,.xls" multiple></div>
         <div class="drop has-check" data-slot="plan" data-check="plans"><span class="drop-head"><span class="kind">Plan d'acceptation<small class="only-check">vérification seule</small></span><span class="step">Word</span></span>
           <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>

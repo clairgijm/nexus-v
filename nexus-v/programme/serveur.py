@@ -35,6 +35,7 @@ try:
     from file_database import FileDatabase
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase
+    from regles import requirements_rules_html
     from requirements_db import RequirementsDatabase
     from stdhl_db import StdhlDatabase
     from traceability_db import TraceabilityDatabase
@@ -336,6 +337,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return
         elif path == "/api/info":
             self.send_json(storage_info())
+            return
+        elif path == "/api/rules/requirements":
+            # Les règles d'un fichier d'exigences et les vérifications faites, d'après la configuration en cours.
+            self.send_body(requirements_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
         elif path == "/api/reports/last":
             # Le dernier rapport de chaque boîte de chargement (import ou rejet), pour son bouton « Rapport ».
