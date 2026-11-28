@@ -28,15 +28,16 @@ from urllib.parse import parse_qs, urlparse
 from nexus_db import random_platform_color
 
 try:
-    from configuration import FOLDER_VARIABLES, Configuration, fold, storage_path
+    from configuration import FOLDER_VARIABLES, Configuration, fold, plural, storage_path
     from faits_db import FaitsTechniquesDatabase
     from fiches_db import FichesDatabase
     from file_check import FileCheck
     from file_database import FileDatabase
+    import journal
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase
     from regles import requirements_rules_html
-    from requirements_db import RequirementsDatabase
+    from requirements_db import VALIDATION_STATES, RequirementsDatabase
     from stdhl_db import StdhlDatabase
     from traceability_db import TraceabilityDatabase
     from verification import Verification
@@ -64,6 +65,13 @@ INTERFACE_DIR = ROOT / "interface"
 INDEX_PAGE = "Verification_coherence.html"
 BASE_DIR = APP_DIR / BASE_FOLDER   # config.json, nexus-v-schema.sql, nexus-v.db : fixes, non choisis par l'utilisateur
 PIECE = 65536          # taille des morceaux d'une réponse, en octets
+# Libellés des types de fichier, pour le journal.
+KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai",
+               "traceability": "Fiches Excel"}
+FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validation", "iadt": "IADT", "moc": "MOC",
+               "delegation": "délégation"}
+SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "xml": "fiches d'essai",
+               "traceability": "fiches Excel"}
 
 # Variables globales, toutes créées par open_storage avant le démarrage du serveur (déclarées ici avec leur type).
 base_dir: Path                        # dossier des fichiers de NEXUS-V (--base pour les tests)
@@ -93,10 +101,14 @@ def open_storage(base):
     global base_dir, files_dir, database, configuration, requirements, plans, stdhl, fiches, traceability, verification, sql
     global file_check, faits
     base_dir = Path(base).resolve()
+    # Le journal des actions, à côté de la base.
+    journal.open_journal(base_dir)
     # Une base précédente (dossier des fichiers changé) est fermée avant l'ouverture de la nouvelle.
     if "sql" in globals():
         sql.close()
     sql = NexusDatabase(base_dir / DATABASE_NAME)
+    for old, new in sql.migrations:
+        journal.info("SERVEUR", f"base migrée de la version {old} à la version {new}")
     # L'ordre compte : les référentiels, puis les fichiers, puis ce qui y renvoie.
     configuration = Configuration(base_dir / CONFIG_NAME, database=sql)
     files_dir = storage_path(configuration, base_dir.parent)
@@ -313,13 +325,19 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as e:
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
+            journal.info("EXPORT", f"rapport de vérification exporté : {name}")
             self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            file_name=name)
             return
         elif path == "/api/backup":
             # Toute la base en SQL, enregistrée par le navigateur.
-            self.send_body(sql.dump().encode("utf-8"), "application/sql; charset=utf-8",
-                           file_name=time.strftime("nexus-v_%Y-%m-%d_%H-%M.sql"))
+            name = time.strftime("nexus-v_%Y-%m-%d_%H-%M.sql")
+            self.send_body(sql.dump().encode("utf-8"), "application/sql; charset=utf-8", file_name=name)
+            journal.info("EXPORT", f"sauvegarde de la base téléchargée : {name}")
+            return
+        elif path == "/api/journal":
+            # Le journal des actions, les entrées les plus récentes d'abord, pour la page Journal.
+            self.send_json(journal.read_entries())
             return
         elif path == "/api/tables":
             self.send_json(sql.table_list())
@@ -380,7 +398,10 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 data = json.loads(self.read_body() or b"{}")
                 # {path, copy} : le nouveau dossier des fichiers et si les fichiers y sont copiés.
+                old = files_dir
                 change_storage(data.get("path"), bool(data.get("copy")))
+                journal.info("CONFIG", f"dossier des fichiers importés : {old} → {files_dir}"
+                                       + (" (fichiers copiés)" if data.get("copy") else ""))
             except ValueError as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
@@ -388,7 +409,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if m := re.fullmatch(r"/api/tables/(\w+)", url.path):
             table = m[1]
-            self.change_table(lambda values: sql.insert_row(table, values))
+            self.change_table(lambda values: sql.insert_row(table, values), "ajout", table)
             return
         if url.path == "/api/files/delete":
             # Plusieurs fichiers à la fois : {ids: [numéros de fichier]} ; les numéros déjà partis sont laissés de côté.
@@ -405,9 +426,17 @@ class Handler(SimpleHTTPRequestHandler):
             # new_requirement, new_test}.
             try:
                 data = json.loads(self.read_body() or b"{}")
-                self.send_json(stdhl.edit(int(data.get("file_id") or 0), data.get("action"),
-                                          data.get("requirement"), data.get("test"),
-                                          data.get("new_requirement"), data.get("new_test")))
+                result = stdhl.edit(int(data.get("file_id") or 0), data.get("action"),
+                                    data.get("requirement"), data.get("test"),
+                                    data.get("new_requirement"), data.get("new_test"))
+                record = database.get(int(data.get("file_id") or 0)) or {}
+                line = f"{data.get('requirement')} / {data.get('test') or 'sans test'}"
+                what = {"add": f"ligne ajoutée : {line}", "delete": f"ligne supprimée : {line}",
+                        "restore": f"ligne rétablie : {line}",
+                        "update": f"ligne modifiée : {line} → {data.get('new_requirement')} / "
+                                  f"{data.get('new_test') or 'sans test'}"}.get(data.get("action"), line)
+                journal.info("STDHL", f"{record.get('name', data.get('file_id'))} : {what}")
+                self.send_json(result)
                 return
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
@@ -416,8 +445,12 @@ class Handler(SimpleHTTPRequestHandler):
             # Résultat d'un test case d'un fichier de fiches changé à la main : {file_id, test, test_case, result}.
             try:
                 data = json.loads(self.read_body() or b"{}")
-                fiches.set_result(int(data.get("file_id") or 0), data.get("test"), data.get("test_case"),
-                                  data.get("result"))
+                previous = fiches.set_result(int(data.get("file_id") or 0), data.get("test"), data.get("test_case"),
+                                             data.get("result"))
+                record = database.get(int(data.get("file_id") or 0)) or {}
+                journal.info("FICHE", f"{record.get('name', data.get('file_id'))} : {data.get('test')} / "
+                                      f"{data.get('test_case') or 'sans test case'} : résultat "
+                                      f"{', '.join(previous) or '(aucun)'} → {data.get('result')}")
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
@@ -427,7 +460,9 @@ class Handler(SimpleHTTPRequestHandler):
             # Nom d'un test changé dans la page STDHL : {old, new} ; chaque STDHL et chaque fiche qui le cite suit.
             try:
                 data = json.loads(self.read_body() or b"{}")
-                self.send_json({"name": sql.rename_test(data.get("old"), data.get("new"))})
+                name = sql.rename_test(data.get("old"), data.get("new"))
+                journal.info("STDHL", f"test renommé : {data.get('old')} → {name}")
+                self.send_json({"name": name})
                 return
             except ValueError as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
@@ -437,13 +472,32 @@ class Handler(SimpleHTTPRequestHandler):
             # {req_id, faits: [id]} ; un fait associé à une exigence ou retiré : {req_id, number, action: add|remove}.
             try:
                 data = json.loads(self.read_body() or b"{}")
+                known = {f["id"]: f for f in faits.to_dict()["faits"]}
                 if url.path == "/api/faits/edit":
+                    old = known.get(data.get("id")) or {}
                     result = {"id": faits.edit(data.get("action"), data.get("id"), data.get("number"), data.get("title"))}
+                    action = data.get("action")
+                    if action == "add":
+                        journal.info("FAIT", f"fait technique créé : {data.get('number')} — {data.get('title') or ''}")
+                    elif action == "delete":
+                        journal.info("FAIT", f"fait technique supprimé : {old.get('number')} — {old.get('title', '')}"
+                                             + (f" (associé à {', '.join(old['requirements'])})"
+                                                if old.get("requirements") else ""))
+                    else:
+                        lines = journal.changes({"numéro": old.get("number"), "titre": old.get("title")},
+                                                {"numéro": (data.get("number") or "").strip(),
+                                                 "titre": (data.get("title") or "").strip()})
+                        journal.info("FAIT", f"fait technique {old.get('number')} modifié"
+                                             + ("\n" + "\n".join(lines) if lines else " (aucun changement)"))
                 elif url.path == "/api/faits/link":
                     faits.link(data.get("req_id"), data.get("number"), data.get("action"))
+                    journal.info("FAIT", f"{data.get('number')} " + ("associé à" if data.get("action") == "add"
+                                                                       else "retiré de") + f" {data.get('req_id')}")
                     result = {"ok": True}
                 else:
                     faits.assign(data.get("req_id"), data.get("faits") or [])
+                    numbers = [known[i]["number"] for i in data.get("faits") or [] if i in known]
+                    journal.info("FAIT", f"faits techniques de {data.get('req_id')} : {journal.text_of(numbers)}")
                     result = {"ok": True}
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
@@ -457,8 +511,12 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(self.read_body() or b"{}")
                 if "faits" in data:   # contrôlés d'abord : une saisie refusée ne modifie rien
                     faits.checked(data.get("faits"))
-                req = requirements.edit(str(data.get("tome") or ""), data.get("action"), data.get("id"),
+                tome = str(data.get("tome") or "")
+                old = next((r for r in (requirements.get(tome) or {}).get("requirements", [])
+                            if r["id"] == data.get("id")), None)
+                req = requirements.edit(tome, data.get("action"), data.get("id"),
                                         data.get("requirement"), configuration)
+                self.journal_requirement(tome, data.get("action"), data.get("id"), old, req)
                 # Les faits techniques envoyés : ceux de l'exigence (son id ne change pas quand son numéro change).
                 if req is not None and data.get("action") in ("add", "update") and "faits" in data:
                     faits.assign(req["id"], data.get("faits") or [])
@@ -503,6 +561,9 @@ class Handler(SimpleHTTPRequestHandler):
                 # Import : le fichier est enregistré et ses exigences écrites, les conflits étant réglés par les choix.
                 if not query.get("name") or not (query.get("tome") or "").strip():
                     raise ValueError("paramètres name / tome manquants")
+                # Les différences avec le tome, calculées avant l'import, pour le journal.
+                diff = requirements.analyse(content, query.get("sheet") or None, query["tome"].strip(),
+                                            query.get("mode", "replace"), configuration, selected, choices).get("diff")
                 # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
                 report = self.import_report("requirements", query["name"], content, sheet=query.get("sheet") or "")
                 # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
@@ -522,6 +583,7 @@ class Handler(SimpleHTTPRequestHandler):
                 stdhl.restore_marks(stdhl_marks)
                 fiches.read_missing(database, configuration, again=True)
                 traceability.read_missing(database, configuration, again=True)
+                self.journal_import(query, summary, diff)
             except ValueError as e:
                 # Rejeté (analyse ou import) : son rapport de rejet est gardé.
                 self.reject("requirements", query, content, str(e))
@@ -579,6 +641,7 @@ class Handler(SimpleHTTPRequestHandler):
                     database.save_report(result["file_id"], report)
                 result["report"] = bool(report)   # la page propose de l'ouvrir
                 database.remove_reject(m[1])
+                self.journal_load(m[1], query["name"], result, extra)
             except ValueError as e:
                 # Rejeté (analyse ou chargement) : son rapport de rejet est gardé.
                 self.reject(m[1], query, content, str(e))
@@ -626,17 +689,29 @@ class Handler(SimpleHTTPRequestHandler):
                 return
         self.send_text_error(HTTPStatus.NOT_FOUND, "adresse inconnue")
 
-    def change_table(self, change):
+    def change_table(self, change, action, table, row_id=None):
         """Applique la modification d'une ligne de table (page Tables de la base), d'après les valeurs envoyées en
-        JSON."""
+        JSON, et la trace dans le journal avec les valeurs avant et après."""
+        row = lambda: (sql.query(f"SELECT * FROM {table} WHERE rowid = ?", (row_id,)) or [None])[0] \
+            if table in sql.tables and row_id is not None else None
         try:
-            change(json.loads(self.read_body() or b"{}"))
+            before = row()
+            values = json.loads(self.read_body() or b"{}")
+            change(values)
         except KeyError:
             self.send_text_error(HTTPStatus.NOT_FOUND, "table inconnue")
             return
         except ValueError as e:   # couvre aussi un JSON invalide
             self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
             return
+        if action == "ajout":
+            journal.info("TABLE", f"{table} : ligne ajoutée : " + journal.text_of(values))
+        elif action == "suppression":
+            journal.info("TABLE", f"{table} : ligne {row_id} supprimée : " + journal.text_of(dict(before or {})))
+        else:
+            lines = journal.changes(dict(before or {}), dict(row() or {}))
+            journal.info("TABLE", f"{table} : ligne {row_id} modifiée" + ("\n" + "\n".join(lines) if lines else
+                                                                            " (aucun changement)"))
         self.send_json({"ok": True})
 
     @staticmethod
@@ -678,6 +753,7 @@ class Handler(SimpleHTTPRequestHandler):
                       f'<h1>Rapport d\'import — chargement rejeté</h1><p>{html.escape(name)}</p>{reason}</body></html>')
         # Gardé comme dernier rejet du type : le bouton Rapport de sa boîte l'ouvre.
         database.save_reject(kind, report)
+        journal.refus("IMPORT", f"{KIND_LABELS.get(kind, kind)} {name} refusé : {message}")
         self.send_text_error(HTTPStatus.BAD_REQUEST, message)
         return
 
@@ -690,6 +766,7 @@ class Handler(SimpleHTTPRequestHandler):
         # sont retirées d'abord pour dire ce qui a été retiré).
         group = database.group(file_id)
         removed = {"deleted": file_id, "group": group, "requirements_removed": {}}
+        records = [database.get(i) or {} for i in group]
         for i in group:
             for tome, n in requirements.remove_file(i).items():
                 removed["requirements_removed"][tome] = removed["requirements_removed"].get(tome, 0) + n
@@ -698,7 +775,76 @@ class Handler(SimpleHTTPRequestHandler):
         plans.mark_stale(list(removed["requirements_removed"]))
         # Sans plus aucune exigence, les derniers rejets n'ont plus d'objet.
         database.prune_reports(requirements.tomes())
+        gone = removed["requirements_removed"]
+        journal.info("FICHIER", "supprimé : " + ", ".join(f"{r.get('name')} ({SLOT_LABELS.get(r.get('slot'), r.get('slot'))})"
+                                                          for r in records)
+                     + (" ; exigences retirées : " + ", ".join(f"{t} ({n})" for t, n in gone.items()) if gone else ""))
         return removed
+
+    @staticmethod
+    def journal_requirement(tome, action, old_id, old, req):
+        """Trace d'une exigence modifiée à la main : ajout (ses champs), modification (avant → après), suppression,
+        rétablissement."""
+        fields = lambda r: {"numéro": r.get("id"), "titre": r.get("title"), "releases": r.get("releases"),
+                            "IADT": r.get("iadt"), "MOC": r.get("moc"), "délégation": r.get("delegation"),
+                            "validation": VALIDATION_STATES.get(r.get("validation"), r.get("validation"))}
+        if action == "add" and req:
+            journal.info("EXIGENCE", f"{req['id']} ajoutée ({tome})\n"
+                                     + "\n".join(f"{k} : {journal.text_of(v)}" for k, v in fields(req).items()))
+        elif action == "update" and req:
+            lines = journal.changes(fields(old or {}), fields(req))
+            journal.info("EXIGENCE", f"{old_id} modifiée ({tome})" + ("\n" + "\n".join(lines) if lines
+                                                                       else " (aucun changement)"))
+        elif action == "delete":
+            journal.info("EXIGENCE", f"{old_id} supprimée ({tome})")
+        elif action == "restore":
+            journal.info("EXIGENCE", f"{old_id} rétablie ({tome})")
+
+    @staticmethod
+    def journal_import(query, summary, diff):
+        """Trace d'un fichier d'exigences importé : tome, mode, comptes, puis le détail des différences."""
+        mode = "nouveau tome" if summary.get("created") else {"replace": "remplacement",
+                                                               "complement": "complément"}.get(summary.get("mode"), "")
+        lines = [f"Exigences {query.get('name')} → {summary.get('tome')} ({mode}"
+                 + (f", feuille {query['sheet']}" if query.get("sheet") else "") + ") : "
+                 + f"{plural(summary.get('added', 0), 'ajoutée')}, {plural(summary.get('updated', 0), 'modifiée')}, "
+                   f"{plural(summary.get('removed', 0), 'retirée')}, "
+                   f"{plural(summary.get('total', 0), 'exigence')} dans le tome ; "
+                   f"{plural(summary.get('rejected', 0), 'ligne hors release rejetée', 'lignes hors release rejetées')}"]
+        if summary.get("rejected_numbers"):
+            lines.append("numéros hors format rejetés : " + journal.text_of(summary["rejected_numbers"]))
+        if summary.get("new_platforms"):
+            lines.append("nouvelles plateformes : " + journal.text_of(summary["new_platforms"]))
+        if summary.get("removed_files"):
+            lines.append("fichiers précédents du tome supprimés : " + journal.text_of(summary["removed_files"]))
+        if diff:
+            if diff.get("added"):
+                lines.append("ajoutées : " + ", ".join(r["id"] for r in diff["added"]))
+            for u in diff.get("updated", []):
+                lines += [f"{u['id']} : {FIELD_NAMES.get(c['field'], c['field'])} : {journal.text_of(c['before'])} → "
+                          f"{journal.text_of(c['after'])}" for c in u["changes"]]
+            if diff.get("removed"):
+                lines.append("retirées : " + ", ".join(r["id"] for r in diff["removed"]))
+        journal.info("IMPORT", "\n".join(lines))
+
+    @staticmethod
+    def journal_load(kind, name, result, extra):
+        """Trace d'un plan, d'un STDHL ou de fiches chargés."""
+        label = KIND_LABELS.get(kind, kind)
+        parts = []
+        if result.get("tome"):
+            parts.append(f"tome {result['tome']}")
+        if extra.get("platform"):
+            parts.append(f"plateforme {extra['platform']}")
+        for key, one, several in (("rows", "ligne", "lignes"), ("ids", "exigence", "exigences"),
+                                  ("ignored", "ignorée", "ignorées")):
+            if isinstance(result.get(key), int):
+                parts.append(plural(result[key], one, several))
+        if extra.get("decisions"):
+            parts.append(plural(len(extra["decisions"]), "décision", "décisions") + " sur les lignes à régler")
+        if result.get("replaced"):
+            parts.append("remplace " + journal.text_of(result["replaced"]))
+        journal.info("IMPORT", f"{label} {name} chargé" + (" : " + ", ".join(parts) if parts else ""))
 
     # noinspection PyPep8Naming
     def do_PUT(self):
@@ -706,7 +852,7 @@ class Handler(SimpleHTTPRequestHandler):
         if m := re.fullmatch(r"/api/tables/(\w+)/(-?\d+)", urlparse(self.path).path):
             # PUT /api/tables/<table>/<id> : une ligne modifiée dans la page Tables de la base.
             table, row_id = m[1], int(m[2])
-            self.change_table(lambda values: sql.update_row(table, row_id, values))
+            self.change_table(lambda values: sql.update_row(table, row_id, values), "modification", table, row_id)
             return
         if urlparse(self.path).path != "/api/config":
             self.send_text_error(HTTPStatus.NOT_FOUND, "adresse inconnue")
@@ -719,7 +865,12 @@ class Handler(SimpleHTTPRequestHandler):
                         "stdhl2_test_regex", "stdhl2_requirements_label", "stdhl2_test_case_regex")
             tags = ("requirement_regex", "test_tag", "test_case_tag", "requirement_tag")
             before = {name: configuration.get(name) for name in settings + tags}
+            snapshot = {k: v for k, v in configuration.to_dict().items() if k not in ("header_fields",)}
             result = configuration.update(json.loads(self.read_body() or b"{}"))
+            lines = journal.changes(snapshot, {k: v for k, v in configuration.to_dict().items()
+                                               if k not in ("header_fields",)})
+            if lines:
+                journal.info("CONFIG", "configuration modifiée\n" + "\n".join(lines))
             # Seuls les documents dont les réglages de lecture ont changé sont relus.
             changed = {name for name, value in before.items() if configuration.get(name) != value}
             if changed & set(settings):
@@ -748,7 +899,7 @@ class Handler(SimpleHTTPRequestHandler):
                     self.send_text_error(HTTPStatus.NOT_FOUND, "fichier introuvable")
                 return
             table, row_id = m[1], int(m[2])
-            self.change_table(lambda values: sql.delete_row(table, row_id))
+            self.change_table(lambda values: sql.delete_row(table, row_id), "suppression", table, row_id)
             return
         file_id = self.file_id()
         if file_id is None or database.get(file_id) is None:
@@ -761,6 +912,11 @@ class Server(ThreadingHTTPServer):
     """Un fil par requête : une connexion de navigateur laissée ouverte ne doit pas bloquer les autres ; la base a
     son verrou."""
     request_queue_size = 64
+
+    def handle_error(self, request, client_address):
+        """Une erreur inattendue pendant une requête : gardée dans le journal avec sa trace, puis affichée."""
+        journal.erreur("SERVEUR", f"erreur inattendue pendant une requête de {client_address[0]}")
+        super().handle_error(request, client_address)
     # Sous Windows, la réutilisation d'adresse laisserait deux serveurs partager un port, et écrire tour à tour dans la
     # même base.
     allow_reuse_address = sys.platform != "win32"
@@ -790,6 +946,8 @@ def main():
         sys.exit(f"Le port {port} est déjà utilisé : un serveur NEXUS-V tourne sans doute déjà. Fermer sa fenêtre, "
                  "ou choisir un autre port avec --port.")
     url = f"http://localhost:{port}/"
+    journal.info("SERVEUR", f"démarrage : base {base_dir} (schéma {sql.version}), fichiers importés {files_dir}, "
+                            f"port {port}, release {configuration.get('release') or '(non réglée)'}")
     print(f"NEXUS-V — {configuration.get('slogan')}\n"
           f"Interface : {url}\nBase : {base_dir}\nFichiers importés : {files_dir}\nCtrl+C pour arrêter.", flush=True)
     if configuration.get("open_browser") and not args.no_browser:
@@ -798,6 +956,7 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nArrêt du serveur.")
+        journal.info("SERVEUR", "arrêt")
 
 
 if __name__ == "__main__":

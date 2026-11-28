@@ -186,8 +186,10 @@ class NexusDatabase:
             stored = self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone()
             version = self.db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone() if stored else None
             version = version[0] if version else None
+            self.migrations = []   # [(version, version suivante)] faites à l'ouverture, pour le journal
             while version in MIGRATIONS and version != self.version:
-                version = MIGRATIONS[version](self.db, schema, self.path.parent)
+                previous, version = version, MIGRATIONS[version](self.db, schema, self.path.parent)
+                self.migrations.append((previous, version))
             self.db.executescript(schema)
             self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             if version not in (None, self.version):

@@ -318,10 +318,16 @@ class FichesDatabase:
 
     def set_result(self, file_id, test, test_case, result):
         """Change à la main le résultat (PASSED, FAILED, NOT_RUN) d'un test case d'un fichier de fiches, pour toutes
-        ses exigences. Gardé quand le fichier est relu. ValueError pour un résultat ou un test case inconnus."""
+        ses exigences. Gardé quand le fichier est relu. Renvoie les résultats qu'il avait (pour le journal).
+        ValueError pour un résultat ou un test case inconnus."""
         if result not in ("PASSED", "FAILED", "NOT_RUN"):
             raise ValueError(f"résultat inconnu : {result} (attendu : PASSED, FAILED ou NOT_RUN)")
+        where = ("FROM fiches_essai x JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
+                 "LEFT JOIN fe_test_case c ON c.id = x.test_case_id "
+                 "WHERE x.file_id = ? AND t.name = ? AND COALESCE(c.test_case, '') = ?")
+        params = (file_id, str(test or ""), str(test_case or ""))
         with self.sql.transaction() as db:
+            previous = sorted({r[0] for r in db.execute(f"SELECT x.result {where}", params)})
             changed = db.execute(
                 "UPDATE fiches_essai SET result = ? WHERE id IN (SELECT x.id FROM fiches_essai x "
                 "JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
@@ -330,6 +336,7 @@ class FichesDatabase:
                 (result, file_id, str(test or ""), str(test_case or ""))).rowcount
         if not changed:
             raise ValueError(f"test case introuvable dans ce fichier : {test} / {test_case or 'sans test case'}")
+        return previous
 
     def read_missing(self, files, config=None, again=False):
         """Lit et enregistre le contenu des fichiers de fiches qui n'ont encore aucune ligne, et de tous avec `again`

@@ -318,6 +318,17 @@
   #reject-dialog { width: min(1100px, 94vw); }
   #reject-frame { width: 100%; height: 70vh; border: 1px solid var(--border); border-radius: 8px; background: #fff;
                   margin: 8px 0 12px; }
+  /* Journal des actions : une ligne par entrée, le message sur plusieurs lignes au besoin. */
+  table.journal td { vertical-align: top; }
+  table.journal td.when { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+  table.journal td.jmsg { white-space: pre-line; color: var(--text); }
+  #journal-search { flex: 1 1 320px; max-width: 520px; padding: 6px 8px; }
+  #journal-category, #journal-level { width: auto; flex: 0 0 auto; }
+  table.journal .cat { font-family: Consolas, monospace; font-size: .8rem; }
+  .lvl { border-radius: 999px; padding: 1px 8px; font-size: .75rem; font-weight: 600; }
+  .lvl.INFO { background: var(--surface-2); color: var(--muted); }
+  .lvl.REFUS { background: var(--warn-bg); color: var(--warn); }
+  .lvl.ERREUR { background: var(--ko-bg); color: var(--ko); }
   /* Traçabilité d'une exigence : trois colonnes (exigence, STDHL, test cases) et des traits entre leurs boîtes. */
   #trace-dialog { width: min(1300px, 96vw); max-height: 92vh; }
   #trace-body { overflow: auto; max-height: 74vh; margin: 8px 0 12px; }
@@ -556,6 +567,10 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
   </button>
+  <button class="nav-item" data-tab="journal" title="Journal des actions" aria-label="Journal des actions">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M15 8h-5"/><path d="M15 12h-5"/></svg>
+  </button>
 </nav>
 <main>
   <header class="brand">
@@ -789,6 +804,25 @@
         <button class="small" id="files-delete-cancel" hidden>Annuler</button>
       </div>
       <div class="tablewrap"><table id="files-table"></table></div>
+    </section>
+  </div>
+
+  <div data-panel="journal" hidden>
+    <section>
+      <h2>Journal des actions</h2>
+      <p class="hint">Chaque action qui modifie quelque chose : imports et refus, fichiers supprimés, modifications à la
+        main, configuration, tables de la base, exports, démarrages et erreurs du serveur. Les plus récentes d'abord.
+        Fichier : <code id="journal-path"></code></p>
+      <div class="tome-toolbar">
+        <input type="search" id="journal-search" placeholder="Filtrer : texte, numéro d'exigence, fichier…"
+               aria-label="Filtrer le journal" spellcheck="false">
+        <select id="journal-category" aria-label="Catégorie"><option value="">Toutes les catégories</option></select>
+        <select id="journal-level" aria-label="Niveau"><option value="">Tous les niveaux</option>
+          <option>INFO</option><option>REFUS</option><option>ERREUR</option></select>
+        <button class="small" id="journal-refresh">Actualiser</button>
+        <span class="hint" id="journal-count"></span>
+      </div>
+      <div class="tablewrap"><table id="journal-table" class="journal"></table></div>
     </section>
   </div>
 
@@ -1299,6 +1333,7 @@ const serverStore = {
   getFiches: () => request("api/fiches").then(r => r.json()),
   getTraceability: () => request("api/traceability").then(r => r.json()),
   getLastReports: () => request("api/reports/last").then(r => r.json()),
+  getJournal: () => request("api/journal").then(r => r.json()),
   // Fichier d'exigences envoyé tel quel : le serveur le lit (RequirementsDatabase.analyse / import_file).
   analyseRequirements: (buffer, params, choices) => {
     const { body, size } = withChoices(buffer, choices);
@@ -3570,6 +3605,7 @@ for (const item of document.querySelectorAll(".nav-item")) {
     }
     document.querySelectorAll("[data-panel]").forEach(p => { p.hidden = p.dataset.panel !== item.dataset.tab; });
     if (item.dataset.tab === "tables") renderTables();
+    if (item.dataset.tab === "journal") loadJournal();
   });
 }
 $("#search").addEventListener("input", () => state.result && showResults());
@@ -3577,6 +3613,40 @@ $("#lost-filter").addEventListener("change", e => { state.lostStage = e.target.v
 $("#export").addEventListener("click", exportReport);
 const $storeWarning = $("#store-warning");
 $("#backup-sql").addEventListener("click", () => location.assign("api/backup"));
+
+// Journal des actions : lu sur le serveur à l'ouverture de la page (et par Actualiser), puis filtré ici.
+let journalEntries = [];
+async function loadJournal() {
+  try {
+    const data = await store.getJournal();
+    journalEntries = data.entries;
+    $("#journal-path").textContent = data.path;
+    const categories = [...new Set(journalEntries.map(x => x.category))].sort(byName);
+    const chosen = $("#journal-category").value;
+    $("#journal-category").innerHTML = `<option value="">Toutes les catégories</option>`
+      + categories.map(c => `<option ${c === chosen ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+    renderJournal(data.truncated);
+  } catch (e) {
+    $("#journal-table").innerHTML = `<tbody><tr><td class="cfg-status ko">Journal indisponible : ${escapeHtml(e.message || String(e))}</td></tr></tbody>`;
+  }
+}
+function renderJournal(truncated = false) {
+  const words = fold($("#journal-search").value).split(" ").filter(Boolean);
+  const category = $("#journal-category").value, level = $("#journal-level").value;
+  const shown = journalEntries.filter(x => (!category || x.category === category) && (!level || x.level === level)
+    && words.every(w => fold(`${x.date} ${x.category} ${x.message}`).includes(w)));
+  $("#journal-count").textContent = `${plural(shown.length, "entrée")}${shown.length < journalEntries.length
+    ? ` sur ${journalEntries.length}` : ""}${truncated ? " (les plus récentes)" : ""}`;
+  $("#journal-table").innerHTML = shown.length
+    ? `<thead><tr><th>Date</th><th>Niveau</th><th>Catégorie</th><th>Action</th></tr></thead><tbody>${shown.map(x =>
+        `<tr><td class="when">${escapeHtml(x.date)}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
+         <td class="cat">${escapeHtml(x.category)}</td><td class="jmsg">${escapeHtml(x.message)}</td></tr>`).join("")}</tbody>`
+    : `<tbody><tr><td class="hint">${journalEntries.length ? "Aucune entrée ne correspond au filtre." : "Le journal est vide."}</td></tr></tbody>`;
+}
+$("#journal-search").addEventListener("input", () => renderJournal());
+$("#journal-category").addEventListener("change", () => renderJournal());
+$("#journal-level").addEventListener("change", () => renderJournal());
+$("#journal-refresh").addEventListener("click", loadJournal);
 
 // Traçabilité d'une exigence (calculée par le serveur) : trois colonnes de boîtes, puis les traits entre elles,
 // d'après leur position une fois dessinées.
