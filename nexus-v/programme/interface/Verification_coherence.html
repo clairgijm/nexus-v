@@ -450,7 +450,9 @@
   .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
   .tile { background: var(--surface-2); border-radius: 8px; padding: 12px; }
   .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .chart-column { display: flex; flex-direction: column; gap: 12px; }   /* camemberts empilés (IADT et MOC) */
+  .chart-column { display: flex; flex-direction: column; gap: 12px; }   /* camemberts empilés */
+  /* MOC non utilisé (Paramètres généraux) : tout ce qui le concerne est masqué. */
+  body.no-moc .moc-col { display: none !important; }
   .chart { background: var(--surface-2); border-radius: 8px; padding: 12px; }
   .chart h3 { margin: 0 0 2px; font-size: .95rem; }
   /* Camembert en haut, légende dessous (en colonnes quand le camembert a beaucoup de parts). */
@@ -837,7 +839,7 @@
         <button class="subtab active" role="tab" aria-selected="true" data-config-tab="general">Paramètres généraux</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="platforms">Plateformes</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="iadt">IADT</button>
-        <button class="subtab" role="tab" aria-selected="false" data-config-tab="mocs">MOC</button>
+        <button class="subtab moc-col" role="tab" aria-selected="false" data-config-tab="mocs">MOC</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="tomes">Tomes</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="requirements">Exigences</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="plan">Plan d'acceptation</button>
@@ -868,6 +870,15 @@
         le bouton « Enregistrer la configuration ». Le STDHL ne peut plus être retenu une fois des fiches d'essai
         chargées.</p>
       <div class="process" id="cfg-process"></div>
+
+      <h3>MOC</h3>
+      <div class="params">
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="use_moc" id="cfg-use-moc"> MOC utilisé : la colonne MOC est lue dans les
+          fichiers d'exigences et les plans, le MOC est contrôlé (valeur connue, règles IADT / MOC) et montré. Décoché, la
+          colonne MOC n'est ni recherchée ni lue, et le MOC n'apparaît plus. Ne change que tant qu'aucune exigence n'est
+          chargée.</label>
+      </div>
 
       <h3>Exigences inconnues</h3>
       <div class="params">
@@ -922,11 +933,13 @@
         <label class="wide">Séparateur des releases d'une exigence
           <input type="text" class="mono" data-var="release_separator_regex" spellcheck="false"></label>
       </div>
+      <div class="moc-col">
       <h3>Règles IADT / MOC</h3>
       <p class="hint">Pour chaque IADT, les MOC attendus : le MOC d'une exigence doit être l'un d'eux. Les plans
         d'acceptation sont vérifiés avec les mêmes règles. Un IADT sans règle n'est pas contrôlé.</p>
       <div class="cfg-list" id="cfg-rules"></div>
       <button class="small" data-rule-add>Ajouter une règle</button>
+      </div>
       </div>
 
       <div data-config-pane="plan" hidden>
@@ -1916,11 +1929,11 @@ function confirmPlanRows(fileName, rows, slot = "plan") {
       Choisir la valeur attendue, ou ignorer la ligne ; une ligne ignorée est gardée barrée dans le plan (une exigence inconnue
       n'est pas gardée).` : "Ces numéros ne sont pas des exigences de la base, ou ne s'appliquent pas à la release du fichier : ils ne peuvent qu'être ignorés (ils ne sont pas enregistrés)."}
       <button class="small" data-plan-all="ignore">Tout ignorer</button></p>
-    <div class="tablewrap"><table><thead><tr><th>Exigence</th>${plan ? "<th>Dans le document</th><th>IADT</th><th>MOC</th><th>Délégation</th>" : ""}
+    <div class="tablewrap"><table><thead><tr><th>Exigence</th>${plan ? "<th>Dans le document</th><th>IADT</th><th class=\"moc-col\">MOC</th><th>Délégation</th>" : ""}
       <th>Problème</th><th>Choix</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="id">${escapeHtml(r.key)}</td>
       ${plan ? `<td class="hint">${r.places.map(([t, n]) => `tableau ${t}, ligne ${n}`).join("<br>")}</td>
-      <td>${escapeHtml(r.iadt)}</td><td>${escapeHtml(r.moc)}</td><td>${escapeHtml(r.delegation)}</td>` : ""}
+      <td>${escapeHtml(r.iadt)}</td><td class="moc-col">${escapeHtml(r.moc)}</td><td>${escapeHtml(r.delegation)}</td>` : ""}
       <td class="wrap">${r.issues.map(x => `<span class="badge ko">${escapeHtml(x)}</span>`).join(" ")}</td>
       <td><div class="plan-choice">${r.unknown ? "" : `<label class="check"><input type="radio" name="plan:${escapeHtml(r.key)}" value="accept">
           ${r.duplicate?.length ? "prendre celle de ce fichier" : "corriger"}${r.choose.length ? " avec" : ""}</label>
@@ -1983,6 +1996,18 @@ const selectedReleases = new Set();   // plus de sélection de releases : tout e
 const byName = (a, b) => a.localeCompare(b, "fr", { numeric: true });
 
 // La release ne change que tant qu'aucun fichier n'est chargé (le serveur le refuse aussi).
+// La case « MOC utilisé » : verrouillée dès qu'un fichier d'exigences est chargé ; le MOC enregistré (pas celui en
+// cours de saisie) masque ou montre ce qui le concerne.
+function applyMoc() {
+  const loaded = state.records.some(r => r.slot === "requirements");
+  const box = $("#cfg-use-moc");
+  if (box) {
+    box.disabled = loaded;
+    box.closest("label").title = loaded ? "Des exigences sont chargées : supprimer les fichiers d'exigences pour changer ce choix." : "";
+  }
+  document.body.classList.toggle("no-moc", state.config?.use_moc === false);
+}
+
 function lockRelease() {
   const $cfgRelease = $("#cfg-release");
   const loaded = state.records.length > 0;
@@ -2117,7 +2142,7 @@ function renderTomes() {
     `<option value="${escapeHtml(v)}" ${v === current ? "selected" : ""}>${escapeHtml(labels[v] ?? v)}</option>`).join("");
   const referenceCells = r => `
       <td><select data-field="iadt" aria-label="IADT">${choices(Object.keys(state.config.iadt ?? {}), r.iadt ?? "")}</select></td>
-      <td><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
+      <td class="moc-col"><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
       <td><select data-field="delegation" aria-label="Délégation">${choices(state.config.platforms ?? [], r.delegation ?? "")}</select></td>
       <td><select data-field="validation" aria-label="Validation">${choices(Object.keys(state.reqDb.validation_states ?? {}),
         r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select></td>`;
@@ -2142,7 +2167,7 @@ ${referenceCells(r)}
     return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" title="${title}"><td class="id"><button type="button"
         class="req-trace" data-req-trace title="Traçabilité de l'exigence : STDHL et test cases">${escapeHtml(r.id)}</button></td>
       <td class="wrap">${escapeHtml(r.title)}</td>
-      <td>${escapeHtml(r.iadt ?? "")}</td><td>${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
+      <td>${escapeHtml(r.iadt ?? "")}</td><td class="moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
       <td>${escapeHtml(validationLabel(r.validation))}</td>
       <td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
         type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
@@ -2159,7 +2184,7 @@ ${referenceCells(r)}
       <td class="actions">${actions}</td></tr>`;
   };
   $("#tome-table").innerHTML = tome
-    ? `<thead><tr><th>Exigence</th><th>Titre</th><th>IADT</th><th>MOC</th><th>Délégation</th><th>Validation</th><th>Faits techniques</th><th></th></tr></thead>` +
+    ? `<thead><tr><th>Exigence</th><th>Titre</th><th>IADT</th><th class="moc-col">MOC</th><th>Délégation</th><th>Validation</th><th>Faits techniques</th><th></th></tr></thead>` +
       `<tbody>${reqEdit?.id === null ? editRow({}) : ""}${tome.requirements.map(r =>
         reqEdit?.id === r.id ? editRow(r) : viewRow(r)).join("")}</tbody>`
     : "";
@@ -2918,6 +2943,7 @@ async function refresh() {
   try { state.records = await store.list(); }
   catch (e) { showMessage("Liste des fichiers indisponible : " + (e.message || e)); }
   lockRelease();   // la release ne change que tant qu'aucun fichier n'est chargé
+  applyMoc();      // de même pour le MOC utilisé, dès qu'une exigence est chargée
   // La case STDHL de la configuration est verrouillée tant que des fiches d'essai sont chargées : redessinée avec la
   // nouvelle liste des fichiers (après la suppression des fiches, elle se coche de nouveau).
   if (state.draft) renderProcess();
@@ -3251,7 +3277,7 @@ const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str",
                       stdhl2_requirements_label: "str",
                       stdhl2_test_case_regex: "str", plan_validation_to_qualify: "str",
                       plan_validation_qualified: "str", plan_validation_out_of_scope: "str", process_plan: "bool",
-                      process_stdhl: "bool", skip_unknown_req: "bool",
+                      process_stdhl: "bool", use_moc: "bool", skip_unknown_req: "bool",
                       show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str" };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
@@ -3393,6 +3419,7 @@ $("#cfg-process").addEventListener("click", e => {
 function renderConfig() {
   const d = state.draft;
   renderProcess();
+  applyMoc();
   const remove = (list, i) => `<button class="small" data-remove="${list}:${i}" title="Supprimer">✕</button>`;
   // Règles IADT / MOC : l'IADT choisi dans la liste des codes IADT, les MOC attendus cochés parmi les codes MOC.
   const iadtCodes = d.iadt.map(r => r[0].trim().toUpperCase()).filter(Boolean);
@@ -3668,7 +3695,7 @@ async function openTrace(reqId) {
     err: "failed", stale: "failed" }[s.status] ?? "not-run"}">${escapeHtml(s.label)}</span></div>`;
   const reqBox = `<div class="tr-node req" data-node="req"><div class="mono">${escapeHtml(r.id)}</div>
       <div>${escapeHtml(r.title ?? "")}</div>
-      <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}, MOC ${escapeHtml(r.moc || "—")},
+      <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}${state.config.use_moc === false ? "" : `, MOC ${escapeHtml(r.moc || "—")}`},
         délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb?.validation_states?.[r.validation] ?? r.validation ?? "")}</div>
       ${t.faits.length ? `<div class="hint">Faits techniques : ${t.faits.map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</div>` : ""}
       <div style="margin-top: 4px">${t.statuses.filter(s => s.stage !== "Plan d'acceptation").map(status).join("")}</div></div>`;

@@ -12,7 +12,7 @@ import html
 from typing import Any
 from datetime import datetime
 
-from configuration import fold, plural
+from configuration import fold, plural, uses_moc
 from file_database import FileDatabase
 from plans_db import COMPARED, PlansDatabase
 from requirements_db import VALIDATION_STATES, RequirementsDatabase
@@ -848,6 +848,8 @@ class FileCheck:
             sources = {m: q for m, (q, _, _) in (modes or {None: (requirements, plans, self.stdhl)}).items()}
             for field, label in (("iadt", "Exigences par IADT"), ("moc", "Exigences par MOC"),
                                  ("validation", "Exigences par validation")):
+                if field == "moc" and not uses_moc(self.config):   # MOC non utilisé : pas de répartition
+                    continue
                 row: dict[str, Any] = {"label": label, "before": spread(self.requirements, field),
                        "after": {m: spread(q, field) for m, q in sources.items()}}
                 row["changed"] = any(v != row["before"] for v in row["after"].values())
@@ -855,7 +857,8 @@ class FileCheck:
                 tiles.append(row)
         summary = {"files": len(results), "between": len(between) + sum(len(v) for v in (between_by_mode or {}).values())}
         changed = {f: sum((r.get("reference_changes") or {}).get(f, 0) for r in results) for f, _ in REFERENCE_FIELDS}
-        reference_text = ("Référence modifiée : " + ", ".join(f"{label} {changed[f]}" for f, label in REFERENCE_FIELDS)
+        fields = [(f, label) for f, label in REFERENCE_FIELDS if f != "moc" or uses_moc(self.config)]
+        reference_text = ("Référence modifiée : " + ", ".join(f"{label} {changed[f]}" for f, label in fields)
                           + ". " if any(changed.values()) else "")
         if modes:
             summary["text"] = (f"{plural(len(results), 'fichier vérifié', 'fichiers vérifiés')}. "

@@ -30,7 +30,7 @@ from typing import Any
 import openpyxl
 from openpyxl.styles import Font, PatternFill
 
-from configuration import fold, plural
+from configuration import fold, plural, uses_moc
 
 SOURCE_NAME = "Exigences"
 STAGE_PLAN, STAGE_STDHL, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Fiches d'Essai"
@@ -530,7 +530,6 @@ class Verification:
             charts.append(self._chart("Exigences par plateforme", "Toutes les exigences, par plateforme de délégation "
                                       "(fichier d'exigences).", split("delegation", list(self.config.get("platforms"))),
                                       by_platform=True))
-            # IADT et MOC : la même colonne de la page (« column »), l'un sous l'autre.
             # IADT : les exigences qualifiées et hors scope en parts à elles, comme les vues IADT des statistiques.
             to_qualify = [r for r in rows if r.get("validation") not in ENDED_PARTS]
             iadt_codes = list(self.config.get("iadt"))
@@ -540,11 +539,13 @@ class Verification:
                 "d'exigences), les hors scope.",
                 [(code, [r for r in to_qualify if r["iadt"] == code]) for code in iadt_codes] + self._ended_parts(rows),
                 colors="iadt", names=self.config.get("iadt")), "column": "reference"})
-            # Le camembert des MOC peut être masqué (Configuration > MOC, show_moc_chart).
-            if self.config.get("show_moc_chart"):
-                charts.append({**self._chart("Exigences par MOC", "Toutes les exigences, par MOC (fichier d'exigences).",
-                                             split("moc", list(self.config.get("mocs"))), colors="mocs",
-                                             names=self.config.get("mocs")), "column": "reference"})
+            # Le camembert des MOC peut être masqué (Configuration > MOC, show_moc_chart) ; sans MOC utilisé, il n'y en a
+            # pas.
+            if self.config.get("show_moc_chart") and uses_moc(self.config):
+                # Sa propre colonne, entre l'IADT et la couverture par les fiches.
+                charts.append(self._chart("Exigences par MOC", "Toutes les exigences, par MOC (fichier d'exigences).",
+                                          split("moc", list(self.config.get("mocs"))), colors="mocs",
+                                          names=self.config.get("mocs")))
         # Couverture par les fiches : couvertes (vert) ou non (rouge), les exigences qualifiées ou hors scope laissées
         # de côté. Une exigence est couverte par une fiche de la plateforme à laquelle elle est déléguée.
         tested = [r for r in rows if r["covered_by"] is not None]
@@ -600,15 +601,16 @@ class Verification:
                     60, max(12, *(len(str(row[col] if row[col] is not None else "")) + 2 for row in rows)))
 
         labels = result["status_labels"]
+        moc = uses_moc(self.config)   # sans MOC utilisé, pas de colonne MOC
         sheet("Traçabilité", [
-            ["Exigence", "Titre", "Tome", "Releases", "IADT", "MOC", "Délégation",
+            ["Exigence", "Titre", "Tome", "Releases", "IADT", *(["MOC"] if moc else []), "Délégation",
              *result["names"], "Perdue à l'étape", "Tests demandés (STDHL)", "Tests des fiches", "Tests manquants"],
-            *([r["id"], r["title"], r["tome"], ", ".join(r["releases"]), r["iadt"], r["moc"],
+            *([r["id"], r["title"], r["tome"], ", ".join(r["releases"]), r["iadt"], *([r["moc"]] if moc else []),
                r["delegation"], *(labels[s] for s in r["statuses"]), r["lost_at"], ", ".join(r["tests_asked"]),
                ", ".join(r["tests_found"]), ", ".join(r["tests_absent"])] for r in result["rows"])])
         # Cellules de statut colorées comme les badges de la page : vert OK, rouge manquant ou erreur, jaune document
         # non chargé.
-        first = 8   # première colonne des statuts
+        first = 8 if moc else 7   # première colonne des statuts
         for line, r in enumerate(result["rows"], 2):
             for k, status in enumerate(r["statuses"]):
                 if status in REPORT_COLOURS:

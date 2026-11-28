@@ -43,7 +43,7 @@ import re
 import openpyxl
 from typing import Any, Optional
 
-from configuration import DEFAULT_CONFIG, fold, match_header, plural
+from configuration import DEFAULT_CONFIG, fold, headers_in_use, match_header, plural, uses_moc
 
 MODES = ("replace", "complement")
 
@@ -324,7 +324,8 @@ class RequirementsDatabase:
         quand `sheet` n'est pas donnée.
         """
         get = config.get if config is not None else DEFAULT_CONFIG.get
-        headers = get("headers_requirements")
+        # Sans MOC utilisé, la colonne MOC n'est ni recherchée ni lue.
+        headers = headers_in_use(get("headers_requirements"), config)
         workbook = cls._open(content)
         try:
             names = workbook.sheetnames
@@ -397,7 +398,8 @@ class RequirementsDatabase:
             # « Validation releases » ne refuse jamais le fichier : elle donne seulement la validation dans la release
             # de la base.
             r["validation"] = RequirementsDatabase.validation_state(r.get("validation_releases", []), get("release"))
-            for field in ("iadt", "moc", "delegation"):
+            # Sans MOC utilisé, le MOC n'est pas contrôlé (la colonne n'est pas lue : il est vide).
+            for field in ("iadt", "moc", "delegation") if uses_moc(config) else ("iadt", "delegation"):
                 value = r[field]
                 if not value:
                     # IADT, MOC et délégation sont obligatoires.
@@ -417,7 +419,7 @@ class RequirementsDatabase:
                 else:
                     problems.append(f"ligne {r['row']} ({r['id']}) : {names[field]} « {value} » absent de la configuration")
             # Les règles IADT / MOC de la configuration : le MOC doit être l'un de ceux attendus pour l'IADT.
-            expected: list[str] = (get("iadt_moc_rules") or {}).get(r["iadt"]) or []
+            expected: list[str] = ((get("iadt_moc_rules") or {}).get(r["iadt"]) or []) if uses_moc(config) else []
             if expected and r["moc"] and r["moc"] in known["moc"] and r["moc"] not in expected:
                 problems.append(f"ligne {r['row']} ({r['id']}) : MOC « {r['moc']} » non attendu pour l'IADT "
                                 f"« {r['iadt']} » (attendu : {' ou '.join(expected)})")

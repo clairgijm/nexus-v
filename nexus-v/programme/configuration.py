@@ -50,6 +50,9 @@ Variables :
   requirement_tag                 la balise des exigences testées
                                   (pour fiche_regex : groupe 1 s'il y en a un, sinon toute la
                                   correspondance)
+  use_moc                         MOC utilisé (paramètres généraux) : non, la colonne MOC n'est ni recherchée ni
+                                  lue (exigences, plans) et le MOC n'est ni contrôlé ni montré ; ne change que tant
+                                  qu'aucune exigence n'est chargée
   process_plan, process_stdhl     processus retenu pour la release (paramètres généraux) : étapes Plan
                                   d'acceptation et STDHL vérifiées ou non ; le STDHL ne peut plus être retenu une fois
                                   des fiches chargées
@@ -135,6 +138,7 @@ DEFAULT_CONFIG = {
     # Processus retenu pour la release : les étapes Plan d'acceptation et STDHL sont facultatives (Exigences et Fiches
     # d'essai toujours là). Non retenues par défaut.
     "process_plan": False,
+    "use_moc": True,
     "process_stdhl": False,
     # Exigences inconnues : cochée, un numéro qui n'est pas une exigence de la base dans un fichier de fiches d'une
     # autre plateforme que celle de niveau système ne le refuse plus ; les données de ce numéro sont ignorées (un
@@ -182,7 +186,8 @@ HEADER_FIELDS = {
 # Une partie fait correspondre les noms écrits dans le fichier aux variables : dans une partie, un nom n'a pas besoin de
 # préfixe (« folder »).
 SECTIONS = {
-    "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "skip_unknown_req",
+    "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "use_moc",
+                               "skip_unknown_req",
                                "slogan", "server_port",
                                "open_browser", "chart_max_parts", "chart_max_parts_platforms", "show_moc_chart",
                                "qualified_color", "out_of_scope_color",
@@ -282,6 +287,18 @@ def match_header(cells, headers) -> tuple[dict[str, int], list[str]]:
         elif field not in ("check", ""):
             cols[field] = k
     return cols, missing
+
+
+def uses_moc(config=None) -> bool:
+    """Le MOC est utilisé (réglage use_moc ; oui sans configuration)."""
+    get = config.get if config is not None else DEFAULT_CONFIG.get
+    return bool(get("use_moc", True))
+
+
+def headers_in_use(headers, config=None):
+    """Les en-têtes attendus d'un tableau (texte -> champ), sans la colonne MOC quand le MOC n'est pas utilisé : elle
+    n'est alors ni recherchée ni lue."""
+    return headers if uses_moc(config) else {text: field for text, field in headers.items() if field != "moc"}
 
 
 def table_left_out(number, missing):
@@ -488,6 +505,12 @@ class Configuration:
         if "release" in clean and clean["release"] != self.get("release") and self.database is not None \
                 and self.database.scalar("SELECT COUNT(*) FROM files"):
             raise ValueError("la release ne peut changer que si aucun fichier n'est chargé : supprimer d'abord les fichiers")
+        # Le MOC utilisé ou non ne change que tant qu'aucune exigence n'est chargée : exigences et plans sont lus
+        # avec la même règle.
+        if "use_moc" in clean and clean["use_moc"] != self.get("use_moc") and self.database is not None \
+                and self.database.scalar("SELECT COUNT(*) FROM requirements"):
+            raise ValueError("le choix « MOC utilisé » ne peut changer que si aucune exigence n'est chargée : supprimer "
+                             "d'abord les fichiers d'exigences")
         # Le STDHL ne peut plus entrer dans le processus une fois des fiches d'essai chargées : elles n'ont pas été
         # vérifiées par rapport à lui.
         if clean.get("process_stdhl") and not self.get("process_stdhl") and self.database is not None \

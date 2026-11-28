@@ -266,8 +266,12 @@ class FileDatabase:
                 # Un ancien rejet par tome part ; sans aucune exigence dans la base, les derniers rejets aussi.
                 stale = bool(tome) or not kept
             if stale:
-                path.unlink(missing_ok=True)
-                gone += 1
+                # Un rapport verrouillé (ouvert ailleurs) reste : il partira au prochain ménage, le démarrage continue.
+                try:
+                    path.unlink(missing_ok=True)
+                    gone += 1
+                except OSError:
+                    pass
         return gone
 
     def list(self, slot=None) -> list[dict[str, Any]]:

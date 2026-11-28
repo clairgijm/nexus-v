@@ -8,6 +8,7 @@ import) : une règle changée dans ces modules se change aussi ici.
 import html
 from datetime import datetime
 
+from configuration import headers_in_use, uses_moc
 from requirements_db import QUALIFIED
 
 STYLE = """
@@ -45,7 +46,8 @@ def requirements_rules_html(config) -> str:
     badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
     get = config.get
     release = get("release") or "(non réglée)"
-    headers = get("headers_requirements") or {}
+    moc = uses_moc(config)   # sans MOC utilisé, ni colonne MOC, ni règle IADT / MOC
+    headers = headers_in_use(get("headers_requirements") or {}, config)
     by_field = {}
     for text, field in headers.items():
         by_field.setdefault(field, []).append(text)
@@ -93,15 +95,21 @@ la qualification de cette façon :
   <li>autre cas, l'exigence est considérée <em>hors scope</em>.</li>
   </ul>
   Seules les exigences à qualifier sont attendues dans les STDHL et les fiches d'essai.</li>
-<li><strong>IADT</strong> et <strong>MOC</strong> : obligatoire, les valeurs sont celles de la configuration
+""")
+    if moc:
+        out.append(f"""<li><strong>IADT</strong> et <strong>MOC</strong> : obligatoire, les valeurs sont celles de la configuration
   (IADT : {e(", ".join(iadt)) or "aucun"} ; MOC : {e(", ".join(mocs)) or "aucun"}). Une valeur nulle est rejetée.  Le MOC
   doit être l'un de ceux que les règles IADT / MOC attendent pour l'IADT (tableau ci-dessous).
   <table><thead><tr><th>IADT</th><th>MOC attendus</th></tr></thead><tbody>""")
-    out += [f"<tr><td>{e(k)}</td><td>{e(' ou '.join(v))}</td></tr>" for k, v in rules.items()]
-    if not rules:
-        out.append('<tr><td colspan="2">aucune règle : tout MOC de la configuration est accepté</td></tr>')
-    out.append(f"""</tbody></table></li>
-<li><strong>Délégation</strong> : obligatoire, une seule plateforme. Une plateforme absente de la configuration
+        out += [f"<tr><td>{e(k)}</td><td>{e(' ou '.join(v))}</td></tr>" for k, v in rules.items()]
+        if not rules:
+            out.append('<tr><td colspan="2">aucune règle : tout MOC de la configuration est accepté</td></tr>')
+        out.append("</tbody></table></li>")
+    else:
+        out.append(f"""<li><strong>IADT</strong> : obligatoire, les valeurs sont celles de la configuration
+  (IADT : {e(", ".join(iadt)) or "aucun"}). Une valeur nulle est rejetée. Le MOC n'est pas utilisé (Configuration &gt;
+  Paramètres généraux) : la colonne MOC n'est ni recherchée ni lue.</li>""")
+    out.append(f"""<li><strong>Délégation</strong> : obligatoire, une seule plateforme. Une plateforme absente de la configuration
   (aujourd'hui : {e(", ".join(platforms)) or "aucune"}) est ajoutée à l'import, et signalée. Les exigences déléguées à
   la plateforme de niveau système ({e(get("system_platform") or "non réglée")}) sont celles que les STDHL doivent
   citer.</li>
@@ -134,8 +142,11 @@ la qualification de cette façon :
         ("Bloquant", "En-tête non conforme : une colonne attendue manque en ligne 1.",
          "Mettre en ligne 1 les en-têtes attendus (tableau des colonnes)."),
         ("Bloquant", "Référence fausse : IADT ou MOC vide, absent de la configuration ou à plusieurs valeurs, MOC non "
-                     "attendu pour l'IADT, délégation vide ou à plusieurs plateformes (chaque ligne est citée).",
-         "Corriger les lignes citées, ou la configuration (référentiels, règles IADT / MOC)."),
+                     "attendu pour l'IADT, délégation vide ou à plusieurs plateformes (chaque ligne est citée)."
+         if moc else "Référence fausse : IADT vide, absent de la configuration ou à plusieurs valeurs, délégation vide "
+                     "ou à plusieurs plateformes (chaque ligne est citée).",
+         "Corriger les lignes citées, ou la configuration (référentiels, règles IADT / MOC)." if moc
+         else "Corriger les lignes citées, ou la configuration (référentiels)."),
         ("Bloquant", f"Aucune exigence en release {release}.",
          f"Vérifier la colonne « Specification releases » et la release de la base."),
         ("Bloquant", "Exigences de plusieurs tomes : une exigence du fichier est déjà dans un autre tome de la base.",
@@ -157,11 +168,11 @@ la qualification de cette façon :
         ("Information", "Classeur de plusieurs feuilles : la feuille vérifiée est nommée.",
          "À l'import, choisir la même feuille."),
         ("Information", "Exigences nouvelles (absentes de la base) ; exigences de la base modifiées (titre, release, "
-                        "IADT, MOC, délégation, validation), par champ.", "—"),
+                        + ("IADT, MOC, " if moc else "IADT, ") + "délégation, validation), par champ.", "—"),
     ]
     out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
-    out.append("""</tbody></table>
+    out.append(f"""</tbody></table>
 <p class="meta">Le rapport donne aussi la couverture avant et après l'import (plan d'acceptation, STDHL, fiches
-d'essai) et la répartition des exigences par IADT, MOC et validation.</p>
+d'essai) et la répartition des exigences par IADT, {"MOC " if moc else ""}et validation.</p>
 </body></html>""")
     return "".join(out)

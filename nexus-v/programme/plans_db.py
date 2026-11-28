@@ -21,7 +21,7 @@ code, pour que les deux ne divergent pas.
 import re
 from typing import Any, Optional
 
-from configuration import DEFAULT_CONFIG, fold, header_column, header_text, match_header, plural, table_left_out
+from configuration import DEFAULT_CONFIG, fold, header_column, header_text, headers_in_use, match_header, plural, table_left_out, uses_moc
 from file_database import WordDocument
 
 # Champs d'un tableau de plan (leurs textes d'en-tête attendus sont dans la configuration : headers_plan).
@@ -99,7 +99,8 @@ class PlansDatabase:
         """En-têtes attendus et format des numéros d'exigence, d'après une configuration (valeurs par défaut sans
         elle)."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
-        return get("headers_plan"), re.compile(get("requirement_regex"))
+        # Sans MOC utilisé, la colonne MOC n'est ni recherchée ni lue.
+        return headers_in_use(get("headers_plan"), config), re.compile(get("requirement_regex"))
 
     @staticmethod
     def _row(table, row, cells, regex, separator):
@@ -117,7 +118,8 @@ class PlansDatabase:
         ligne, ou None. Un tableau de plan est reconnu à l'en-tête de sa colonne exigence et d'au moins une autre
         colonne lue (configuration headers_plan) ; chaque en-tête attendu doit alors être là."""
         exigence = header_text(headers, "exigence")
-        others = [header_text(headers, field) for field in PLAN_COLUMNS if field != "exigence"]
+        # Les autres colonnes lues : sans MOC utilisé, la colonne MOC n'en fait pas partie.
+        others = [header_text(headers, field) for field in PLAN_COLUMNS if field != "exigence" and field in headers.values()]
         cells = grid[0] if grid else []
         if header_column(cells, exigence) is not None and any(header_column(cells, t) is not None for t in others):
             return match_header(cells, headers)
@@ -159,8 +161,9 @@ class PlansDatabase:
         headers, _ = cls._settings(config)
         data = cls.read_docx(content, config)
         if not data["rows"]:
-            raise ValueError(f"aucun tableau de plan trouvé (en-têtes « {header_text(headers, 'exigence')} », IADT, "
-                             "MOC, Délégation et Validation, voir Configuration > Plan d'acceptation)")
+            columns = "IADT, MOC, Délégation et Validation" if "moc" in headers.values() else "IADT, Délégation et Validation"
+            raise ValueError(f"aucun tableau de plan trouvé (en-têtes « {header_text(headers, 'exigence')} », {columns}, "
+                             "voir Configuration > Plan d'acceptation)")
         return data
 
     @staticmethod
@@ -216,6 +219,8 @@ class PlansDatabase:
                               "places": e["places"]})
                 continue
             for field, _ in COMPARED:
+                if field == "moc" and not uses_moc(config):   # le MOC n'est pas comparé
+                    continue
                 values = e[field]
                 if field == "validation":
                     states = [cls.validation_of(v, config) for v in values]

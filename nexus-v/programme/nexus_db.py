@@ -134,14 +134,19 @@ def test_id(db, name):
 
 
 def migrate_1_0(db, schema, folder):
-    """1.0 -> 1.1 : les tables ne changent pas ; le réglage requirements_tome_regex (tome deviné d'après le nom d'un
-    fichier d'exigences, abandonné) est retiré du config.json du dossier de la base. Renvoie la nouvelle version."""
+    """1.0 -> 1.1 : les tables ne changent pas ; dans le config.json du dossier de la base, le réglage
+    requirements_tome_regex (tome deviné d'après le nom d'un fichier d'exigences, abandonné) est retiré, et le réglage
+    use_moc (MOC utilisé) est ajouté, coché : rien ne change pour une base existante. Renvoie la nouvelle version."""
     path = Path(folder) / CONFIG_NAME
     if path.is_file():
         data = json.loads(path.read_text(encoding="utf-8"))
         changed = data.pop("requirements_tome_regex", None) is not None
         if isinstance(data.get("requirements"), dict):
             changed = data["requirements"].pop("requirements_tome_regex", None) is not None or changed
+        general = data.setdefault("general", {})
+        if isinstance(general, dict) and "use_moc" not in general:
+            general["use_moc"] = True
+            changed = True
         if changed:
             # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
             tmp = path.with_suffix(".tmp")
