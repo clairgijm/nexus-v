@@ -3403,7 +3403,9 @@ function renderProcess() {
   const d = state.draft;
   $("#cfg-process").innerHTML = PROCESS_STEPS.map(([key, name, code], i) => {
     const on = !key || !!d.vars[key];
-    const locked = key === "process_stdhl" && !on && fichesLoaded();
+    // Verrou d'après la configuration enregistrée, pas la saisie : un STDHL retenu puis décoché (non enregistré) peut
+    // être recoché ; seul un STDHL non retenu à l'enregistrement ne peut plus l'être une fois des fiches chargées.
+    const locked = key === "process_stdhl" && !on && !state.config?.process_stdhl && fichesLoaded();
     const title = !key ? "Toujours dans le processus" : locked ? "Des fiches d'essai sont déjà chargées : le STDHL ne peut plus être retenu"
       : on ? "Retenu : cliquer pour ne plus le retenir" : "Non retenu : cliquer pour le retenir";
     const box = key
