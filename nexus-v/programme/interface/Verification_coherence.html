@@ -449,7 +449,11 @@
   .verdict.ko { background: var(--ko-bg); color: var(--ko); }
   .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
   .tile { background: var(--surface-2); border-radius: 8px; padding: 12px; }
-  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  /* Tous les camemberts sur une ligne (le nombre de colonnes est fixé par la page) ; sur un écran étroit, ils passent à
+     la ligne. */
+  .charts { display: grid; grid-template-columns: repeat(var(--chart-columns, 4), minmax(0, 1fr)); gap: 12px;
+            margin-bottom: 16px; }
+  @media (max-width: 900px) { .charts { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
   .chart-column { display: flex; flex-direction: column; gap: 12px; }   /* camemberts empilés */
   /* MOC non utilisé (Paramètres généraux) : tout ce qui le concerne est masqué. */
   body.no-moc .moc-col { display: none !important; }
@@ -1521,6 +1525,7 @@ function showResults() {
   });
   $("#charts").innerHTML = columns.map(col => col.pies.length > 1
     ? `<div class="chart-column">${col.pies.join("")}</div>` : col.pies[0]).join("");
+  $("#charts").style.setProperty("--chart-columns", columns.length || 1);   // tous sur une ligne
   // Page Statistiques : couverture et état des tests de chaque plateforme, en barres.
   renderStats();
 
