@@ -37,6 +37,7 @@ Pour la page, les exigences sont données par tome (to_dict) :
                                           "file_id", "manual", "deleted"}, ...]}}}
 """
 import io
+import json
 import re
 
 import openpyxl
@@ -126,6 +127,23 @@ class RequirementsDatabase:
                 "validation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (r["id"], r["file_id"], tome_id, r["title"], *RequirementsDatabase._reference_ids(db, r),
                  r["validation"]))
+
+    @staticmethod
+    def keep_facts(db, tome, moved=()):
+        """Faits techniques des exigences que l'import va réécrire (celles du tome et les numéros pris à un autre
+        tome), par numéro : [(numéro, fait_id)]. restore_facts les rattache aux exigences réécrites."""
+        moved = list(moved)
+        return db.execute(
+            "SELECT q.req_id, x.fait_id FROM exi_ft x JOIN requirements q ON q.id = x.requirement_id "
+            f"WHERE q.tome_id = (SELECT id FROM list_tomes WHERE name = ?) OR q.req_id IN ({', '.join('?' * len(moved))})",
+            (tome, *moved)).fetchall()
+
+    @staticmethod
+    def restore_facts(db, facts):
+        """Rattache les faits techniques relevés par keep_facts aux exigences de même numéro ; ceux d'une exigence qui
+        n'est plus dans la base sont perdus."""
+        db.executemany("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id) "
+                       "SELECT id, ? FROM requirements WHERE req_id = ?", [(f, n) for n, f in facts])
 
     @staticmethod
     def _reference_ids(db, req):
@@ -239,11 +257,13 @@ class RequirementsDatabase:
         return self._shares(self._by_platform(), "delegation", lambda r: r["tome"], colors,
                             order=[r["name"] for r in self.sql.query("SELECT name FROM list_tomes ORDER BY id")])
 
-    def iadt_shares(self, iadt_codes, colors=None, group="delegation"):
+    def iadt_shares(self, iadt_codes, colors=None, group="delegation", qualified_color="", out_color=""):
         """IADT des exigences (non supprimées) de chaque plateforme de délégation (`group` « delegation ») ou de chaque
-        tome (« tome ») : une barre chacun, dans l'ordre du référentiel, une part par code IADT pour les exigences à
-        qualifier, puis les parts « Qualifiée » et « Hors scope » (champ validation), quel que soit leur IADT ;
-        `iadt_codes` : codes dans l'ordre de la configuration, `colors` : {code: couleur}."""
+        tome (« tome ») : une barre chacun, dans l'ordre du référentiel : la part « Qualifiée » en vert clair, en début
+        de barre, une part par code IADT pour les exigences à qualifier, puis la part « Hors scope » en gris foncé
+        (champ validation, la même couleur dans toutes les vues des statistiques), quel que soit leur IADT ;
+        `iadt_codes` : codes dans l'ordre de la configuration, `colors` : {code: couleur} ; `qualified_color`,
+        `out_color` : couleurs des parts Qualifiée et Hors scope (configuration, Configuration > IADT)."""
         qualified = VALIDATION_STATES["qualified"].capitalize()
         out = VALIDATION_STATES["out_of_scope"].capitalize()
         # Les exigences viennent dans l'ordre des tomes ; par plateforme, dans l'ordre des plateformes.
@@ -251,8 +271,8 @@ class RequirementsDatabase:
         ended = {"qualified": qualified, "out_of_scope": out}
         codes = list(iadt_codes) + sorted({r["iadt"] for r in rows if r["iadt"]} - set(iadt_codes))
         return self._shares(rows, group, lambda r: ended.get(r["validation"]) or r["iadt"],
-                            {**(colors or {}), qualified: "var(--ok)", out: "var(--muted)"},
-                            order=codes + [qualified, out])
+                            {**(colors or {}), qualified: qualified_color, out: out_color},
+                            order=[qualified] + codes + [out])
 
     def requirements(self, tomes=None) -> list[dict[str, Any]]:
         """Exigences des tomes donnés (tous par défaut), chacune avec sa clé « tome »."""
@@ -598,9 +618,11 @@ class RequirementsDatabase:
                 self.sql.ensure("tomes", [tome], db)
                 # Les numéros que l'utilisateur a pris à un autre tome le quittent avant l'écriture du tome (un numéro,
                 # un tome).
+                facts = self.keep_facts(db, tome, moved)
                 db.executemany("DELETE FROM requirements WHERE req_id = ? AND tome_id != (SELECT id FROM list_tomes WHERE name = ?)",
                                [(number, tome) for number in moved])
                 self._write_tome(db, tome, merged)
+                self.restore_facts(db, facts)
             return {"tome": tome, "mode": "replace" if current is None else mode, "created": current is None,
                     "added": len(plan["added"]), "updated": len(plan["updated"]), "removed": len(plan["removed"]),
                     "total": len(merged)}

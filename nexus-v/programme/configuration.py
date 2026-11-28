@@ -25,6 +25,8 @@ Variables :
   chart_max_parts                 parts au plus d'un camembert de la page Vérification, NOT RUN
                                   non compté (toujours montré) ; au-delà : « Autres »
   chart_max_parts_platforms       la même chose pour les camemberts à une part par plateforme
+  qualified_color,                couleurs (#rrggbb) des exigences qualifiées et hors scope dans les statistiques et
+  out_of_scope_color              les camemberts (réglées dans Configuration > IADT)
   show_moc_chart                  camembert « Exigences par MOC » montré sur la page d'accueil (réglé dans
                                   Configuration > MOC)
   requirement_regex               forme d'un numéro d'exigence
@@ -93,6 +95,10 @@ DEFAULT_CONFIG = {
     "open_browser": True,
     "chart_max_parts": 6,
     "chart_max_parts_platforms": 20,   # camemberts par plateforme : 20 plateformes au plus (hors parts réservées)
+    # Couleurs des exigences qualifiées et hors scope (champ validation) dans les statistiques et les camemberts,
+    # réglées dans Configuration > IADT (deux lignes fixes, pas des codes IADT).
+    "qualified_color": "#8fd4a4",
+    "out_of_scope_color": "#2f3540",
     "show_moc_chart": True,   # camembert « Exigences par MOC » montré sur la page d'accueil
     # Deux formes, regroupées pour que \b borne les deux : SSS_[T<n°>_]<fonctionnalités>_REQ_<n°> (la partie T<n°>_
     # facultative), et HQ1/2_WF_<n°>[_REQ_<n°>] (la barre oblique fait partie du nom).
@@ -181,6 +187,7 @@ SECTIONS = {
     "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "skip_unknown_req",
                                "slogan", "server_port",
                                "open_browser", "chart_max_parts", "chart_max_parts_platforms", "show_moc_chart",
+                               "qualified_color", "out_of_scope_color",
                                "storage_dir")},
     "requirements": {"folder": "requirements_folder",
                      **{n: n for n in ("requirement_regex", "requirements_tome_regex", "release_separator_regex",
@@ -628,6 +635,8 @@ class Configuration:
             value = value.upper()
             if value and not re.fullmatch(r"[^\s,;]+", value):
                 raise ValueError(f"nom de release invalide : « {value} »")
+        elif name in ("qualified_color", "out_of_scope_color") and not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            raise ValueError(f"{name} : couleur invalide « {value} » (attendu #rrggbb)")
         elif name in ("chart_max_parts", "chart_max_parts_platforms") and not 2 <= value <= 50:
             raise ValueError(f"{name} doit être compris entre 2 et 50")
         return copy.deepcopy(value)

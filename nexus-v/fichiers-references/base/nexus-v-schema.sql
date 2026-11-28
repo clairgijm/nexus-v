@@ -70,6 +70,23 @@ CREATE TABLE IF NOT EXISTS requirements (
 );
 CREATE INDEX IF NOT EXISTS requirements_file ON requirements (file_id);
 
+-- Faits techniques : saisis à la main (un numéro et un titre), jamais importés
+CREATE TABLE IF NOT EXISTS faits_techniques (
+    id INTEGER PRIMARY KEY,
+    number TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- Numéro du fait technique
+    title TEXT NOT NULL DEFAULT ''
+);
+
+-- Faits techniques associés aux exigences : une ligne par exigence et par fait. L'import d'un tome réécrit ses
+-- exigences (nouveaux id) : il garde leurs faits techniques, retrouvés par le numéro de l'exigence.
+CREATE TABLE IF NOT EXISTS exi_ft (
+    id INTEGER PRIMARY KEY,
+    requirement_id INTEGER NOT NULL REFERENCES requirements (id) ON DELETE CASCADE,
+    fait_id INTEGER NOT NULL REFERENCES faits_techniques (id) ON DELETE CASCADE,
+    UNIQUE (requirement_id, fait_id)
+);
+CREATE INDEX IF NOT EXISTS exi_ft_fait ON exi_ft (fait_id);
+
 -- Couverture des exigences par les STDHL : une ligne par exigence citée dans un STDHL (numéros absents de la base
 -- non enregistrés : anomalie du document)
 CREATE TABLE IF NOT EXISTS stdhl_exi (

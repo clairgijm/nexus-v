@@ -250,6 +250,13 @@ class FichesDatabase:
         de la base (du tome `tome_id` s'il est donné) sont enregistrées. Une ligne pointe toujours vers son test ;
         avec `by_case` (fiches XML), aussi vers son test case."""
         from nexus_db import test_id as test_of
+        # Les résultats déjà enregistrés pour ce fichier (lus, ou changés à la main dans la page) sont gardés quand il
+        # est relu : la ligne de même exigence, test et test case reprend son résultat. Relevés par leurs noms : les
+        # tests et test cases que plus rien ne cite sont retirés par les déclencheurs pendant la relecture, et
+        # reviennent avec un autre id.
+        kept = db.execute("SELECT q.req_id, t.name, COALESCE(c.test_case, ''), x.result FROM fiches_essai x "
+                          "JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
+                          "LEFT JOIN fe_test_case c ON c.id = x.test_case_id WHERE x.file_id = ?", (file_id,)).fetchall()
         db.execute("DELETE FROM fiches_essai WHERE file_id = ?", (file_id,))   # tests plus cités : retirés
         # Numéro d'exigence -> id, du tome si le fichier en a un, de toute la base sinon.
         known = {r[0]: r[1] for r in db.execute(
@@ -269,6 +276,11 @@ class FichesDatabase:
             else:
                 db.executemany("INSERT OR IGNORE INTO fiches_essai (file_id, requirement_id, test_id, result) "
                                "VALUES (?, ?, ?, ?)", [(file_id, known[i], test_id, result) for i in ids if i in known])
+        db.executemany("UPDATE fiches_essai SET result = ? WHERE id IN (SELECT x.id FROM fiches_essai x "
+                       "JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
+                       "LEFT JOIN fe_test_case c ON c.id = x.test_case_id "
+                       "WHERE x.file_id = ? AND q.req_id = ? AND t.name = ? AND COALESCE(c.test_case, '') = ?)",
+                       [(result, file_id, req, test, case) for req, test, case, result in kept])
 
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None, platform=""):
         """Charge un fichier de fiches (XML) de la `platform` choisie. Il n'est rattaché à aucun tome (`tome` est
@@ -303,6 +315,21 @@ class FichesDatabase:
                 "unknown": found["unknown"], "untitled": found["untitled"], "ignored_tests": found["ignored_tests"],
                 "ignored_cases": found["ignored_cases"],
                 "delegated": found["delegated"], "replaced": files.remove_older(record)}
+
+    def set_result(self, file_id, test, test_case, result):
+        """Change à la main le résultat (PASSED, FAILED, NOT_RUN) d'un test case d'un fichier de fiches, pour toutes
+        ses exigences. Gardé quand le fichier est relu. ValueError pour un résultat ou un test case inconnus."""
+        if result not in ("PASSED", "FAILED", "NOT_RUN"):
+            raise ValueError(f"résultat inconnu : {result} (attendu : PASSED, FAILED ou NOT_RUN)")
+        with self.sql.transaction() as db:
+            changed = db.execute(
+                "UPDATE fiches_essai SET result = ? WHERE id IN (SELECT x.id FROM fiches_essai x "
+                "JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
+                "LEFT JOIN fe_test_case c ON c.id = x.test_case_id "
+                "WHERE x.file_id = ? AND t.name = ? AND COALESCE(c.test_case, '') = ?)",
+                (result, file_id, str(test or ""), str(test_case or ""))).rowcount
+        if not changed:
+            raise ValueError(f"test case introuvable dans ce fichier : {test} / {test_case or 'sans test case'}")
 
     def read_missing(self, files, config=None, again=False):
         """Lit et enregistre le contenu des fichiers de fiches qui n'ont encore aucune ligne, et de tous avec `again`
@@ -353,7 +380,35 @@ class FichesDatabase:
         return [{"file_id": h["file_id"], "name": h["name"], "source": source, "platform": h["platform"] or "",
                  "tome": h["tome"], "releases": releases.get(h["file_id"], []),
                  "ids": list(dict.fromkeys(i for c in rows.get(h["file_id"], []) for i in c["requirements"])),
-                 "rows": rows.get(h["file_id"], [])} for h in heads]
+                 "rows": rows.get(h["file_id"], []), "tests": self.tests_of(rows.get(h["file_id"], []))}
+                for h in heads]
+
+    @staticmethod
+    def test_result(results):
+        """Résultat d'un test d'après ceux de ses test cases : FAILED dès qu'un test case a échoué, NOT_RUN quand
+        aucun n'est exécuté (tous NOT_RUN), PASSED sinon (passés, éventuellement avec des NOT_RUN)."""
+        results = list(results)
+        if "FAILED" in results:
+            return "FAILED"
+        return "PASSED" if "PASSED" in results else "NOT_RUN"
+
+    @classmethod
+    def tests_of(cls, rows):
+        """La structure d'un fichier de fiches pour la page : [{test, result, cases: [{test_case, result,
+        requirements}]}], dans l'ordre du fichier ; le résultat d'un test vient de ceux de ses test cases. Les lignes
+        d'un même test case (une par résultat) sont réunies."""
+        tests = {}
+        for row in rows:
+            cases = tests.setdefault(row["test"], {})
+            case = cases.setdefault(row["test_case"], {"test_case": row["test_case"], "results": [], "requirements": []})
+            case["results"].append(row["result"])
+            case["requirements"] += [i for i in row["requirements"] if i not in case["requirements"]]
+        out = []
+        for name, cases in tests.items():
+            listed = [{"test_case": c["test_case"], "result": cls.test_result(c["results"]),
+                       "requirements": c["requirements"]} for c in cases.values()]
+            out.append({"test": name, "result": cls.test_result(c["result"] for c in listed), "cases": listed})
+        return out
 
     def to_dict(self) -> dict[str, Any]:
         """Les fichiers de fiches par numéro de fichier, pour la page."""

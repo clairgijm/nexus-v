@@ -267,8 +267,74 @@
   .tag { border-radius: 999px; padding: 1px 8px; font-size: .75rem; font-weight: 600; }
   .tag.known { background: var(--ok-bg); color: var(--ok); }
   .tag.new { background: var(--warn-bg); color: var(--warn); }
+  /* Résultat d'un test case dans la page Fiches d'essai : PASSED, FAILED, NOT RUN. */
+  .tag.passed { background: var(--ok-bg); color: var(--ok); }
+  .tag.failed { background: var(--ko-bg); color: var(--ko); }
+  .tag.not-run { background: var(--surface-2); color: var(--muted); }
+  /* Fiches d'essai : une ligne par test, ses test cases en retrait en dessous. */
+  #fiches-table tr.fe-test td { background: var(--surface-2); border-top: 2px solid var(--border); }
+  /* Page Fiches d'essai : la liste des tests à gauche, le test choisi à droite. */
+  .fe-layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
+  .fe-side { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .fe-side input { width: 100%; padding: 5px 8px; }
+  .fe-list { display: flex; flex-direction: column; max-height: calc(100vh - 220px); overflow-y: auto;
+             border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+  .fe-item { display: flex; align-items: center; gap: 0; text-align: left; border: none; border-bottom: 1px solid var(--border);
+             background: none; padding: 6px 10px; color: var(--text); font-family: Consolas, monospace; font-size: .82rem;
+             cursor: pointer; border-radius: 0; }
+  .fe-item:last-child { border-bottom: none; }
+  .fe-item:hover { background: var(--surface-2); }
+  .fe-item.active { background: var(--brand-dark); color: #fff; }
+  .fe-item .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fe-item .n { color: inherit; opacity: .7; margin-left: 6px; }
+  .fe-item.file { font-family: inherit; font-style: italic; }
+  .fe-main { min-width: 0; }
+  @media (max-width: 800px) { .fe-layout { grid-template-columns: 1fr; } .fe-side { position: static; } .fe-list { max-height: 240px; } }
+  /* Test de la liste : une pastille de la couleur de son résultat. */
+  .fe-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .fe-dot.passed { background: var(--ok); }
+  .fe-dot.failed { background: var(--ko); }
+  .fe-dot.not-run { background: var(--muted); }
+  select.tag { border: 1px solid transparent; cursor: pointer; padding: 1px 4px; font-family: inherit; }
+  select.tag:hover, select.tag:focus { border-color: var(--border); }
+  select.tag option { background: var(--surface); color: var(--text); }
   .dialog-actions { margin: 0; }
   #diff-dialog, #conflict-dialog { width: 980px; }
+  /* Traçabilité d'une exigence : trois colonnes (exigence, STDHL, test cases) et des traits entre leurs boîtes. */
+  #trace-dialog { width: min(1300px, 96vw); max-height: 92vh; }
+  #trace-body { overflow: auto; max-height: 74vh; margin: 8px 0 12px; }
+  .tr-grid { position: relative; display: grid; gap: 70px; align-items: start; padding: 6px 4px; min-width: 760px; }
+  .tr-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .tr-links path { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
+  .tr-col { display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 1; }
+  .tr-col h3 { margin: 0 0 2px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .tr-node { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 8px 10px;
+             font-size: .82rem; line-height: 1.4; }
+  .tr-node .mono { font-family: Consolas, monospace; font-weight: 700; }
+  .tr-node.req { border-color: var(--accent); border-width: 2px; }
+  .tr-node.missing { border-color: var(--ko); background: var(--ko-bg); }
+  .tr-node.other { opacity: .7; border-style: dashed; }
+  .tr-node .hint { font-size: .76rem; }
+  .tr-empty { color: var(--muted); font-size: .82rem; font-style: italic; }
+  .req-trace { border: none; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer;
+               text-decoration: underline dotted; }
+  /* Schéma des tables : une boîte par table, ses colonnes, et un trait de chaque clé vers la table citée. */
+  #schema-dialog { width: min(1400px, 96vw); max-height: 92vh; }
+  #schema-body { overflow: auto; max-height: 72vh; margin: 8px 0 12px; }
+  #schema-body svg { display: block; font-family: Consolas, monospace; font-size: 12px; }
+  .sch-box { fill: var(--surface); stroke: var(--border); }
+  .sch-head { fill: var(--surface-2); stroke: var(--border); }
+  .sch-title { fill: var(--text); font-weight: 700; cursor: pointer; }
+  .sch-col { fill: var(--text); }
+  .sch-type, .sch-note { fill: var(--muted); }
+  .sch-key { fill: var(--accent); font-weight: 700; }
+  .sch-link { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .55; }
+  .sch-link.cascade { stroke-dasharray: none; }
+  .sch-link.plain { stroke-dasharray: 4 3; }
+  .sch-dot { fill: var(--muted); }
+  #schema-body svg.focus .sch-link, #schema-body svg.focus .sch-table { opacity: .18; }
+  #schema-body svg.focus .on { opacity: 1; }
+  #schema-body svg.focus .sch-link.on { stroke: var(--accent); stroke-width: 2; }
   #conflict-body { max-height: 58vh; overflow-y: auto; margin: 10px 0; }
   #conflict-body h3 { margin: 14px 0 6px; }
   #conflict-body .tablewrap { max-height: none; }
@@ -377,6 +443,22 @@
   .chart li span { flex: 1; }
   .chart li b { font-weight: 600; font-variant-numeric: tabular-nums; }
   .chart li small { color: var(--muted); width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+  /* Faits techniques : leurs numéros dans une cellule, et leur choix quand une exigence est modifiée. */
+  .ft-list { font-family: Consolas, monospace; font-size: .85rem; }
+  /* Un fait technique par ligne, les uns sous les autres, puis le + (ou la liste pour en associer un). */
+  .ft-chip { display: flex; width: fit-content; align-items: center; gap: 2px; margin: 2px 0; padding: 0 2px 0 6px;
+             border: 1px solid var(--border); border-radius: 10px; white-space: nowrap; }
+  .ft-chip button, .ft-add { border: none; background: none; padding: 0 4px; cursor: pointer; color: var(--muted);
+                             font-size: .8rem; }
+  .ft-chip button:hover { color: var(--ko); }
+  .ft-add:hover { color: var(--accent); }
+  .ft-entry { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+  .ft-entry select { max-width: 28em; }
+  /* Légende de plus de 6 parts (les plateformes, par exemple) : sur deux colonnes, plus serrée. */
+  .chart ul.two-columns { grid-template-columns: 1fr 1fr; column-gap: 10px; font-size: .78rem; }
+  .chart ul.two-columns li { gap: 5px; min-width: 0; }
+  .chart ul.two-columns li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chart ul.two-columns li small { width: auto; }
   .tile .lbl { font-size: .8rem; color: var(--muted); word-break: break-all; }
   .tile .val { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
   .tile .val small { font-size: .9rem; color: var(--muted); font-weight: 400; }
@@ -431,6 +513,11 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
     <span class="count" id="tomes-count"></span>
+  </button>
+  <button class="nav-item" data-tab="faits" title="Faits techniques" aria-label="Faits techniques">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
+    <span class="count" id="faits-count"></span>
   </button>
   <button class="nav-item" data-tab="stdhl" title="STDHL" aria-label="STDHL">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -538,19 +625,43 @@
     </section>
   </div>
 
+  <div data-panel="faits" hidden>
+    <section>
+      <h2>Faits techniques</h2>
+      <p class="hint">Faits techniques saisis à la main (un numéro et un titre), jamais importés. Chacun peut être associé
+        à une ou plusieurs exigences, depuis la page Exigences par tome (✎ sur l'exigence). Un réimport du tome garde les faits
+        techniques de ses exigences ; une exigence qui quitte la base perd les siens.</p>
+      <div class="tome-toolbar">
+        <input type="search" id="faits-search" placeholder="Filtrer : numéro, titre, exigence"
+               aria-label="Filtrer les faits techniques" spellcheck="false">
+        <button class="small" id="faits-add">Ajouter un fait technique</button>
+        <span class="hint" id="faits-filter-count"></span>
+        <span class="cfg-status ko" id="faits-status"></span>
+      </div>
+      <div class="tablewrap"><table id="faits-table"></table></div>
+    </section>
+  </div>
+
   <div data-panel="fiches" hidden>
     <section>
       <h2>Fiches d'Essai</h2>
-      <p class="hint">Exigences testées par les Fiches d'essai chargées (XML et Excel, chacune de la plateforme choisie à son import), rangées par tome de l'exigence : une ligne par exigence et par test case.</p>
-      <div class="subtabs" id="fiches-tabs" role="tablist"></div>
+      <p class="hint">À gauche, les tests des Fiches d'essai chargées (pastille : leur résultat), puis les fichiers Excel des autres plateformes, qui n'ont ni test ni résultat ; à droite, le test choisi : ses test cases, leurs résultats et leurs exigences. Le résultat d'un test vient de ceux de ses test cases : FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon. Le résultat d'un test case se change dans sa liste ; il reste quand le fichier est relu.</p>
+      <div class="fe-layout">
+      <div class="fe-side">
+        <input type="search" id="fiches-list-search" placeholder="Chercher un test" aria-label="Chercher un test" spellcheck="false">
+        <div class="fe-list" id="fiches-tabs" role="tablist" aria-orientation="vertical"></div>
+      </div>
+      <div class="fe-main">
       <p class="hint" id="fiches-hint"></p>
       <div class="tome-toolbar search-bar" id="fiches-filters" hidden>
-        <input type="search" id="fiches-search" placeholder="Filtrer : exigence, titre, test, test case, plateforme"
+        <input type="search" id="fiches-search" placeholder="Filtrer : test case, résultat, exigence, titre"
                aria-label="Filtrer les fiches d'essai" spellcheck="false">
         <button class="small" id="fiches-filter-clear" hidden>Effacer le filtre</button>
         <span class="hint" id="fiches-filter-count"></span>
       </div>
       <div class="tablewrap"><table id="fiches-table"></table></div>
+      </div>
+      </div>
     </section>
   </div>
 
@@ -562,6 +673,7 @@
       <div class="tome-toolbar">
         <button class="small" id="backup-sql" title="Enregistre toute la base dans un fichier .sql">Sauvegarder la base (.sql)</button>
         <span class="hint">Toute la base (tables et contenu) dans un fichier .sql, à garder en sauvegarde.</span>
+        <button class="small" id="schema-open" style="margin-left: auto" title="Les tables, leurs colonnes et leurs liens">Schéma des tables</button>
       </div>
       <div id="db-tabs" role="tablist"></div>
       <div class="tome-toolbar">
@@ -615,7 +727,7 @@
       <p class="hint">Exigences (hors supprimées) de chaque tome, par plateforme de délégation, selon le fichier d'exigences. Un clic ouvre le tome dans la page Exigences par tome.</p>
       <div class="deleg" id="plan-deleg"></div>
       <h3>IADT par tome</h3>
-      <p class="hint">Exigences (hors supprimées) de chaque tome : par IADT pour celles à qualifier dans la release, puis celles déjà qualifiées et celles hors scope (colonne « Validation releases »).</p>
+      <p class="hint">Exigences (hors supprimées) de chaque tome : celles déjà qualifiées en début de barre, puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne « Validation releases »). Leurs couleurs se règlent dans Configuration &gt; IADT.</p>
       <div class="deleg" id="tome-iadt"></div>
       </div>
       <div data-stats-panel="platform" hidden>
@@ -623,12 +735,12 @@
       <p class="hint">Exigences (hors supprimées) déléguées à chaque plateforme, par tome. Un clic sur un tome l'ouvre dans la page Exigences par tome.</p>
       <div class="deleg" id="platform-tomes"></div>
       <h3>IADT par plateforme</h3>
-      <p class="hint">Exigences (hors supprimées) déléguées à chaque plateforme : par IADT pour celles à qualifier dans la release, puis celles déjà qualifiées et celles hors scope (colonne « Validation releases »).</p>
+      <p class="hint">Exigences (hors supprimées) déléguées à chaque plateforme : celles déjà qualifiées en début de barre, puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne « Validation releases »). Leurs couleurs se règlent dans Configuration &gt; IADT.</p>
       <div class="deleg" id="platform-iadt"></div>
       </div>
       <div data-stats-panel="fiches" hidden>
       <h3>Couverture par les fiches d'essai, par tome</h3>
-      <p class="hint">Exigences à qualifier de chaque tome : couvertes par les fiches de la plateforme à laquelle elles sont déléguées (une couleur par plateforme), ou NOT RUN. Un clic sur une part liste ses exigences.</p>
+      <p class="hint">Toutes les exigences de chaque tome : d'abord celles déjà qualifiées, puis celles à qualifier couvertes par les fiches de la plateforme à laquelle elles sont déléguées (une couleur par plateforme), ou NOT RUN ; enfin celles hors scope. Les qualifiées et les hors scope ne sont attendues dans aucune fiche. Un clic sur une part liste ses exigences.</p>
       <div class="deleg" id="fiches-tomes"></div>
       <h3>Couverture par les fiches d'essai, par plateforme</h3>
       <p class="hint">Exigences à qualifier déléguées à chaque plateforme dans les plans d'acceptation : couvertes par ses fiches, ou NOT RUN (aucune de ses fiches ne les couvre encore). Un clic sur une part liste ses exigences.</p>
@@ -636,7 +748,7 @@
       </div>
       <div data-stats-panel="results" hidden>
       <h3>État des tests, par tome</h3>
-      <p class="hint">Exigences à qualifier de chaque tome, toutes plateformes : PASSED si tous leurs tests sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre encore. Un clic sur une part liste ses exigences.</p>
+      <p class="hint">Toutes les exigences de chaque tome : d'abord celles déjà qualifiées, puis celles à qualifier, toutes plateformes, PASSED si tous leurs tests sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre encore ; enfin celles hors scope. Les qualifiées et les hors scope ne sont attendues dans aucune fiche. Un clic sur une part liste ses exigences.</p>
       <div class="deleg" id="result-tomes"></div>
       <h3>État des tests, par plateforme</h3>
       <p class="hint">Exigences à qualifier déléguées à chaque plateforme, toutes les plateformes : PASSED si tous leurs tests par les fiches de la plateforme sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de la plateforme ne les couvre encore (les fiches Excel des autres plateformes n'ont pas de résultat). Un clic sur une part liste ses exigences.</p>
@@ -872,6 +984,16 @@
       <p class="hint">Codes acceptés dans la colonne IADT du Plan d'acceptation.</p>
       <div class="cfg-list" id="cfg-iadt"></div>
       <button class="small" data-add="iadt">Ajouter un code</button>
+      <h3>Validation</h3>
+      <p class="hint">Les exigences déjà qualifiées et hors scope (colonne « Validation releases ») ont leur part, quel que soit leur IADT, dans toutes les statistiques et les camemberts : leur couleur se choisit ici. Ce ne sont pas des codes IADT.</p>
+      <div class="cfg-list">
+        <div class="cfg-row two colored"><input type="text" value="Qualifiée" readonly aria-label="Exigences qualifiées">
+          <input type="text" value="Exigences déjà qualifiées (en début de barre)" readonly aria-label="Description">
+          <input type="color" data-var="qualified_color" title="Couleur dans les statistiques et les camemberts" aria-label="Couleur des exigences qualifiées"></div>
+        <div class="cfg-row two colored"><input type="text" value="Hors scope" readonly aria-label="Exigences hors scope">
+          <input type="text" value="Exigences hors du scope de la release (en fin de barre)" readonly aria-label="Description">
+          <input type="color" data-var="out_of_scope_color" title="Couleur dans les statistiques et les camemberts" aria-label="Couleur des exigences hors scope"></div>
+      </div>
       </div>
 
       <div data-config-pane="mocs" hidden>
@@ -930,6 +1052,29 @@
     <button class="primary" id="conflict-ok">Continuer</button>
     <button id="conflict-cancel">Annuler</button>
     <span class="cfg-status ko" id="conflict-status"></span>
+  </div>
+</dialog>
+
+<dialog id="trace-dialog" aria-labelledby="trace-title">
+  <h2 id="trace-title">Traçabilité</h2>
+  <p class="hint">L'exigence, les STDHL qui la citent avec le test que chacun demande, et les test cases des fiches qui la
+    citent. Un trait relie un test demandé aux test cases de ce test ; un test demandé qu'aucune fiche ne contient est en
+    rouge ; un test case qu'aucun STDHL ne demande est relié à l'exigence. Un test case d'une autre plateforme que celle
+    de délégation (en pointillé) ne compte pas pour la couverture.</p>
+  <div id="trace-body"></div>
+  <div class="toolbar dialog-actions">
+    <button class="primary" id="trace-close">Fermer</button>
+  </div>
+</dialog>
+
+<dialog id="schema-dialog" aria-labelledby="schema-title">
+  <h2 id="schema-title">Schéma des tables</h2>
+  <p class="hint">Chaque table avec ses colonnes ; <span class="sch-key-legend">clé</span> : la clé de la table, → : une
+    colonne qui cite une autre table (trait plein : supprimée avec elle, en cascade ; pointillé : sans cascade). Le
+    survol d'une table met en valeur ses liens ; un clic sur son nom ouvre son contenu.</p>
+  <div id="schema-body"></div>
+  <div class="toolbar dialog-actions">
+    <button class="primary" id="schema-close">Fermer</button>
   </div>
 </dialog>
 
@@ -1115,6 +1260,8 @@ const serverStore = {
             { method: "POST", body: buffer }).then(r => r.json()),
   getVerification: releases => request(`api/verification?${new URLSearchParams({ releases: releases.join(",") })}`).then(r => r.json()),
   getTables: () => request("api/tables").then(r => r.json()),
+  getSchema: () => request("api/schema").then(r => r.json()),
+  getTrace: id => request(`api/requirements/trace?id=${encodeURIComponent(id)}`).then(r => r.json()),
   getTable: name => request(`api/tables/${name}`).then(r => r.json()),
   addRow: (name, values) => request(`api/tables/${name}`, jsonOptions("POST", values)),
   saveRow: (name, rowid, values) => request(`api/tables/${name}/${rowid}`, jsonOptions("PUT", values)),
@@ -1135,6 +1282,11 @@ const serverStore = {
                    { method: "POST", body }).then(r => r.json());
   },
   editRequirement: body => request("api/requirements/edit", jsonOptions("POST", body)).then(r => r.json()),
+  // Faits techniques : la liste (avec leurs exigences), et une saisie (ajout, modification, suppression).
+  getFaits: () => request("api/faits").then(r => r.json()),
+  editFait: body => request("api/faits/edit", jsonOptions("POST", body)).then(r => r.json()),
+  setFicheResult: body => request("api/fiches/result", jsonOptions("POST", body)).then(r => r.json()),
+  linkFait: body => request("api/faits/link", jsonOptions("POST", body)).then(r => r.json()),
 };
 
 const store = serverStore;
@@ -1269,7 +1421,7 @@ function pieChart({ title, hint, parts }, at) {
   // L'explication du camembert n'est montrée qu'au survol de son titre.
   return `<div class="chart"><h3 title="${escapeHtml(hint)}">${escapeHtml(title)}</h3>
     <div class="body"><svg viewBox="0 0 100 100" role="img" aria-label="${escapeHtml(title)}">${slices}</svg>
-      <ul>${parts.map((p, i) => `<li${part(i)}><i style="background:${color(p)}"></i><span>${escapeHtml(p.label)}</span>
+      <ul${parts.length > 6 ? ' class="two-columns"' : ""}>${parts.map((p, i) => `<li${part(i)} title="${escapeHtml(p.label)}"><i style="background:${color(p)}"></i><span>${escapeHtml(p.label)}</span>
         <b>${p.count}</b><small>${p.percent} %</small></li>`).join("")}</ul></div></div>`;
 }
 
@@ -1857,8 +2009,12 @@ function renderTomes() {
   const words = fold($("#req-search").value).split(" ").filter(Boolean), wanted = $("#req-state").value;
   const stateOf = r => r.deleted ? "deleted" : r.manual === "added" ? "added" : r.manual ? "modified" : "imported";
   const validationLabel = v => state.reqDb.validation_states?.[v] ?? v ?? "";
+  // Faits techniques de chaque exigence (donnés par le serveur) : leurs numéros, dans l'ordre des numéros.
+  const facts = state.faitsDb?.faits ?? [];
+  const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.find(f => f.id === id))
+    .filter(Boolean).sort((a, b) => byName(a.number, b.number));
   const text = r => fold([r.id, r.title, r.releases.join(" "), r.iadt, r.moc, r.delegation,
-                          validationLabel(r.validation)].join(" "));
+                          validationLabel(r.validation), ...factsOf(r).map(f => f.number)].join(" "));
   const filtering = words.length > 0 || wanted !== "";
   const before = tome ? tome.requirements.length : 0;
   if (tome && filtering) tome.requirements = tome.requirements.filter(r =>
@@ -1887,6 +2043,7 @@ function renderTomes() {
       <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
       <td><input type="text" data-field="title" value="${escapeHtml(r.title ?? "")}" placeholder="Titre"></td>
 ${referenceCells(r)}
+      <td class="ft-list">${factsOf(r).map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</td>
       <td class="actions"><button class="small icon ok" data-req-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
   const viewRow = r => {
@@ -1899,18 +2056,110 @@ ${referenceCells(r)}
           <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button>`
       : `<button class="small" data-req-edit title="Modifier">✎</button>
          <button class="small" data-req-delete title="Supprimer">✕</button>`;
-    return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" title="${title}"><td class="id">${escapeHtml(r.id)}</td>
+    return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" title="${title}"><td class="id"><button type="button"
+        class="req-trace" data-req-trace title="Traçabilité de l'exigence : STDHL et test cases">${escapeHtml(r.id)}</button></td>
       <td class="wrap">${escapeHtml(r.title)}</td>
       <td>${escapeHtml(r.iadt ?? "")}</td><td>${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
       <td>${escapeHtml(validationLabel(r.validation))}</td>
+      <td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
+        type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
+        aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id
+        ? `<span class="ft-entry">${(() => {
+             // Les faits techniques pas encore associés à l'exigence : le choix d'un fait l'associe aussitôt.
+             const free = facts.filter(f => !factsOf(r).includes(f));
+             return free.length
+               ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${
+                   free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)}${f.title ? " — " + escapeHtml(f.title) : ""}</option>`).join("")}</select>`
+               : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
+           })()}<button class="small icon ko" data-ft-cancel title="Fermer" aria-label="Fermer">✕</button></span>`
+        : `<button type="button" class="ft-add" data-ft-add title="Associer un fait technique" aria-label="Associer un fait technique">+</button>`}</td>
       <td class="actions">${actions}</td></tr>`;
   };
   $("#tome-table").innerHTML = tome
-    ? `<thead><tr><th>Exigence</th><th>Titre</th><th>IADT</th><th>MOC</th><th>Délégation</th><th>Validation</th><th></th></tr></thead>` +
+    ? `<thead><tr><th>Exigence</th><th>Titre</th><th>IADT</th><th>MOC</th><th>Délégation</th><th>Validation</th><th>Faits techniques</th><th></th></tr></thead>` +
       `<tbody>${reqEdit?.id === null ? editRow({}) : ""}${tome.requirements.map(r =>
         reqEdit?.id === r.id ? editRow(r) : viewRow(r)).join("")}</tbody>`
     : "";
 }
+
+// Page Faits techniques : la liste, avec les exigences de chaque fait ; ajout, modification et suppression.
+let faitEdit = null;      // id du fait en cours de modification ; "new" : nouveau fait
+let faitConfirm = null;   // id du fait dont la suppression attend une confirmation
+function renderFaits() {
+  const facts = state.faitsDb?.faits ?? [];
+  $("#faits-count").textContent = facts.length || "";
+  document.querySelector('.nav-item[data-tab="faits"]').title =
+    "Faits techniques" + (facts.length ? ` : ${plural(facts.length, "fait technique", "faits techniques")}` : "");
+  const words = fold($("#faits-search").value).split(" ").filter(Boolean);
+  const text = f => fold([f.number, f.title, ...f.requirements].join(" "));
+  const shown = facts.filter(f => words.every(w => text(f).includes(w)) || faitEdit === f.id);
+  $("#faits-filter-count").textContent = words.length ? `${shown.length} sur ${facts.length}` : "";
+  const requirementsOf = f => f.requirements.map(i => `<span>${escapeHtml(i)}</span>`).join(", ")
+    || `<span class="hint">aucune</span>`;
+  const editRow = f => `<tr data-fait="${f.id ?? "new"}">
+      <td><input type="text" class="mono" data-field="number" value="${escapeHtml(f.number ?? "")}" placeholder="Numéro"></td>
+      <td><input type="text" data-field="title" value="${escapeHtml(f.title ?? "")}" placeholder="Titre"></td>
+      <td class="ft-list">${f.id ? requirementsOf(f) : ""}</td>
+      <td class="actions"><button class="small icon ok" data-fait-save title="Enregistrer" aria-label="Enregistrer">✓</button>
+        <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
+  const viewRow = f => `<tr data-fait="${f.id}"><td class="id">${escapeHtml(f.number)}</td>
+      <td class="wrap">${escapeHtml(f.title)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
+      <td class="actions">${faitConfirm === f.id
+        ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+           <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>`
+        : `<button class="small" data-fait-edit title="Modifier">✎</button>
+           <button class="small" data-fait-delete title="Supprimer (ses associations aux exigences aussi)">✕</button>`}</td></tr>`;
+  $("#faits-table").innerHTML = facts.length || faitEdit === "new"
+    ? `<thead><tr><th>Numéro</th><th>Titre</th><th>Exigences</th><th></th></tr></thead><tbody>`
+      + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("")
+      + "</tbody>"
+    : `<tbody><tr><td class="hint">Aucun fait technique : « Ajouter un fait technique » en crée un.</td></tr></tbody>`;
+}
+
+// Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
+async function saveFait(body) {
+  try {
+    await store.editFait(body);
+    $("#faits-status").textContent = "";
+    faitEdit = null;
+    faitConfirm = null;
+    await refresh();
+  } catch (e) {
+    $("#faits-status").textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+  }
+}
+$("#faits-search").addEventListener("input", () => renderFaits());
+$("#faits-add").addEventListener("click", () => {
+  faitEdit = "new";
+  faitConfirm = null;
+  $("#faits-status").textContent = "";
+  renderFaits();
+  $("#faits-table [data-field=number]")?.focus();
+});
+$("#faits-table").addEventListener("click", e => {
+  const row = e.target.closest("tr[data-fait]");
+  if (!row) return;
+  const id = row.dataset.fait === "new" ? null : Number(row.dataset.fait);
+  if (e.target.matches("[data-fait-edit]")) {
+    faitEdit = id;
+    faitConfirm = null;
+    renderFaits();
+    $(`#faits-table tr[data-fait="${id}"] [data-field=number]`)?.focus();
+  }
+  else if (e.target.matches("[data-fait-cancel]")) { faitEdit = null; faitConfirm = null; $("#faits-status").textContent = ""; renderFaits(); }
+  else if (e.target.matches("[data-fait-delete]")) { faitConfirm = id; renderFaits(); }
+  else if (e.target.matches("[data-fait-delete-ok]")) saveFait({ action: "delete", id });
+  else if (e.target.matches("[data-fait-save]")) {
+    const value = f => row.querySelector(`[data-field=${f}]`).value;
+    saveFait({ action: id === null ? "add" : "update", id, number: value("number"), title: value("title") });
+  }
+});
+// Entrée enregistre, Échap annule, dans la ligne en cours de modification.
+$("#faits-table").addEventListener("keydown", e => {
+  if (!e.target.matches("input[data-field]")) return;
+  if (e.key === "Enter") e.target.closest("tr").querySelector("[data-fait-save]").click();
+  if (e.key === "Escape") e.target.closest("tr").querySelector("[data-fait-cancel]").click();
+});
 
 // Filtre de la page Exigences : appliqué pendant la saisie.
 $("#req-search").addEventListener("input", () => renderTomes());
@@ -2020,6 +2269,24 @@ const chooseTome = e => {
 };
 $("#tome-tabs").addEventListener("click", chooseTome);
 
+// Faits techniques d'une exigence, associés ou retirés un à un dans sa ligne ; ftEntry : l'exigence dont le champ
+// « associer un fait » est ouvert.
+let ftEntry = null;
+async function linkFait(reqId, number, action) {
+  const $reqStatus = $("#req-status");
+  try {
+    await store.linkFait({ req_id: reqId, number, action });
+    $reqStatus.textContent = "";
+    if (action === "add") ftEntry = null;
+    state.faitsDb = await store.getFaits();
+    renderFaits();
+    renderTomes();
+    if (action === "add") $(`#tome-table tr[data-req="${CSS.escape(reqId)}"] [data-ft-add]`)?.focus();
+  } catch (e) {
+    $reqStatus.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+  }
+}
+
 // Modifications à la main des exigences du tome ouvert (écrasées par le prochain import du tome).
 let reqEdit = null;      // { tome, id } de la ligne en cours de modification ; id null : nouvelle exigence
 let reqConfirm = null;   // ID dont la suppression attend une confirmation
@@ -2058,6 +2325,23 @@ $("#tome-table").addEventListener("click", e => {
   const row = e.target.closest("tr[data-req]");
   if (!row) return;
   const id = row.dataset.req;
+  if (e.target.closest("[data-req-trace]")) {
+    // Une erreur imprévue s'affiche dans la fenêtre, plutôt que rien.
+    openTrace(id).catch(err => {
+      $("#trace-body").innerHTML = `<p class="cfg-status ko">Schéma impossible à dessiner : ${escapeHtml(err.message || String(err))}</p>`;
+      if (!$("#trace-dialog").open) $("#trace-dialog").showModal();
+    });
+    return;
+  }
+  if (e.target.matches("[data-ft-add]")) {
+    ftEntry = id;
+    $("#req-status").textContent = "";
+    renderTomes();
+    $(`#tome-table tr[data-req="${CSS.escape(id)}"] [data-ft-input]`)?.focus();
+    return;
+  }
+  if (e.target.matches("[data-ft-cancel]")) { ftEntry = null; renderTomes(); return; }
+  if (e.target.matches("[data-ft-remove]")) { linkFait(id, e.target.dataset.ftRemove, "remove"); return; }
   if (e.target.matches("[data-req-edit]")) {
     reqEdit = { tome: tomeTab, id };
     reqConfirm = null;
@@ -2077,7 +2361,17 @@ $("#tome-table").addEventListener("click", e => {
 });
 
 // Entrée enregistre, Échap annule, dans la ligne en cours de modification.
+// Un fait choisi dans la liste « associer un fait » est associé aussitôt.
+$("#tome-table").addEventListener("change", e => {
+  if (!e.target.matches("[data-ft-input]") || !e.target.value) return;
+  linkFait(e.target.closest("tr[data-req]").dataset.req, e.target.value, "add");
+});
 $("#tome-table").addEventListener("keydown", e => {
+  // Liste « associer un fait » : Échap la ferme.
+  if (e.target.matches("[data-ft-input]")) {
+    if (e.key === "Escape") e.target.closest("td").querySelector("[data-ft-cancel]").click();
+    return;
+  }
   if (!e.target.matches("input[data-field]")) return;
   if (e.key === "Enter") e.target.closest("tr").querySelector("[data-req-save]").click();
   if (e.key === "Escape") e.target.closest("tr").querySelector("[data-req-cancel]").click();
@@ -2200,31 +2494,76 @@ function renderFiches() {
   const docs = state.xmls.filter(d => inSelection(d.releases));
   $("#fiches-count").textContent = docs.length || "";
   document.querySelector('.nav-item[data-tab="fiches"]').title = "Fiches d'Essai" + (docs.length ? ` : ${plural(docs.length, "fichier")}` : "");
-  // Une ligne par exigence et test case, rangée sous le tome de l'exigence.
   const byId = new Map(state.requirements.map(r => [r.id, r]));
-  const lines = docs.flatMap(d => d.rows.flatMap(row => row.requirements.map(id => ({
-    id, title: byId.get(id)?.title ?? "", fn: byId.has(id) ? byId.get(id).tome : "(exigence inconnue)",
-    fiche: row.test, testCase: row.test_case, platform: d.platform, file: d.name }))));
-  const functions = [...new Set(lines.map(l => l.fn))].sort((a, b) => (a.startsWith("(") - b.startsWith("(")) || byName(a, b));
-  if (!functions.includes(fichesTab)) fichesTab = functions[0] ?? null;
-  const count = fn => lines.filter(l => l.fn === fn).length;
-  $("#fiches-tabs").innerHTML = functions.map(fn =>
-    `<button class="subtab ${fn === fichesTab ? "active" : ""}" role="tab" aria-selected="${fn === fichesTab}" data-fiches-tab="${escapeHtml(fn)}">` +
-    `${escapeHtml(fn)}<span class="n">(${count(fn)})</span></button>`).join("");
-  const shown = searched(lines.filter(l => l.fn === fichesTab), "fiches",
-                         l => [l.id, l.title, l.fiche, l.testCase, l.platform])
-    .sort((a, b) => byName(a.id, b.id) || byName(a.fiche, b.fiche) || byName(a.testCase, b.testCase));
-  $("#fiches-hint").textContent = fichesTab
-    ? `${plural(shown.length, "ligne")}, ${plural(new Set(shown.map(l => l.id)).size, "exigence")}, `
-      + `${plural(new Set(shown.map(l => l.fiche).filter(Boolean)).size, "fiche")} — fichiers : `
-      + [...new Set(shown.map(l => `${l.file} (${l.platform || "plateforme inconnue"})`))].join(", ")
-      + selectionNote(docs.length, state.xmls.length, "fichier")
-    : "Aucune Fiche d'Essai : en charger depuis la page Vérification (après les Exigences).";
-  $("#fiches-table").innerHTML = fichesTab
-    ? `<thead><tr><th>Exigence</th><th>Titre (base des exigences)</th><th>Test</th><th>Test case</th><th>Plateforme</th></tr></thead>` +
-      `<tbody>${shown.map(l => `<tr><td class="id">${escapeHtml(l.id)}</td><td class="wrap">${escapeHtml(l.title)}</td>
-        <td>${escapeHtml(l.fiche)}</td><td class="wrap">${escapeHtml(l.testCase)}</td><td>${escapeHtml(l.platform)}</td></tr>`).join("")}</tbody>`
-    : "";
+  const label = r => (r || "NOT_RUN").replace("_", " ");
+  const cls = r => label(r).toLowerCase().replace(" ", "-");
+  const tag = r => `<span class="tag ${cls(r)}">${label(r)}</span>`;
+  // Un onglet par test (structure donnée par le serveur), avec chaque fichier qui le contient ; puis un onglet par
+  // fichier Excel d'une autre plateforme, qui n'a pas de test.
+  const tests = new Map();
+  for (const d of docs.filter(d => d.source === "xml")) {
+    for (const t of d.tests) {
+      if (!tests.has(t.test)) tests.set(t.test, []);
+      tests.get(t.test).push({ doc: d, t });
+    }
+  }
+  const testResult = parts => {
+    const results = parts.map(p => p.t.result);
+    return results.includes("FAILED") ? "FAILED" : results.includes("PASSED") ? "PASSED" : "NOT_RUN";
+  };
+  const tabs = [...[...tests.keys()].sort(byName).map(name => ({ key: name, label: name, parts: tests.get(name),
+                                                                  result: testResult(tests.get(name)) })),
+                ...docs.filter(d => d.source !== "xml").map(d => ({ key: "fichier:" + d.name,
+                                                                    label: d.name.replace(/\.[^.]+$/, ""), doc: d }))];
+  if (!tabs.some(t => t.key === fichesTab)) fichesTab = tabs[0]?.key ?? null;
+  const wanted = fold($("#fiches-list-search").value).split(" ").filter(Boolean);
+  $("#fiches-tabs").innerHTML = tabs.filter(t => t.key === fichesTab || wanted.every(w => fold(t.label).includes(w))).map(t => {
+    const n = t.parts ? t.parts.reduce((k, p) => k + p.t.cases.length, 0) : t.doc.ids.length;
+    const title = t.parts ? `${t.label} : ${label(t.result)}, ${plural(n, "test case")}`
+      : `${t.doc.name} (${t.doc.platform || "plateforme inconnue"}) : ${plural(n, "exigence")}, sans test`;
+    return `<button class="fe-item ${t.parts ? "" : "file"} ${t.key === fichesTab ? "active" : ""}" role="tab"
+       aria-selected="${t.key === fichesTab}" data-fiches-tab="${escapeHtml(t.key)}" title="${escapeHtml(title)}">${
+       t.parts ? `<span class="fe-dot ${cls(t.result)}"></span>` : ""}<span class="label">${escapeHtml(t.label)}</span><span class="n">${n}</span></button>`;
+  }).join("") || `<span class="hint" style="padding: 6px 10px">aucun test trouvé</span>`;
+  const tab = tabs.find(t => t.key === fichesTab);
+  if (!tab) {
+    searched([], "fiches", () => []);
+    $("#fiches-hint").textContent = "Aucune Fiche d'Essai : en charger depuis la page Vérification (après les Exigences).";
+    $("#fiches-table").innerHTML = "";
+    return;
+  }
+  const reqs = ids => ids.map(i => `<div class="id" title="${escapeHtml(byId.get(i)?.title ?? "exigence inconnue")}">${escapeHtml(i)}</div>`).join("");
+  if (!tab.parts) {   // fichier Excel d'une autre plateforme : ses exigences
+    const shown = searched(tab.doc.ids, "fiches", i => [i, byId.get(i)?.title ?? ""]);
+    $("#fiches-hint").textContent = `${tab.doc.name} — ${tab.doc.platform || "plateforme inconnue"} : `
+      + `${plural(tab.doc.ids.length, "exigence")} (fichier Excel d'une autre plateforme : ni test ni résultat).`
+      + selectionNote(docs.length, state.xmls.length, "fichier");
+    $("#fiches-table").innerHTML = `<thead><tr><th>Exigence</th><th>Titre (base des exigences)</th></tr></thead><tbody>${
+      shown.map(i => `<tr><td class="id">${escapeHtml(i)}</td><td class="wrap">${escapeHtml(byId.get(i)?.title ?? "")}</td></tr>`).join("")}</tbody>`;
+    return;
+  }
+  // Le test : ses test cases, fichier par fichier, filtrés sur le test case, le résultat, les exigences et leurs titres.
+  const lines = tab.parts.flatMap(p => p.t.cases.map(c => ({ p, c })));
+  const shown = searched(lines, "fiches", ({ c }) => [c.test_case, label(c.result), ...c.requirements,
+                                                      ...c.requirements.map(i => byId.get(i)?.title ?? "")]);
+  const several = tab.parts.length > 1;
+  $("#fiches-hint").innerHTML = `${escapeHtml(tab.label)} ${tag(tab.result)} — ${plural(lines.length, "test case")}, `
+    + `${plural(new Set(lines.flatMap(l => l.c.requirements)).size, "exigence")} — `
+    + escapeHtml(tab.parts.map(p => `${p.doc.name} (${p.doc.platform || "plateforme inconnue"})`).join(", "))
+    + `. <span title="FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon">Le résultat du test vient de ceux de ses test cases.</span>`
+    + escapeHtml(selectionNote(docs.length, state.xmls.length, "fichier"));
+  const result = (c, p) => `<select class="tag ${cls(c.result)}" data-fiche-result data-file="${p.doc.id}"
+      data-test="${escapeHtml(p.t.test)}" data-case="${escapeHtml(c.test_case)}" aria-label="Résultat de ${escapeHtml(c.test_case)}">${
+      ["PASSED", "FAILED", "NOT RUN"].map(v => `<option ${v === label(c.result) ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+  $("#fiches-table").innerHTML = `<thead><tr><th>Test case</th><th>Résultat</th><th>Exigences</th></tr></thead><tbody>${
+    tab.parts.map(p => {
+      const rows = shown.filter(l => l.p === p);
+      if (!rows.length) return "";
+      return (several ? `<tr class="fe-test"><td colspan="3"><strong>${escapeHtml(p.doc.name)}</strong>
+          <span class="hint">${escapeHtml(p.doc.platform || "plateforme inconnue")}</span> ${tag(p.t.result)}</td></tr>` : "")
+        + rows.map(({ c }) => `<tr><td class="wrap">${escapeHtml(c.test_case)}</td><td>${result(c, p)}</td>
+            <td>${reqs(c.requirements)}</td></tr>`).join("");
+    }).join("")}</tbody>`;
 }
 
 // Lignes de la page `key` (stdhl, fiches) qui contiennent chaque mot de son champ de recherche (casse et accents
@@ -2243,6 +2582,22 @@ for (const [key, render] of [["stdhl", () => renderStdhl()], ["fiches", () => re
   $(`#${key}-filter-clear`).addEventListener("click", () => { $(`#${key}-search`).value = ""; render(); });
 }
 
+// Résultat d'une ligne changé à la main : enregistré tout de suite, puis tout est relu (statistiques comprises).
+$("#fiches-table").addEventListener("change", async e => {
+  const field = e.target.closest("[data-fiche-result]");
+  if (!field) return;
+  const { file, test } = field.dataset;
+  try {
+    await store.setFicheResult({ file_id: Number(file), test, test_case: field.dataset.case,
+                                 result: field.value.replace(" ", "_") });
+    await refresh();
+  } catch (err) {
+    showMessage("Résultat non enregistré : " + (err.message || err));
+    renderFiches();
+  }
+});
+
+$("#fiches-list-search").addEventListener("input", () => renderFiches());
 $("#fiches-tabs").addEventListener("click", e => {
   const tab = e.target.closest("[data-fiches-tab]");
   if (!tab) return;
@@ -2493,6 +2848,10 @@ async function refresh() {
 
   try { state.reqDb = await store.getRequirements(); }
   catch (e) { showMessage("Base des exigences indisponible : " + (e.message || e)); }
+  // Faits techniques : avant les exigences, dont la page montre les faits de chacune.
+  try { state.faitsDb = await store.getFaits(); }
+  catch (e) { showMessage("Faits techniques indisponibles : " + (e.message || e)); }
+  renderFaits();
   // Les exigences supprimées à la main restent dans la base (barrées) mais ne sont pas vérifiées.
   state.requirements = Object.entries(state.reqDb.tomes)
     .flatMap(([tome, t]) => t.requirements.filter(r => !r.deleted).map(r => ({ ...r, tome })));
@@ -2508,7 +2867,7 @@ async function refresh() {
   // Fiches d'essai : fichiers XML et fichiers Excel, chacun de la plateforme choisie à son import, même contenu.
   state.xmls = [...Object.values(state.fichesDb.fiches), ...Object.values(state.traceDb.traceability)]
     .map(x => ({ id: x.file_id, name: x.name, releases: x.releases, platform: x.platform ?? "", tome: x.tome,
-                 ids: x.ids, rows: x.rows ?? [] }));
+                 ids: x.ids, rows: x.rows ?? [], tests: x.tests ?? [], source: x.source }));
   renderFiches();
 
   renderCards();
@@ -2796,7 +3155,7 @@ const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str",
                       stdhl2_test_case_regex: "str", plan_validation_to_qualify: "str",
                       plan_validation_qualified: "str", plan_validation_out_of_scope: "str", process_plan: "bool",
                       process_stdhl: "bool", skip_unknown_req: "bool",
-                      show_moc_chart: "bool" };
+                      show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str" };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
 // lit dans les colonnes, et leur libellé, viennent du serveur (fieldsOf) : ces colonnes sont obligatoires (texte
@@ -3156,6 +3515,151 @@ $("#lost-filter").addEventListener("change", e => { state.lostStage = e.target.v
 $("#export").addEventListener("click", exportReport);
 const $storeWarning = $("#store-warning");
 $("#backup-sql").addEventListener("click", () => location.assign("api/backup"));
+
+// Traçabilité d'une exigence (calculée par le serveur) : trois colonnes de boîtes, puis les traits entre elles,
+// d'après leur position une fois dessinées.
+async function openTrace(reqId) {
+  let t;
+  try { t = await store.getTrace(reqId); }
+  catch (e) {
+    // L'erreur dans la fenêtre elle-même : la zone de messages est sur la page Vérification, invisible d'ici.
+    $("#trace-title").textContent = `Traçabilité de ${reqId}`;
+    $("#trace-body").innerHTML = `<p class="cfg-status ko">Traçabilité indisponible : ${escapeHtml(e.message || String(e))}
+      — si le serveur vient d'être mis à jour, le redémarrer, puis recharger la page (Ctrl+F5).</p>`;
+    traceLinks = [];
+    $("#trace-dialog").showModal();
+    return;
+  }
+  const r = t.requirement;
+  const result = v => v ? `<span class="tag ${v.toLowerCase().replace("_", "-")}">${v.replace("_", " ")}</span>` : "";
+  const status = s => `<div>${escapeHtml(s.stage)} : <span class="tag ${{ ok: "passed", ko: "failed", test: "failed",
+    err: "failed", stale: "failed" }[s.status] ?? "not-run"}">${escapeHtml(s.label)}</span></div>`;
+  const reqBox = `<div class="tr-node req" data-node="req"><div class="mono">${escapeHtml(r.id)}</div>
+      <div>${escapeHtml(r.title ?? "")}</div>
+      <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}, MOC ${escapeHtml(r.moc || "—")},
+        délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb?.validation_states?.[r.validation] ?? r.validation ?? "")}</div>
+      ${t.faits.length ? `<div class="hint">Faits techniques : ${t.faits.map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</div>` : ""}
+      <div style="margin-top: 4px">${t.statuses.filter(s => s.stage !== "Plan d'acceptation").map(status).join("")}</div></div>`;
+  const stdhlBox = s => `<div class="tr-node ${s.found ? "" : "missing"}" data-node="${s.key}">
+      <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>
+      ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}</div>`}</div>`;
+  const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"}" data-node="${c.key}"
+      title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
+      <div class="mono">${escapeHtml(c.test || "(fichier Excel, sans test)")}</div>
+      ${c.test_case ? `<div>${escapeHtml(c.test_case)} ${result(c.result)}</div>` : ""}
+      <div class="hint">${escapeHtml(c.platform || "plateforme inconnue")} — ${escapeHtml(c.file)}</div></div>`;
+  const column = (title, boxes, empty) => `<div class="tr-col"><h3>${title}</h3>${boxes || `<div class="tr-empty">${empty}</div>`}</div>`;
+  const columns = [column("Exigence", reqBox)];
+  if (t.use_stdhl) columns.push(column("STDHL", t.stdhl.map(stdhlBox).join(""), "aucun STDHL ne la cite"));
+  columns.push(column("Test cases (fiches)", t.cases.map(caseBox).join(""), "aucune fiche ne la cite"));
+  $("#trace-title").textContent = `Traçabilité de ${r.id}`;
+  $("#trace-body").innerHTML = `<div class="tr-grid" style="grid-template-columns: repeat(${columns.length}, minmax(220px, 1fr))">
+      <svg class="tr-links" aria-hidden="true"></svg>${columns.join("")}</div>`;
+  $("#trace-dialog").showModal();
+  drawTraceLinks(t.links);
+}
+// Un trait par lien, du bord droit d'une boîte au bord gauche de l'autre.
+let traceLinks = [];
+function drawTraceLinks(links) {
+  traceLinks = links;
+  const grid = $("#trace-body .tr-grid");
+  if (!grid) return;
+  const origin = grid.getBoundingClientRect();
+  const box = key => grid.querySelector(`[data-node="${key}"]`)?.getBoundingClientRect();
+  grid.querySelector(".tr-links").innerHTML = links.map(([from, to]) => {
+    const a = box(from), b = box(to);
+    if (!a || !b) return "";
+    const x1 = a.right - origin.left, y1 = a.top + a.height / 2 - origin.top;
+    const x2 = b.left - origin.left, y2 = b.top + b.height / 2 - origin.top;
+    const bend = Math.max(30, (x2 - x1) / 2);
+    return `<path d="M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}"/>`;
+  }).join("");
+}
+$("#trace-close").addEventListener("click", () => $("#trace-dialog").close());
+// La fenêtre change de taille : les boîtes bougent, les traits sont redessinés.
+window.addEventListener("resize", () => { if ($("#trace-dialog").open) drawTraceLinks(traceLinks); });
+
+// Schéma des tables : les tables dans les colonnes et l'ordre donnés par le serveur, un trait de chaque colonne qui
+// cite une table vers la clé de celle-ci.
+function drawSchema(schema) {
+  const W = 250, GAP_X = 110, GAP_Y = 22, HEAD = 26, ROW = 18, PAD = 16;
+  const boxes = {}, tops = {};
+  for (const t of schema.tables) {
+    const y = tops[t.level] ?? PAD;
+    const h = HEAD + t.columns.length * ROW + 6;
+    boxes[t.name] = { ...t, x: PAD + t.level * (W + GAP_X), y, h };
+    tops[t.level] = y + h + GAP_Y;
+  }
+  const width = PAD * 2 + (Math.max(0, ...schema.tables.map(t => t.level)) + 1) * (W + GAP_X) - GAP_X;
+  const height = Math.max(PAD, ...Object.values(tops)) + PAD - GAP_Y;
+  const rowY = (b, k) => b.y + HEAD + k * ROW + ROW / 2 + 1;
+  const links = [];
+  for (const b of Object.values(boxes)) {
+    b.columns.forEach((c, k) => {
+      const target = c.ref && boxes[c.ref.table];
+      if (!target) return;
+      const tk = Math.max(0, target.columns.findIndex(x => x.name === c.ref.column));
+      // De la colonne (bord gauche de sa table) à la colonne citée (bord droit de la table citée, à gauche) ; une table
+      // du même niveau ou plus à droite est rejointe par la droite.
+      const x1 = b.x, y1 = rowY(b, k);
+      const right = target.x + W <= b.x;
+      const x2 = right ? target.x + W : target.x + W, y2 = rowY(target, tk);
+      const bend = right ? Math.max(40, (x1 - x2) / 2) : 60;
+      const d = right ? `M${x1},${y1} C${x1 - bend},${y1} ${x2 + bend},${y2} ${x2},${y2}`
+        : `M${b.x + W},${y1} C${b.x + W + bend},${y1} ${x2 + bend},${y2} ${x2},${y2}`;
+      links.push(`<path class="sch-link ${c.ref.cascade ? "cascade" : "plain"}" data-from="${escapeHtml(b.name)}"
+        data-to="${escapeHtml(target.name)}" d="${d}"><title>${escapeHtml(`${b.name}.${c.name} → ${target.name}.${c.ref.column}${c.ref.cascade ? " (cascade)" : ""}`)}</title></path>
+        <circle class="sch-link" data-from="${escapeHtml(b.name)}" data-to="${escapeHtml(target.name)}" cx="${x2}" cy="${y2}" r="3"/>`);
+    });
+  }
+  const box = b => `<g class="sch-table" data-table="${escapeHtml(b.name)}">
+      <rect class="sch-box" x="${b.x}" y="${b.y}" width="${W}" height="${b.h}" rx="6"/>
+      <rect class="sch-head" x="${b.x}" y="${b.y}" width="${W}" height="${HEAD}" rx="6"/>
+      <text class="sch-title" data-schema-open="${escapeHtml(b.name)}" x="${b.x + 10}" y="${b.y + 17}">${escapeHtml(b.name)}</text>
+      ${b.columns.map((c, k) => `<text x="${b.x + 10}" y="${rowY(b, k) + 4}"><tspan class="${c.key ? "sch-key" : "sch-col"}">${escapeHtml(c.name)}</tspan>
+        <tspan class="sch-type" dx="6">${escapeHtml(c.type.toLowerCase())}${c.required && !c.key ? " *" : ""}</tspan>${c.ref
+          ? `<tspan class="sch-note" dx="6">→ ${escapeHtml(c.ref.table)}</tspan>` : ""}</text>`).join("")}
+    </g>`;
+  return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Schéma des tables de la base">
+    ${links.join("")}${Object.values(boxes).map(box).join("")}</svg>`;
+}
+$("#schema-open").addEventListener("click", async () => {
+  try {
+    $("#schema-body").innerHTML = drawSchema(await store.getSchema());
+    $("#schema-dialog").showModal();
+  } catch (e) {
+    $("#db-status").textContent = "Schéma indisponible : " + (e.message || e);
+  }
+});
+$("#schema-close").addEventListener("click", () => $("#schema-dialog").close());
+// Survol d'une table : ses liens (dans les deux sens) et les tables qu'ils relient.
+$("#schema-body").addEventListener("mouseover", e => {
+  const svg = $("#schema-body svg");
+  const name = e.target.closest(".sch-table")?.dataset.table;
+  if (!svg) return;
+  svg.classList.toggle("focus", !!name);
+  svg.querySelectorAll(".on").forEach(x => x.classList.remove("on"));
+  if (!name) return;
+  const linked = new Set([name]);
+  svg.querySelectorAll(".sch-link").forEach(l => {
+    if (l.dataset.from === name || l.dataset.to === name) {
+      l.classList.add("on");
+      linked.add(l.dataset.from);
+      linked.add(l.dataset.to);
+    }
+  });
+  svg.querySelectorAll(".sch-table").forEach(g => g.classList.toggle("on", linked.has(g.dataset.table)));
+});
+$("#schema-body").addEventListener("mouseleave", () => $("#schema-body svg")?.classList.remove("focus"));
+// Clic sur le nom d'une table : son contenu, dans la page.
+$("#schema-body").addEventListener("click", e => {
+  const name = e.target.closest("[data-schema-open]")?.dataset.schemaOpen;
+  if (!name) return;
+  $("#schema-dialog").close();
+  dbTab = name;
+  dbEdit = dbConfirm = null;
+  renderTables();
+});
 
 // La page a besoin du serveur : sans lui, elle ne fait que le dire.
 (async () => {

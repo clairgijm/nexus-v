@@ -91,8 +91,8 @@ def random_platform_color(taken=()):
 
 # Première rangée d'onglets de la page Tables de la base : les fichiers et le contenu des documents, le long de la
 # chaîne.
-FIRST_TABLES = ("files", "requirements", "stdhl_exi", "fe_tests", "fe_test_case", "stdhl_test_case",
-                "fiches_essai")
+FIRST_TABLES = ("files", "requirements", "faits_techniques", "exi_ft", "stdhl_exi", "fe_tests", "fe_test_case",
+                "stdhl_test_case", "fiches_essai")
 
 # Nom du référentiel (comme dans la configuration) -> table, colonne clé, colonne libellé (None : une simple liste).
 REFERENTIALS = {
@@ -383,6 +383,43 @@ class NexusDatabase:
             (t for t in self.tables if t not in FIRST_TABLES),
             key=lambda t: (t != "meta", not t.startswith("list_"), self.tables.index(t)))
         return [{"name": t, "rows": self.scalar(f"SELECT COUNT(*) FROM {t}"), "group": group(t)} for t in order]
+
+    def schema(self):
+        """Le schéma des tables pour le dessin de la page : {"tables": [{name, level, columns: [{name, type, key,
+        required, ref: {table, column, cascade} ou None}]}]}, dans l'ordre du dessin.
+
+        level : la colonne du dessin. Une table sans lien est au niveau 0, une autre juste à droite des tables qu'elle
+        cite. Dans chaque niveau, les tables suivent la position moyenne des tables qu'elles citent, pour limiter les
+        croisements des liens ; les tables sans lien ni citation (meta) viennent en dernier."""
+        tables = {}
+        for t in self.tables:
+            refs = {f["from"]: {"table": f["table"], "column": f["to"] or "id", "cascade": f["on_delete"] == "CASCADE"}
+                    for f in self.query(f"PRAGMA foreign_key_list({t})")}
+            tables[t] = [{"name": c["name"], "type": c["type"].upper(), "key": bool(c["pk"]),
+                          "required": bool(c["notnull"]), "ref": refs.get(c["name"])}
+                         for c in self.query(f"PRAGMA table_info({t})")]
+        cited = lambda t: [c["ref"]["table"] for c in tables[t] if c["ref"] and c["ref"]["table"] in tables]
+        level = {}
+
+        def level_of(t, seen=()):
+            if t not in level:
+                parents = [p for p in cited(t) if p != t and p not in seen]
+                level[t] = 1 + max((level_of(p, seen + (t,)) for p in parents), default=-1)
+            return level[t]
+
+        for t in tables:
+            level_of(t)
+        used = {p for t in tables for p in cited(t)}
+        position, ordered = {}, []
+        for lvl in range(max(level.values(), default=0) + 1):
+            names = [t for t in self.tables if level[t] == lvl]
+            mean = lambda t: (sum(position[p] for p in cited(t)) / len(cited(t))) if cited(t) else 0
+            # Niveau 0 : les tables citées d'abord, dans l'ordre du schéma ; ensuite, la moyenne des tables citées.
+            names.sort(key=lambda t: (not cited(t) and t not in used, mean(t) if lvl else self.tables.index(t)))
+            for k, t in enumerate(names):
+                position[t] = k
+                ordered.append({"name": t, "level": lvl, "columns": tables[t]})
+        return {"tables": ordered}
 
     def table(self, table):
         """Contenu d'une table : {name, columns, rows: [{rowid, values: {colonne: valeur}}]}."""

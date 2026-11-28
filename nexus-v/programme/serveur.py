@@ -29,6 +29,7 @@ from nexus_db import random_platform_color
 
 try:
     from configuration import FOLDER_VARIABLES, Configuration, fold, storage_path
+    from faits_db import FaitsTechniquesDatabase
     from fiches_db import FichesDatabase
     from file_check import FileCheck
     from file_database import FileDatabase
@@ -73,6 +74,7 @@ plans: PlansDatabase                  # PlansDatabase du dossier des fichiers
 stdhl: StdhlDatabase                  # StdhlDatabase du dossier des fichiers
 fiches: FichesDatabase                # FichesDatabase du dossier des fichiers
 traceability: TraceabilityDatabase    # TraceabilityDatabase du dossier des fichiers
+faits: FaitsTechniquesDatabase        # faits techniques, saisis à la main, et leurs exigences
 verification: Verification            # Verification du dossier des fichiers
 file_check: FileCheck                 # FileCheck : fichiers vérifiés avant leur import
 sql: NexusDatabase                    # NexusDatabase du dossier des fichiers (fichier nexus-v.db)
@@ -88,7 +90,7 @@ def open_storage(base):
     # Les objets ci-dessous sont des variables globales du module partagées par chaque fil de requête ; ils sont tous
     # reconstruits ici, aussi quand le dossier des fichiers change.
     global base_dir, files_dir, database, configuration, requirements, plans, stdhl, fiches, traceability, verification, sql
-    global file_check
+    global file_check, faits
     base_dir = Path(base).resolve()
     # Une base précédente (dossier des fichiers changé) est fermée avant l'ouverture de la nouvelle.
     if "sql" in globals():
@@ -104,6 +106,7 @@ def open_storage(base):
     stdhl = StdhlDatabase(sql)
     fiches = FichesDatabase(sql)
     traceability = TraceabilityDatabase(sql)
+    faits = FaitsTechniquesDatabase(sql)
     verification = Verification(configuration, requirements, plans, stdhl, fiches, traceability)
     file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, traceability, sql)
     # Les documents dont le contenu manque dans la base (nouvelle base, migration, tables vidées) sont relus depuis leur
@@ -253,14 +256,32 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/requirements":   # avec la part de chaque tome et ses délégations
             colors = configuration.get("colors")
+            # Couleurs des parts Qualifiée et Hors scope (Configuration > IADT).
+            ended = (configuration.get("qualified_color"), configuration.get("out_of_scope_color"))
             self.send_json({**requirements.to_dict(),
                             "distribution": requirements.distribution(colors.get("tomes")),
                             "delegation_shares": requirements.delegation_shares(colors.get("platforms")),
                             "platform_shares": requirements.platform_shares(colors.get("tomes")),
                             "iadt_shares": requirements.iadt_shares(list(configuration.get("iadt")),
-                                                                    colors.get("iadt")),
+                                                                    colors.get("iadt"), "delegation", *ended),
                             "tome_iadt_shares": requirements.iadt_shares(list(configuration.get("iadt")),
-                                                                         colors.get("iadt"), "tome")})
+                                                                         colors.get("iadt"), "tome", *ended)})
+            return
+        elif path == "/api/requirements/trace":
+            # Traçabilité d'une exigence (?id=numéro) : exigence, STDHL, test cases des fiches, et ses faits techniques.
+            req_id = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
+            try:
+                result = verification.trace(req_id)
+            except ValueError as e:
+                self.send_text_error(HTTPStatus.NOT_FOUND, str(e))
+                return
+            known = faits.to_dict()
+            result["faits"] = [{"number": f["number"], "title": f["title"]} for f in known["faits"]
+                               if f["id"] in known["by_requirement"].get(req_id, [])]
+            self.send_json(result)
+            return
+        elif path == "/api/faits":   # faits techniques, avec leurs exigences
+            self.send_json(faits.to_dict())
             return
         elif path == "/api/plans":
             # Lignes vérifiées par rapport à la configuration actuelle (plateformes, IADT, MOC, délégation).
@@ -301,6 +322,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/tables":
             self.send_json(sql.table_list())
+            return
+        elif path == "/api/schema":
+            # Schéma des tables, pour le dessin de la page Tables de la base.
+            self.send_json(sql.schema())
             return
         elif m := re.fullmatch(r"/api/tables/(\w+)", path):
             try:
@@ -383,6 +408,17 @@ class Handler(SimpleHTTPRequestHandler):
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
+        if url.path == "/api/fiches/result":
+            # Résultat d'un test case d'un fichier de fiches changé à la main : {file_id, test, test_case, result}.
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                fiches.set_result(int(data.get("file_id") or 0), data.get("test"), data.get("test_case"),
+                                  data.get("result"))
+            except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
+                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                return
+            self.send_json({"ok": True})
+            return
         if url.path == "/api/tests/rename":
             # Nom d'un test changé dans la page STDHL : {old, new} ; chaque STDHL et chaque fiche qui le cite suit.
             try:
@@ -392,12 +428,36 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
-        if url.path == "/api/requirements/edit":
-            # Modification à la main d'une exigence : {tome, action: add|update|delete, id, requirement}.
+        if url.path in ("/api/faits/edit", "/api/faits/assign", "/api/faits/link"):
+            # Faits techniques : {action: add|update|delete, id, number, title} ; les faits d'une exigence :
+            # {req_id, faits: [id]} ; un fait associé à une exigence ou retiré : {req_id, number, action: add|remove}.
             try:
                 data = json.loads(self.read_body() or b"{}")
+                if url.path == "/api/faits/edit":
+                    result = {"id": faits.edit(data.get("action"), data.get("id"), data.get("number"), data.get("title"))}
+                elif url.path == "/api/faits/link":
+                    faits.link(data.get("req_id"), data.get("number"), data.get("action"))
+                    result = {"ok": True}
+                else:
+                    faits.assign(data.get("req_id"), data.get("faits") or [])
+                    result = {"ok": True}
+            except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
+                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                return
+            self.send_json(result)
+            return
+        if url.path == "/api/requirements/edit":
+            # Modification à la main d'une exigence : {tome, action: add|update|delete, id, requirement}, et ses faits
+            # techniques (faits : [id]) quand la page les envoie.
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                if "faits" in data:   # contrôlés d'abord : une saisie refusée ne modifie rien
+                    faits.checked(data.get("faits"))
                 req = requirements.edit(str(data.get("tome") or ""), data.get("action"), data.get("id"),
                                         data.get("requirement"), configuration)
+                # Les faits techniques envoyés : ceux de l'exigence (son id ne change pas quand son numéro change).
+                if req is not None and data.get("action") in ("add", "update") and "faits" in data:
+                    faits.assign(req["id"], data.get("faits") or [])
                 # Les exigences du tome ont changé : son plan d'acceptation est à recharger.
                 plans.mark_stale([str(data.get("tome") or "")])
                 if data.get("action") in ("add", "update"):   # un numéro cité peut être devenu connu

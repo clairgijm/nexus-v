@@ -60,8 +60,14 @@ COVERED = "Couvert"
 # encore ; en gris, le rouge est réservé aux tests FAILED.
 PASSED, FAILED, NOT_RUN = "PASSED", "FAILED", "NOT RUN"
 NEUTRAL = (NO_PLAN, NOT_RUN)   # parts « rien trouvé » des camemberts
+# Parts des exigences qualifiées ou hors scope (champ validation) dans les statistiques et les camemberts : la
+# qualifiée en début de barre, la hors scope en fin ; leurs couleurs sont réglées dans Configuration > IADT
+# (qualified_color, out_of_scope_color), voir Verification._reserved_color.
+ENDED_QUALIFIED, ENDED_OUT = "Qualifiée", "Hors scope"
+ENDED_PARTS = {"qualified": ENDED_QUALIFIED, "out_of_scope": ENDED_OUT}
 RESERVED = {NO_PLAN: "var(--not-covered)", COVERED: COVERED_COLOR,
-            PASSED: "var(--ok)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)"}
+            PASSED: "var(--ok)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)",
+            ENDED_QUALIFIED: "", ENDED_OUT: ""}
 REPORT_COLOURS = {OK: "C6EFCE", MISSING: "FFC7CE", STALE: "FFC7CE", NO_DOC: "FFEB9C", TEST_MISSING: "FFC7CE"}   # cellules de statut du rapport
 
 
@@ -149,6 +155,57 @@ class Verification:
                 "platform_charts": self._platform_charts(rows, fiches),
                 "result_charts": self._result_charts(rows, fiches),
                 "result_tome_charts": self._result_tome_charts(rows, fiches)}
+
+    def trace(self, req_id) -> dict[str, Any]:
+        """La traçabilité d'une exigence, pour le schéma de la page : l'exigence et ses statuts (les mêmes que la
+        vérification), les lignes des STDHL qui la citent (document, test demandé), les test cases des fiches qui la
+        citent (test, test case, résultat, plateforme, fichier) et les liens entre eux :
+
+            {"requirement": {...}, "statuses": [{stage, status, label}], "stdhl": [{key, document, test, found}],
+             "cases": [{key, test, test_case, result, platform, file, delegated}], "links": [[clé, clé]],
+             "use_stdhl": bool}
+
+        Un test demandé par un STDHL est relié aux test cases de ce test (found faux : aucun dans les fiches) ; un test
+        case qu'aucun STDHL ne demande est relié à l'exigence. ValueError pour une exigence inconnue."""
+        tomes = self.requirements.to_dict()["tomes"]
+        r = next(({**x, "tome": tome} for tome, t in tomes.items() for x in t["requirements"] if x["id"] == req_id), None)
+        if r is None:
+            raise ValueError(f"exigence inconnue : « {req_id} »")
+        stdhl = self.stdhl.documents()
+        fiches = self.fiches.documents() + self.traceability.documents()
+        row = self._rows([r], self.plans.plans(config=self.config), stdhl, fiches, set())[0]
+        stages = self.stages()
+        use_stdhl = STAGE_STDHL in stages
+        asked = []
+        for doc in self._of_tome(stdhl, r["tome"]) if use_stdhl else []:
+            if self._in_release(doc, r, set()):
+                for line in doc["rows"]:
+                    if req_id in line["requirements"]:
+                        asked.append({"key": f"s{len(asked)}", "document": doc["name"], "test": line.get("test", "")})
+        cases = []
+        for sheet in self._sheets(fiches, r, set()):
+            if req_id not in sheet["ids"]:
+                continue
+            for test in sheet.get("tests", []):
+                for case in test["cases"]:
+                    if req_id in case["requirements"]:
+                        cases.append({"key": f"c{len(cases)}", "test": test["test"], "test_case": case["test_case"],
+                                      # Les fichiers Excel des autres plateformes n'ont pas de résultat.
+                                      "result": case["result"] if sheet["source"] == "xml" else None,
+                                      "platform": sheet["platform"], "file": sheet["name"],
+                                      # Seule une fiche de la plateforme de délégation couvre l'exigence.
+                                      "delegated": sheet["platform"] == r.get("delegation")})
+        links = []
+        for line in asked:
+            matches = [c for c in cases if line["test"] and c["test"] == line["test"]]
+            line["found"] = bool(matches)
+            links += [["req", line["key"]]] + [[line["key"], c["key"]] for c in matches]
+        asked_tests = {line["test"] for line in asked if line["test"]}
+        links += [["req", c["key"]] for c in cases if c["test"] not in asked_tests]
+        return {"requirement": {k: r.get(k) for k in ("id", "title", "tome", "iadt", "moc", "delegation", "validation")},
+                "statuses": [{"stage": s, "status": code, "label": STATUS_LABELS[code]}
+                             for s, code in zip(stages, row["statuses"])],
+                "stdhl": asked, "cases": cases, "links": links, "use_stdhl": use_stdhl}
 
     @staticmethod
     def tome_steps(result):
@@ -301,6 +358,12 @@ class Verification:
             tiles.append({"label": name, "value": done, "expected": expected, "percent": percent(done, expected)})
         return tiles
 
+    def _reserved_color(self, label):
+        """Couleur d'une part réservée : celle de la configuration pour les exigences qualifiées et hors scope, la
+        couleur fixe sinon (RESERVED) ; "" pour une autre part."""
+        return {ENDED_QUALIFIED: self.config.get("qualified_color"),
+                ENDED_OUT: self.config.get("out_of_scope_color")}.get(label) or RESERVED.get(label, "")
+
     def _chart(self, title, hint, parts, by_platform=False, colors=None, names=None):
         """Un camembert d'après [(libellé, [lignes d'exigence])] : les parts présentes (chacune avec les numéros de
         ses exigences, listés quand la part est cliquée), les plus petites regroupées dans « Autres » au-delà de
@@ -336,7 +399,7 @@ class Verification:
                 "parts": [{"label": label if label in RESERVED else (names or {}).get(label) or label,
                            "count": len(ids), "percent": percent(len(ids), total), "neutral": label in NEUTRAL,
                            "ids": ids,
-                           **({"color": RESERVED.get(label) or colors[label]} if label in RESERVED or label in colors
+                           **({"color": self._reserved_color(label) or colors[label]} if label in RESERVED or label in colors
                               else {})} for label, ids in shown]}
 
     def _platform_charts(self, rows, fiches):
@@ -364,48 +427,62 @@ class Verification:
         return charts
 
     def _tome_charts(self, rows, fiches):
-        """Une barre par tome (page Statistiques, onglet Fiches) : ses exigences à qualifier couvertes par les fiches de
-        chaque plateforme (celle à laquelle elles sont déléguées), à la couleur de la plateforme, puis NOT RUN."""
+        """Une barre par tome (page Statistiques, onglet Fiches) : toutes les exigences du tome ; celles à qualifier
+        couvertes par les fiches de chaque plateforme (celle à laquelle elles sont déléguées), à la couleur de la
+        plateforme, puis NOT RUN ; les exigences qualifiées en début de barre et les hors scope en fin, qui ne sont
+        pas attendues."""
         if not fiches:
             return []
-        expected = [r for r in rows if r["covered_by"] is not None]
         tomes = list(self.config.get("tomes"))
-        tomes += sorted({r["tome"] for r in expected} - set(tomes), key=by_name)
+        tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
         known = list(self.config.get("platforms"))
-        platforms = known + sorted({p for r in expected for p in r["covered_by"]} - set(known), key=by_name)
+        platforms = known + sorted({p for r in rows for p in r["covered_by"] or []} - set(known), key=by_name)
+        tail = (NOT_RUN, ENDED_OUT)
         charts = []
         for tome in tomes:
-            own = [r for r in expected if r["tome"] == tome]
+            own = [r for r in rows if r["tome"] == tome]
+            expected = [r for r in own if r["covered_by"] is not None]
             if own:
                 chart = self._chart(
-                    f"Tome {tome}", f"Exigences à qualifier du tome {tome}, par plateforme dont les fiches les couvrent.",
-                    [(p, [r for r in own if p in r["covered_by"]]) for p in platforms]
-                    + [(NOT_RUN, [r for r in own if not r["covered_by"]])], by_platform=True)
-                # NOT RUN en bout de barre : le reste à couvrir du tome.
-                chart["parts"].sort(key=lambda part: part["label"] == NOT_RUN)
+                    f"Tome {tome}", f"Exigences du tome {tome} : les qualifiées, puis celles à qualifier par plateforme "
+                                    "dont les fiches les couvrent, ou NOT RUN, puis les hors scope.",
+                    [(p, [r for r in expected if p in r["covered_by"]]) for p in platforms]
+                    + [(NOT_RUN, [r for r in expected if not r["covered_by"]])]
+                    + self._ended_parts(own), by_platform=True)
+                # Les qualifiées en début de barre ; NOT RUN puis les hors scope en bout de barre.
+                chart["parts"].sort(key=lambda part: -1 if part["label"] == ENDED_QUALIFIED
+                                    else tail.index(part["label"]) + 1 if part["label"] in tail else 0)
                 charts.append(chart)
         return charts
 
+    @staticmethod
+    def _ended_parts(rows):
+        """Les parts des exigences qualifiées et hors scope (champ validation) de `rows`."""
+        return [(label, [r for r in rows if r.get("validation") == state]) for state, label in ENDED_PARTS.items()]
+
     def _result_tome_charts(self, rows, fiches):
-        """Une barre par tome (page Statistiques, onglet Résultats) : ses exigences à qualifier, toutes plateformes,
-        PASSED, FAILED, puis NOT RUN (aucun test exécuté, ou pas encore couverte par une fiche de sa plateforme), comme
-        le camembert des résultats de la page d'accueil."""
+        """Une barre par tome (page Statistiques, onglet Résultats) : toutes les exigences du tome ; d'abord les
+        exigences qualifiées, en vert clair ; puis celles à qualifier, toutes plateformes, PASSED, FAILED, NOT RUN (aucun
+        test exécuté, ou pas encore couverte par une fiche de sa plateforme), comme le camembert des résultats de la page
+        d'accueil ; enfin les hors scope. Les qualifiées et les hors scope ne sont pas attendues."""
         if not fiches:
             return []
-        expected = [r for r in rows if r["covered_by"] is not None]
         tomes = list(self.config.get("tomes"))
-        tomes += sorted({r["tome"] for r in expected} - set(tomes), key=by_name)
+        tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
+        order = (ENDED_QUALIFIED, PASSED, FAILED, NOT_RUN, ENDED_OUT)
         charts = []
         for tome in tomes:
-            own = [r for r in expected if r["tome"] == tome]
+            own = [r for r in rows if r["tome"] == tome]
+            expected = [r for r in own if r["covered_by"] is not None]
             if own:
                 chart = self._chart(
-                    f"Tome {tome}", f"Exigences à qualifier du tome {tome} : état de leurs tests.",
-                    [(PASSED, [r for r in own if r.get("fiche_result") == PASSED]),
-                     (FAILED, [r for r in own if r.get("fiche_result") == FAILED]),
-                     (NOT_RUN, [r for r in own if r.get("fiche_result") not in (PASSED, FAILED)])])
-                # Toujours dans l'ordre PASSED, FAILED, NOT RUN : les barres des tomes se comparent.
-                order = (PASSED, FAILED, NOT_RUN)
+                    f"Tome {tome}", f"Exigences du tome {tome} : état des tests de celles à qualifier, puis les "
+                                    "qualifiées et les hors scope.",
+                    [(PASSED, [r for r in expected if r.get("fiche_result") == PASSED]),
+                     (FAILED, [r for r in expected if r.get("fiche_result") == FAILED]),
+                     (NOT_RUN, [r for r in expected if r.get("fiche_result") not in (PASSED, FAILED)])]
+                    + self._ended_parts(own))
+                # Toujours dans le même ordre : les barres des tomes se comparent.
                 chart["parts"].sort(key=lambda part: order.index(part["label"]))
                 charts.append(chart)
         return charts
@@ -454,9 +531,15 @@ class Verification:
                                       "(fichier d'exigences).", split("delegation", list(self.config.get("platforms"))),
                                       by_platform=True))
             # IADT et MOC : la même colonne de la page (« column »), l'un sous l'autre.
-            charts.append({**self._chart("Exigences par IADT", "Toutes les exigences, par IADT (fichier d'exigences).",
-                                         split("iadt", list(self.config.get("iadt"))), colors="iadt",
-                                         names=self.config.get("iadt")), "column": "reference"})
+            # IADT : les exigences qualifiées et hors scope en parts à elles, comme les vues IADT des statistiques.
+            to_qualify = [r for r in rows if r.get("validation") not in ENDED_PARTS]
+            iadt_codes = list(self.config.get("iadt"))
+            iadt_codes += sorted({r["iadt"] for r in to_qualify if r["iadt"]} - set(iadt_codes), key=by_name)
+            charts.append({**self._chart(
+                "Exigences par IADT", "Toutes les exigences : les qualifiées, celles à qualifier par IADT (fichier "
+                "d'exigences), les hors scope.",
+                [(code, [r for r in to_qualify if r["iadt"] == code]) for code in iadt_codes] + self._ended_parts(rows),
+                colors="iadt", names=self.config.get("iadt")), "column": "reference"})
             # Le camembert des MOC peut être masqué (Configuration > MOC, show_moc_chart).
             if self.config.get("show_moc_chart"):
                 charts.append({**self._chart("Exigences par MOC", "Toutes les exigences, par MOC (fichier d'exigences).",
