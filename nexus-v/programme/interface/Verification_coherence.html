@@ -1566,11 +1566,20 @@ function showPart(at) {
   const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
   $("#part-title").textContent = `${c.title} — ${p.label}`;
   $("#part-summary").textContent = `${plural(p.count, "exigence")} (${p.percent} %)`;
+  // Faits techniques de chaque exigence (une exigence à qualifier qui en a est hors scope) : la colonne n'est montrée
+  // que si au moins une exigence de la part en a.
+  const facts = new Map((state.faitsDb?.faits ?? []).map(f => [f.id, f]));
+  const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.get(id)).filter(Boolean)
+    .sort((a, b) => byName(a.number, b.number));
+  const rows = [...p.ids].sort(byName).map(id => byId.get(id)).filter(Boolean);
+  const withFacts = rows.some(r => factsOf(r).length);
   $("#part-body").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Tome</th>
-    <th>Délégation</th><th>IADT</th><th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}</tr></thead>
-    <tbody>${[...p.ids].sort(byName).map(id => byId.get(id)).filter(Boolean).map(r => `<tr><td class="id">${escapeHtml(r.id)}</td>
+    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="id">${escapeHtml(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
-      <td>${escapeHtml(r.iadt)}</td><td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
+      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f =>
+        `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}
+      <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
       ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   $("#part-dialog").showModal();
 }
@@ -2126,8 +2135,12 @@ function renderTomes() {
   const facts = state.faitsDb?.faits ?? [];
   const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.find(f => f.id === id))
     .filter(Boolean).sort((a, b) => byName(a.number, b.number));
+  // Une exigence à qualifier associée à un fait technique est hors scope (sa validation enregistrée ne change pas).
+  const byFact = r => r.validation === "to_qualify" && factsOf(r).length > 0;
+  const shownValidation = r => byFact(r) ? "out_of_scope" : r.validation;
+  const shownLabel = r => validationLabel(shownValidation(r)) + (byFact(r) ? " (FT)" : "");
   const text = r => fold([r.id, r.title, r.releases.join(" "), r.iadt, r.moc, r.delegation,
-                          validationLabel(r.validation), ...factsOf(r).map(f => f.number)].join(" "));
+                          shownLabel(r), ...factsOf(r).map(f => f.number)].join(" "));
   const filtering = words.length > 0 || wanted !== "";
   const before = tome ? tome.requirements.length : 0;
   if (tome && filtering) tome.requirements = tome.requirements.filter(r =>
@@ -2149,8 +2162,10 @@ function renderTomes() {
       <td><select data-field="iadt" aria-label="IADT">${choices(Object.keys(state.config.iadt ?? {}), r.iadt ?? "")}</select></td>
       <td class="moc-col"><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
       <td><select data-field="delegation" aria-label="Délégation">${choices(state.config.platforms ?? [], r.delegation ?? "")}</select></td>
-      <td><select data-field="validation" aria-label="Validation">${choices(Object.keys(state.reqDb.validation_states ?? {}),
-        r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select></td>`;
+      <td><select data-field="validation" aria-label="Validation" ${factsOf(r).length ? `disabled
+        title="Exigence associée à un fait technique : retirer ses faits techniques pour changer sa validation"` : ""}>${
+        choices(Object.keys(state.reqDb.validation_states ?? {}), r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select>${
+        byFact(r) ? `<div class="hint">hors scope (FT)</div>` : ""}</td>`;
   // Ligne en cours de modification (ou d'ajout) : champs de saisie.
   const editRow = r => `<tr class="req-manual" data-req="${escapeHtml(r.id ?? "")}">
       <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
@@ -2162,7 +2177,7 @@ ${referenceCells(r)}
   const viewRow = r => {
     // Le fond suit la validation (hors scope orange, déjà qualifiée vert), le texte les changements à la main.
     const cls = [r.deleted ? "req-deleted" : r.manual ? "req-manual" : "",
-                 { out_of_scope: "req-scope", qualified: "req-qualified" }[r.validation] ?? ""].join(" ").trim();
+                 { out_of_scope: "req-scope", qualified: "req-qualified" }[shownValidation(r)] ?? ""].join(" ").trim();
     const title = r.deleted ? "supprimée à la main" : r.manual === "added" ? "ajoutée à la main" : r.manual ? "modifiée à la main" : "";
     const actions = r.deleted ? `<button class="small" data-req-restore title="Rétablir">Rétablir</button>`
       : reqConfirm === r.id ? `<button class="small icon ok" data-req-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
@@ -2173,7 +2188,8 @@ ${referenceCells(r)}
         class="req-trace" data-req-trace title="Traçabilité de l'exigence : STDHL et test cases">${escapeHtml(r.id)}</button></td>
       <td class="wrap">${escapeHtml(r.title)}</td>
       <td>${escapeHtml(r.iadt ?? "")}</td><td class="moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
-      <td>${escapeHtml(validationLabel(r.validation))}</td>
+      <td${byFact(r) ? ` title="À qualifier dans le fichier ; hors scope tant qu'un fait technique lui est associé"` : ""}>${
+        escapeHtml(shownLabel(r))}</td>
       <td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
         type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
         aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id
@@ -2391,9 +2407,8 @@ async function linkFait(reqId, number, action) {
     await store.linkFait({ req_id: reqId, number, action });
     $reqStatus.textContent = "";
     if (action === "add") ftEntry = null;
-    state.faitsDb = await store.getFaits();
-    renderFaits();
-    renderTomes();
+    // Associer ou retirer un fait change l'état de l'exigence (hors scope) : tout est relu et revérifié.
+    await refresh();
     if (action === "add") $(`#tome-table tr[data-req="${CSS.escape(reqId)}"] [data-ft-add]`)?.focus();
   } catch (e) {
     $reqStatus.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");

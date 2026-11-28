@@ -31,6 +31,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 
 from configuration import fold, plural, uses_moc
+from requirements_db import effective_validation
 
 SOURCE_NAME = "Exigences"
 STAGE_PLAN, STAGE_STDHL, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Fiches d'Essai"
@@ -129,7 +130,9 @@ class Verification:
         selected = set(releases)
         tomes = self.requirements.to_dict()["tomes"]
         # Chaque exigence de la base, mise à plat avec son tome ; celles supprimées à la main ne sont pas vérifiées.
-        every = [{**r, "tome": tome} for tome, t in tomes.items() for r in t["requirements"] if not r["deleted"]]
+        # La validation qui compte : une exigence à qualifier associée à un fait technique est hors scope.
+        every = [{**r, "validation": effective_validation(r), "tome": tome}
+                 for tome, t in tomes.items() for r in t["requirements"] if not r["deleted"]]
         if not every:
             return {"message": ""}
         # Les exigences vérifiées : celles des releases sélectionnées (toutes sans sélection).
@@ -168,7 +171,8 @@ class Verification:
         Un test demandé par un STDHL est relié aux test cases de ce test (found faux : aucun dans les fiches) ; un test
         case qu'aucun STDHL ne demande est relié à l'exigence. ValueError pour une exigence inconnue."""
         tomes = self.requirements.to_dict()["tomes"]
-        r = next(({**x, "tome": tome} for tome, t in tomes.items() for x in t["requirements"] if x["id"] == req_id), None)
+        r = next(({**x, "validation": effective_validation(x), "tome": tome}
+                  for tome, t in tomes.items() for x in t["requirements"] if x["id"] == req_id), None)
         if r is None:
             raise ValueError(f"exigence inconnue : « {req_id} »")
         stdhl = self.stdhl.documents()

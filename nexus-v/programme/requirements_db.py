@@ -52,6 +52,16 @@ DIFF_FIELDS = ("title", "releases", "validation", "iadt", "moc", "delegation")
 QUALIFIED = "QUALIFIE"   # valeur de « Validation releases » : l'exigence est qualifiée
 # Validation d'une exigence dans la release de la base (champ validation), et son libellé.
 VALIDATION_STATES = {"to_qualify": "à qualifier", "qualified": "qualifiée", "out_of_scope": "hors scope"}
+
+
+def effective_validation(r):
+    """Validation qui compte pour la vérification, les statistiques et les rapports : une exigence à qualifier
+    associée à au moins un fait technique (« facts ») est hors scope ; sinon sa validation enregistrée (fichier ou
+    saisie). La validation enregistrée ne change pas : retirer le dernier fait la rend ; une exigence déjà qualifiée
+    le reste."""
+    if r.get("validation") == "to_qualify" and r.get("facts"):
+        return "out_of_scope"
+    return r.get("validation")
 # Référence d'une exigence : (champ, table, colonne de la valeur).
 REFERENCE = (("iadt", "list_iadt", "code"), ("moc", "list_moc", "code"), ("delegation", "list_plateformes", "name"))
 
@@ -158,7 +168,8 @@ class RequirementsDatabase:
         # release.
         rows = self.sql.query(
             f"""SELECT t.name AS tome, r.id, r.req_id, r.title, r.file_id, r.manual, r.deleted,
-                       i.code AS iadt, m.code AS moc, p.name AS delegation, r.validation
+                       i.code AS iadt, m.code AS moc, p.name AS delegation, r.validation,
+                       (SELECT COUNT(*) FROM exi_ft x WHERE x.requirement_id = r.id) AS facts
                 FROM requirements r JOIN list_tomes t ON t.id = r.tome_id
                 LEFT JOIN list_iadt i ON i.id = r.iadt_id LEFT JOIN list_moc m ON m.id = r.moc_id
                 LEFT JOIN list_plateformes p ON p.id = r.delegation_id
@@ -166,7 +177,9 @@ class RequirementsDatabase:
 
         return [{"id": r["req_id"], "title": r["title"], "releases": [self.sql.release] if self.sql.release else [],
                  "iadt": r["iadt"] or "", "moc": r["moc"] or "",
-                 "validation": r["validation"],
+                 # La validation enregistrée ; « facts » : nombre de faits techniques associés (voir
+                 # effective_validation).
+                 "validation": r["validation"], "facts": r["facts"],
                  "delegation": r["delegation"] or "",
                  "file_id": r["file_id"], "manual": r["manual"], "deleted": bool(r["deleted"]),
                  "tome": r["tome"]} for r in rows]
@@ -268,7 +281,7 @@ class RequirementsDatabase:
         rows = self._by_platform() if group == "delegation" else [r for r in self._requirements() if not r["deleted"]]
         ended = {"qualified": qualified, "out_of_scope": out}
         codes = list(iadt_codes) + sorted({r["iadt"] for r in rows if r["iadt"]} - set(iadt_codes))
-        return self._shares(rows, group, lambda r: ended.get(r["validation"]) or r["iadt"],
+        return self._shares(rows, group, lambda r: ended.get(effective_validation(r)) or r["iadt"],
                             {**(colors or {}), qualified: qualified_color, out: out_color},
                             order=[qualified] + codes + [out])
 

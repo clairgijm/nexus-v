@@ -15,7 +15,7 @@ from datetime import datetime
 from configuration import fold, plural, uses_moc
 from file_database import FileDatabase
 from plans_db import COMPARED, PlansDatabase
-from requirements_db import VALIDATION_STATES, RequirementsDatabase
+from requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
 from stdhl_db import StdhlDatabase, unique
 from verification import Verification
 
@@ -502,7 +502,7 @@ class FileCheck:
         other = {r["id"] for r in self.requirements.requirements()
                  if not r["deleted"] and fold(r.get("delegation") or "") != fold(default or "")}
         ended = {r["id"] for r in self.requirements.requirements()
-                 if not r["deleted"] and r.get("validation") in ("qualified", "out_of_scope")}
+                 if not r["deleted"] and effective_validation(r) in ("qualified", "out_of_scope")}
         # Les STDHL de la base, copiés : chaque fichier à son tour y remplace ou y retire des lignes.
         docs = [{**d, "rows": list(d["rows"])} for d in self.stdhl.documents()]
         results, contents = [], []
@@ -654,7 +654,7 @@ class FileCheck:
     def _not_expected(self, ids, kind):
         """Informations sur les exigences qualifiées ou hors scope (champ validation) citées par un STDHL ou
         des fiches (`kind`) : elles n'y sont pas attendues. Un problème par sorte, rien quand il n'y en a pas."""
-        validation = {r["id"]: r.get("validation") for r in self.requirements.requirements() if not r["deleted"]}
+        validation = {r["id"]: effective_validation(r) for r in self.requirements.requirements() if not r["deleted"]}
         found = []
         for state, label in (("qualified", "qualifiée"), ("out_of_scope", "hors scope")):
             group = [i for i in dict.fromkeys(ids) if validation.get(i) == state]
@@ -664,7 +664,8 @@ class FileCheck:
                 found.append(problem(INFO, f"{plural(len(group), 'exigence')} {agreed} citée{s_} par {kind} : "
                                            + listed(group),
                                      f"une exigence {label} n'est attendue ni dans les STDHL ni dans les fiches : "
-                                     "la retirer, ou corriger sa validation dans le fichier d'exigences"))
+                                     "la retirer, ou corriger sa validation dans le fichier d'exigences (une "
+                                     "exigence associée à un fait technique est hors scope)"))
         return found
 
     def check_fiches(self, files):
@@ -838,7 +839,8 @@ class FileCheck:
             def spread(source, name):
                 reqs = [q for t in source.to_dict()["tomes"].values() for q in t["requirements"] if not q.get("deleted")]
                 if name == "validation":
-                    counts = {VALIDATION_STATES[s]: sum(q.get("validation") == s for q in reqs) for s in VALIDATION_STATES}
+                    counts = {VALIDATION_STATES[s]: sum(effective_validation(q) == s for q in reqs)
+                              for s in VALIDATION_STATES}
                 else:
                     counts = {}
                     for q in reqs:
