@@ -448,7 +448,7 @@ class Verification:
                                     "dont les fiches les couvrent, ou NOT RUN, puis les hors scope.",
                     [(p, [r for r in expected if p in r["covered_by"]]) for p in platforms]
                     + [(NOT_RUN, [r for r in expected if not r["covered_by"]])]
-                    + self._ended_parts(own), by_platform=True)
+                    + self._ended_parts(own), by_platform=True, names=self.config.get("platform_labels"))
                 # Les qualifiées en début de barre ; NOT RUN puis les hors scope en bout de barre.
                 chart["parts"].sort(key=lambda part: -1 if part["label"] == ENDED_QUALIFIED
                                     else tail.index(part["label"]) + 1 if part["label"] in tail else 0)
@@ -529,7 +529,7 @@ class Verification:
         if rows:
             charts.append(self._chart("Exigences par plateforme", "Toutes les exigences, par plateforme de délégation "
                                       "(fichier d'exigences).", split("delegation", list(self.config.get("platforms"))),
-                                      by_platform=True))
+                                      by_platform=True, names=self.config.get("platform_labels")))
             # IADT : les exigences qualifiées et hors scope en parts à elles, comme les vues IADT des statistiques.
             to_qualify = [r for r in rows if r.get("validation") not in ENDED_PARTS]
             iadt_codes = list(self.config.get("iadt"))
@@ -560,7 +560,7 @@ class Verification:
                 "déléguées ; une fiche d'une autre plateforme ne compte pas), ou NOT RUN : aucune fiche de leur "
                 "plateforme ne les couvre encore.",
                 [(p, [r for r in tested if p in r["covered_by"]]) for p in covering]
-                + [(NOT_RUN, [r for r in tested if not r["covered_by"]])], by_platform=True))
+                + [(NOT_RUN, [r for r in tested if not r["covered_by"]])], by_platform=True, names=self.config.get("platform_labels")))
         # Résultats des fiches : toutes les exigences à qualifier, de toutes les plateformes ; une exigence qu'aucune
         # fiche de sa plateforme ne couvre encore, ou dont aucun test n'est exécuté, est NOT RUN.
         if fiches and tested:

@@ -133,10 +133,21 @@ def test_id(db, name):
     return db.execute("SELECT id FROM fe_tests WHERE name = ?", (name,)).fetchone()[0]
 
 
+def add_platform_label(db):
+    """Colonne label (libellé) de list_plateformes, ajoutée si elle manque : migration 1.0 -> 1.1, et base déjà en 1.1
+    d'avant le libellé des plateformes. Une base qui l'a déjà n'est pas touchée."""
+    table = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'list_plateformes'").fetchone()
+    if table and "label" not in [r[1] for r in db.execute("PRAGMA table_info(list_plateformes)")]:
+        with db:
+            db.execute("ALTER TABLE list_plateformes ADD COLUMN label TEXT NOT NULL DEFAULT ''")
+
+
 def migrate_1_0(db, schema, folder):
     """1.0 -> 1.1 : les tables ne changent pas ; dans le config.json du dossier de la base, le réglage
     requirements_tome_regex (tome deviné d'après le nom d'un fichier d'exigences, abandonné) est retiré, et le réglage
-    use_moc (MOC utilisé) est ajouté, coché : rien ne change pour une base existante. Renvoie la nouvelle version."""
+    use_moc (MOC utilisé) est ajouté, coché : rien ne change pour une base existante. La table list_plateformes reçoit
+    la colonne label (libellé de la plateforme, vide). Renvoie la nouvelle version."""
+    add_platform_label(db)
     path = Path(folder) / CONFIG_NAME
     if path.is_file():
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -195,6 +206,8 @@ class NexusDatabase:
             while version in MIGRATIONS and version != self.version:
                 previous, version = version, MIGRATIONS[version](self.db, schema, self.path.parent)
                 self.migrations.append((previous, version))
+            if version == self.version:
+                add_platform_label(self.db)   # une base 1.1 d'avant le libellé des plateformes le reçoit
             self.db.executescript(schema)
             self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             if version not in (None, self.version):
@@ -370,6 +383,16 @@ class NexusDatabase:
     def tome_descriptions(self):
         """{tome: description} des tomes (ce que chacun contient, donné par l'utilisateur)."""
         return {r["name"]: r["description"] for r in self.query("SELECT name, description FROM list_tomes ORDER BY id")}
+
+    def platform_labels(self):
+        """{plateforme: libellé} des plateformes (donné par l'utilisateur, vide par défaut)."""
+        return {r["name"]: r["label"] for r in self.query("SELECT name, label FROM list_plateformes ORDER BY id")}
+
+    def set_platform_labels(self, labels):
+        """Libellés des plateformes : {nom: texte}."""
+        with self.transaction() as db:
+            for name, text in labels.items():
+                db.execute("UPDATE list_plateformes SET label = ? WHERE name = ?", (str(text).strip(), name))
 
     def set_tome_descriptions(self, descriptions):
         """Descriptions des tomes : {nom: texte}."""

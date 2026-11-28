@@ -11,7 +11,7 @@
     "open_browser": true,
     "chart_max_parts": 6,
     "chart_max_parts_platforms": 20,
-    "show_moc_chart": true,
+    "show_moc_chart": false,
     "qualified_color": "#a8e281",
     "out_of_scope_color": "#2f3540",
     "storage_dir": "."

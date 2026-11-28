@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS list_tomes (
 CREATE TABLE IF NOT EXISTS list_plateformes (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    label TEXT NOT NULL DEFAULT '',           -- libellé de la plateforme, précisé par l'utilisateur (Configuration)
     color TEXT NOT NULL DEFAULT ''            -- couleur dans les camemberts (#rrggbb) ; vide : tirée à la lecture
 );
 

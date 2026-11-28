@@ -447,6 +447,8 @@ class Configuration:
         # Valeurs gardées dans la base plutôt que dans le fichier JSON.
         if name == "tome_descriptions":   # ce que contient chaque tome, dans la base : {tome: texte}
             return self.database.tome_descriptions() if self.database is not None else {}
+        if name == "platform_labels":   # libellé de chaque plateforme, dans la base : {plateforme: texte}
+            return self.database.platform_labels() if self.database is not None else {}
         if name == "colors":   # couleur de chaque valeur des référentiels, dans la base : {type: {nom : couleur}}
             return {kind: self.database.colors(kind) for kind in REFERENTIALS} if self.database is not None else {}
         if name == "releases":   # les releases déclarées : celle de la base
@@ -466,7 +468,8 @@ class Configuration:
     def to_dict(self) -> dict[str, Any]:
         """Chaque variable avec sa valeur actuelle, référentiels et leurs couleurs compris."""
         return {**{name: self.get(name) for name in self.names()}, "colors": self.get("colors"),
-                "tome_descriptions": self.get("tome_descriptions"), "system_platforms": self.system_platforms(),
+                "tome_descriptions": self.get("tome_descriptions"), "platform_labels": self.get("platform_labels"),
+                "system_platforms": self.system_platforms(),
                 "header_fields": HEADER_FIELDS}
 
     def system_platforms(self):
@@ -490,11 +493,14 @@ class Configuration:
         renames = values.pop("renames", None) or {}   # {type: {ancien nom: nouveau nom}}, voir NexusDatabase.rename
         colors = values.pop("colors", None) or {}   # {type: {nom: "#rrggbb"}}
         descriptions = values.pop("tome_descriptions", None) or {}   # {tome: texte}
+        labels = values.pop("platform_labels", None) or {}   # {plateforme: libellé}
         # Données calculées que to_dict ajoute pour la page : jamais enregistrées.
         values.pop("system_platforms", None)
         values.pop("header_fields", None)
         if not isinstance(descriptions, dict):
             raise ValueError("descriptions des tomes : format invalide")
+        if not isinstance(labels, dict):
+            raise ValueError("libellés des plateformes : format invalide")
         if any(kind not in REFERENTIALS or not isinstance(v, dict) for kind, v in colors.items()):
             raise ValueError("couleurs : liste inconnue")
         bad = [c for v in colors.values() for c in v.values() if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(c))]
@@ -547,6 +553,8 @@ class Configuration:
                 self.database.set_colors(colors)
             if descriptions:
                 self.database.set_tome_descriptions(descriptions)
+            if labels:
+                self.database.set_platform_labels(labels)
         with self._lock:
             # Les variables restantes vont dans le fichier JSON.
             for name, value in clean.items():
