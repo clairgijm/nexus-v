@@ -877,9 +877,9 @@
       <h3>Release et plateforme de niveau système</h3>
       <div class="params">
         <label>Release sélectionnée : toutes les exigences importées se référencent à cette release ;
-          elle ne peut-être changée que si aucun fichier n'est chargé.
+          elle ne peut être changée que si aucun fichier n'est chargé.
           <input type="text" class="mono" data-var="release" id="cfg-release" spellcheck="false" placeholder="Nom de la release"></label>
-        <label>Plateforme de niveau système : Utilisée pour vérifier les exigences dans les STDHL.
+        <label>Plateforme de niveau système : utilisée pour vérifier les exigences dans les STDHL.
           À choisir parmi les plateformes des délégations des exigences importées.
           <select data-var="system_platform" id="cfg-system-platform"></select></label>
       </div>
@@ -936,11 +936,11 @@
           <input type="text" data-var="requirements_folder" spellcheck="false"></label>
       </div>
       <h3>En-têtes du tableau</h3>
-      <p class="hint">Un en-tête est reconnu s'il contient le texte indiqué, sans tenir compte des majuscules ni des accents
-        (« Méthode » reconnaît « Méthodes de test V&amp;V »). Seule la première ligne d'un tableau est lue comme en-tête.</p>
+      <p class="hint">Un en-tête est reconnu s'il contient le texte indiqué dans une de ses colonnes, sans tenir compte
+        ni de l'emplacement ni des majuscules ni des accents (« Méthode » reconnaît « Méthodes de test V&amp;V »).
+        Seule la première ligne d'un tableau est lue comme en-tête.</p>
       <div data-headers="headers_requirements"></div>
       <h3>Expressions régulières</h3>
-      <p class="hint">Syntaxe des expressions régulières de Python ; <code>(?i)</code> au début ignore les majuscules.</p>
       <div class="params">
         <label class="wide">Numéro d'exigence (aussi cherché dans les plans, STDHL et fiches)
           <input type="text" class="mono" data-var="requirement_regex" spellcheck="false"></label>
@@ -967,8 +967,9 @@
           <input type="text" data-var="plan_folder" spellcheck="false"></label>
       </div>
       <h3>En-têtes des tableaux</h3>
-      <p class="hint">Un en-tête est reconnu s'il contient le texte indiqué, sans tenir compte des majuscules ni des accents
-        (« Méthode » reconnaît « Méthodes de test V&amp;V »). Seule la première ligne d'un tableau est lue comme en-tête.</p>
+      <p class="hint">Un en-tête est reconnu s'il contient le texte indiqué dans une de ses colonnes, sans tenir compte
+        ni de l'emplacement ni des majuscules ni des accents (« Méthode » reconnaît « Méthodes de test V&amp;V »).
+        Seule la première ligne d'un tableau est lue comme en-tête.</p>
       <div data-headers="headers_plan"></div>
       <h3>Expressions régulières</h3>
       <p class="hint">Syntaxe des expressions régulières de Python ; <code>(?i)</code> au début ignore les majuscules. Un plan déjà vérifié n'est pas relu : le recharger après un changement.</p>
@@ -980,8 +981,7 @@
       </div>
       <h3>Colonne Validation</h3>
       <p class="hint">Texte attendu dans la colonne Validation d'un plan pour chaque validation d'exigence (colonne
-        « Validation releases » des exigences), sans tenir compte des majuscules ni des accents. Réglages provisoires, à
-        retirer quand les valeurs seront figées.</p>
+        « Validation releases » des exigences), sans tenir compte des majuscules ni des accents.</p>
       <div class="params">
         <label>Exigence à qualifier
           <input type="text" data-var="plan_validation_to_qualify" spellcheck="false"></label>
@@ -999,21 +999,17 @@
           Un changement renomme le sous-dossier à l'enregistrement.
           <input type="text" data-var="stdhl_folder" spellcheck="false"></label>
       </div>
-      <h3>En-têtes des tableaux</h3>
+      <h3>Format 1 : un document STDHL par fonctionnalité</h3>
       <p class="hint">Un en-tête est reconnu s'il contient le texte indiqué, sans tenir compte des majuscules ni des accents
         (« Méthode » reconnaît « Méthodes de test V&amp;V »). Seule la première ligne d'un tableau est lue comme en-tête.</p>
       <div data-headers="headers_stdhl"></div>
-      <h3>Expressions régulières</h3>
-      <p class="hint">Syntaxe des expressions régulières de Python ; <code>(?i)</code> au début ignore les majuscules. Le texte retenu est le groupe 1 de l'expression s'il existe, sinon tout le texte reconnu. Quand une expression change, les STDHL déjà chargés sont relus.</p>
-      <div class="params">
+      <div class="params" style="margin-top: 16px">
         <label class="wide">Nom de la fiche d'essai (paragraphe d'un STDHL)
           <input type="text" class="mono" data-var="fiche_regex" spellcheck="false"></label>
       </div>
       <h3>Format 2 : un document pour tous les STDHL</h3>
-      <p class="hint">Lu à l'import et par la vérification avant import. Chaque test est un titre « nom : titre » ;
-        ses exigences associées sont la liste qui suit leur libellé (la fin de la liste termine les exigences) ;
-        sa couverture est l'ensemble des exigences citées dans les phases de ses testcases, et les deux doivent être identiques (sinon, le fichier est refusé).
-        Les libellés sont reconnus sans tenir compte des majuscules ni des accents.</p>
+      <p class="hint">Chaque test est défini par un titre « nom : titre ». Ses exigences associées sont la liste qui suit leur libellé.
+        NEXUS-V vérifie la cohérence entre la liste des exigences associées et les exigences citées dans les test cases.</p>
       <div class="params">
         <label class="wide">Titre d'un test (groupe 1 = nom du test, par exemple TEST-001)
           <input type="text" class="mono" data-var="stdhl2_test_regex" spellcheck="false"></label>
@@ -1032,9 +1028,7 @@
           <input type="text" data-var="fiches_folder" spellcheck="false"></label>
       </div>
       <h3>Balises XML</h3>
-      <p class="hint">Balises lues dans le fichier : un test contient des test-cases, qui contiennent les exigences testées, séparées
-        par des virgules dans une même balise. Chaque information est le texte placé entre l'ouverture et la fermeture de sa balise.
-        Quand une balise change, les fichiers déjà chargés sont relus.</p>
+      <p class="hint">Balises lues dans le fichier : un test contient des test cases, qui contiennent les exigences testées.</p>
       <div class="cfg-list">
         <div class="cfg-row two"><input type="text" data-var="test_tag" spellcheck="false" placeholder="Balise" aria-label="Balise du test">
           <span class="hint">balise du test</span></div>
@@ -1046,11 +1040,9 @@
       <h3>Exigences non déléguées</h3>
       <div class="params">
         <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-          <input type="checkbox" data-var="skip_non_delegated_req"> Ignorer les exigences non déléguées : une exigence
-          déléguée à une autre plateforme que celle du fichier de fiches ne le refuse plus ; ses données sont ignorées,
-          avec une information dans le rapport. Décochée, le fichier est refusé. Une exigence inconnue de la base refuse
-          toujours les fiches de la plateforme de niveau système ; dans celles des autres plateformes, elle est ignorée,
-          avec une information dans le rapport.</label>
+          <input type="checkbox" data-var="skip_non_delegated_req"> Coché, une exigence
+          déléguée à une autre plateforme ne fait plus refuser le fichier : ses données sont ignorées,
+          avec une information dans le rapport. <br>Décoché, le fichier est refusé.</label>
       </div>
       </div>
 
@@ -1061,23 +1053,22 @@
       </div>
 
       <div data-config-pane="iadt" hidden>
-      <p class="hint">Codes acceptés dans la colonne IADT du Plan d'acceptation.</p>
+      <p class="hint">Codes acceptés dans la colonne IADT.</p>
       <div class="cfg-list" id="cfg-iadt"></div>
       <button class="small" data-add="iadt">Ajouter un code</button>
       </div>
 
       <div data-config-pane="mocs" hidden>
-      <p class="hint">Codes MOC (Means Of Compliance) acceptés dans la colonne MOC, avec leur description (affichée au survol dans les résultats).</p>
+      <p class="hint">Codes MOC (Means Of Compliance) acceptés dans la colonne MOC :  </p>
       <div class="cfg-list" id="cfg-mocs"></div>
       <button class="small" data-add="mocs">Ajouter un MOC</button>
-      <div class="params">
+      <div class="params" style="margin-top: 16px">
         <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
           <input type="checkbox" data-var="show_moc_chart"> Afficher le camembert « Exigences par MOC » sur la page
           d'accueil</label>
       </div>
       <h3>Règles IADT / MOC</h3>
-      <p class="hint">Pour chaque IADT, les MOC attendus : le MOC d'une exigence doit être l'un d'eux. Les plans
-        d'acceptation sont vérifiés avec les mêmes règles. Un IADT sans règle n'est pas contrôlé.</p>
+      <p class="hint">Pour chaque IADT, les MOC attendus :</p>
       <div class="cfg-list" id="cfg-rules"></div>
       <button class="small" data-rule-add>Ajouter une règle</button>
       </div>
@@ -3292,9 +3283,9 @@ const HEADER_SETTINGS = {
   headers_requirements: { title: "Fichier d'Exigences (Excel, ligne 1)",
     hint: "Les colonnes sont repérées par leur en-tête, dans n'importe quel ordre.", },
   headers_plan: { title: "Tableaux des Plans d'acceptation (Word)",
-    hint: "Un tableau est reconnu par son en-tête Exigence et au moins une autre colonne stockée. S'il lui manque une colonne attendue, il est ignoré sans bloquer la lecture du plan ; le plan n'est refusé que si aucun tableau n'est valide. La colonne Méthode est facultative et n'est pas stockée.", },
+    hint: "Un tableau est reconnu par son en-tête, dans n'importe quel ordre. S'il lui manque une colonne attendue, le tableau est ignoré sans bloquer la lecture du plan.", },
   headers_stdhl: { title: "Tableaux des STDHL (Word)",
-    hint: "Un tableau est reconnu par l'en-tête de la colonne des exigences ; il doit alors avoir aussi toutes les autres colonnes.", },
+    hint: "Un tableau est reconnu par son en-tête, dans n'importe quel ordre.", },
 };
 
 // Copie modifiable de la configuration.
@@ -3459,7 +3450,7 @@ function renderConfig() {
   for (const [name, setting] of Object.entries(HEADER_SETTINGS)) document.querySelector(`[data-headers="${name}"]`).innerHTML = `
     <p class="hint">${escapeHtml(setting.title)} : ${escapeHtml(setting.hint)}</p>
     <div class="cfg-list">${d.headers[name].map(([text, field], i) => `
-      <div class="cfg-row two">
+      <div class="cfg-row two${field === "moc" ? " moc-col" : ""}">
         <input type="text" data-header="${name}:${i}" value="${escapeHtml(text)}" placeholder="Texte de l'en-tête">
         ${field in fieldsOf(name)
           ? `<span class="hint">colonne lue : ${escapeHtml(fieldsOf(name)[field])} (obligatoire)</span>`

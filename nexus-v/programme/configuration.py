@@ -41,7 +41,7 @@ Variables :
                                   (plusieurs plateformes : différence avec l'exigence)
   plan_validation_to_qualify      texte de la colonne Validation d'un plan pour une exigence à qualifier,
   plan_validation_qualified       déjà qualifiée,
-  plan_validation_out_of_scope    hors scope (casse et accents ignorés ; réglages provisoires)
+  plan_validation_out_of_scope    hors scope (casse et accents ignorés)
   iadt_moc_rules                  MOC attendus pour chaque IADT, dans le fichier d'exigences (un autre MOC le refuse)
   et
                                   dans un plan : au moins un ; un autre MOC, ou aucun, est à régler à l'import
@@ -167,8 +167,7 @@ HEADER_FIELDS = {
     "headers_requirements": {
         "id": "Identifiant de l'exigence",
         "title": "Titre",
-        "releases": "Specification releases (garde les exigences de la release de la base, rejette les autres ; "
-                    "non enregistrée)",
+        "releases": "Specification releases (conserve les exigences de la release de la base)",
         "validation": "Validation releases (à qualifier, qualifiée ou hors scope)",
         "iadt": "IADT",
         "moc": "MOC",
