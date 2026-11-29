@@ -19,6 +19,8 @@
     --row-scope-bg: #fdebd6; --row-qualified-bg: #ddf3e4;
     --bg: #f5f6f8; --surface: #ffffff; --surface-2: #eef0f4; --border: #d8dce3;
     --text: #1c2330; --muted: #5e6878; --accent: #1f5fbf; --accent-text: #ffffff;
+    /* Fond bleu clair des étapes du processus (Configuration) : le bleu du titre NEXUS, éclairci. */
+    --step-bg: color-mix(in srgb, var(--brand-light) 24%, #ffffff);
     --ok: #1d7a46; --ok-bg: #e2f4ea; --ko: #b42318; --ko-bg: #fde8e6; --not-covered: #e8211a;
     --warn: #8a5a00; --warn-bg: #fdf1d6;
     /* Catégories des camemberts, sans rouge, vert ni gris (réservés) ; orange et rose en dernier (proches des rouges) ;
@@ -32,6 +34,7 @@
     :root:not([data-theme="light"]) {
       --bg: #12151b; --surface: #1b2029; --surface-2: #242a35; --border: #343c4a;
       --text: #e6e9ef; --muted: #9aa3b2; --accent: #6ea4f5; --accent-text: #0d1320;
+      --step-bg: color-mix(in srgb, var(--brand-light) 30%, #0d1320);
       --ok: #5fd08f; --ok-bg: #173826; --ko: #ff8a7f; --ko-bg: #4a1d1a; --not-covered: #ff3b30; --row-scope-bg: #45301a; --row-qualified-bg: #183a26; --check-bg: #182a44;
       --warn: #f0c060; --warn-bg: #3d3014;
       --series-1: #3987e5; --series-2: #8c7ff0; --series-3: #f2b630; --series-4: #22aec4;
@@ -43,6 +46,7 @@
   :root[data-theme="dark"] {
     --bg: #12151b; --surface: #1b2029; --surface-2: #242a35; --border: #343c4a;
     --text: #e6e9ef; --muted: #9aa3b2; --accent: #6ea4f5; --accent-text: #0d1320;
+    --step-bg: color-mix(in srgb, var(--brand-light) 30%, #0d1320);
     --ok: #5fd08f; --ok-bg: #173826; --ko: #ff8a7f; --ko-bg: #4a1d1a; --not-covered: #ff3b30; --row-scope-bg: #45301a; --row-qualified-bg: #183a26; --check-bg: #182a44;
     --warn: #f0c060; --warn-bg: #3d3014;
     --series-1: #3987e5; --series-2: #8c7ff0; --series-3: #f2b630; --series-4: #22aec4;
@@ -107,8 +111,8 @@
 
   /* Chaîne des fichiers */
   .chain { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 14px; }
-  /* La boîte Fiches d'Essai termine la chaîne : pas de flèche après elle. Elle prend les fiches XML et les fichiers
-     Excel des autres plateformes (traçabilité). */
+  /* La boîte Fiches d'Essai termine la chaîne : pas de flèche après elle. Elle prend les fiches XML de toutes les
+     plateformes. */
   .chain .drop[data-slot=xml]::after { content: none; }
   .drop { position: relative; border: 2px dashed var(--border); border-radius: 10px; padding: 10px 12px;
           cursor: pointer; background: var(--surface-2);
@@ -153,13 +157,32 @@
   .process { display: flex; gap: 10px; align-items: stretch; margin: 6px 0 14px; }
   .process .step-box { flex: 1 1 0; display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 6px;
                        padding: 6px 10px; border: 2px solid var(--border); border-radius: 8px; background: var(--surface-2);
-                       color: var(--muted); font: inherit; text-align: left; }
+                       color: var(--muted);   font: inherit; text-align: left; }
   .process .step-box b { font-size: .9rem; }
-  .process .step-box.on { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
-  .process .step-box.on svg { color: var(--ok); }
+  /* Étape retenue : en bleu (la couleur de l'application), pour ne pas la confondre avec un état « OK ». */
+  .process .step-box.on { border-color: var(--brand-dark);
+                          background: var(--brand-light);
+                          color: var(--brand-dark); }
+  .process .step-box.on svg { color: var(--brand-dark); }
   .process .step-box:not(.on) svg { color: var(--muted); }
   .process button.step-box { cursor: pointer; }
-  .process button.step-box:disabled { cursor: not-allowed; opacity: .6; }
+  .process button.step-box:not(.on) { border-style: dashed; }
+  .process .step-box .step-text { display: flex; flex-direction: column; line-height: 1.2; }
+  .process .step-box small { font-size: .75rem; font-weight: 600; }
+  /* Étape obligatoire : fond plein, cadenas, jamais cliquable. Étape au choix : un interrupteur. */
+  .process .step-box.fixed { border-color: var(--brand-dark); background: var(--brand-light); color: var(--brand-dark); }
+  .process .step-box .lock { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+  .process .switch { position: relative; display: inline-block; width: 26px; height: 14px; border-radius: 7px;
+                     background: var(--muted); margin-right: 5px; vertical-align: -3px; transition: background .15s; }
+  .process .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px;
+                            border-radius: 50%; background: #fff; transition: left .15s; }
+  .process .step-box.on .switch { background: var(--brand-dark); }
+  .process .step-box.on .switch::after { left: 14px; }
+  /* Paramètres généraux : la release et la plateforme de niveau système, mises en avant. */
+  .cfg-key { border: 2px solid var(--brand-dark); border-radius: 10px; padding: 4px 14px 10px; margin: 10px 0 16px;
+             background: var(--surface-2); }
+  .cfg-key h3 { color: var(--brand-dark); }
+  [data-config-pane="general"] h4 { margin: 8px 0 4px; font-size: .9rem; }
   .process .arrow { align-self: center; color: var(--muted); }
   /* Avancement des tomes : une pastille par tome à la couleur de son état, avec une icône par étape franchie. */
   /* Tous les tomes sur une seule ligne, qui prend toute la largeur de la page : pour chacun, son nom, puis ses étapes
@@ -606,8 +629,8 @@
           <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
         <div class="drop has-check" data-slot="stdhl" data-check="stdhl"><span class="drop-head"><span class="kind">STDHL</span><span class="step">Word</span></span>
           <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
-        <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span class="kind">Fiches d'Essai</span><span class="step">XML / Excel</span></span>
-          <span class="name"></span><input type="file" accept=".xml,.xlsx,.xlsm" multiple></div>
+        <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span class="kind">Fiches d'Essai</span><span class="step">XML</span></span>
+          <span class="name"></span><input type="file" accept=".xml" multiple></div>
       </div>
       <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
       <div class="tome-states-keys" id="tome-states-keys"></div>
@@ -684,7 +707,7 @@
   <div data-panel="fiches" hidden>
     <section>
       <h2>Fiches d'Essai</h2>
-      <p class="hint">À gauche, les tests des Fiches d'essai chargées (pastille : leur résultat), puis les fichiers Excel des autres plateformes, qui n'ont ni test ni résultat ; à droite, le test choisi : ses test cases, leurs résultats et leurs exigences. Le résultat d'un test vient de ceux de ses test cases : FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon. Le résultat d'un test case se change dans sa liste ; il reste quand le fichier est relu.</p>
+      <p class="hint">À gauche, les tests des Fiches d'essai chargées (pastille : leur résultat) ; à droite, le test choisi : ses test cases, leurs résultats et leurs exigences. Le résultat d'un test vient de ceux de ses test cases : FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon. Le résultat d'un test case se change dans sa liste ; il reste quand le fichier est relu.</p>
       <div class="fe-layout">
       <div class="fe-side">
         <input type="search" id="fiches-list-search" placeholder="Chercher un test" aria-label="Chercher un test" spellcheck="false">
@@ -766,7 +789,7 @@
       <p class="hint">Exigences (hors supprimées) de chaque tome, par plateforme de délégation, selon le fichier d'exigences. Un clic ouvre le tome dans la page Exigences par tome.</p>
       <div class="deleg" id="plan-deleg"></div>
       <h3>IADT par tome</h3>
-      <p class="hint">Exigences (hors supprimées) de chaque tome : celles déjà qualifiées en début de barre, puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne « Validation releases »). Leurs couleurs se règlent dans Configuration &gt; IADT.</p>
+      <p class="hint">Exigences (hors supprimées) de chaque tome : celles déjà qualifiées en début de barre, puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne « Validation releases »). Leurs couleurs se règlent dans Configuration &gt; Exigences.</p>
       <div class="deleg" id="tome-iadt"></div>
       </div>
       <div data-stats-panel="platform" hidden>
@@ -774,7 +797,7 @@
       <p class="hint">Exigences (hors supprimées) déléguées à chaque plateforme, par tome. Un clic sur un tome l'ouvre dans la page Exigences par tome.</p>
       <div class="deleg" id="platform-tomes"></div>
       <h3>IADT par plateforme</h3>
-      <p class="hint">Exigences (hors supprimées) déléguées à chaque plateforme : celles déjà qualifiées en début de barre, puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne « Validation releases »). Leurs couleurs se règlent dans Configuration &gt; IADT.</p>
+      <p class="hint">Exigences (hors supprimées) déléguées à chaque plateforme : celles déjà qualifiées en début de barre, puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne « Validation releases »). Leurs couleurs se règlent dans Configuration &gt; Exigences.</p>
       <div class="deleg" id="platform-iadt"></div>
       </div>
       <div data-stats-panel="fiches" hidden>
@@ -790,7 +813,7 @@
       <p class="hint">Toutes les exigences de chaque tome : d'abord celles déjà qualifiées, puis celles à qualifier, toutes plateformes, PASSED si tous leurs tests sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre encore ; enfin celles hors scope. Les qualifiées et les hors scope ne sont attendues dans aucune fiche. Un clic sur une part liste ses exigences.</p>
       <div class="deleg" id="result-tomes"></div>
       <h3>État des tests, par plateforme</h3>
-      <p class="hint">Exigences à qualifier déléguées à chaque plateforme, toutes les plateformes : PASSED si tous leurs tests par les fiches de la plateforme sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de la plateforme ne les couvre encore (les fiches Excel des autres plateformes n'ont pas de résultat). Un clic sur une part liste ses exigences.</p>
+      <p class="hint">Exigences à qualifier déléguées à chaque plateforme, toutes les plateformes : PASSED si tous leurs tests par les fiches de la plateforme sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de la plateforme ne les couvre encore. Un clic sur une part liste ses exigences.</p>
       <div class="deleg" id="result-charts"></div>
       </div>
     </section>
@@ -835,9 +858,7 @@
   <div data-panel="config" hidden>
     <section>
       <h2>Configuration</h2>
-      <p class="hint">Paramètres enregistrés dans <code id="config-path">config.json</code> ;
-        releases, tomes, plateformes, IADT et MOC, fichiers, exigences et plans gérés dans la base SQL, sauvegardée dans
-        <code id="sql-path">nexus-v.db</code>.
+      <p class="hint">Paramètres enregistrés dans <code id="config-path">config.json</code>.
         Les modifications de tous les onglets sont enregistrées ensemble.</p>
       <div class="subtabs" role="tablist">
         <button class="subtab active" role="tab" aria-selected="true" data-config-tab="general">Paramètres généraux</button>
@@ -849,14 +870,41 @@
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="plan">Plan d'acceptation</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="stdhl">STDHL</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Fiches d'Essai</button>
-        <button class="subtab" role="tab" aria-selected="false" data-config-tab="traceability">Traçabilité</button>
       </div>
 
       <div data-config-pane="general">
+      <div class="cfg-key">
+      <h3>Release et plateforme de niveau système</h3>
+      <div class="params">
+        <label>Release sélectionnée : toutes les exigences importées se référencent à cette release ;
+          elle ne peut-être changée que si aucun fichier n'est chargé.
+          <input type="text" class="mono" data-var="release" id="cfg-release" spellcheck="false" placeholder="Nom de la release"></label>
+        <label>Plateforme de niveau système : Utilisée pour vérifier les exigences dans les STDHL.
+          À choisir parmi les plateformes des délégations des exigences importées.
+          <select data-var="system_platform" id="cfg-system-platform"></select></label>
+      </div>
+      </div>
+
+      <h3>Processus retenu pour la release</h3>
+      <p class="hint">Les étapes Exigences et Fiches d'essai sont obligatoires. Cliquer sur le Plan d'acceptation ou le STDHL
+        pour le retenir (bleu) ou non (gris, en pointillés). Quand le STDHL est retenu ou retiré, les fiches d'essai déjà chargées sont relues
+        avec ou sans ses règles.</p>
+      <div class="process" id="cfg-process"></div>
+
+      <h3>MOC</h3>
+      <div class="params">
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="use_moc" id="cfg-use-moc"> Coché, la colonne MOC est lue dans les
+          fichiers d'exigences et les plans, le MOC est contrôlé (valeur connue, règles IADT / MOC) et montré.<br>
+          Décoché, la colonne MOC n'est pas recherchée.<br>
+          Se décoche à tout moment ; ne se coche que tant qu'aucune exigence n'est chargée.</label>
+      </div>
+
+      <h3>Autres paramètres</h3>
       <div class="storage">
-        <h3>Dossier des fichiers importés</h3>
+        <h4>Dossier des fichiers importés</h4>
         <p class="hint">Dossier où NEXUS-V conserve une copie de chaque fichier importé, dans un sous-dossier par type de
-          fichier (nommé dans l'onglet de ce type). Le changement s'applique immédiatement, avec le bouton « Utiliser ce dossier ».</p>
+          fichier. Le changement s'applique immédiatement, avec le bouton « Utiliser ce dossier ».</p>
         <span class="storage-row">
           <input type="text" id="storage-path" spellcheck="false" aria-label="Dossier des fichiers importés">
           <button id="storage-browse">Parcourir…</button>
@@ -864,57 +912,19 @@
         </span>
         <label class="check"><input type="checkbox" id="storage-copy"> Copier les fichiers actuels dans ce dossier
           (seulement s'il ne contient pas déjà une base NEXUS-V)</label>
-        <p class="hint" id="storage-note"></p>
         <span class="cfg-status" id="storage-status"></span>
       </div>
-
-      <h3>Processus retenu pour la release</h3>
-      <p class="hint">Cliquer sur Plan d'acceptation ou STDHL pour le retenir (vert) ou non (gris) ; les Exigences et
-        les Fiches d'essai font toujours partie du processus. NEXUS-V ne vérifie que les étapes retenues. Enregistré avec
-        le bouton « Enregistrer la configuration ». Le STDHL ne peut plus être retenu une fois des fiches d'essai
-        chargées.</p>
-      <div class="process" id="cfg-process"></div>
-
-      <h3>MOC</h3>
       <div class="params">
-        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-          <input type="checkbox" data-var="use_moc" id="cfg-use-moc"> MOC utilisé : la colonne MOC est lue dans les
-          fichiers d'exigences et les plans, le MOC est contrôlé (valeur connue, règles IADT / MOC) et montré. Décoché, la
-          colonne MOC n'est ni recherchée ni lue, et le MOC n'apparaît plus. Ne change que tant qu'aucune exigence n'est
-          chargée.</label>
-      </div>
-
-      <h3>Exigences inconnues</h3>
-      <div class="params">
-        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-          <input type="checkbox" data-var="skip_unknown_req"> Ignorer les exigences inconnues : lors de l'import,
-          un fichier de fiches d'une autre plateforme que la plateforme de niveau système qui cite une exigence
-          inconnue n'est plus refusé ; les données liées à cette exigence sont ignorées, avec un avertissement dans le
-          rapport de vérification. Un plan d'acceptation, un STDHL ou des fiches de la plateforme de niveau système
-          sont toujours refusés</label>
-      </div>
-
-      <h3>Autres paramètres</h3>
-      <p class="hint">Enregistrés avec le bouton « Enregistrer la configuration ». Le port et l'ouverture du navigateur
-        s'appliquent au prochain démarrage du serveur.</p>
-      <div class="params">
-        <label class="wide">Release de la base : toutes les exigences importées et tous les fichiers chargés lui appartiennent ;
-          elle ne se change que si aucun fichier n'est chargé
-          <input type="text" class="mono" data-var="release" id="cfg-release" spellcheck="false" placeholder="Nom de la release"></label>
-        <label class="wide">Plateforme de niveau système : le STDHL s'applique à elle ; seules les exigences qui lui sont
-          déléguées sont attendues dans un STDHL, et seules ses fiches d'essai sont vérifiées par rapport aux tests du STDHL.
-          À choisir parmi les plateformes des délégations des exigences importées ; non définie.
-          <select data-var="system_platform" id="cfg-system-platform"></select></label>
         <label class="wide">Slogan (affiché à droite du nom NEXUS-V)
           <input type="text" data-var="slogan"></label>
-        <label>Port du serveur
+        <label>Port du serveur, s'applique au prochain démarrage du serveur
           <input type="number" min="1" max="65535" data-var="server_port"></label>
-        <label>Parts maximum d'un camembert, hors NOT RUN (au-delà, les plus petites sont regroupées dans « Autres »)
+        <label style="flex-direction: row; align-items: center; align-self: end; gap: 8px; min-height: 30px">
+          <input type="checkbox" data-var="open_browser"> Ouvrir le navigateur au démarrage</label>
+        <label>Parts maximum d'un camembert, les plus petites sont regroupées dans « Autres »
           <input type="number" min="2" max="50" data-var="chart_max_parts"></label>
         <label>Parts maximum des camemberts par plateforme (une part par plateforme)
           <input type="number" min="2" max="50" data-var="chart_max_parts_platforms"></label>
-        <label style="flex-direction: row; align-items: center; gap: 8px; margin-top: 22px">
-          <input type="checkbox" data-var="open_browser"> Ouvrir le navigateur au démarrage</label>
       </div>
       </div>
 
@@ -937,12 +947,15 @@
         <label class="wide">Séparateur des releases d'une exigence
           <input type="text" class="mono" data-var="release_separator_regex" spellcheck="false"></label>
       </div>
-      <div class="moc-col">
-      <h3>Règles IADT / MOC</h3>
-      <p class="hint">Pour chaque IADT, les MOC attendus : le MOC d'une exigence doit être l'un d'eux. Les plans
-        d'acceptation sont vérifiés avec les mêmes règles. Un IADT sans règle n'est pas contrôlé.</p>
-      <div class="cfg-list" id="cfg-rules"></div>
-      <button class="small" data-rule-add>Ajouter une règle</button>
+      <h3>Versions pour la validation</h3>
+      <p class="hint">Les exigences déjà qualifiées et hors scope.</p>
+      <div class="cfg-list">
+        <div class="cfg-row two colored"><input type="text" value="Qualifiée" readonly aria-label="Exigences qualifiées">
+          <input type="text" value="Exigences déjà qualifiées" readonly aria-label="Description">
+          <input type="color" data-var="qualified_color" title="Couleur dans les statistiques et les camemberts" aria-label="Couleur des exigences qualifiées"></div>
+        <div class="cfg-row two colored"><input type="text" value="Hors scope" readonly aria-label="Exigences hors scope">
+          <input type="text" value="Exigences hors du scope de la release (en fin de barre)" readonly aria-label="Description">
+          <input type="color" data-var="out_of_scope_color" title="Couleur dans les statistiques et les camemberts" aria-label="Couleur des exigences hors scope"></div>
       </div>
       </div>
 
@@ -1030,19 +1043,19 @@
         <div class="cfg-row two"><input type="text" data-var="requirement_tag" spellcheck="false" placeholder="Balise" aria-label="Balise des exigences">
           <span class="hint">balise des exigences testées (dans le test case)</span></div>
       </div>
-      </div>
-
-      <div data-config-pane="traceability" hidden>
-      <h3>Sous-dossier des fichiers</h3>
+      <h3>Exigences non déléguées</h3>
       <div class="params">
-        <label class="wide">Nom du sous-dossier des fichiers de traçabilité, dans le dossier des fichiers importés (onglet Paramètres généraux).
-          Un changement renomme le sous-dossier à l'enregistrement.
-          <input type="text" data-var="traceability_folder" spellcheck="false"></label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="skip_non_delegated_req"> Ignorer les exigences non déléguées : une exigence
+          déléguée à une autre plateforme que celle du fichier de fiches ne le refuse plus ; ses données sont ignorées,
+          avec une information dans le rapport. Décochée, le fichier est refusé. Une exigence inconnue de la base refuse
+          toujours les fiches de la plateforme de niveau système ; dans celles des autres plateformes, elle est ignorée,
+          avec une information dans le rapport.</label>
       </div>
       </div>
 
       <div data-config-pane="platforms" hidden>
-      <p class="hint">La délégation indiquée dans le Plan d'acceptation doit être l'une de ces plateformes.</p>
+      <p class="hint">Plateformes utilisées pour la délégation des exigences.</p>
       <div class="cfg-list" id="cfg-platforms"></div>
       <button class="small" data-add="platforms">Ajouter une plateforme</button>
       </div>
@@ -1051,16 +1064,6 @@
       <p class="hint">Codes acceptés dans la colonne IADT du Plan d'acceptation.</p>
       <div class="cfg-list" id="cfg-iadt"></div>
       <button class="small" data-add="iadt">Ajouter un code</button>
-      <h3>Validation</h3>
-      <p class="hint">Les exigences déjà qualifiées et hors scope (colonne « Validation releases ») ont leur part, quel que soit leur IADT, dans toutes les statistiques et les camemberts : leur couleur se choisit ici. Ce ne sont pas des codes IADT.</p>
-      <div class="cfg-list">
-        <div class="cfg-row two colored"><input type="text" value="Qualifiée" readonly aria-label="Exigences qualifiées">
-          <input type="text" value="Exigences déjà qualifiées (en début de barre)" readonly aria-label="Description">
-          <input type="color" data-var="qualified_color" title="Couleur dans les statistiques et les camemberts" aria-label="Couleur des exigences qualifiées"></div>
-        <div class="cfg-row two colored"><input type="text" value="Hors scope" readonly aria-label="Exigences hors scope">
-          <input type="text" value="Exigences hors du scope de la release (en fin de barre)" readonly aria-label="Description">
-          <input type="color" data-var="out_of_scope_color" title="Couleur dans les statistiques et les camemberts" aria-label="Couleur des exigences hors scope"></div>
-      </div>
       </div>
 
       <div data-config-pane="mocs" hidden>
@@ -1072,6 +1075,11 @@
           <input type="checkbox" data-var="show_moc_chart"> Afficher le camembert « Exigences par MOC » sur la page
           d'accueil</label>
       </div>
+      <h3>Règles IADT / MOC</h3>
+      <p class="hint">Pour chaque IADT, les MOC attendus : le MOC d'une exigence doit être l'un d'eux. Les plans
+        d'acceptation sont vérifiés avec les mêmes règles. Un IADT sans règle n'est pas contrôlé.</p>
+      <div class="cfg-list" id="cfg-rules"></div>
+      <button class="small" data-rule-add>Ajouter une règle</button>
       </div>
 
       <div data-config-pane="tomes" hidden>
@@ -1226,19 +1234,17 @@
 const SOURCE_NAME = "Exigences";
 const STAGES = ["plan", "stdhl", "xml"];
 const STAGE_NAMES = { plan: "Plan d'acceptation", stdhl: "STDHL", xml: "Fiches d'Essai" };
-// Fichiers de traçabilité des autres plateformes : une sortie juste après le plan, en parallèle des STDHL et des fiches
-// ; pas encore une étape de la vérification.
-const SLOT_NAMES = { requirements: SOURCE_NAME, ...STAGE_NAMES, traceability: "Traçabilité des autres plateformes" };
-const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "xml", "traceability"]);   // plusieurs fichiers à la fois
+const SLOT_NAMES = { requirements: SOURCE_NAME, ...STAGE_NAMES };
+const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "xml"]);   // plusieurs fichiers à la fois
 // Fichiers rattachés, au chargement, à un tome (avec des exigences) et à des releases ; ils sont tous utilisés (pas de
 // « Utilisé »).
-const ATTACHED = new Set(["plan", "stdhl", "xml", "traceability"]);
-// Emplacements sans boîte à eux : les fichiers Excel des autres plateformes sont déposés sur la boîte Fiches d'Essai.
-const CARD_OF = { traceability: "xml" };
+const ATTACHED = new Set(["plan", "stdhl", "xml"]);
+// Emplacements sans boîte à eux (aucun aujourd'hui) : {emplacement: boîte où ses fichiers sont déposés}.
+const CARD_OF = {};
 // Type de fichier d'une boîte, pour son rapport de rejet (api/rejects/<type>).
-const REJECT_KIND = { requirements: "requirements", plan: "plans", stdhl: "stdhl", xml: "fiches", traceability: "traceability" };
-const SLOTS_OF_CARD = { xml: ["xml", "traceability"] };
-const ATTACHED_API = { plan: "plans", stdhl: "stdhl", xml: "fiches", traceability: "traceability" };   // adresses de leurs classes
+const REJECT_KIND = { requirements: "requirements", plan: "plans", stdhl: "stdhl", xml: "fiches" };
+const SLOTS_OF_CARD = {};   // boîte qui prend plusieurs emplacements : {boîte: [emplacements]} (aucune aujourd'hui)
+const ATTACHED_API = { plan: "plans", stdhl: "stdhl", xml: "fiches" };   // adresses de leurs classes
 // Releases sélectionnées dans l'en-tête : chaque vue ne montre que ce qui s'y applique (rien de sélectionné = tout).
 const inSelection = releases => !selectedReleases.size || (releases ?? []).some(x => selectedReleases.has(x));
 const selectionNote = (shown, total, noun) => selectedReleases.size && shown < total
@@ -1263,7 +1269,6 @@ const state = {
   chartSlots: {},          // emplacement de couleur de chaque catégorie, par camembert
   stdhlDb: { stdhl: {} },   // contenu des STDHL, par n° de fichier (voir stdhl_db.py)
   fichesDb: { fiches: {} }, // numéros d'exigence des fichiers de fiches, par n° de fichier (voir fiches_db.py)
-  traceDb: { traceability: {} },   // numéros des fichiers de traçabilité (traceability_db.py)
   requirements: [],    // chaque exigence de la base : { id, title, releases, iadt, moc, delegation, validation, tome }
   plans: [],           // plans d'acceptation utilisés : { name, text, rows }
   stdhl: [],           // documents STDHL utilisés : { name, tome, rows, issues }
@@ -1348,7 +1353,6 @@ const serverStore = {
   removeRow: (name, rowid) => request(`api/tables/${name}/${rowid}`, { method: "DELETE" }),
   getStdhl: () => request("api/stdhl").then(r => r.json()),
   getFiches: () => request("api/fiches").then(r => r.json()),
-  getTraceability: () => request("api/traceability").then(r => r.json()),
   getLastReports: () => request("api/reports/last").then(r => r.json()),
   getJournal: () => request("api/journal").then(r => r.json()),
   // Fichier d'exigences envoyé tel quel : le serveur le lit (RequirementsDatabase.analyse / import_file).
@@ -1417,7 +1421,7 @@ const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte d
   ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]],
   ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]],
   ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]],
-  ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches", "traceability"]]];
+  ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
 // Icône de chaque étape dans son chevron : celle de sa page dans le menu ; le plan d'acceptation n'a plus de page.
 const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>';
 const STEP_TABS = { EX: "requirements", ST: "stdhl", FE: "fiches" };
@@ -1781,7 +1785,7 @@ function chooseImport(fileName, sheetNames) {
   });
 }
 
-// Demande, au chargement d'un fichier de fiches (XML ou Excel), la plateforme d'où il vient : le seul choix d'un
+// Demande, au chargement d'un fichier de fiches XML, la plateforme d'où il vient : le seul choix d'un
 // chargement hors exigences (le tome ne se choisit qu'à l'import des exigences, la release est celle de la base).
 // previous = la plateforme du fichier précédent du même chargement, proposée à nouveau. Résout en la plateforme, ou
 // null en cas d'annulation.
@@ -1939,7 +1943,7 @@ function confirmPlanRows(fileName, rows, slot = "plan") {
       ${field === "moc" && r.choose.includes("iadt") ? "disabled" : ""}>${field === "moc" && r.choose.includes("iadt")
         ? `<option value="">MOC (choisir l'IADT)</option>` : options(field, values(r)[field])}</select>`;
   $conflictBody.innerHTML = `<p class="hint">${plan ? `Ces lignes citent une exigence inconnue du tome ou qui ne s'applique
-      à aucune release du plan (à ignorer), ont une valeur vide ou inconnue de la configuration, ou ne respectent pas les règles IADT / MOC (Configuration &gt; Plan d'acceptation).
+      à aucune release du plan (à ignorer), ont une valeur vide ou inconnue de la configuration, ou ne respectent pas les règles IADT / MOC (Configuration &gt; MOC).
       Choisir la valeur attendue, ou ignorer la ligne ; une ligne ignorée est gardée barrée dans le plan (une exigence inconnue
       n'est pas gardée).` : "Ces numéros ne sont pas des exigences de la base, ou ne s'appliquent pas à la release du fichier : ils ne peuvent qu'être ignorés (ils ne sont pas enregistrés)."}
       <button class="small" data-plan-all="ignore">Tout ignorer</button></p>
@@ -2010,14 +2014,15 @@ const selectedReleases = new Set();   // plus de sélection de releases : tout e
 const byName = (a, b) => a.localeCompare(b, "fr", { numeric: true });
 
 // La release ne change que tant qu'aucun fichier n'est chargé (le serveur le refuse aussi).
-// La case « MOC utilisé » : verrouillée dès qu'un fichier d'exigences est chargé ; le MOC enregistré (pas celui en
+// La case « MOC utilisé » : elle se décoche toujours ; décochée (dans la configuration enregistrée), elle ne se coche
+// plus dès qu'un fichier d'exigences est chargé (ses exigences ont été lues sans MOC). Le MOC enregistré (pas celui en
 // cours de saisie) masque ou montre ce qui le concerne.
 function applyMoc() {
-  const loaded = state.records.some(r => r.slot === "requirements");
+  const locked = state.config?.use_moc === false && state.records.some(r => r.slot === "requirements");
   const box = $("#cfg-use-moc");
   if (box) {
-    box.disabled = loaded;
-    box.closest("label").title = loaded ? "Des exigences sont chargées : supprimer les fichiers d'exigences pour changer ce choix." : "";
+    box.disabled = locked;
+    box.closest("label").title = locked ? "Des exigences sont chargées, lues sans MOC : supprimer les fichiers d'exigences pour utiliser le MOC." : "";
   }
   document.body.classList.toggle("no-moc", state.config?.use_moc === false);
 }
@@ -2040,7 +2045,7 @@ function renderReleasePicker() {
 // Zones de dépôt : noms des fichiers utilisés, ou la dernière erreur.
 // Contenu d'un fichier de plan, STDHL ou fiches dans la base.
 const stored = r => r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id]
-  : r.slot === "traceability" ? state.traceDb.traceability[r.id] : state.fichesDb.fiches[r.id];
+  : state.fichesDb.fiches[r.id];
 
 // Dessine les boîtes de chargement de la page d'accueil : nombre de fichiers et dernier message.
 function renderCards() {
@@ -2626,10 +2631,9 @@ function renderFiches() {
   const label = r => (r || "NOT_RUN").replace("_", " ");
   const cls = r => label(r).toLowerCase().replace(" ", "-");
   const tag = r => `<span class="tag ${cls(r)}">${label(r)}</span>`;
-  // Un onglet par test (structure donnée par le serveur), avec chaque fichier qui le contient ; puis un onglet par
-  // fichier Excel d'une autre plateforme, qui n'a pas de test.
+  // Un onglet par test (structure donnée par le serveur), avec chaque fichier qui le contient.
   const tests = new Map();
-  for (const d of docs.filter(d => d.source === "xml")) {
+  for (const d of docs) {
     for (const t of d.tests) {
       if (!tests.has(t.test)) tests.set(t.test, []);
       tests.get(t.test).push({ doc: d, t });
@@ -2639,19 +2643,16 @@ function renderFiches() {
     const results = parts.map(p => p.t.result);
     return results.includes("FAILED") ? "FAILED" : results.includes("PASSED") ? "PASSED" : "NOT_RUN";
   };
-  const tabs = [...[...tests.keys()].sort(byName).map(name => ({ key: name, label: name, parts: tests.get(name),
-                                                                  result: testResult(tests.get(name)) })),
-                ...docs.filter(d => d.source !== "xml").map(d => ({ key: "fichier:" + d.name,
-                                                                    label: d.name.replace(/\.[^.]+$/, ""), doc: d }))];
+  const tabs = [...tests.keys()].sort(byName).map(name => ({ key: name, label: name, parts: tests.get(name),
+                                                               result: testResult(tests.get(name)) }));
   if (!tabs.some(t => t.key === fichesTab)) fichesTab = tabs[0]?.key ?? null;
   const wanted = fold($("#fiches-list-search").value).split(" ").filter(Boolean);
   $("#fiches-tabs").innerHTML = tabs.filter(t => t.key === fichesTab || wanted.every(w => fold(t.label).includes(w))).map(t => {
-    const n = t.parts ? t.parts.reduce((k, p) => k + p.t.cases.length, 0) : t.doc.ids.length;
-    const title = t.parts ? `${t.label} : ${label(t.result)}, ${plural(n, "test case")}`
-      : `${t.doc.name} (${t.doc.platform || "plateforme inconnue"}) : ${plural(n, "exigence")}, sans test`;
-    return `<button class="fe-item ${t.parts ? "" : "file"} ${t.key === fichesTab ? "active" : ""}" role="tab"
-       aria-selected="${t.key === fichesTab}" data-fiches-tab="${escapeHtml(t.key)}" title="${escapeHtml(title)}">${
-       t.parts ? `<span class="fe-dot ${cls(t.result)}"></span>` : ""}<span class="label">${escapeHtml(t.label)}</span><span class="n">${n}</span></button>`;
+    const n = t.parts.reduce((k, p) => k + p.t.cases.length, 0);
+    const title = `${t.label} : ${label(t.result)}, ${plural(n, "test case")}`;
+    return `<button class="fe-item ${t.key === fichesTab ? "active" : ""}" role="tab"
+       aria-selected="${t.key === fichesTab}" data-fiches-tab="${escapeHtml(t.key)}" title="${escapeHtml(title)}"><span
+       class="fe-dot ${cls(t.result)}"></span><span class="label">${escapeHtml(t.label)}</span><span class="n">${n}</span></button>`;
   }).join("") || `<span class="hint" style="padding: 6px 10px">aucun test trouvé</span>`;
   const tab = tabs.find(t => t.key === fichesTab);
   if (!tab) {
@@ -2661,15 +2662,6 @@ function renderFiches() {
     return;
   }
   const reqs = ids => ids.map(i => `<div class="id" title="${escapeHtml(byId.get(i)?.title ?? "exigence inconnue")}">${escapeHtml(i)}</div>`).join("");
-  if (!tab.parts) {   // fichier Excel d'une autre plateforme : ses exigences
-    const shown = searched(tab.doc.ids, "fiches", i => [i, byId.get(i)?.title ?? ""]);
-    $("#fiches-hint").textContent = `${tab.doc.name} — ${tab.doc.platform || "plateforme inconnue"} : `
-      + `${plural(tab.doc.ids.length, "exigence")} (fichier Excel d'une autre plateforme : ni test ni résultat).`
-      + selectionNote(docs.length, state.xmls.length, "fichier");
-    $("#fiches-table").innerHTML = `<thead><tr><th>Exigence</th><th>Titre (base des exigences)</th></tr></thead><tbody>${
-      shown.map(i => `<tr><td class="id">${escapeHtml(i)}</td><td class="wrap">${escapeHtml(byId.get(i)?.title ?? "")}</td></tr>`).join("")}</tbody>`;
-    return;
-  }
   // Le test : ses test cases, fichier par fichier, filtrés sur le test case, le résultat, les exigences et leurs titres.
   const lines = tab.parts.flatMap(p => p.t.cases.map(c => ({ p, c })));
   const shown = searched(lines, "fiches", ({ c }) => [c.test_case, label(c.result), ...c.requirements,
@@ -2964,14 +2956,11 @@ async function refresh() {
   catch (e) { showMessage("Liste des fichiers indisponible : " + (e.message || e)); }
   lockRelease();   // la release ne change que tant qu'aucun fichier n'est chargé
   applyMoc();      // de même pour le MOC utilisé, dès qu'une exigence est chargée
-  // La case STDHL de la configuration est verrouillée tant que des fiches d'essai sont chargées : redessinée avec la
-  // nouvelle liste des fichiers (après la suppression des fiches, elle se coche de nouveau).
   if (state.draft) renderProcess();
   try {
-    [state.plansDb, state.stdhlDb, state.fichesDb, state.traceDb, state.lastReports] =
+    [state.plansDb, state.stdhlDb, state.fichesDb, state.lastReports] =
       // Les contenus et le dernier rapport de chaque boîte sont demandés en même temps.
-      await Promise.all([store.getPlans(), store.getStdhl(), store.getFiches(), store.getTraceability(),
-                         store.getLastReports()]);
+      await Promise.all([store.getPlans(), store.getStdhl(), store.getFiches(), store.getLastReports()]);
   }
   catch (e) { showMessage("Base indisponible : " + (e.message || e)); }
 
@@ -2993,8 +2982,8 @@ async function refresh() {
   state.stdhl = Object.values(state.stdhlDb.stdhl).map(d => ({ id: d.file_id, name: d.name, tome: d.tome, releases: d.releases,
                                                                rows: d.rows, issues: d.issues }));
   renderStdhl();
-  // Fiches d'essai : fichiers XML et fichiers Excel, chacun de la plateforme choisie à son import, même contenu.
-  state.xmls = [...Object.values(state.fichesDb.fiches), ...Object.values(state.traceDb.traceability)]
+  // Fiches d'essai : fichiers XML, chacun de la plateforme choisie à son import.
+  state.xmls = Object.values(state.fichesDb.fiches)
     .map(x => ({ id: x.file_id, name: x.name, releases: x.releases, platform: x.platform ?? "", tome: x.tome,
                  ids: x.ids, rows: x.rows ?? [], tests: x.tests ?? [], source: x.source }));
   renderFiches();
@@ -3087,8 +3076,7 @@ async function loadFiles(slot, files) {
       // exigences, la release est celle de la base) ; les plateformes inconnues d'un plan, les lignes à régler, et le
       // chargement.
       const analysis = await store.analyseFile(slot, file, buffer);
-      const fichesFile = slot === "xml" || slot === "traceability";
-      if (fichesFile) {
+      if (slot === "xml") {
         platformChoice = await choosePlatform(file.name, platformChoice, slot);
         if (!platformChoice) continue;   // annulé : la boîte garde son dernier chargement
       }
@@ -3260,14 +3248,7 @@ for (const card of document.querySelectorAll(".drop")) {
   const take = files => [...files].slice(0, MULTI_SLOTS.has(slot) ? undefined : 1);
   // Un clic sur la boîte choisit des fichiers, sauf sur son lien « rapport ».
   card.addEventListener("click", e => { if (!e.target.closest("[data-open]")) input.click(); });
-  // La boîte Fiches d'Essai : chaque fichier lu selon son format, XML (fiches) ou Excel (traçabilité des autres
-  // plateformes).
-  const load = async files => {
-    if (slot !== "xml") return loadFiles(slot, files);
-    const xml = files.filter(f => /\.xml$/i.test(f.name)), excel = files.filter(f => !/\.xml$/i.test(f.name));
-    if (xml.length) await loadFiles("xml", xml);
-    if (excel.length) await loadFiles("traceability", excel);
-  };
+  const load = files => loadFiles(slot, files);
   input.addEventListener("change", () => { if (input.files.length) load(take(input.files)); input.value = ""; });
   card.addEventListener("dragover", e => { e.preventDefault(); card.classList.add("over"); });
   card.addEventListener("dragleave", () => card.classList.remove("over"));
@@ -3290,7 +3271,7 @@ $("#files-table").addEventListener("click", e => {
 // --------------------------------------------------------------------------
 // Variables à une seule valeur modifiées avec un champ [data-var], et leur type.
 const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str", plan_folder: "str", stdhl_folder: "str",
-                      fiches_folder: "str", traceability_folder: "str", requirement_regex: "str", release_separator_regex: "str",
+                      fiches_folder: "str", requirement_regex: "str", release_separator_regex: "str",
                       code_separator_regex: "str", delegation_separator_regex: "str", fiche_regex: "str",
                       test_tag: "str", test_case_tag: "str",
                       requirement_tag: "str", server_port: "int", chart_max_parts: "int", chart_max_parts_platforms: "int",
@@ -3298,7 +3279,7 @@ const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str",
                       stdhl2_requirements_label: "str",
                       stdhl2_test_case_regex: "str", plan_validation_to_qualify: "str",
                       plan_validation_qualified: "str", plan_validation_out_of_scope: "str", process_plan: "bool",
-                      process_stdhl: "bool", use_moc: "bool", skip_unknown_req: "bool",
+                      process_stdhl: "bool", use_moc: "bool", skip_non_delegated_req: "bool",
                       show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str" };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
@@ -3417,21 +3398,20 @@ function fromDraft(draft) {
 // Étapes du processus : [réglage qui la retient (null : toujours là), nom, code de l'étape (son icône)].
 const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"],
                        ["process_stdhl", "STDHL", "ST"], [null, "Fiches d'essai", "FE"]];
-// Des fiches d'essai déjà chargées : le STDHL ne peut plus entrer dans le processus.
-const fichesLoaded = () => state.records.some(r => r.slot === "xml" || r.slot === "traceability");
 function renderProcess() {
   const d = state.draft;
+  const lock = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   $("#cfg-process").innerHTML = PROCESS_STEPS.map(([key, name, code], i) => {
     const on = !key || !!d.vars[key];
-    // Verrou d'après la configuration enregistrée, pas la saisie : un STDHL retenu puis décoché (non enregistré) peut
-    // être recoché ; seul un STDHL non retenu à l'enregistrement ne peut plus l'être une fois des fiches chargées.
-    const locked = key === "process_stdhl" && !on && !state.config?.process_stdhl && fichesLoaded();
-    const title = !key ? "Toujours dans le processus" : locked ? "Des fiches d'essai sont déjà chargées : le STDHL ne peut plus être retenu"
+    // Étape obligatoire (Exigences, Fiches d'essai) : cadenas ; étape au choix : interrupteur, retenue ou non.
+    const title = !key ? "Étape obligatoire : toujours dans le processus"
       : on ? "Retenu : cliquer pour ne plus le retenir" : "Non retenu : cliquer pour le retenir";
     const box = key
-      ? `<button type="button" class="step-box ${on ? "on" : ""}" data-process="${key}" ${locked ? "disabled" : ""}
-           title="${escapeHtml(title)}" aria-pressed="${on}"><b>${escapeHtml(name)}</b>${stepIcon(code)}</button>`
-      : `<div class="step-box on" title="${escapeHtml(title)}"><b>${escapeHtml(name)}</b>${stepIcon(code)}</div>`;
+      ? `<button type="button" class="step-box ${on ? "on" : ""}" data-process="${key}" title="${escapeHtml(title)}"
+           aria-pressed="${on}"><span class="step-text"><b>${escapeHtml(name)}</b><small><span class="switch"></span>${
+           on ? "retenu" : "non retenu"}</small></span>${stepIcon(code)}</button>`
+      : `<div class="step-box on fixed" title="${escapeHtml(title)}"><span class="step-text"><b>${escapeHtml(name)}</b>
+           <small>${lock}obligatoire</small></span>${stepIcon(code)}</div>`;
     return (i ? `<span class="arrow" aria-hidden="true">→</span>` : "") + box;
   }).join("");
 }
@@ -3604,10 +3584,9 @@ function renderStorage(info) {
   $("#files-dir").textContent = info.files_dir;
   $("#database-path").textContent = info.database;
   $("#config-path").textContent = info.config;
-  $("#sql-path").textContent = info.sql ?? "nexus-v.db";
+  const sqlPath = $("#sql-path");   // le chemin de la base, s'il est cité dans la page
+  if (sqlPath) sqlPath.textContent = info.sql ?? "nexus-v.db";
   $("#storage-path").value = info.files_dir;
-  $("#storage-note").textContent = `Dossier des fichiers importés, enregistré dans ${info.config} (general.storage_dir). `
-    + `La configuration, la définition des tables et la base restent dans ${info.base}.`;
 }
 
 // Montre l'état d'un changement de dossier des fichiers.
@@ -3736,7 +3715,7 @@ async function openTrace(reqId) {
       ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}</div>`}</div>`;
   const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"}" data-node="${c.key}"
       title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
-      <div class="mono">${escapeHtml(c.test || "(fichier Excel, sans test)")}</div>
+      <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
       ${c.test_case ? `<div>${escapeHtml(c.test_case)} ${result(c.result)}</div>` : ""}
       <div class="hint">${escapeHtml(c.platform || "plateforme inconnue")} — ${escapeHtml(c.file)}</div></div>`;
   const column = (title, boxes, empty) => `<div class="tr-col"><h3>${title}</h3>${boxes || `<div class="tr-empty">${empty}</div>`}</div>`;

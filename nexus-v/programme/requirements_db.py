@@ -274,7 +274,7 @@ class RequirementsDatabase:
         de barre, une part par code IADT pour les exigences à qualifier, puis la part « Hors scope » en gris foncé
         (champ validation, la même couleur dans toutes les vues des statistiques), quel que soit leur IADT ;
         `iadt_codes` : codes dans l'ordre de la configuration, `colors` : {code: couleur} ; `qualified_color`,
-        `out_color` : couleurs des parts Qualifiée et Hors scope (configuration, Configuration > IADT)."""
+        `out_color` : couleurs des parts Qualifiée et Hors scope (configuration, Configuration > Exigences)."""
         qualified = VALIDATION_STATES["qualified"].capitalize()
         out = VALIDATION_STATES["out_of_scope"].capitalize()
         # Les exigences viennent dans l'ordre des tomes ; par plateforme, dans l'ordre des plateformes.

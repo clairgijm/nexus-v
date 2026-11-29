@@ -142,27 +142,57 @@ def add_platform_label(db):
             db.execute("ALTER TABLE list_plateformes ADD COLUMN label TEXT NOT NULL DEFAULT ''")
 
 
-def migrate_1_0(db, schema, folder):
-    """1.0 -> 1.1 : les tables ne changent pas ; dans le config.json du dossier de la base, le réglage
-    requirements_tome_regex (tome deviné d'après le nom d'un fichier d'exigences, abandonné) est retiré, et le réglage
-    use_moc (MOC utilisé) est ajouté, coché : rien ne change pour une base existante. La table list_plateformes reçoit
-    la colonne label (libellé de la plateforme, vide). Renvoie la nouvelle version."""
-    add_platform_label(db)
+def drop_traceability(db, folder):
+    """Retrait des fichiers Excel de fiches des autres plateformes (type « traceability », abandonné : la boîte Fiches
+    d'Essai prend les fiches XML de toutes les plateformes) : leurs fichiers et leurs lignes (fiches_essai, en
+    cascade) quittent la base (leur sous-dossier quitte config.json : update_config_1_1). Migration 1.0 -> 1.1, et
+    base déjà en 1.1 d'avant ce retrait ; sans effet quand il n'y a rien à retirer."""
+    table = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'files'").fetchone()
+    if table and db.execute("SELECT 1 FROM files WHERE source = 'traceability'").fetchone():
+        with db:
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("DELETE FROM files WHERE source = 'traceability'")
+
+
+def update_config_1_1(folder):
+    """Le config.json du dossier de la base, mis au format 1.1 : requirements_tome_regex retiré (le tome n'est plus
+    deviné d'après le nom d'un fichier d'exigences), use_moc ajouté coché (paramètres généraux), la partie
+    « traceability » retirée (fiches Excel abandonnées), skip_unknown_req retiré (une exigence inconnue n'est plus une
+    option) et skip_non_delegated_req ajouté décoché (partie « fiches »). Migration 1.0 -> 1.1, et base déjà en 1.1
+    d'avant l'un de ces changements ; rien n'est écrit quand le fichier est déjà à jour."""
     path = Path(folder) / CONFIG_NAME
-    if path.is_file():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        changed = data.pop("requirements_tome_regex", None) is not None
-        if isinstance(data.get("requirements"), dict):
-            changed = data["requirements"].pop("requirements_tome_regex", None) is not None or changed
-        general = data.setdefault("general", {})
-        if isinstance(general, dict) and "use_moc" not in general:
-            general["use_moc"] = True
-            changed = True
-        if changed:
-            # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(tmp, path)
+    if not path.is_file():
+        return
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return
+    before = json.dumps(data, sort_keys=True)
+    for name in ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req"):
+        data.pop(name, None)
+    for part in data.values():
+        if isinstance(part, dict):
+            part.pop("requirements_tome_regex", None)
+            part.pop("skip_unknown_req", None)
+    general = data.setdefault("general", {})
+    if isinstance(general, dict):
+        general.setdefault("use_moc", True)
+    fiches = data.setdefault("fiches", {})
+    if isinstance(fiches, dict):
+        fiches.setdefault("skip_non_delegated_req", False)
+    if json.dumps(data, sort_keys=True) != before:
+        # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+
+
+def migrate_1_0(db, schema, folder):
+    """1.0 -> 1.1 : la table list_plateformes reçoit la colonne label (libellé de la plateforme, vide) ; les fichiers
+    Excel de fiches des autres plateformes sont retirés (drop_traceability) ; config.json est mis au format 1.1
+    (update_config_1_1). Renvoie la nouvelle version."""
+    add_platform_label(db)
+    drop_traceability(db, folder)
+    update_config_1_1(folder)
     return "1.1"
 
 
@@ -173,7 +203,7 @@ MIGRATIONS = {"1.0": migrate_1_0}
 
 class NexusDatabase:
     """Base SQLite de NEXUS-V. Chaque module de documents (file_database, requirements_db, plans_db, stdhl_db,
-    fiches_db, traceability_db) et la configuration travaillent dessus."""
+    fiches_db) et la configuration travaillent dessus."""
 
     def __init__(self, path):
         """path : le fichier de la base (nexus-v.db), créé s'il manque ; ses tables sont définies par
@@ -207,7 +237,11 @@ class NexusDatabase:
                 previous, version = version, MIGRATIONS[version](self.db, schema, self.path.parent)
                 self.migrations.append((previous, version))
             if version == self.version:
-                add_platform_label(self.db)   # une base 1.1 d'avant le libellé des plateformes le reçoit
+                # Une base 1.1 d'avant le libellé des plateformes le reçoit ; d'avant le retrait des fiches Excel,
+                # elle les perd.
+                add_platform_label(self.db)
+                drop_traceability(self.db, self.path.parent)
+                update_config_1_1(self.path.parent)
             self.db.executescript(schema)
             self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             if version not in (None, self.version):

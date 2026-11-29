@@ -122,9 +122,9 @@ class FichesInMemory:
 class FileCheck:
     """Vérification de fichiers par rapport à la base, avant leur import."""
 
-    def __init__(self, config, requirements, plans, stdhl, fiches, traceability, sql):
+    def __init__(self, config, requirements, plans, stdhl, fiches, sql):
         self.config, self.requirements, self.plans = config, requirements, plans
-        self.stdhl, self.fiches, self.traceability, self.sql = stdhl, fiches, traceability, sql
+        self.stdhl, self.fiches, self.sql = stdhl, fiches, sql
 
     # ------------------------------------------------------------------ #
     # Exigences
@@ -414,8 +414,8 @@ class FileCheck:
             # Toutes les exigences du tome et uniquement elles : une exigence d'un autre tome refuse toujours le plan.
             diffs = PlansDatabase.other_tomes(
                 PlansDatabase.differences(entries, self.plans.tome_requirements(tome), self.config), tome_of)
-            # Chaque différence refuse le plan, un numéro inconnu de la base aussi (skip_unknown_req ne vaut pas pour
-            # un plan).
+            # Chaque différence refuse le plan, un numéro inconnu de la base aussi : un plan a exactement les
+            # exigences de son tome.
             groups = {}
             for d in diffs:
                 groups.setdefault((d["kind"], d["field"]), []).append(d)
@@ -500,7 +500,7 @@ class FileCheck:
         # D'après leur référence : les exigences déléguées à une autre plateforme que celle de niveau système (non
         # spécifiées dans un STDHL).
         other = {r["id"] for r in self.requirements.requirements()
-                 if not r["deleted"] and fold(r.get("delegation") or "") != fold(default or "")}
+                 if default and not r["deleted"] and fold(r.get("delegation") or "") != fold(default)}
         ended = {r["id"] for r in self.requirements.requirements()
                  if not r["deleted"] and effective_validation(r) in ("qualified", "out_of_scope")}
         # Les STDHL de la base, copiés : chaque fichier à son tour y remplace ou y retire des lignes.
@@ -543,18 +543,18 @@ class FileCheck:
                                   + f"{plural(len({i for i, _ in pairs}), 'exigence')}, "
                                   f"{plural(len({t for _, t in pairs if t}), 'test')}")
             unknown = list(dict.fromkeys(i for i, _ in pairs if i not in tome_of))
-            if unknown:   # toujours refusé (skip_unknown_req ne vaut que pour les fiches des autres plateformes)
+            if unknown:   # toujours refusé
                 p.append(problem(BLOCKING, f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la "
                                            f"base : " + listed(unknown) + " — le STDHL serait refusé",
                                  "corriger les numéros, ou importer d'abord ces exigences"))
             p.extend(self._not_expected([i for i, _ in pairs], "ce STDHL"))
             elsewhere = list(dict.fromkeys(i for i, _ in pairs if i in other))
             if elsewhere:
-                p.append(problem(CHECK, f"{plural(len(elsewhere), 'exigence')} déléguée"
-                                        f"{'s' if len(elsewhere) > 1 else ''} à une autre plateforme que {default} dans "
-                                        f"les plans : " + listed(elsewhere),
+                p.append(problem(BLOCKING, f"{plural(len(elsewhere), 'exigence')} déléguée"
+                                           f"{'s' if len(elsewhere) > 1 else ''} à une autre plateforme que {default} : "
+                                           + listed(elsewhere) + " — le STDHL serait refusé",
                                  f"un STDHL ne spécifie que les exigences de {default} : les retirer, ou corriger la "
-                                 "délégation dans le plan"))
+                                 "délégation dans le fichier d'exigences"))
             no_test = list(dict.fromkeys(i for i, t in pairs if not t))
             if no_test:
                 p.append(problem(CHECK, f"{plural(len(no_test), 'exigence')} sans test SYS_ : " + listed(no_test),
@@ -694,14 +694,16 @@ class FileCheck:
                                 "corriger le fichier (XML bien formé, balises ou format campagne)")], "facts": []})
                 continue
             found = self.fiches.screen(data, None, self.config, platform)
-            # Ignorés avec skip_unknown_req, seulement pour une autre plateforme que celle de niveau système.
+            # Une exigence inconnue refuse les fiches de la plateforme de niveau système ; ailleurs, elle est
+            # ignorée. Une exigence déléguée ailleurs refuse le fichier, sauf avec skip_non_delegated_req.
             skip = FileDatabase.skip_unknown(self.config, platform)
+            skip_delegated = FileDatabase.skip_non_delegated(self.config)
             if found["not_specified"]:   # une information : leurs lignes sont chargées
                 s_ = "s" if len(found["not_specified"]) > 1 else ""
                 p.append(problem(INFO, f"{plural(len(found['not_specified']), 'exigence')} citée{s_} par aucun STDHL, "
                                        f"chargée{s_} : " + listed(found["not_specified"])))
             if found["unknown"]:
-                p.append(problem(CHECK if skip else BLOCKING,
+                p.append(problem(INFO if skip else BLOCKING,
                                  f"{plural(len(found['unknown']), 'numéro')} absent"
                                  f"{'s' if len(found['unknown']) > 1 else ''} de la base des exigences : "
                                  + listed(found["unknown"]) + (" — les données liées à ces exigences seront ignorées"
@@ -711,11 +713,13 @@ class FileCheck:
             if found["delegated"]:
                 # Une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est déléguée.
                 s_ = "s" if len(found["delegated"]) > 1 else ""
-                p.append(problem(INFO, f"{plural(len(found['delegated']), 'exigence')} déléguée{s_} à une autre "
-                                       f"plateforme que {platform} : chargée{s_} sans résultat, elle{s_} ne compte"
-                                       f"{'nt' if s_ else ''} pas pour la couverture : " + listed(found["delegated"]),
+                p.append(problem(INFO if skip_delegated else BLOCKING,
+                                 f"{plural(len(found['delegated']), 'exigence')} déléguée{s_} à une autre plateforme "
+                                 f"que {platform} : " + listed(found["delegated"])
+                                 + (f" — ignorée{s_}" if skip_delegated else " — la fiche serait refusée"),
                                  "une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est "
-                                 "déléguée (fichier d'exigences)"))
+                                 "déléguée (fichier d'exigences) ; pour les ignorer, cocher « Ignorer les exigences "
+                                 "non déléguées » (Configuration > Fiches d'Essai)"))
             if found["ignored_tests"]:
                 p.append(problem(INFO, f"{plural(len(found['ignored_tests']), 'test')} qu'aucun STDHL ne demande, "
                                        "ignoré" + ("s" if len(found["ignored_tests"]) > 1 else "") + " : "
@@ -768,8 +772,7 @@ class FileCheck:
                             "kept": kept})
         # Tests demandés par le STDHL et absents de toutes les fiches après l'import, pour les exigences de chaque
         # fichier.
-        after = Verification(self.config, self.requirements, self.plans, self.stdhl, FichesInMemory(docs),
-                             self.traceability).run(())
+        after = Verification(self.config, self.requirements, self.plans, self.stdhl, FichesInMemory(docs)).run(())
         missing = {r["id"]: r.get("tests_absent") or [] for r in after.get("rows", []) if r["statuses"][2] == "test"}
         for r in results:
             absent = [f"{i} ({', '.join(missing[i])})" for i in r.pop("kept", []) if i in missing]
@@ -810,13 +813,12 @@ class FileCheck:
         plans) en mémoire}), les fichiers sont jugés pour chaque import : verdict et tuiles par mode, `hypothesis`
         étant alors {mode: texte}. `fiches` : les fiches après import (vérification de fichiers de fiches), celles de
         la base sinon ; `stdhl` : de même, les STDHL après import (vérification de fichiers STDHL)."""
-        before = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches,
-                              self.traceability).run(())
+        before = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches).run(())
         for r in results:
             r["verdict"], r["counts"] = self._verdict(r["problems"])
             for m, extra in (r.get("by_mode") or {}).items():
                 r.setdefault("verdicts", {})[m] = self._verdict(r["problems"] + extra)[0]
-        afters = {m: Verification(self.config, q, pl, st, fiches or self.fiches, self.traceability).run(())
+        afters = {m: Verification(self.config, q, pl, st, fiches or self.fiches).run(())
                   for m, (q, pl, st) in (modes or {None: (requirements, plans, stdhl or self.stdhl)}).items()}
         labels = [t["label"] for t in next(iter(afters.values())).get("tiles", []) or before.get("tiles", [])]
         tiles = []

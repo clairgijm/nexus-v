@@ -342,8 +342,7 @@ class PlansDatabase:
                              "corriger les numéros")
         # Toutes les exigences du tome et uniquement elles : une exigence d'un autre tome refuse toujours le plan.
         diffs = self.other_tomes(self.differences(entries, self.tome_requirements(tome), config), tome_of)
-        # Un numéro inconnu de la base refuse aussi le plan, même avec skip_unknown_req (qui ne vaut que pour les STDHL
-        # et les fiches) : un plan a exactement les exigences de son tome.
+        # Un numéro inconnu de la base refuse aussi le plan : un plan a exactement les exigences de son tome.
         if diffs:
             raise ValueError(self.refusal(diffs))
         record = files.add("plan", name, content, tome=tome, releases=releases)

@@ -26,7 +26,7 @@ Variables :
                                   non compté (toujours montré) ; au-delà : « Autres »
   chart_max_parts_platforms       la même chose pour les camemberts à une part par plateforme
   qualified_color,                couleurs (#rrggbb) des exigences qualifiées et hors scope dans les statistiques et
-  out_of_scope_color              les camemberts (réglées dans Configuration > IADT)
+  out_of_scope_color              les camemberts (réglées dans Configuration > Exigences)
   show_moc_chart                  camembert « Exigences par MOC » montré sur la page d'accueil (réglé dans
                                   Configuration > MOC)
   requirement_regex               forme d'un numéro d'exigence
@@ -51,15 +51,15 @@ Variables :
                                   (pour fiche_regex : groupe 1 s'il y en a un, sinon toute la
                                   correspondance)
   use_moc                         MOC utilisé (paramètres généraux) : non, la colonne MOC n'est ni recherchée ni
-                                  lue (exigences, plans) et le MOC n'est ni contrôlé ni montré ; ne change que tant
-                                  qu'aucune exigence n'est chargée
+                                  lue (exigences, plans) et le MOC n'est ni contrôlé ni montré ; se décoche à tout
+                                  moment, ne se coche que tant qu'aucune exigence n'est chargée
   process_plan, process_stdhl     processus retenu pour la release (paramètres généraux) : étapes Plan
-                                  d'acceptation et STDHL vérifiées ou non ; le STDHL ne peut plus être retenu une fois
-                                  des fiches chargées
-  skip_unknown_req                une exigence inconnue de la base dans des fiches d'une autre plateforme que celle
-                                  de niveau système : ignorée avec un avertissement au lieu de refuser le fichier
-                                  (paramètre général) ; un plan, un STDHL ou des fiches de la plateforme de niveau
-                                  système sont toujours refusés
+                                  d'acceptation et STDHL vérifiées ou non ; quand le STDHL entre dans le processus
+                                  ou en sort, les fiches enregistrées sont relues (avec ou sans ses règles)
+  skip_non_delegated_req          une exigence déléguée à une autre plateforme que celle d'un fichier de fiches :
+                                  ignorée (une information) au lieu de refuser le fichier (onglet Fiches d'Essai).
+                                  Une exigence inconnue de la base refuse les fiches de la plateforme de niveau
+                                  système ; dans celles des autres plateformes, elle est ignorée (une information)
   system_platform                 la plateforme de niveau système (paramètre général) : les STDHL s'appliquent à
   elle,
                                   seules les exigences qui lui sont déléguées sont attendues dans un STDHL, seules ses
@@ -98,7 +98,7 @@ DEFAULT_CONFIG = {
     "chart_max_parts": 6,
     "chart_max_parts_platforms": 20,   # camemberts par plateforme : 20 plateformes au plus (hors parts réservées)
     # Couleurs des exigences qualifiées et hors scope (champ validation) dans les statistiques et les camemberts,
-    # réglées dans Configuration > IADT (deux lignes fixes, pas des codes IADT).
+    # réglées dans Configuration > Exigences (deux lignes fixes, pas des codes IADT).
     "qualified_color": "#8fd4a4",
     "out_of_scope_color": "#2f3540",
     "show_moc_chart": True,   # camembert « Exigences par MOC » montré sur la page d'accueil
@@ -119,7 +119,6 @@ DEFAULT_CONFIG = {
     "plan_folder": "plans",
     "stdhl_folder": "stdhl",
     "fiches_folder": "fiches",
-    "traceability_folder": "tracabilite",
     # Séparateurs dans une cellule, en expressions régulières.
     "release_separator_regex": r",",
     "code_separator_regex": r"[,;+\s]+",
@@ -140,10 +139,9 @@ DEFAULT_CONFIG = {
     "process_plan": False,
     "use_moc": True,
     "process_stdhl": False,
-    # Exigences inconnues : cochée, un numéro qui n'est pas une exigence de la base dans un fichier de fiches d'une
-    # autre plateforme que celle de niveau système ne le refuse plus ; les données de ce numéro sont ignorées (un
-    # avertissement le dit). Un plan, un STDHL ou des fiches de la plateforme de niveau système sont toujours refusés.
-    "skip_unknown_req": False,
+    # Exigences non déléguées : cochée, une exigence déléguée à une autre plateforme que celle d'un fichier de fiches
+    # ne le refuse plus ; ses données sont ignorées (une information le dit).
+    "skip_non_delegated_req": False,
     # La release sur laquelle travaille la base : chaque exigence importée et chaque fichier chargé lui appartient.
     "release": "",
     "tomes": [],
@@ -187,7 +185,6 @@ HEADER_FIELDS = {
 # préfixe (« folder »).
 SECTIONS = {
     "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "use_moc",
-                               "skip_unknown_req",
                                "slogan", "server_port",
                                "open_browser", "chart_max_parts", "chart_max_parts_platforms", "show_moc_chart",
                                "qualified_color", "out_of_scope_color",
@@ -204,13 +201,13 @@ SECTIONS = {
               **{n: n for n in ("fiche_regex", "headers_stdhl",
                                 "stdhl2_test_regex", "stdhl2_requirements_label",
                                 "stdhl2_test_case_regex")}},
-    "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "requirement_tag")}},
-    "traceability": {"folder": "traceability_folder"},
+    "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "requirement_tag",
+                                                            "skip_non_delegated_req")}},
 }
 SECTION_VARIABLES = tuple(var for names in SECTIONS.values() for var in names.values())
 
 # Variables qui contiennent le nom d'un sous-dossier du dossier des fichiers.
-FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "fiches_folder", "traceability_folder")
+FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "fiches_folder")
 
 # Variables qui contiennent le nom d'une balise XML.
 TAG_VARIABLES = ("test_tag", "test_case_tag", "requirement_tag")
@@ -511,17 +508,12 @@ class Configuration:
         if "release" in clean and clean["release"] != self.get("release") and self.database is not None \
                 and self.database.scalar("SELECT COUNT(*) FROM files"):
             raise ValueError("la release ne peut changer que si aucun fichier n'est chargé : supprimer d'abord les fichiers")
-        # Le MOC utilisé ou non ne change que tant qu'aucune exigence n'est chargée : exigences et plans sont lus
-        # avec la même règle.
-        if "use_moc" in clean and clean["use_moc"] != self.get("use_moc") and self.database is not None \
+        # Le MOC peut toujours cesser d'être utilisé (les MOC enregistrés sont alors ignorés et masqués). Il ne peut
+        # devenir utilisé que tant qu'aucune exigence n'est chargée : celles lues sans MOC n'en ont pas.
+        if clean.get("use_moc") and not self.get("use_moc") and self.database is not None \
                 and self.database.scalar("SELECT COUNT(*) FROM requirements"):
-            raise ValueError("le choix « MOC utilisé » ne peut changer que si aucune exigence n'est chargée : supprimer "
-                             "d'abord les fichiers d'exigences")
-        # Le STDHL ne peut plus entrer dans le processus une fois des fiches d'essai chargées : elles n'ont pas été
-        # vérifiées par rapport à lui.
-        if clean.get("process_stdhl") and not self.get("process_stdhl") and self.database is not None \
-                and self.database.scalar("SELECT COUNT(*) FROM files WHERE source IN ('xml', 'traceability')"):
-            raise ValueError("le STDHL ne peut plus être retenu : des fiches d'essai sont déjà chargées")
+            raise ValueError("le MOC ne peut être utilisé que si aucune exigence n'est chargée : les exigences déjà "
+                             "chargées ont été lues sans leur colonne MOC ; supprimer d'abord les fichiers d'exigences")
         # Un code IADT ou MOC renommé garde ses règles.
         # Les règles IADT → MOC sont écrites avec des codes : un code renommé l'est aussi dans les règles.
         moved = {kind: {o.upper(): n.upper() for o, n in (renames.get(kind) or {}).items()} for kind in ("iadt", "mocs")}

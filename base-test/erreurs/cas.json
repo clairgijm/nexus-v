@@ -270,11 +270,11 @@
   "type": "stdhl",
   "file": "stdhl/2026-03-01_STDHL_ERREUR-plateforme_rev1.docx",
   "what": "SSS_FCT1_REQ_003, SSS_FCT1_REQ_005 : déléguées à une autre plateforme que TOP",
-  "severity": "À vérifier",
+  "severity": "Bloquant",
   "expected": [
    [
-    "déléguée",
-    "À vérifier"
+    "déléguées à une autre plateforme",
+    "Bloquant"
    ]
   ],
   "platform": ""
@@ -348,10 +348,40 @@
   "type": "fiches",
   "file": "fiches/2026-03-01_FE_ERREUR-delegation_rev1.xml",
   "what": "fiche de PLT1_N-1 qui cite 2 exigences de TOP",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "déléguées à une autre plateforme",
+    "Bloquant"
+   ]
+  ],
+  "platform": "PLT1_N-1"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-delegation-systeme_rev1.xml",
+  "what": "fiche de TOP qui cite 2 exigences d'autres plateformes",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "déléguées à une autre plateforme",
+    "Bloquant"
+   ]
+  ],
+  "platform": "TOP"
+ },
+ {
+  "type": "fiches",
+  "file": "fiches/2026-03-01_FE_ERREUR-inconnue-autre-plateforme_rev1.xml",
+  "what": "fiche de PLT1_N-1 qui cite SSS_FCT1_REQ_990, absente de la base",
   "severity": "Information",
   "expected": [
    [
-    "déléguée",
+    "absent de la base des exigences",
+    "Information"
+   ],
+   [
+    "ignorées",
     "Information"
    ]
   ],

@@ -293,9 +293,20 @@ class StdhlDatabase:
         # Un numéro qui n'est pas une exigence de son tome (de la base sans tome) rend le STDHL inutilisable : refusé.
         known = {r["id"] for r in requirements.requirements([tome] if tome else None) if not r["deleted"]}
         unknown = list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"] if i not in known))
-        # Toujours refusé, même avec skip_unknown_req (qui ne vaut que pour les fiches des autres plateformes).
+        # Toujours refusé (une exigence inconnue n'est ignorée que dans les fiches des autres plateformes).
         if (message := FileDatabase.unknown_refusal(unknown, tome)) is not None:
             raise ValueError(message)
+        # Un STDHL ne spécifie que les exigences de la plateforme de niveau système : une exigence déléguée à une autre
+        # plateforme le refuse (quand la plateforme de niveau système est réglée).
+        system = (config.get("system_platform") if config is not None else "") or ""
+        if system:
+            delegation = {r["id"]: r.get("delegation") or "" for r in requirements.requirements() if not r["deleted"]}
+            elsewhere = list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"]
+                                           if i in delegation and delegation[i].casefold() != system.casefold()))
+            if elsewhere:
+                raise ValueError(f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
+                                 f"une autre plateforme que {system} : " + ", ".join(elsewhere)
+                                 + " : fichier non chargé")
         # La copie est enregistrée d'abord : si l'écriture du contenu échoue, la copie est retirée, rien ne reste à
         # moitié chargé.
         record = files.add("stdhl", name, content, tome=tome, releases=releases)

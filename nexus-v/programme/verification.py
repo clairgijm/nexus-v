@@ -62,7 +62,7 @@ COVERED = "Couvert"
 PASSED, FAILED, NOT_RUN = "PASSED", "FAILED", "NOT RUN"
 NEUTRAL = (NO_PLAN, NOT_RUN)   # parts « rien trouvé » des camemberts
 # Parts des exigences qualifiées ou hors scope (champ validation) dans les statistiques et les camemberts : la
-# qualifiée en début de barre, la hors scope en fin ; leurs couleurs sont réglées dans Configuration > IADT
+# qualifiée en début de barre, la hors scope en fin ; leurs couleurs sont réglées dans Configuration > Exigences
 # (qualified_color, out_of_scope_color), voir Verification._reserved_color.
 ENDED_QUALIFIED, ENDED_OUT = "Qualifiée", "Hors scope"
 ENDED_PARTS = {"qualified": ENDED_QUALIFIED, "out_of_scope": ENDED_OUT}
@@ -90,13 +90,12 @@ def percent(part, total):
 class Verification:
     """Vérification de toute la chaîne, d'après les données des classes de documents."""
 
-    def __init__(self, config, requirements, plans, stdhl, fiches, traceability):
+    def __init__(self, config, requirements, plans, stdhl, fiches):
         self.config = config
         self.requirements = requirements
         self.plans = plans
         self.stdhl = stdhl
         self.fiches = fiches
-        self.traceability = traceability
 
     # ------------------------------------------------------------------ #
     # Portée des documents
@@ -145,7 +144,7 @@ class Verification:
         plans = self.plans.plans(config=self.config)
         stdhl = self.stdhl.documents()
         # Fiches d'essai : les XML et les Excel, chacune de la plateforme choisie à son import.
-        fiches = self.fiches.documents() + self.traceability.documents()
+        fiches = self.fiches.documents()
         rows = self._rows(requirements, plans, stdhl, fiches, selected)
         # Étapes qui n'ont encore aucun fichier : nommées dans le verdict, et leurs tuiles disent « à charger ».
         stages = self.stages()
@@ -176,7 +175,7 @@ class Verification:
         if r is None:
             raise ValueError(f"exigence inconnue : « {req_id} »")
         stdhl = self.stdhl.documents()
-        fiches = self.fiches.documents() + self.traceability.documents()
+        fiches = self.fiches.documents()
         row = self._rows([r], self.plans.plans(config=self.config), stdhl, fiches, set())[0]
         stages = self.stages()
         use_stdhl = STAGE_STDHL in stages

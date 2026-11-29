@@ -39,7 +39,6 @@ try:
     from regles import requirements_rules_html
     from requirements_db import VALIDATION_STATES, RequirementsDatabase
     from stdhl_db import StdhlDatabase
-    from traceability_db import TraceabilityDatabase
     from verification import Verification
 except ModuleNotFoundError as missing:
     # En général, le serveur a été lancé avec un Python qui n'est pas celui du projet (.venv).
@@ -66,12 +65,10 @@ INDEX_PAGE = "Verification_coherence.html"
 BASE_DIR = APP_DIR / BASE_FOLDER   # config.json, nexus-v-schema.sql, nexus-v.db : fixes, non choisis par l'utilisateur
 PIECE = 65536          # taille des morceaux d'une réponse, en octets
 # Libellés des types de fichier, pour le journal.
-KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai",
-               "traceability": "Fiches Excel"}
+KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai"}
 FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validation", "iadt": "IADT", "moc": "MOC",
                "delegation": "délégation"}
-SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "xml": "fiches d'essai",
-               "traceability": "fiches Excel"}
+SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "xml": "fiches d'essai"}
 
 # Variables globales, toutes créées par open_storage avant le démarrage du serveur (déclarées ici avec leur type).
 base_dir: Path                        # dossier des fichiers de NEXUS-V (--base pour les tests)
@@ -82,7 +79,6 @@ requirements: RequirementsDatabase    # RequirementsDatabase du dossier des fich
 plans: PlansDatabase                  # PlansDatabase du dossier des fichiers
 stdhl: StdhlDatabase                  # StdhlDatabase du dossier des fichiers
 fiches: FichesDatabase                # FichesDatabase du dossier des fichiers
-traceability: TraceabilityDatabase    # TraceabilityDatabase du dossier des fichiers
 faits: FaitsTechniquesDatabase        # faits techniques, saisis à la main, et leurs exigences
 verification: Verification            # Verification du dossier des fichiers
 file_check: FileCheck                 # FileCheck : fichiers vérifiés avant leur import
@@ -98,7 +94,7 @@ def open_storage(base):
     fichiers importés sont dans le dossier general.storage_dir de la configuration, un sous-dossier pour chaque type."""
     # Les objets ci-dessous sont des variables globales du module partagées par chaque fil de requête ; ils sont tous
     # reconstruits ici, aussi quand le dossier des fichiers change.
-    global base_dir, files_dir, database, configuration, requirements, plans, stdhl, fiches, traceability, verification, sql
+    global base_dir, files_dir, database, configuration, requirements, plans, stdhl, fiches, verification, sql
     global file_check, faits
     base_dir = Path(base).resolve()
     # Le journal des actions, à côté de la base.
@@ -118,13 +114,12 @@ def open_storage(base):
     plans = PlansDatabase(sql)
     stdhl = StdhlDatabase(sql)
     fiches = FichesDatabase(sql)
-    traceability = TraceabilityDatabase(sql)
     faits = FaitsTechniquesDatabase(sql)
-    verification = Verification(configuration, requirements, plans, stdhl, fiches, traceability)
-    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, traceability, sql)
+    verification = Verification(configuration, requirements, plans, stdhl, fiches)
+    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql)
     # Les documents dont le contenu manque dans la base (nouvelle base, migration, tables vidées) sont relus depuis leur
     # copie enregistrée : la base peut toujours être reconstruite à partir des fichiers.
-    for base in (stdhl, fiches, traceability):   # un plan d'acceptation n'a pas de contenu enregistré
+    for base in (stdhl, fiches):   # un plan d'acceptation n'a pas de contenu enregistré
         for name in base.read_missing(database, configuration):
             print(f"Base : contenu de « {name} » lu et enregistré")
     # Les exigences dont le fichier n'est plus dans la base (supprimé avant que le lien soit gardé) sont abandonnées.
@@ -269,7 +264,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/requirements":   # avec la part de chaque tome et ses délégations
             colors = configuration.get("colors")
-            # Couleurs des parts Qualifiée et Hors scope (Configuration > IADT).
+            # Couleurs des parts Qualifiée et Hors scope (Configuration > Exigences).
             ended = (configuration.get("qualified_color"), configuration.get("out_of_scope_color"))
             self.send_json({**requirements.to_dict(),
                             "distribution": requirements.distribution(colors.get("tomes")),
@@ -306,8 +301,6 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/fiches":
             self.send_json(fiches.to_dict())
             return
-        elif path == "/api/traceability":
-            self.send_json(traceability.to_dict())
             return
         elif path in ("/api/verification", "/api/verification/report"):
             selected = []   # une release pour la base : tout est vérifié
@@ -365,7 +358,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(database.last_reports())
             return
         # Rapport du dernier rejet d'un type, ouvert par le bouton Rapport de sa boîte.
-        elif m := re.fullmatch(r"/api/rejects/(requirements|plans|stdhl|fiches|traceability)", path):
+        elif m := re.fullmatch(r"/api/rejects/(requirements|plans|stdhl|fiches)", path):
             report = database.reject(m[1])
             if report is None:
                 self.send_text_error(HTTPStatus.NOT_FOUND, "pas de rapport de rejet")
@@ -436,6 +429,8 @@ class Handler(SimpleHTTPRequestHandler):
                         "update": f"ligne modifiée : {line} → {data.get('new_requirement')} / "
                                   f"{data.get('new_test') or 'sans test'}"}.get(data.get("action"), line)
                 journal.info("STDHL", f"{record.get('name', data.get('file_id'))} : {what}")
+                if configuration.get("process_stdhl"):   # les tests demandés ont pu changer
+                    self.reread_fiches()
                 self.send_json(result)
                 return
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
@@ -525,7 +520,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if data.get("action") in ("add", "update"):   # un numéro cité peut être devenu connu
                     stdhl.read_missing(database, configuration, again=True)
                     fiches.read_missing(database, configuration, again=True)
-                    traceability.read_missing(database, configuration, again=True)
             except ValueError as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
@@ -582,7 +576,6 @@ class Handler(SimpleHTTPRequestHandler):
                 stdhl.read_missing(database, configuration, again=True)
                 stdhl.restore_marks(stdhl_marks)
                 fiches.read_missing(database, configuration, again=True)
-                traceability.read_missing(database, configuration, again=True)
                 self.journal_import(query, summary, diff)
             except ValueError as e:
                 # Rejeté (analyse ou import) : son rapport de rejet est gardé.
@@ -590,13 +583,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(summary)
             return
-        if m := re.fullmatch(r"/api/(plans|stdhl|fiches|traceability)/(analyse|load)", url.path):
-            # Fichier de plan, STDHL, fiches ou traçabilité envoyé tel quel (corps) : la classe du sujet le lit et
-            # l'enregistre.
+        if m := re.fullmatch(r"/api/(plans|stdhl|fiches)/(analyse|load)", url.path):
+            # Fichier de plan, STDHL ou fiches envoyé tel quel (corps) : la classe du sujet le lit et l'enregistre.
             # Les deux mêmes temps pour chaque document : /analyse lit le fichier et renvoie ce que l'utilisateur doit
             # régler, rien n'est enregistré ; /load enregistre le fichier et son contenu avec les décisions de
             # l'utilisateur.
-            base = {"plans": plans, "stdhl": stdhl, "fiches": fiches, "traceability": traceability}[m[1]]
+            base = {"plans": plans, "stdhl": stdhl, "fiches": fiches}[m[1]]
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             content = b""
             try:
@@ -613,10 +605,6 @@ class Handler(SimpleHTTPRequestHandler):
                         self.send_json(plans.analyse(content, configuration, (query.get("tome") or "").strip(),
                                                      [configuration.get("release")], query["name"]))
                         return
-                    if base is traceability:   # avec le tome et la release : les numéros à ignorer
-                        self.send_json(base.analyse(content, configuration, (query.get("tome") or "").strip(),
-                                                    [configuration.get("release")]))
-                        return
                     if base is fiches:   # avec le tome (aucun : tous les tomes) : les numéros à ignorer
                         self.send_json(fiches.analyse(content, configuration, [configuration.get("release")],
                                                       (query.get("tome") or "").strip()))
@@ -629,9 +617,9 @@ class Handler(SimpleHTTPRequestHandler):
                 # vient.
                 extra = {}
                 decisions = json.loads(query["decisions"]) if query.get("decisions") else None
-                if base in (plans, traceability, fiches):   # décisions sur les lignes à régler, en JSON
+                if base in (plans, fiches):   # décisions sur les lignes à régler, en JSON
                     extra = {**extra, "decisions": decisions}
-                if base in (traceability, fiches):   # la plateforme d'où vient le fichier de fiches
+                if base is fiches:   # la plateforme d'où vient le fichier de fiches
                     extra["platform"] = (query.get("platform") or "").strip()
                 # Le rapport du chargement : celui de la vérification avant import, sur la base d'avant le chargement.
                 report = self.import_report(m[1], query["name"], content, str(extra.get("platform") or ""))
@@ -642,6 +630,8 @@ class Handler(SimpleHTTPRequestHandler):
                 result["report"] = bool(report)   # la page propose de l'ouvrir
                 database.remove_reject(m[1])
                 self.journal_load(m[1], query["name"], result, extra)
+                if base is stdhl:   # de nouveaux tests demandés : les fiches sont relues avec eux
+                    self.reread_fiches()
             except ValueError as e:
                 # Rejeté (analyse ou chargement) : son rapport de rejet est gardé.
                 self.reject(m[1], query, content, str(e))
@@ -717,8 +707,8 @@ class Handler(SimpleHTTPRequestHandler):
     @staticmethod
     def import_report(kind, name, content, platform="", sheet="") -> Optional[str]:
         """Rapport HTML de l'import d'un fichier, le même que la vérification avant import, calculé sur la base telle
-        qu'elle est avant l'import (pour un classeur d'exigences, sur la feuille importée) ; None pour un fichier sans
-        vérification (traçabilité Excel) ou quand le calcul échoue (l'import, lui, se fait quand même)."""
+        qu'elle est avant l'import (pour un classeur d'exigences, sur la feuille importée) ; None quand le calcul
+        échoue (l'import, lui, se fait quand même)."""
         # noinspection PyBroadException
         try:
             if kind == "requirements":
@@ -758,6 +748,16 @@ class Handler(SimpleHTTPRequestHandler):
         return
 
     @staticmethod
+    def reread_fiches():
+        """Relit les fiches enregistrées depuis leur copie : les règles du STDHL (tests et test cases demandés)
+        s'appliquent à celles de la plateforme de niveau système quand le STDHL est dans le processus retenu. Appelé
+        quand le STDHL entre dans le processus ou en sort, quand les STDHL changent, ou la plateforme de niveau
+        système. Les résultats changés à la main sont gardés (store_tests)."""
+        names = fiches.read_missing(database, configuration, again=True)
+        if names:
+            journal.info("FICHE", f"fiches relues ({len(names)}) : " + ", ".join(names))
+
+    @staticmethod
     def remove_file(file_id):
         """Retire un fichier et ce qui en vient, avec les fichiers de son groupe (un fichier d'exigences part avec
         les autres fichiers d'exigences de son tome : le premier import et ses compléments). Renvoie ce qui a été
@@ -773,6 +773,9 @@ class Handler(SimpleHTTPRequestHandler):
             database.remove(i)
         # Les exigences de ces tomes ont changé : leurs plans d'acceptation sont à recharger.
         plans.mark_stale(list(removed["requirements_removed"]))
+        # Un STDHL retiré : les tests qu'il demandait ne le sont plus, les fiches sont relues.
+        if configuration.get("process_stdhl") and any(r.get("slot") == "stdhl" for r in records):
+            Handler.reread_fiches()
         # Sans plus aucune exigence, les derniers rejets n'ont plus d'objet.
         database.prune_reports(requirements.tomes())
         gone = removed["requirements_removed"]
@@ -864,7 +867,10 @@ class Handler(SimpleHTTPRequestHandler):
             settings = ("requirement_regex", "fiche_regex", "headers_stdhl", "release",
                         "stdhl2_test_regex", "stdhl2_requirements_label", "stdhl2_test_case_regex")
             tags = ("requirement_regex", "test_tag", "test_case_tag", "requirement_tag")
-            before = {name: configuration.get(name) for name in settings + tags}
+            # Le STDHL dans le processus ou non, et la plateforme de niveau système : les règles du STDHL appliquées
+            # aux fiches changent, elles sont relues.
+            process = ("process_stdhl", "system_platform")
+            before = {name: configuration.get(name) for name in settings + tags + process}
             snapshot = {k: v for k, v in configuration.to_dict().items() if k not in ("header_fields",)}
             result = configuration.update(json.loads(self.read_body() or b"{}"))
             lines = journal.changes(snapshot, {k: v for k, v in configuration.to_dict().items()
@@ -875,8 +881,8 @@ class Handler(SimpleHTTPRequestHandler):
             changed = {name for name, value in before.items() if configuration.get(name) != value}
             if changed & set(settings):
                 stdhl.read_missing(database, configuration, again=True)
-            if changed & set(tags):
-                fiches.read_missing(database, configuration, again=True)
+            if changed & set(tags + process) or changed & set(settings) and configuration.get("process_stdhl"):
+                self.reread_fiches()
             # Un sous-dossier renommé garde ses fichiers.
             for name, old in folders.items():
                 new = configuration.get(name)

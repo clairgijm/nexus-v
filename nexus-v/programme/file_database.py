@@ -24,10 +24,10 @@ from typing import Any, Optional
 
 from configuration import DEFAULT_CONFIG, fold, plural
 
-SLOTS = ("requirements", "plan", "stdhl", "xml", "traceability")
+SLOTS = ("requirements", "plan", "stdhl", "xml")
 # Réglage donnant le sous-dossier du dossier des fichiers pour chaque type de fichier.
 FOLDER_SETTINGS = {"requirements": "requirements_folder", "plan": "plan_folder", "stdhl": "stdhl_folder",
-                   "xml": "fiches_folder", "traceability": "traceability_folder"}
+                   "xml": "fiches_folder"}
 
 COLUMNS = "id, source, name, stored_name"
 
@@ -204,8 +204,8 @@ class FileDatabase:
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
     def reject_path(self, kind):
-        """Chemin du rapport du dernier rejet d'un type de fichier (requirements, plans, stdhl, fiches,
-        traceability) : <dossier des fichiers>/rapport/rejet_<type>.html."""
+        """Chemin du rapport du dernier rejet d'un type de fichier (requirements, plans, stdhl, fiches) :
+        <dossier des fichiers>/rapport/rejet_<type>.html."""
         return self.directory / "rapport" / f"rejet_{kind}.html"
 
     def save_reject(self, kind, html):
@@ -216,7 +216,7 @@ class FileDatabase:
 
     # Boîtes de chargement de la page : leurs types de fichier (colonne source) et leurs types de rejet.
     CARDS = {"requirements": (("requirements",), ("requirements",)), "plan": (("plan",), ("plans",)),
-             "stdhl": (("stdhl",), ("stdhl",)), "xml": (("xml", "traceability"), ("fiches", "traceability"))}
+             "stdhl": (("stdhl",), ("stdhl",)), "xml": (("xml",), ("fiches",))}
 
     def last_reports(self):
         """Le dernier rapport de chaque boîte de chargement : le plus récent des rapports d'import de ses fichiers et
@@ -389,12 +389,18 @@ class FileDatabase:
 
     @staticmethod
     def skip_unknown(config, platform):
-        """Vrai quand les exigences inconnues d'un fichier de fiches de `platform` sont ignorées au lieu de le refuser :
-        seulement avec skip_unknown_req, et pour une autre plateforme que celle de niveau système. Un plan, un STDHL
-        ou des fiches de la plateforme de niveau système qui citent une exigence inconnue sont toujours refusés."""
-        if config is None or not config.get("skip_unknown_req"):
+        """Vrai quand les exigences inconnues d'un fichier de fiches de `platform` sont ignorées (une information) au
+        lieu de le refuser : pour toute autre plateforme que celle de niveau système. Un plan, un STDHL ou des fiches
+        de la plateforme de niveau système qui citent une exigence inconnue sont toujours refusés."""
+        if config is None:
             return False
         return fold(platform or "") != fold(config.get("system_platform") or "")
+
+    @staticmethod
+    def skip_non_delegated(config):
+        """Vrai quand les exigences déléguées à une autre plateforme que celle d'un fichier de fiches sont ignorées (une
+        information) au lieu de le refuser : option skip_non_delegated_req (onglet Fiches d'Essai)."""
+        return bool(config is not None and config.get("skip_non_delegated_req"))
 
     @staticmethod
     def unknown_refusal(unknown, tome=None):

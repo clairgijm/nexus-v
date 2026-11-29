@@ -1,9 +1,9 @@
 """Fiches d'essai de NEXUS-V, dans la base SQL (tables files, fe_tests et fiches_essai).
 
-Les fiches XML et les fichiers Excel des autres plateformes (voir traceability_db.py) vont dans la même table
-fiches_essai. Chaque fichier garde la plateforme d'où il vient, choisie à son chargement (files.platform_id).
+Les fiches XML de toutes les plateformes vont dans la table fiches_essai. Chaque fichier garde la plateforme d'où
+il vient, choisie à son chargement (files.platform_id).
 
-Comme un STDHL, un fichier de fiches (XML ou Excel) appartient à un tome, ou à aucun : il s'applique alors à tous les
+Comme un STDHL, un fichier de fiches appartient à un tome, ou à aucun : il s'applique alors à tous les
 tomes. Seules les exigences de son tome (de toute la base sans tome) sont enregistrées ; un autre numéro est montré à
 l'import, où il ne peut qu'être ignoré. Retirer le fichier retire son contenu (cascade).
 
@@ -156,7 +156,8 @@ class FichesDatabase:
         enregistrer [(test, test case, [numéros], résultat)], "unknown" : numéros absents de la base (du `tome`),
         ignorés ; "untitled" : test cases sans titre, ignorés ; "ignored_tests" : tests qu'aucun STDHL ne demande,
         leurs lignes ignorées ; "not_specified" : exigences citées par aucun STDHL (une information : leurs lignes sont chargées) ;
-        "delegated" : exigences non déléguées à la `platform` du fichier (obligatoire), chargées sans leur résultat ;
+        "delegated" : exigences déléguées à une autre plateforme que la `platform` du fichier (obligatoire), jamais
+        enregistrées ;
         "ignored_cases" : test cases que le STDHL « unique » de leur test ne demande pas, ignorés}. Les règles du
         STDHL (tests et test cases demandés, exigence dans aucun STDHL) s'appliquent à une fiche de la plateforme de
         niveau système (system_platform), sur les exigences qui lui sont déléguées."""
@@ -190,7 +191,7 @@ class FichesDatabase:
         rows, unknown, untitled, ignored_tests, ignored_cases = [], [], [], [], []
         for r in data["rows"]:
             # Un numéro inconnu est relevé sur toute ligne, même ignorée ensuite : le fichier qui le cite est refusé
-            # (ou, avec skip_unknown_req, ses données sont ignorées).
+            # (plateforme de niveau système), ou ses données sont ignorées (autres plateformes).
             unknown += [i for i in r["requirements"] if i not in tome_of and i not in unknown]
             if not (r["test_case"] or "").strip():
                 untitled.append(r["test"])
@@ -211,25 +212,27 @@ class FichesDatabase:
         # n'ont pas de STDHL).
         not_specified = [i for i in cited if with_stdhl and i not in delegated
                          and (i, tome_of[i]) not in specified and (i, None) not in specified]
-        # Une exigence déléguée ailleurs est chargée sans son résultat : une ligne à part, NOT_RUN.
-        split = []
-        for test, case, ids, result in rows:
-            split.append((test, case, [i for i in ids if i not in delegated], result))
-            if any(i in delegated for i in ids):
-                split.append((test, case, [i for i in ids if i in delegated], "NOT_RUN"))
-        return {"rows": [x for x in split if x[2]], "unknown": unknown, "untitled": untitled,
+        # Une exigence déléguée ailleurs n'est jamais enregistrée : elle refuse le fichier à l'import, sauf avec
+        # skip_non_delegated_req (voir refusal) ; elle est alors ignorée.
+        kept = [(test, case, [i for i in ids if i not in delegated], result) for test, case, ids, result in rows]
+        return {"rows": [x for x in kept if x[2]], "unknown": unknown, "untitled": untitled,
                 "ignored_tests": ignored_tests, "ignored_cases": ignored_cases,
                 "not_specified": not_specified, "delegated": delegated}
 
     @staticmethod
     def refusal(found, config=None, platform=""):
-        """Le message qui refuse un fichier de fiches de `platform` qui cite des numéros qui ne sont pas des exigences
-        de la base (sauf skip_unknown_req pour une autre plateforme que celle de niveau système) ; None sinon. Une
-        exigence citée par aucun STDHL ne refuse pas le fichier (une information)."""
+        """Le message qui refuse un fichier de fiches de `platform` ; None sinon. Refusé : un numéro qui n'est pas
+        une exigence de la base, pour la plateforme de niveau système (ailleurs, il est ignoré) ; une exigence
+        déléguée à une autre plateforme que `platform`, sauf avec skip_non_delegated_req (elle est alors ignorée).
+        Une exigence citée par aucun STDHL ne refuse pas le fichier (une information)."""
         from file_database import FileDatabase
         parts = []
         if found["unknown"] and not FileDatabase.skip_unknown(config, platform):
             parts.append(FileDatabase.unknown_refusal(found["unknown"]).removesuffix(" : fichier non chargé"))
+        if found["delegated"] and not FileDatabase.skip_non_delegated(config):
+            parts.append(f"{plural(len(found['delegated']), 'exigence')} déléguée"
+                         f"{'s' if len(found['delegated']) > 1 else ''} à une autre plateforme que {platform} : "
+                         + ", ".join(found["delegated"]))
         return " ; ".join(parts) + " : fichier non chargé" if parts else None
 
     @staticmethod
@@ -360,9 +363,8 @@ class FichesDatabase:
         return done
 
     def documents(self, source="xml") -> list[dict[str, Any]]:
-        """Les fichiers de fiches d'un type (xml : Fiches d'essai XML ; traceability : fichiers Excel des autres
-        plateformes) avec leur plateforme, leur tome (None : tous les tomes), leurs releases, leurs numéros
-        d'exigence et leurs lignes (test, test case, exigences)."""
+        """Les fichiers de fiches d'essai XML avec leur plateforme, leur tome (None : tous les tomes), leurs
+        releases, leurs numéros d'exigence et leurs lignes (test, test case, exigences)."""
         heads = self.sql.query("SELECT f.id AS file_id, f.name, p.name AS platform, t.name AS tome "
                                "FROM files f LEFT JOIN list_plateformes p ON p.id = f.platform_id "
                                "LEFT JOIN list_tomes t ON t.id = f.tome_id "

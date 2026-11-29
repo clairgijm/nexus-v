@@ -281,7 +281,7 @@ case("stdhl", "2026-03-01_STDHL_ERREUR-inconnues_rev1.docx", "2 exigences absent
 write_stdhl("2026-03-01_STDHL_ERREUR-plateforme_rev1.docx",
             {first_test: TESTS1[first_test] + [r["id"] for r in OTHER1[:2]]})
 case("stdhl", "2026-03-01_STDHL_ERREUR-plateforme_rev1.docx", f"{', '.join(r['id'] for r in OTHER1[:2])} : déléguées "
-     f"à une autre plateforme que {SYSTEM}", "À vérifier", ["déléguée"])
+     f"à une autre plateforme que {SYSTEM}", "Bloquant", ["déléguées à une autre plateforme"])
 write_stdhl("2026-03-01_STDHL_ERREUR-sans-test_rev1.docx", {}, orphan=TESTS1[first_test])
 case("stdhl", "2026-03-01_STDHL_ERREUR-sans-test_rev1.docx", "un tableau placé avant tout paragraphe SYS_",
      "À vérifier", ["sans test SYS_"])
@@ -304,7 +304,18 @@ case("fiches", "2026-03-01_FE_ERREUR-inconnues_rev1.xml", "SSS_FCT1_REQ_990, abs
 write_campaign("2026-03-01_FE_ERREUR-delegation_rev1.xml",
                {"ESSAI_PLT1_N-1_FCT1_950": [("TEST CASE#1 : cas 1", [r["id"] for r in TOP1[:2]], "PASSED")]})
 case("fiches", "2026-03-01_FE_ERREUR-delegation_rev1.xml", f"fiche de PLT1_N-1 qui cite 2 exigences de {SYSTEM}",
-     "Information", ["déléguée"], "PLT1_N-1")
+     "Bloquant", ["déléguées à une autre plateforme"], "PLT1_N-1")
+write_campaign("2026-03-01_FE_ERREUR-delegation-systeme_rev1.xml",
+               {first_test: [("TEST CASE#1 : cas 1", TESTS1[first_test][:1] + [r["id"] for r in OTHER1[:2]], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-delegation-systeme_rev1.xml",
+     f"fiche de {SYSTEM} qui cite 2 exigences d'autres plateformes", "Bloquant", ["déléguées à une autre plateforme"],
+     SYSTEM)
+plt1 = [r["id"] for r in OTHER1 if r["delegation"] == "PLT1_N-1"][:2]
+write_campaign("2026-03-01_FE_ERREUR-inconnue-autre-plateforme_rev1.xml",
+               {"ESSAI_PLT1_N-1_FCT1_951": [("TEST CASE#1 : cas 1", plt1 + ["SSS_FCT1_REQ_990"], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-inconnue-autre-plateforme_rev1.xml",
+     "fiche de PLT1_N-1 qui cite SSS_FCT1_REQ_990, absente de la base", "Information",
+     ["absent de la base des exigences", "ignorées"], "PLT1_N-1")
 write_campaign("2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
                {"SYS_COM_FCT1_960": [("TEST CASE#1 : cas 1", TESTS1[first_test][:2], "PASSED")]})
 case("fiches", "2026-03-01_FE_ERREUR-test-non-demande_rev1.xml", "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande",

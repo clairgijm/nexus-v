@@ -20,7 +20,6 @@ try:
     from plans_db import PlansDatabase
     from requirements_db import RequirementsDatabase
     from stdhl_db import StdhlDatabase
-    from traceability_db import TraceabilityDatabase
     from verification import Verification
 except ModuleNotFoundError as missing:
     sys.exit(f"Module Python manquant : {missing.name}\n"
@@ -68,9 +67,7 @@ class Workspace:
         self.plans = PlansDatabase(self.sql)
         self.stdhl = StdhlDatabase(self.sql)
         self.fiches = FichesDatabase(self.sql)
-        self.traceability = TraceabilityDatabase(self.sql)
-        self.verification = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches,
-                                         self.traceability)
+        self.verification = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches)
 
     def close(self):
         """Libère la base temporaire."""
