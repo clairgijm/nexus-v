@@ -119,7 +119,7 @@ def open_storage(base):
     file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql)
     # Les documents dont le contenu manque dans la base (nouvelle base, migration, tables vidées) sont relus depuis leur
     # copie enregistrée : la base peut toujours être reconstruite à partir des fichiers.
-    for base in (stdhl, fiches):   # un plan d'acceptation n'a pas de contenu enregistré
+    for base in (plans, stdhl, fiches):   # un plan ne garde que sa traçabilité (plan_exi)
         for name in base.read_missing(database, configuration):
             print(f"Base : contenu de « {name} » lu et enregistré")
     # Les exigences dont le fichier n'est plus dans la base (supprimé avant que le lien soit gardé) sont abandonnées.
@@ -518,6 +518,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # Les exigences du tome ont changé : son plan d'acceptation est à recharger.
                 plans.mark_stale([str(data.get("tome") or "")])
                 if data.get("action") in ("add", "update"):   # un numéro cité peut être devenu connu
+                    plans.read_missing(database, configuration, again=True)
                     stdhl.read_missing(database, configuration, again=True)
                     fiches.read_missing(database, configuration, again=True)
             except ValueError as e:   # couvre aussi un JSON invalide
@@ -573,6 +574,7 @@ class Handler(SimpleHTTPRequestHandler):
                 plans.mark_stale([summary["tome"]])
                 # Les STDHL et fiches ne gardent que des exigences de la base : relus, avec les changements faits à la
                 # main dans les STDHL.
+                plans.read_missing(database, configuration, again=True)   # traçabilité rattachée aux nouvelles exigences
                 stdhl.read_missing(database, configuration, again=True)
                 stdhl.restore_marks(stdhl_marks)
                 fiches.read_missing(database, configuration, again=True)

@@ -93,7 +93,7 @@ def random_platform_color(taken=()):
 
 # Première rangée d'onglets de la page Tables de la base : les fichiers et le contenu des documents, le long de la
 # chaîne.
-FIRST_TABLES = ("files", "requirements", "faits_techniques", "exi_ft", "stdhl_exi", "fe_tests", "fe_test_case",
+FIRST_TABLES = ("files", "requirements", "faits_techniques", "exi_ft", "plan_exi", "stdhl_exi", "fe_tests", "fe_test_case",
                 "stdhl_test_case", "fiches_essai")
 
 # Nom du référentiel (comme dans la configuration) -> table, colonne clé, colonne libellé (None : une simple liste).
@@ -196,9 +196,20 @@ def migrate_1_0(db, schema, folder):
     return "1.1"
 
 
+def migrate_1_1(db, schema, folder):
+    """1.1 -> 1.2 : la table plan_exi (traçabilité des plans d'acceptation) est créée par le schéma, juste après ;
+    les plans déjà chargés la remplissent au démarrage, relus depuis leur copie (PlansDatabase.read_missing). Une base
+    1.1 d'avant les derniers changements de la 1.1 les reçoit d'abord (libellé des plateformes, fiches Excel retirées,
+    config.json au format 1.1), sans effet quand elle les a déjà. Renvoie la nouvelle version."""
+    add_platform_label(db)
+    drop_traceability(db, folder)
+    update_config_1_1(folder)
+    return "1.2"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma.
-MIGRATIONS = {"1.0": migrate_1_0}
+MIGRATIONS = {"1.0": migrate_1_0, "1.1": migrate_1_1}
 
 
 class NexusDatabase:
@@ -236,12 +247,6 @@ class NexusDatabase:
             while version in MIGRATIONS and version != self.version:
                 previous, version = version, MIGRATIONS[version](self.db, schema, self.path.parent)
                 self.migrations.append((previous, version))
-            if version == self.version:
-                # Une base 1.1 d'avant le libellé des plateformes le reçoit ; d'avant le retrait des fiches Excel,
-                # elle les perd.
-                add_platform_label(self.db)
-                drop_traceability(self.db, self.path.parent)
-                update_config_1_1(self.path.parent)
             self.db.executescript(schema)
             self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             if version not in (None, self.version):

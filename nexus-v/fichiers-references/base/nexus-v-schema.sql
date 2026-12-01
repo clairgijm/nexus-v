@@ -1,6 +1,6 @@
 -- Définition des tables de la base NEXUS-V (nexus-v.db), lue au démarrage par nexus_db.py.
 -- La version ne change que lorsqu'une migration est décidée ; une base d'une autre version est refusée.
--- version : 1.1
+-- version : 1.2
 
 -- Réglages internes : version de la base, prochain numéro de fichier, référentiels initialisés
 CREATE TABLE IF NOT EXISTS meta (
@@ -90,6 +90,16 @@ CREATE INDEX IF NOT EXISTS exi_ft_fait ON exi_ft (fait_id);
 
 -- Couverture des exigences par les STDHL : une ligne par exigence citée dans un STDHL (numéros absents de la base
 -- non enregistrés : anomalie du document)
+-- Exigences des plans d'acceptation acceptés : une ligne par plan et exigence, avec ses lignes dans le document.
+-- Un plan accepté est identique aux exigences de son tome : seule sa traçabilité est gardée.
+CREATE TABLE IF NOT EXISTS plan_exi (
+    id INTEGER PRIMARY KEY,
+    file_id INTEGER NOT NULL REFERENCES files (id) ON DELETE CASCADE,
+    requirement_id INTEGER NOT NULL REFERENCES requirements (id) ON DELETE CASCADE,
+    places TEXT NOT NULL DEFAULT '',     -- lignes de l'exigence dans le document : « tableau 2, lignes 3, 4 »
+    UNIQUE (file_id, requirement_id)
+);
+
 CREATE TABLE IF NOT EXISTS stdhl_exi (
     id INTEGER PRIMARY KEY,
     file_id INTEGER NOT NULL REFERENCES files (id) ON DELETE CASCADE,
@@ -100,8 +110,8 @@ CREATE TABLE IF NOT EXISTS stdhl_exi (
     UNIQUE (file_id, requirement_id, test_id)
 );
 
--- Référentiel des tests (fiches SYS_), communs aux STDHL (tests demandés) et aux fiches d'essai (tests réalisés) ;
--- le test sans nom porte les fichiers Excel des autres plateformes. Un test qui n'est plus cité est supprimé.
+-- Référentiel des tests (fiches SYS_), communs aux STDHL (tests demandés) et aux fiches d'essai (tests réalisés).
+-- Un test qui n'est plus cité est supprimé.
 CREATE TABLE IF NOT EXISTS fe_tests (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE                                             -- Nom du test

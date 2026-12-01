@@ -73,6 +73,17 @@ class PlansDatabase:
                                             LEFT JOIN list_tomes tm ON tm.id = f.tome_id
                                             WHERE {" AND ".join(conditions)} ORDER BY f.id""", params)]
 
+    def traces(self, req_id=None) -> list[dict[str, Any]]:
+        """Traçabilité des plans (table plan_exi) : [{requirement, file_id, name, places, stale}], d'une exigence ou de
+        toutes, dans l'ordre des plans."""
+        where, params = ("WHERE q.req_id = ?", (req_id,)) if req_id is not None else ("", ())
+        return [{"requirement": r["req_id"], "file_id": r["file_id"], "name": r["name"], "places": r["places"],
+                 "stale": bool(r["stale"])}
+                for r in self.sql.query(f"""SELECT q.req_id, x.file_id, f.name, x.places, f.stale FROM plan_exi x
+                                            JOIN requirements q ON q.id = x.requirement_id
+                                            JOIN files f ON f.id = x.file_id {where} ORDER BY x.file_id, x.id""",
+                                        params)]
+
     def get(self, file_id):
         """Le plan d'un fichier, ou None."""
         found = self.plans(file_id=file_id)
@@ -315,6 +326,47 @@ class PlansDatabase:
                 "tome_name": tome or "", "differences": [self.difference_text(d) for d in diffs],
                 "unknown_platforms": [], "to_confirm": []}
 
+    @staticmethod
+    def places_text(places):
+        """Emplacements de lignes de plan [[tableau, ligne]], tableau par tableau : « tableau 1, lignes 3, 4 ; tableau
+        2, ligne 7 »."""
+        tables = {}
+        for t, r in places:
+            tables.setdefault(t, []).append(str(r))
+        return " ; ".join(f"tableau {t}, ligne{'s' if len(rows) > 1 else ''} {', '.join(rows)}"
+                          for t, rows in tables.items())
+
+    @classmethod
+    def _write(cls, db, file_id, entries, tome):
+        """Remplace la traçabilité d'un plan (dans une transaction) : une ligne de plan_exi par exigence du `tome` (non
+        supprimée) que le plan cite, avec ses lignes dans le document. Un autre numéro n'est pas enregistré (un plan
+        accepté n'en a pas ; un plan relu après un changement des exigences peut en avoir)."""
+        db.execute("DELETE FROM plan_exi WHERE file_id = ?", (file_id,))
+        known = {r[0]: r[1] for r in db.execute(
+            "SELECT q.req_id, q.id FROM requirements q JOIN list_tomes t ON t.id = q.tome_id "
+            "WHERE t.name = ? AND q.deleted = 0", (tome,))}
+        db.executemany("INSERT OR IGNORE INTO plan_exi (file_id, requirement_id, places) VALUES (?, ?, ?)",
+                       [(file_id, known[e["requirement"]], cls.places_text(e["places"]))
+                        for e in entries if e["requirement"] in known])
+
+    def read_missing(self, files, config=None, again=False):
+        """Relit les plans chargés qui n'ont encore aucune ligne de traçabilité, et tous avec `again` (exigences
+        changées : leurs lignes partent en cascade quand l'import réécrit les exigences). Les lignes sont rattachées
+        aux exigences de même numéro du tome du plan ; un plan devenu différent reste marqué à recharger (stale).
+        Renvoie les noms relus ; un plan illisible est laissé tel quel."""
+        stored = {r["file_id"] for r in self.sql.query("SELECT DISTINCT file_id FROM plan_exi")}
+        done = []
+        for record in files.list(slot="plan"):
+            if (record["id"] not in stored or again) and record.get("tome"):
+                try:
+                    entries = self.entries(self.readable(files.content(record["id"]) or b"", config)["rows"])
+                except ValueError:
+                    continue
+                with self.sql.transaction() as db:
+                    self._write(db, record["id"], entries, record["tome"])
+                done.append(record["name"])
+        return done
+
     @classmethod
     def refusal(cls, diffs):
         """Message du refus d'un plan qui diffère des exigences de son tome."""
@@ -327,7 +379,8 @@ class PlansDatabase:
         """Charge un plan d'acceptation. Son tome est celui des exigences qu'il cite (voir cited_tome ; `tome` n'est
         pas utilisé : le tome ne se choisit qu'à l'import des exigences). Il est comparé à toutes les exigences de ce
         tome (differences) et refusé (ValueError) à la moindre différence. Accepté, son fichier est enregistré
-        (FileDatabase `files`) et remplace les autres plans du tome ; rien d'autre n'est gardé."""
+        (FileDatabase `files`) avec sa traçabilité (plan_exi : chaque exigence et ses lignes), et remplace les autres
+        plans du tome."""
         files.check_requirements(requirements)
         data = self.readable(content, config)
         # Un tableau de plan incomplet (une colonne attendue manque à son en-tête) refuse le plan.
@@ -346,6 +399,14 @@ class PlansDatabase:
         if diffs:
             raise ValueError(self.refusal(diffs))
         record = files.add("plan", name, content, tome=tome, releases=releases)
+        # Sa traçabilité : une ligne par exigence, avec ses lignes dans le document ; en cas d'échec, la copie est
+        # retirée.
+        try:
+            with self.sql.transaction() as db:
+                self._write(db, record["id"], entries, tome)
+        except Exception:
+            files.remove(record["id"])
+            raise
         # Le nouveau plan remplace tous les autres plans du tome (de même nom ou non).
         replaced = [p["file_id"] for p in self.plans(tome=tome) if p["file_id"] != record["id"]]
         for file_id in replaced:

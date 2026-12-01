@@ -77,6 +77,6 @@
     "test_tag": "test",
     "test_case_tag": "test_case",
     "requirement_tag": "requirements",
-    "skip_non_delegated_req": false
+    "skip_non_delegated_req": true
   }
 }

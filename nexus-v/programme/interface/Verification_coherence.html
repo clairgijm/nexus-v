@@ -3067,7 +3067,8 @@ async function loadFiles(slot, files) {
       // exigences, la release est celle de la base) ; les plateformes inconnues d'un plan, les lignes à régler, et le
       // chargement.
       const analysis = await store.analyseFile(slot, file, buffer);
-      if (slot === "xml") {
+      const fichesFile = slot === "xml";   // un fichier de fiches d'essai : sa plateforme est demandée
+      if (fichesFile) {
         platformChoice = await choosePlatform(file.name, platformChoice, slot);
         if (!platformChoice) continue;   // annulé : la boîte garde son dernier chargement
       }
@@ -3709,8 +3710,14 @@ async function openTrace(reqId) {
       <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
       ${c.test_case ? `<div>${escapeHtml(c.test_case)} ${result(c.result)}</div>` : ""}
       <div class="hint">${escapeHtml(c.platform || "plateforme inconnue")} — ${escapeHtml(c.file)}</div></div>`;
+  // Le plan d'acceptation qui la cite (traçabilité gardée à son chargement) et ses lignes dans le document.
+  const planBox = p => `<div class="tr-node ${p.stale ? "missing" : ""}" data-node="${p.key}"
+      title="${p.stale ? "les exigences du tome ont changé depuis son chargement : plan à recharger" : ""}">
+      <div class="mono">${escapeHtml(p.document)}</div><div class="hint">${escapeHtml(p.places)}</div>
+      ${p.stale ? `<div class="hint">plan à recharger</div>` : ""}</div>`;
   const column = (title, boxes, empty) => `<div class="tr-col"><h3>${title}</h3>${boxes || `<div class="tr-empty">${empty}</div>`}</div>`;
   const columns = [column("Exigence", reqBox)];
+  if (t.use_plan) columns.push(column("Plan d'acceptation", (t.plans ?? []).map(planBox).join(""), "aucun plan ne la cite"));
   if (t.use_stdhl) columns.push(column("STDHL", t.stdhl.map(stdhlBox).join(""), "aucun STDHL ne la cite"));
   columns.push(column("Test cases (fiches)", t.cases.map(caseBox).join(""), "aucune fiche ne la cite"));
   $("#trace-title").textContent = `Traçabilité de ${r.id}`;

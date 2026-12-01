@@ -163,12 +163,13 @@ class Verification:
         vérification), les lignes des STDHL qui la citent (document, test demandé), les test cases des fiches qui la
         citent (test, test case, résultat, plateforme, fichier) et les liens entre eux :
 
-            {"requirement": {...}, "statuses": [{stage, status, label}], "stdhl": [{key, document, test, found}],
-             "cases": [{key, test, test_case, result, platform, file, delegated}], "links": [[clé, clé]],
-             "use_stdhl": bool}
+            {"requirement": {...}, "statuses": [{stage, status, label}], "plans": [{key, document, places, stale}],
+             "stdhl": [{key, document, test, found}], "cases": [{key, test, test_case, result, platform, file,
+             delegated}], "links": [[clé, clé]], "use_plan": bool, "use_stdhl": bool}
 
-        Un test demandé par un STDHL est relié aux test cases de ce test (found faux : aucun dans les fiches) ; un test
-        case qu'aucun STDHL ne demande est relié à l'exigence. ValueError pour une exigence inconnue."""
+        Le plan d'acceptation (traçabilité plan_exi) suit l'exigence : les lignes de STDHL, et les test cases qu'aucun
+        STDHL ne demande, partent du plan quand il y en a un, de l'exigence sinon. Un test demandé par un STDHL est
+        relié aux test cases de ce test (found faux : aucun dans les fiches). ValueError pour une exigence inconnue."""
         tomes = self.requirements.to_dict()["tomes"]
         r = next(({**x, "validation": effective_validation(x), "tome": tome}
                   for tome, t in tomes.items() for x in t["requirements"] if x["id"] == req_id), None)
@@ -179,6 +180,10 @@ class Verification:
         row = self._rows([r], self.plans.plans(config=self.config), stdhl, fiches, set())[0]
         stages = self.stages()
         use_stdhl = STAGE_STDHL in stages
+        use_plan = STAGE_PLAN in stages
+        plans = [{"key": f"p{k}", "document": p["name"], "places": p["places"], "stale": p["stale"]}
+                 for k, p in enumerate(self.plans.traces(req_id))] if use_plan else []
+        origins = [p["key"] for p in plans] or ["req"]   # d'où partent les STDHL et les test cases
         asked = []
         for doc in self._of_tome(stdhl, r["tome"]) if use_stdhl else []:
             if self._in_release(doc, r, set()):
@@ -193,22 +198,22 @@ class Verification:
                 for case in test["cases"]:
                     if req_id in case["requirements"]:
                         cases.append({"key": f"c{len(cases)}", "test": test["test"], "test_case": case["test_case"],
-                                      # Les fichiers Excel des autres plateformes n'ont pas de résultat.
-                                      "result": case["result"] if sheet["source"] == "xml" else None,
+                                      "result": case["result"],
                                       "platform": sheet["platform"], "file": sheet["name"],
                                       # Seule une fiche de la plateforme de délégation couvre l'exigence.
                                       "delegated": sheet["platform"] == r.get("delegation")})
-        links = []
+        links = [["req", p["key"]] for p in plans]
         for line in asked:
             matches = [c for c in cases if line["test"] and c["test"] == line["test"]]
             line["found"] = bool(matches)
-            links += [["req", line["key"]]] + [[line["key"], c["key"]] for c in matches]
+            links += [[o, line["key"]] for o in origins] + [[line["key"], c["key"]] for c in matches]
         asked_tests = {line["test"] for line in asked if line["test"]}
-        links += [["req", c["key"]] for c in cases if c["test"] not in asked_tests]
+        links += [[o, c["key"]] for c in cases if c["test"] not in asked_tests for o in origins]
         return {"requirement": {k: r.get(k) for k in ("id", "title", "tome", "iadt", "moc", "delegation", "validation")},
                 "statuses": [{"stage": s, "status": code, "label": STATUS_LABELS[code]}
                              for s, code in zip(stages, row["statuses"])],
-                "stdhl": asked, "cases": cases, "links": links, "use_stdhl": use_stdhl}
+                "plans": plans, "stdhl": asked, "cases": cases, "links": links, "use_plan": use_plan,
+                "use_stdhl": use_stdhl}
 
     @staticmethod
     def tome_steps(result):
@@ -605,11 +610,19 @@ class Verification:
 
         labels = result["status_labels"]
         moc = uses_moc(self.config)   # sans MOC utilisé, pas de colonne MOC
+        # Avec le plan d'acceptation dans le processus : le plan de chaque exigence et ses lignes (plan_exi).
+        use_plan = STAGE_PLAN in result["names"]
+        in_plan = {}
+        for t in self.plans.traces() if use_plan else []:
+            in_plan.setdefault(t["requirement"], []).append(
+                f"{t['name']} ({t['places']})" + (" — à recharger" if t["stale"] else ""))
         sheet("Traçabilité", [
             ["Exigence", "Titre", "Tome", "Releases", "IADT", *(["MOC"] if moc else []), "Délégation",
-             *result["names"], "Perdue à l'étape", "Tests demandés (STDHL)", "Tests des fiches", "Tests manquants"],
+             *result["names"], "Perdue à l'étape", *(["Plan d'acceptation (lignes)"] if use_plan else []),
+             "Tests demandés (STDHL)", "Tests des fiches", "Tests manquants"],
             *([r["id"], r["title"], r["tome"], ", ".join(r["releases"]), r["iadt"], *([r["moc"]] if moc else []),
-               r["delegation"], *(labels[s] for s in r["statuses"]), r["lost_at"], ", ".join(r["tests_asked"]),
+               r["delegation"], *(labels[s] for s in r["statuses"]), r["lost_at"],
+               *(["; ".join(in_plan.get(r["id"], []))] if use_plan else []), ", ".join(r["tests_asked"]),
                ", ".join(r["tests_found"]), ", ".join(r["tests_absent"])] for r in result["rows"])])
         # Cellules de statut colorées comme les badges de la page : vert OK, rouge manquant ou erreur, jaune document
         # non chargé.
