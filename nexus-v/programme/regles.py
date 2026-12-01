@@ -176,3 +176,128 @@ la qualification de cette façon :
 d'essai) et la répartition des exigences par IADT, {"MOC " if moc else ""}et validation.</p>
 </body></html>""")
     return "".join(out)
+
+
+
+PLAN_FIELDS = {"exigence": "numéros des exigences (le titre n'est pas lu ; une cellule peut en citer plusieurs)",
+               "iadt": "code IADT", "moc": "code MOC", "delegation": "délégation (plateforme)",
+               "validation": "validation de l'exigence"}
+
+
+def plans_rules_html(config) -> str:
+    """La page des règles et des vérifications d'un plan d'acceptation, d'après la configuration `config`. Elle décrit
+    ce que font plans_db.py (lecture, comparaison, chargement) et file_check.check_plans (vérification avant import)."""
+    e = lambda text: html.escape(str(text))
+    code = lambda text: f"<code>{e(text)}</code>"
+    badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
+    get = config.get
+    moc = uses_moc(config)   # sans MOC utilisé, la colonne MOC n'est ni recherchée ni comparée
+    every = get("headers_plan") or {}
+    headers = headers_in_use(every, config)
+    by_field = {}
+    for text, field in headers.items():
+        by_field.setdefault(field, []).append(text)
+    checked = [t for t, f in every.items() if f == "check"]
+    ignored = [t for t, f in every.items() if f == "ignore"]
+    compared = "IADT, MOC, délégation et validation" if moc else "IADT, délégation et validation"
+
+    out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Plans d'acceptation : règles et vérifications</title>
+<style>{STYLE}</style></head><body>
+<h1>Plans d'acceptation : règles et vérifications</h1>
+<h2>Le fichier</h2>
+<ul>
+<li>Le format du fichier est Word ({code(".docx")} ou {code(".docm")}).</li>
+<li><strong>Vérification seule.</strong> Un plan n'apporte aucune donnée : il est comparé aux exigences de son tome, et
+  refusé à la moindre différence. Accepté, NEXUS-V garde sa copie, son rapport et sa traçabilité (pour chaque exigence,
+  ses lignes dans le document).</li>
+<li><strong>Un plan, un tome.</strong> Le tome n'est jamais demandé et le nom du fichier n'est pas utilisé : le tome est
+  celui des exigences de la base que le plan cite (le plus cité s'il y en a plusieurs).</li>
+<li>Avant de charger un plan : la release de la base est réglée, le plan d'acceptation est retenu dans le processus
+  (Configuration &gt; Paramètres généraux) et les exigences de son tome sont importées.</li>
+</ul>
+
+<h2>Les tableaux</h2>
+<p>Un tableau qui comporte une <strong>première ligne</strong> avec l'en-tête de la colonne des exigences et au moins un autre colonne prévu est lu.
+Les colonnes sont trouvées dans n'importe quel ordre, sans tenir compte des majuscules ni des accents ; les textes se
+règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel il manque une colonne attendue est refusé.</p>
+<table><thead><tr><th>En-tête attendu</th><th>Contenu</th></tr></thead><tbody>"""]
+    for field, label in PLAN_FIELDS.items():
+        texts = by_field.get(field)
+        if texts:
+            out.append(f"<tr><td>{' ou '.join(code(t) for t in texts)}</td><td>{e(label)}</td></tr>")
+    out += [f"<tr><td>{code(t)}</td><td>colonne attendue, non lue</td></tr>" for t in checked]
+    out.append("</tbody></table>")
+    if ignored:
+        out.append(f'<p class="meta">Colonnes documentées, ni attendues ni lues : {", ".join(code(t) for t in ignored)}.'
+                   "</p>")
+    moc_text = " et <strong>MOC</strong>" if moc else ""
+    out.append(f"""
+<h2>Chaque ligne</h2>
+<ul>
+<li>Les lignes vides et les lignes d'en-tête répétées dans le tableau sont sautées.</li>
+<li><strong>Exigence</strong> : les numéros d'exigence de la cellule, au format {code(get("requirement_regex"))}.</li>
+<li><strong>IADT</strong>{moc_text} : les codes, en majuscules, séparés par {code(get("code_separator_regex"))}.</li>
+<li><strong>Délégation</strong> : la plateforme, telle qu'écrite.</li>
+<li><strong>Validation</strong> : {code(get("plan_validation_to_qualify"))} pour une exigence à qualifier,
+  {code(get("plan_validation_qualified"))} pour une exigence déjà qualifiée, {code(get("plan_validation_out_of_scope"))}
+  pour une exigence hors scope (sans tenir compte des majuscules ni des accents).</li>
+<li><strong>Une exigence n'apparaît qu'une fois</strong> dans le plan : citée sur plusieurs lignes, ou deux fois
+  dans une cellule, elle refuse le plan, même avec les mêmes valeurs.</li>
+</ul>
+
+<h2>La comparaison avec les exigences du tome</h2>
+<p>Le fichier d'exigences est la référence : le plan doit le reproduire exactement pour son tome. <strong>Chaque
+écart ci-dessous est Bloquant</strong> : le plan est refusé.</p>
+<ul>
+<li><strong>Toutes les exigences du tome</strong> sont dans le plan : une exigence du tome absente est Bloquant (les
+  exigences supprimées à la main dans la page Exigences par tome ne sont pas exigées).</li>
+<li>Un numéro qui n'est pas une exigence de la base, ou une exigence d'un autre tome,
+  est Bloquant.</li>
+<li>Les valeurs sont comparées au fichier d'exigences ({compared}), une
+  seule valeur par cellule. La délégation est comparée sans tenir compte des majuscules ni des accents. La validation
+  comparée est celle du fichier d'exigences : une exigence à qualifier associée à un fait technique reste « à
+  qualifier » dans le plan.</li>
+</ul>
+
+<h2>Le chargement</h2>
+<ul>
+<li>Accepté, le plan remplace toutes les données de son tome, quel que soit leur nom ; l'étape Plan est OK pour
+  toutes les exigences du tome.</li>
+<li>Si le fichier référence des exigences de différents plans, il est refusé.</li>
+<li>Quand les exigences du tome changent (import, modification à la main, fichier d'exigences retiré), le plan est
+  <strong>à recharger</strong> : le tome revient à l'étape des exigences jusqu'au chargement d'un plan cohérent.</li>
+</ul>
+
+<h2>Les vérifications</h2>
+<p>Chaque problème a une criticité : <strong>Bloquant</strong>, le plan est refusé (rien n'est chargé) ;
+<strong>À régler</strong>, un choix est à faire ; <strong>Information</strong>, pour mémoire.</p>
+<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>""")
+    checks = [
+        ("Bloquant", "Fichier illisible, ou aucun tableau de plan valide.",
+         "Mettre en première ligne d'un tableau les en-têtes attendus (tableau ci-dessus)."),
+        ("Bloquant", "Tableau de plan incomplet : une colonne attendue manque à son en-tête.",
+         "Compléter les en-têtes du tableau, ou le retirer s'il ne fait pas partie du plan."),
+        ("Bloquant", "Aucune exigence du plan dans la base.",
+         "Importer d'abord les exigences du tome, ou corriger les numéros."),
+        ("Bloquant", "Numéros qui ne sont pas des exigences de la base.", "Retirer ces lignes, ou corriger les numéros."),
+        ("Bloquant", "Exigences d'un autre tome : un plan a toutes les exigences d'un tome et uniquement de ce tome.",
+         "Retirer ces lignes : elles vont dans le plan de leur tome."),
+        ("Bloquant", "Exigences citées plus d'une fois dans le plan (plusieurs lignes, ou deux fois dans une "
+                     "cellule), même avec les mêmes valeurs.",
+         "Ne garder qu'une ligne par exigence."),
+        ("Bloquant", "Exigences du tome absentes du plan.",
+         "Ajouter une ligne pour chacune, avec la référence du fichier d'exigences."),
+        ("Bloquant", f"{compared[0].upper()}{compared[1:]} différents de ceux du fichier d'exigences, ou plusieurs "
+                     "valeurs dans une cellule (chaque exigence et sa ligne sont citées).",
+         "Mettre la valeur du fichier d'exigences, une seule par cellule."),
+        ("Bloquant", "Un tome concerné par plusieurs plans de la même sélection.", "N'en charger qu'un."),
+        ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
+        ("Information", "Le plan remplace le plan du tome déjà chargé.", "—"),
+    ]
+    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out.append("""</tbody></table>
+<p class="meta">Le rapport donne aussi le tome du plan, le nombre d'exigences lues et la couverture avant et après le
+chargement.</p>
+</body></html>""")
+    return "".join(out)

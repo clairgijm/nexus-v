@@ -432,6 +432,10 @@ class FileCheck:
                     text, fix = (f"{plural(len(ids), 'exigence')} d'un autre tome que {tome} "
                                  f"({', '.join(others)}) : {listed(ids)} — un plan a toutes les exigences d'un tome "
                                  "et uniquement de ce tome", "retirer ces lignes : elles vont dans le plan de leur tome")
+                elif kind == "duplicate":
+                    text, fix = (f"{plural(len(ids), 'exigence')} citée{'s' if len(ids) > 1 else ''} plus d'une fois "
+                                 f"dans le plan : {listed(ids)}",
+                                 "ne garder qu'une ligne par exigence (une exigence n'apparaît qu'une fois dans un plan)")
                 elif kind == "missing":
                     text, fix = (f"{plural(len(ids), 'exigence')} du tome {tome} absente{'s' if len(ids) > 1 else ''} "
                                  f"du plan : {listed(ids)}", "ajouter une ligne pour chacune, avec la référence du "

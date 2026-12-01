@@ -264,6 +264,9 @@ case("plans", "2026-03-01_PA_FCT1_A-erreur-valeurs.docx", f"IADT et MOC changés
 write_plan("2026-03-01_PA_FCT1_A-erreur-absentes.docx", [plan_row(r) for r in REQS1[:-4]])
 case("plans", "2026-03-01_PA_FCT1_A-erreur-absentes.docx", "4 exigences du tome absentes du plan", "Bloquant",
      ["absente"])
+write_plan("2026-03-01_PA_FCT1_A-erreur-doublon.docx", [plan_row(r) for r in REQS1] + [plan_row(REQS1[0])])
+case("plans", "2026-03-01_PA_FCT1_A-erreur-doublon.docx", f"{REQS1[0]['id']} sur deux lignes, avec les mêmes valeurs",
+     "Bloquant", ["plus d'une fois dans le plan"])
 write_plan("2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", [plan_row(r) for r in REQS1 + REQS2[:3]])
 case("plans", "2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", "les exigences de fct1 et 3 exigences de fct2",
      "Bloquant", ["d'un autre tome que fct1"])

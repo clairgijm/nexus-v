@@ -119,7 +119,7 @@ class PlansDatabase:
         (en majuscules, séparés par « , » quel que soit le séparateur du document), la délégation et la validation
         telles qu'écrites."""
         codes = lambda cell: ", ".join(c for c in re.split(separator, cell.upper()) if c)
-        return {"table": table, "row": row, "requirements": unique(regex.findall(cells["exigence"])),
+        return {"table": table, "row": row, "requirements": [n for n in regex.findall(cells["exigence"]) if n],
                 "iadt": codes(cells["iadt"]), "moc": codes(cells["moc"]), "delegation": cells["delegation"].strip(),
                 "validation": cells["validation"].strip()}
 
@@ -216,14 +216,19 @@ class PlansDatabase:
         """Différences entre les entrées d'un plan (entries) et les exigences de son tome ([{id, iadt, moc,
         delegation, validation}], celles supprimées à la main laissées de côté) : [{"kind", "requirement",
         "field", "plan", "expected", "places"}]. kind « unknown » : numéro qui n'est pas une exigence du tome ;
-        « missing » : exigence du tome absente du plan ; « field » : un champ différent (plusieurs valeurs comprises).
-        Chaque différence refuse le plan."""
+        « missing » : exigence du tome absente du plan ; « duplicate » : exigence citée plus d'une fois (plusieurs
+        lignes, ou deux fois dans une cellule), quelles que soient ses valeurs ; « field » : un champ différent
+        (plusieurs valeurs comprises). Chaque différence refuse le plan."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         reference = {r["id"]: r for r in requirements}
         found, cited = [], set()
         for e in entries:
             number = e["requirement"]
             cited.add(number)
+            # Une exigence n'est citée qu'une fois dans un plan.
+            if len(e["places"]) > 1:
+                found.append({"kind": "duplicate", "requirement": number, "field": "", "plan": str(len(e["places"])),
+                              "expected": "", "places": e["places"]})
             r = reference.get(number)
             if r is None:
                 found.append({"kind": "unknown", "requirement": number, "field": "", "plan": "", "expected": "",
@@ -262,6 +267,9 @@ class PlansDatabase:
             return f"{d['requirement']} : exigence du tome {d['expected']}, un plan ne couvre qu'un tome"
         if d["kind"] == "missing":
             return f"{d['requirement']} : exigence du tome absente du plan"
+        if d["kind"] == "duplicate":
+            return (f"{d['requirement']} : citée {d['plan']} fois dans le plan ("
+                    + PlansDatabase.places_text(d["places"]) + "), une seule est admise")
         label = dict(COMPARED)[d["field"]]
         return f"{d['requirement']} : {label} « {d['plan']} » dans le plan, « {d['expected']} » attendu"
 

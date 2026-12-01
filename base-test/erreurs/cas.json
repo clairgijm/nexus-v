@@ -229,6 +229,19 @@
  },
  {
   "type": "plans",
+  "file": "plans/2026-03-01_PA_FCT1_A-erreur-doublon.docx",
+  "what": "SSS_FCT1_REQ_003 sur deux lignes, avec les mêmes valeurs",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "plus d'une fois dans le plan",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "plans",
   "file": "plans/2026-03-01_PA_FCT1_A-erreur-autre-tome.docx",
   "what": "les exigences de fct1 et 3 exigences de fct2",
   "severity": "Bloquant",
