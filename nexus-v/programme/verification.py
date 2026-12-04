@@ -70,6 +70,7 @@ RESERVED = {NO_PLAN: "var(--not-covered)", COVERED: COVERED_COLOR,
             PASSED: "var(--ok)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)",
             ENDED_QUALIFIED: "", ENDED_OUT: ""}
 REPORT_COLOURS = {OK: "C6EFCE", MISSING: "FFC7CE", STALE: "FFC7CE", NO_DOC: "FFEB9C", TEST_MISSING: "FFC7CE"}   # cellules de statut du rapport
+RESULT_COLOURS = {PASSED: "C6EFCE", FAILED: "FFC7CE"}   # résultat des tests dans le rapport (NOT RUN sans couleur)
 
 
 def unique(values):
@@ -621,19 +622,30 @@ class Verification:
                 f"{t['name']} ({t['places']})" + (" — à recharger" if t["stale"] else ""))
         sheet("Traçabilité", [
             ["Exigence", "Titre", "Tome", "Releases", "IADT", *(["MOC"] if moc else []), "Délégation",
-             *result["names"], "Perdue à l'étape", *(["Plan d'acceptation (lignes)"] if use_plan else []),
+             *result["names"], "Perdue à l'étape", "Résultat des tests", "Résultat par plateforme",
+             *(["Plan d'acceptation (lignes)"] if use_plan else []),
              "Tests demandés (STDHL)", "Tests des fiches", "Tests manquants"],
             *([r["id"], r["title"], r["tome"], ", ".join(r["releases"]), r["iadt"], *([r["moc"]] if moc else []),
                r["delegation"], *(labels[s] for s in r["statuses"]), r["lost_at"],
+               # Résultat des fiches (comme la page d'accueil) : FAILED dès qu'un test a échoué ; vide sans fiche.
+               r.get("fiche_result") or "",
+               ", ".join(f"{p} : {v}" for p, v in (r.get("results_by") or {}).items()),
                *(["; ".join(in_plan.get(r["id"], []))] if use_plan else []), ", ".join(r["tests_asked"]),
                ", ".join(r["tests_found"]), ", ".join(r["tests_absent"])] for r in result["rows"])])
         # Cellules de statut colorées comme les badges de la page : vert OK, rouge manquant ou erreur, jaune document
-        # non chargé.
+        # non chargé ; le résultat des tests en vert (PASSED) ou rouge (FAILED).
         first = 8 if moc else 7   # première colonne des statuts
+        outcome = first + len(result["names"]) + 1   # colonne « Résultat des tests »
         for line, r in enumerate(result["rows"], 2):
             for k, status in enumerate(r["statuses"]):
                 if status in REPORT_COLOURS:
                     workbook["Traçabilité"].cell(line, first + k).fill = PatternFill("solid", fgColor=REPORT_COLOURS[status])
+            if r.get("fiche_result") in RESULT_COLOURS:
+                workbook["Traçabilité"].cell(line, outcome).fill = PatternFill("solid",
+                                                                              fgColor=RESULT_COLOURS[r["fiche_result"]])
+        # Filtre automatique sur la ligne d'en-tête : les exigences FAILED se trouvent par la colonne « Résultat des
+        # tests », celles perdues par « Perdue à l'étape ».
+        workbook["Traçabilité"].auto_filter.ref = workbook["Traçabilité"].dimensions
         buffer = io.BytesIO()
         workbook.save(buffer)
         return f"NEXUS-V_rapport_{time.strftime('%Y-%m-%d')}.xlsx", buffer.getvalue()
