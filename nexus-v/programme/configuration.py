@@ -35,10 +35,10 @@ Variables :
     stdhl2_test_regex             titre d'un test, groupe 1 = nom du test (« TEST-001 : ZOULOU »)
     stdhl2_requirements_label     libellé qui ouvre la liste « Exigences associées » d'un test (la liste la termine)
     stdhl2_test_case_regex        début d'un test case : les exigences de ses phases sont la couverture du test
+    stdhl2_skip_gaps              écart entre les exigences associées d'un test et celles de ses test cases : non,
+                                  le fichier est refusé ; oui, l'écart est seulement signalé (Information)
   release_separator_regex         séparateur des releases dans une cellule d'un fichier d'exigences
   code_separator_regex            séparateur des codes IADT et MOC dans une cellule d'un plan
-  delegation_separator_regex      séparateur de plusieurs plateformes dans la cellule Délégation d'un plan
-                                  (plusieurs plateformes : différence avec l'exigence)
   plan_validation_to_qualify      texte de la colonne Validation d'un plan pour une exigence à qualifier,
   plan_validation_qualified       déjà qualifiée,
   plan_validation_out_of_scope    hors scope (casse et accents ignorés)
@@ -113,6 +113,9 @@ DEFAULT_CONFIG = {
     "stdhl2_test_regex": r"^\s*([A-Za-z][A-Za-z0-9_-]*?[_-]\d+)\s*:",
     "stdhl2_requirements_label": "Exigences associées",
     "stdhl2_test_case_regex": r"(?i)^\s*TEST CASE\s*#\s*\d+",
+    # STDHL format 2 : coché, un écart entre les exigences associées d'un test et celles de ses test cases ne refuse
+    # plus le fichier ; il est signalé (Information), le test couvrant les exigences de ses test cases.
+    "stdhl2_skip_gaps": False,
     # Dossier des fichiers importés (relatif au dossier de NEXUS-V) et son sous-dossier pour chaque type de fichier.
     "storage_dir": ".",
     "requirements_folder": "exigences",
@@ -122,7 +125,6 @@ DEFAULT_CONFIG = {
     # Séparateurs dans une cellule, en expressions régulières.
     "release_separator_regex": r",",
     "code_separator_regex": r"[,;+\s]+",
-    "delegation_separator_regex": r"[,;/+\n]+",
     # Valeurs de la colonne Validation d'un plan pour chaque validation d'exigence (à figer : ces réglages partiront).
     "plan_validation_to_qualify": "à qualifier",
     "plan_validation_qualified": "déjà qualifiée",
@@ -193,13 +195,13 @@ SECTIONS = {
                                        "iadt_moc_rules",
                                        "headers_requirements")}},
     "plan": {"folder": "plan_folder",
-             **{n: n for n in ("code_separator_regex", "delegation_separator_regex",
+             **{n: n for n in ("code_separator_regex",
                                "plan_validation_to_qualify", "plan_validation_qualified",
                                "plan_validation_out_of_scope", "headers_plan")}},
     "stdhl": {"folder": "stdhl_folder",
               **{n: n for n in ("fiche_regex", "headers_stdhl",
                                 "stdhl2_test_regex", "stdhl2_requirements_label",
-                                "stdhl2_test_case_regex")}},
+                                "stdhl2_test_case_regex", "stdhl2_skip_gaps")}},
     "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "requirement_tag",
                                                             "skip_non_delegated_req")}},
 }
@@ -214,7 +216,7 @@ TAG_VARIABLES = ("test_tag", "test_case_tag", "requirement_tag")
 # Variables qui contiennent une expression régulière.
 REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
                    "release_separator_regex", "code_separator_regex",
-                   "delegation_separator_regex", "stdhl2_test_regex", "stdhl2_test_case_regex")
+                   "stdhl2_test_regex", "stdhl2_test_case_regex")
 
 # Variables gardées dans la base SQL (nexus_db.py) plutôt que dans le fichier JSON.
 REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")

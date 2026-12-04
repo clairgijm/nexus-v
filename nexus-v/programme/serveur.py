@@ -132,8 +132,9 @@ def open_storage(base):
 
 
 def storage_info():
-    """Chemins montrés par la page (dossier des fichiers, base, configuration)."""
+    """Chemins montrés par la page (dossier des fichiers, base, configuration), et la version de la base."""
     return {"files_dir": str(files_dir), "database": str(database.path), "config": str(configuration.path),
+            "version": sql.version,
             "requirements": str(requirements.path), "plans": str(plans.path), "sql": str(sql.path),
             "base": str(base_dir)}
 

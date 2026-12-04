@@ -133,83 +133,46 @@ def test_id(db, name):
     return db.execute("SELECT id FROM fe_tests WHERE name = ?", (name,)).fetchone()[0]
 
 
-def add_platform_label(db):
-    """Colonne label (libellé) de list_plateformes, ajoutée si elle manque : migration 1.0 -> 1.1, et base déjà en 1.1
-    d'avant le libellé des plateformes. Une base qui l'a déjà n'est pas touchée."""
-    table = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'list_plateformes'").fetchone()
-    if table and "label" not in [r[1] for r in db.execute("PRAGMA table_info(list_plateformes)")]:
-        with db:
-            db.execute("ALTER TABLE list_plateformes ADD COLUMN label TEXT NOT NULL DEFAULT ''")
+# Réglages retirés de config.json au fil des versions, dans n'importe quelle partie du fichier : le tome deviné d'après
+# le nom d'un fichier d'exigences, les fiches Excel des autres plateformes (partie « traceability »), l'option des
+# exigences inconnues, le séparateur de plusieurs plateformes dans la cellule Délégation d'un plan.
+OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req",
+                     "delegation_separator_regex")
 
 
-def drop_traceability(db, folder):
-    """Retrait des fichiers Excel de fiches des autres plateformes (type « traceability », abandonné : la boîte Fiches
-    d'Essai prend les fiches XML de toutes les plateformes) : leurs fichiers et leurs lignes (fiches_essai, en
-    cascade) quittent la base (leur sous-dossier quitte config.json : update_config_1_1). Migration 1.0 -> 1.1, et
-    base déjà en 1.1 d'avant ce retrait ; sans effet quand il n'y a rien à retirer."""
-    table = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'files'").fetchone()
-    if table and db.execute("SELECT 1 FROM files WHERE source = 'traceability'").fetchone():
-        with db:
-            db.execute("PRAGMA foreign_keys = ON")
-            db.execute("DELETE FROM files WHERE source = 'traceability'")
-
-
-def update_config_1_1(folder):
-    """Le config.json du dossier de la base, mis au format 1.1 : requirements_tome_regex retiré (le tome n'est plus
-    deviné d'après le nom d'un fichier d'exigences), use_moc ajouté coché (paramètres généraux), la partie
-    « traceability » retirée (fiches Excel abandonnées), skip_unknown_req retiré (une exigence inconnue n'est plus une
-    option) et skip_non_delegated_req ajouté décoché (partie « fiches »). Migration 1.0 -> 1.1, et base déjà en 1.1
-    d'avant l'un de ces changements ; rien n'est écrit quand le fichier est déjà à jour."""
+def clean_config(folder):
+    """Retire du config.json du dossier de la base les réglages obsolètes (OBSOLETE_SETTINGS) ; rien n'est écrit quand
+    il n'en a pas. Les réglages nouveaux n'ont pas besoin d'y être ajoutés : Configuration écrit leur valeur par défaut.
+    Appelé par la migration, et à la création d'une base neuve à côté d'un ancien config.json."""
     path = Path(folder) / CONFIG_NAME
     if not path.is_file():
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         return
-    before = json.dumps(data, sort_keys=True)
-    for name in ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req"):
-        data.pop(name, None)
-    for part in data.values():
-        if isinstance(part, dict):
-            part.pop("requirements_tome_regex", None)
-            part.pop("skip_unknown_req", None)
-    general = data.setdefault("general", {})
-    if isinstance(general, dict):
-        general.setdefault("use_moc", True)
-    fiches = data.setdefault("fiches", {})
-    if isinstance(fiches, dict):
-        fiches.setdefault("skip_non_delegated_req", False)
-    if json.dumps(data, sort_keys=True) != before:
+    changed = False
+    for part in [data] + [v for v in data.values() if isinstance(v, dict)]:
+        for name in OBSOLETE_SETTINGS:
+            changed = part.pop(name, None) is not None or changed
+    if changed:
         # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, path)
 
 
-def migrate_1_0(db, schema, folder):
-    """1.0 -> 1.1 : la table list_plateformes reçoit la colonne label (libellé de la plateforme, vide) ; les fichiers
-    Excel de fiches des autres plateformes sont retirés (drop_traceability) ; config.json est mis au format 1.1
-    (update_config_1_1). Renvoie la nouvelle version."""
-    add_platform_label(db)
-    drop_traceability(db, folder)
-    update_config_1_1(folder)
-    return "1.1"
-
-
-def migrate_1_1(db, schema, folder):
-    """1.1 -> 1.2 : la table plan_exi (traçabilité des plans d'acceptation) est créée par le schéma, juste après ;
-    les plans déjà chargés la remplissent au démarrage, relus depuis leur copie (PlansDatabase.read_missing). Une base
-    1.1 d'avant les derniers changements de la 1.1 les reçoit d'abord (libellé des plateformes, fiches Excel retirées,
-    config.json au format 1.1), sans effet quand elle les a déjà. Renvoie la nouvelle version."""
-    add_platform_label(db)
-    drop_traceability(db, folder)
-    update_config_1_1(folder)
-    return "1.2"
+def migrate_1_2(db, schema, folder):
+    """1.2 -> 1.3 : les tables ne changent pas ; le réglage delegation_separator_regex (séparateur de plusieurs
+    plateformes dans la cellule Délégation d'un plan) est retiré de config.json (clean_config) : une seule plateforme est
+    admise, la cellule est comparée telle qu'écrite. Renvoie la nouvelle version."""
+    clean_config(folder)
+    return "1.3"
 
 
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
-# version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma.
-MIGRATIONS = {"1.0": migrate_1_0, "1.1": migrate_1_1}
+# version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma. Les bases déployées
+# sont en 1.2 : une base plus ancienne est refusée (version inconnue).
+MIGRATIONS = {"1.2": migrate_1_2}
 
 
 class NexusDatabase:
@@ -247,6 +210,8 @@ class NexusDatabase:
             while version in MIGRATIONS and version != self.version:
                 previous, version = version, MIGRATIONS[version](self.db, schema, self.path.parent)
                 self.migrations.append((previous, version))
+            if version is None:   # une base neuve, peut-être à côté d'un ancien config.json
+                clean_config(self.path.parent)
             self.db.executescript(schema)
             self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             if version not in (None, self.version):

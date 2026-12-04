@@ -528,16 +528,20 @@ class FileCheck:
             for issue in data["issues"]:
                 p.append(problem(CHECK, issue, "corriger le document"))
             # Format « unique » : les exigences associées d'un test doivent être celles de ses test cases ; un écart
-            # refuse le fichier à l'import.
+            # refuse le fichier à l'import, sauf avec stdhl2_skip_gaps (seulement signalé, une Information).
+            skip_gaps = bool(self.config.get("stdhl2_skip_gaps"))
             gaps = {}
             for x in data["gaps"]:
                 gaps.setdefault((x["test"], x["side"]), []).append(x["requirement"])
             for (test, side), ids in gaps.items():
                 where = ("citée{s} dans les test cases mais absente{s} des exigences associées" if side == "test case"
                          else "associée{s} citée{s} dans aucun test case").format(s="s" if len(ids) > 1 else "")
-                p.append(problem(BLOCKING, f"test {test} : {plural(len(ids), 'exigence')} {where} : " + listed(ids),
-                                 "mettre dans les exigences associées exactement les exigences des test cases : le "
-                                 "fichier n'est pas importable"))
+                p.append(problem(INFO if skip_gaps else BLOCKING,
+                                 f"test {test} : {plural(len(ids), 'exigence')} {where} : " + listed(ids),
+                                 "mettre dans les exigences associées exactement les exigences des test cases"
+                                 + (" ; le test couvre les exigences de ses test cases" if skip_gaps
+                                    else " : le fichier n'est pas importable (ou cocher l'option dans Configuration > "
+                                         "STDHL)")))
             # Paires exigence / test demandé, une fois chacune, dans l'ordre du document.
             pairs = list(dict.fromkeys((i, r["fiche"]) for r in data["rows"] for i in r["requirements"]))
             contents.append((name, pairs))

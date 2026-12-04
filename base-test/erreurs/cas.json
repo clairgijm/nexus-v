@@ -319,6 +319,23 @@
   "platform": ""
  },
  {
+  "type": "stdhl",
+  "file": "stdhl/2026-03-01_STDHL_ERREUR-format2-ecart_rev1.docx",
+  "what": "format 2 : la liste « Exigences associées » omet SSS_FCT1_REQ_089, citée dans un test case, et ajoute SSS_FCT1_REQ_016, citée dans aucun test case",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "absente des exigences associées",
+    "Bloquant"
+   ],
+   [
+    "citée dans aucun test case",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
   "type": "fiches",
   "file": "fiches/2026-03-01_FE_ERREUR-xml_rev1.xml",
   "what": "XML mal formé (balises non fermées)",

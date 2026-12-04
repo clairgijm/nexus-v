@@ -858,7 +858,7 @@
   <div data-panel="config" hidden>
     <section>
       <h2>Configuration</h2>
-      <p class="hint">Paramètres enregistrés dans <code id="config-path">config.json</code>.
+      <p class="hint">Base NEXUS-V en version <strong id="base-version">—</strong>. Paramètres enregistrés dans <code id="config-path">config.json</code>.
         Les modifications de tous les onglets sont enregistrées ensemble.</p>
       <div class="subtabs" role="tablist">
         <button class="subtab active" role="tab" aria-selected="true" data-config-tab="general">Paramètres généraux</button>
@@ -976,8 +976,6 @@
       <div class="params">
         <label class="wide">Séparateur des codes IADT et MOC d'un plan
           <input type="text" class="mono" data-var="code_separator_regex" spellcheck="false"></label>
-        <label class="wide">Séparateur de plusieurs plateformes dans la cellule Délégation (une seule est admise : plusieurs sont une différence avec l'exigence)
-          <input type="text" class="mono" data-var="delegation_separator_regex" spellcheck="false"></label>
       </div>
       <h3>Colonne Validation</h3>
       <p class="hint">Texte attendu dans la colonne Validation d'un plan pour chaque validation d'exigence (colonne
@@ -1017,6 +1015,10 @@
           <input type="text" data-var="stdhl2_requirements_label" spellcheck="false"></label>
         <label class="wide">Début d'un test case
           <input type="text" class="mono" data-var="stdhl2_test_case_regex" spellcheck="false"></label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="stdhl2_skip_gaps"> Ne pas bloquer sur un écart entre les exigences
+          associées d'un test et les exigences de ses test cases. Coché, l'écart est signalé (Information) et le fichier
+          est chargé : le test couvre les exigences de ses test cases. Décoché, le fichier est refusé.</label>
       </div>
       </div>
 
@@ -3264,14 +3266,14 @@ $("#files-table").addEventListener("click", e => {
 // Variables à une seule valeur modifiées avec un champ [data-var], et leur type.
 const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str", plan_folder: "str", stdhl_folder: "str",
                       fiches_folder: "str", requirement_regex: "str", release_separator_regex: "str",
-                      code_separator_regex: "str", delegation_separator_regex: "str", fiche_regex: "str",
+                      code_separator_regex: "str", fiche_regex: "str",
                       test_tag: "str", test_case_tag: "str",
                       requirement_tag: "str", server_port: "int", chart_max_parts: "int", chart_max_parts_platforms: "int",
                       open_browser: "bool", system_platform: "str", stdhl2_test_regex: "str",
                       stdhl2_requirements_label: "str",
                       stdhl2_test_case_regex: "str", plan_validation_to_qualify: "str",
                       plan_validation_qualified: "str", plan_validation_out_of_scope: "str", process_plan: "bool",
-                      process_stdhl: "bool", use_moc: "bool", skip_non_delegated_req: "bool",
+                      process_stdhl: "bool", use_moc: "bool", skip_non_delegated_req: "bool", stdhl2_skip_gaps: "bool",
                       show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str" };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
@@ -3576,6 +3578,7 @@ function renderStorage(info) {
   $("#files-dir").textContent = info.files_dir;
   $("#database-path").textContent = info.database;
   $("#config-path").textContent = info.config;
+  $("#base-version").textContent = info.version ?? "—";   // version du schéma de la base
   const sqlPath = $("#sql-path");   // le chemin de la base, s'il est cité dans la page
   if (sqlPath) sqlPath.textContent = info.sql ?? "nexus-v.db";
   $("#storage-path").value = info.files_dir;

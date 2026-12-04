@@ -129,8 +129,8 @@ class StdhlDatabase:
     def _readable(cls, content, file_name, config=None) -> dict[str, Any]:
         """Contenu d'un STDHL chargeable : refusé (ValueError) quand aucun tableau n'a un en-tête correct et qu'aucun
         test du format 2 n'est trouvé, ou quand un test du format 2 a une exigence dans une seule de ses deux parties
-        (liste et test cases). Des tableaux sans aucun numéro d'exigence reconnu sont une anomalie du document, pas un
-        refus. Un STDHL s'applique à la release de la base : l'applicabilité de ses tests n'est pas lue."""
+        (liste et test cases), sauf avec le réglage stdhl2_skip_gaps (l'écart est alors seulement signalé). Des tableaux
+        sans aucun numéro d'exigence reconnu sont une anomalie du document, pas un refus. Un STDHL s'applique à la release de la base : l'applicabilité de ses tests n'est pas lue."""
         data = cls.read_docx(content, file_name, config)
         if not data["tables"]:
             raise ValueError("aucun tableau STDHL valide (format par tome) ni test du format unique trouvé (voir "
@@ -140,7 +140,8 @@ class StdhlDatabase:
                                                          if g["side"] == "test case" else
                                                          "dans les exigences associées mais citée dans aucun test case")
             for g in data["gaps"]]
-        if refusals:
+        skip_gaps = bool((config.get if config is not None else DEFAULT_CONFIG.get)("stdhl2_skip_gaps"))
+        if refusals and not skip_gaps:
             raise ValueError(" ; ".join(refusals) + " : fichier non chargé")
         return data
 

@@ -47,7 +47,6 @@
   "plan": {
     "folder": "plans",
     "code_separator_regex": "[,;+\\s]+",
-    "delegation_separator_regex": "[,;/+\\n]+",
     "plan_validation_to_qualify": "à qualifier",
     "plan_validation_qualified": "déjà qualifiée",
     "plan_validation_out_of_scope": "hors scope",
@@ -70,7 +69,8 @@
     },
     "stdhl2_test_regex": "^\\s*([A-Za-z][A-Za-z0-9_-]*?[_-]\\d+)\\s*:",
     "stdhl2_requirements_label": "Exigences associées",
-    "stdhl2_test_case_regex": "(?i)^\\s*TEST CASE\\s*#\\s*\\d+"
+    "stdhl2_test_case_regex": "(?i)^\\s*TEST CASE\\s*#\\s*\\d+",
+    "stdhl2_skip_gaps": false
   },
   "fiches": {
     "folder": "fiches",

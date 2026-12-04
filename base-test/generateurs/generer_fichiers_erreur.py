@@ -128,6 +128,31 @@ def write_docx(path, body):
             w.writestr(info, data)
 
 
+# Le style Titre3 du gabarit met son texte hors de la page : chaque titre de test du format 2 l'annule (comme dans
+# generer_base_test.py).
+TITLE3_FIX = ('<w:tabs><w:tab w:val="clear" w:pos="12137"/><w:tab w:val="num" w:pos="1080"/></w:tabs>'
+              '<w:ind w:left="0" w:firstLine="0"/>')
+
+
+def title3(text):
+    return f'<w:p><w:pPr><w:pStyle w:val="Titre3"/>{TITLE3_FIX}</w:pPr><w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
+
+
+def write_stdhl2(name, tests):
+    """Un STDHL au format 2 (un document pour tous les STDHL) : chaque test {nom: (exigences associées, [exigences de
+    chaque test case])}, un titre « nom : titre », sa liste « Exigences associées », puis ses test cases, une phase par
+    exigence."""
+    body = [p("STDHL — fichier erroné (format 2)", "Titre"), p("Description des tests", "Titre1")]
+    for test, (listed, cases) in tests.items():
+        body += [title3(f"{test} : vérification"), p("Exigences associées :")]
+        body += [p(i, "Paragraphedeliste") for i in listed]
+        body.append(p("DESCRIPTION DE LA FICHE DE TEST"))
+        for c, ids in enumerate(cases, 1):
+            body.append(p(f"TEST CASE#{c} : cas {c}"))
+            body += [p(f"Phase {k} : vérifier {i}", "Paragraphedeliste") for k, i in enumerate(ids, 1)]
+    write_docx(OUT / "stdhl" / name, body)
+
+
 def plan_row(r, **change):
     r = {**r, **change}
     return [f"{r['id']} {r['title']}", f"V&V [{r['delegation']}]", r["iadt"], r["moc"], r["delegation"],
@@ -292,6 +317,15 @@ moved = TESTS1[first_test][0]
 write_stdhl("2026-03-01_STDHL_ERREUR-autre-test_rev1.docx", {"SYS_COM_FCT1_950": [moved]})
 case("stdhl", "2026-03-01_STDHL_ERREUR-autre-test_rev1.docx", f"{moved} demandée pour un autre test "
      "(SYS_COM_FCT1_950)", "Information", ["test demandé modifié"])
+
+# ---------------- STDHL (format 2)
+ids = TESTS1[first_test][:3]
+extra = next(r["id"] for r in TOP1 if all(r["id"] not in v for v in TESTS1.values()))
+write_stdhl2("2026-03-01_STDHL_ERREUR-format2-ecart_rev1.docx",
+             {"SYS_ECART_FCT1_001": (ids[:-1] + [extra], [ids[:2], ids[2:]])})
+case("stdhl", "2026-03-01_STDHL_ERREUR-format2-ecart_rev1.docx", f"format 2 : la liste « Exigences associées » omet "
+     f"{ids[-1]}, citée dans un test case, et ajoute {extra}, citée dans aucun test case", "Bloquant",
+     ["absente des exigences associées", "citée dans aucun test case"])
 
 # ---------------- fiches d'essai (format campagne)
 write_campaign("2026-03-01_FE_ERREUR-xml_rev1.xml", {}, raw="<Project><Tcr><Campaign><TestSuites><TestSuite>\n")
