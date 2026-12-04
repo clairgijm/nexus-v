@@ -268,8 +268,8 @@
  },
  {
   "type": "stdhl",
-  "file": "stdhl/2026-03-01_STDHL_ERREUR-inconnues_rev1.docx",
-  "what": "2 exigences absentes de la base (SSS_FCT1_REQ_990, 991)",
+  "file": "stdhl/inconnues/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "what": "révision du STDHL de fct1 : 2 exigences absentes de la base (SSS_FCT1_REQ_990, 991)",
   "severity": "Bloquant",
   "expected": [
    [
@@ -281,8 +281,8 @@
  },
  {
   "type": "stdhl",
-  "file": "stdhl/2026-03-01_STDHL_ERREUR-plateforme_rev1.docx",
-  "what": "SSS_FCT1_REQ_003, SSS_FCT1_REQ_005 : déléguées à une autre plateforme que TOP",
+  "file": "stdhl/plateforme/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "what": "révision du STDHL de fct1 : SSS_FCT1_REQ_003, SSS_FCT1_REQ_005 déléguées à une autre plateforme que TOP",
   "severity": "Bloquant",
   "expected": [
    [
@@ -294,8 +294,8 @@
  },
  {
   "type": "stdhl",
-  "file": "stdhl/2026-03-01_STDHL_ERREUR-sans-test_rev1.docx",
-  "what": "un tableau placé avant tout paragraphe SYS_",
+  "file": "stdhl/sans-test/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "what": "révision du STDHL de fct1 : le tableau de SYS_PERF_FCT1_001 placé avant tout paragraphe SYS_",
   "severity": "À vérifier",
   "expected": [
    [
@@ -307,8 +307,8 @@
  },
  {
   "type": "stdhl",
-  "file": "stdhl/2026-03-01_STDHL_ERREUR-autre-test_rev1.docx",
-  "what": "SSS_FCT1_REQ_035 demandée pour un autre test (SYS_COM_FCT1_950)",
+  "file": "stdhl/autre-test/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "what": "révision du STDHL de fct1 : SSS_FCT1_REQ_035 demandée pour un autre test (SYS_COM_FCT1_950)",
   "severity": "Information",
   "expected": [
    [
@@ -320,8 +320,21 @@
  },
  {
   "type": "stdhl",
-  "file": "stdhl/2026-03-01_STDHL_ERREUR-format2-ecart_rev1.docx",
-  "what": "format 2 : la liste « Exigences associées » omet SSS_FCT1_REQ_089, citée dans un test case, et ajoute SSS_FCT1_REQ_016, citée dans aucun test case",
+  "file": "stdhl/2026-03-01_STDHL_ERREUR-doublon_rev1.docx",
+  "what": "SSS_FCT1_REQ_035, SSS_FCT1_REQ_105, SSS_FCT1_REQ_089 déjà spécifiées dans le STDHL chargé 2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "déjà spécifiées dans le STDHL chargé",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/format2-ecart/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "what": "format 2, à la place du STDHL de fct1 : la liste « Exigences associées » omet SSS_FCT1_REQ_089, citée dans un test case, et ajoute SSS_FCT1_REQ_016, citée dans aucun test case",
   "severity": "Bloquant",
   "expected": [
    [

@@ -46,13 +46,16 @@ for c in json.loads((BASE / "erreurs" / "cas.json").read_text(encoding="utf-8"))
     # Chaque message attendu doit être le texte d'un problème de la criticité attendue.
     missing = [f"« {e} » ({sev})" for e, sev in c["expected"]
                if not any(fold(e) in fold(txt) and fold(s) == fold(sev) for s, txt in rows)]
-    # Un fichier Bloquant est refusé à l'import.
-    refused_ok = c["severity"] != "Bloquant" or "refusé à l'import" in fold(text)
+    # Un fichier Bloquant est refusé à l'import, et seulement lui : une erreur moins grave ne doit pas en cacher une
+    # bloquante.
+    refused = "refusé à l'import" in fold(text)
+    refused_ok = refused == (c["severity"] == "Bloquant")
     if missing or not refused_ok:
         failures += 1
         found = "; ".join(f"{s} : {t[:90]}" for s, t in rows) or "aucun problème"
         print(f"ÉCHEC  {c['file']} : " + "; ".join(([f"attendu {', '.join(missing)}"] if missing else [])
-                                                  + (["pas « Refusé à l'import »"] if not refused_ok else []))
+                                                  + ([("refusé à l'import alors qu'il n'est pas Bloquant" if refused
+                                                       else "pas « Refusé à l'import »")] if not refused_ok else []))
               + f"\n       trouvé : {found}")
     else:
         print(f"ok     {c['file']} — {c['severity']}")
