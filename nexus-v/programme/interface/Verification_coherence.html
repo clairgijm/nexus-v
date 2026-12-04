@@ -203,6 +203,9 @@
   .chev[data-open]:hover { filter: brightness(1.12); }
   /* Légende du code couleur, sous les tomes. */
   .tome-states-keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: .8rem; color: var(--muted); }
+  /* Légende des étapes à gauche, bouton d'export à droite, sur la même ligne. */
+  .files-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .files-foot #export-bar { margin-left: auto; margin-top: 15px; }
   .tome-states-keys span { display: inline-flex; align-items: center; gap: 5px; }
   .tome-states-keys b { font-weight: 600; color: var(--text); }
   .tome-states-keys i { width: 12px; height: 12px; border-radius: 2px; }
@@ -212,6 +215,8 @@
     border-right: 1px solid var(--border); border-radius: 8px 0 0 8px; background: var(--check-bg); color: var(--accent);
     cursor: pointer; display: grid; place-items: center; }
   .drop-check:hover, .drop-check:focus-visible { filter: brightness(.94); color: var(--accent); }
+  /* Plan d'acceptation : la boîte entière a le fond de la loupe ; foncer la loupe au survol la couperait en deux. */
+  .drop[data-slot=plan] .drop-check:hover, .drop[data-slot=plan] .drop-check:focus-visible { filter: none; }
   .drop-check svg { width: 16px; height: 16px; }
   /* Flèche entre deux boîtes : dessinée, pour être exactement centrée (un caractère de police ne l'est pas). */
   .drop:not(:last-child)::after { content: ""; position: absolute; right: -13px; top: 50%; width: 12px; height: 10px;
@@ -654,11 +659,13 @@
           <span class="name"></span><input type="file" accept=".xml" multiple></div>
       </div>
       <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
-      <div class="tome-states-keys" id="tome-states-keys"></div>
+      <!-- La légende des étapes et, sur la même ligne à droite, l'export Excel : montré seulement quand la vérification
+           a des résultats (comme #results). -->
+      <div class="files-foot">
+        <div class="tome-states-keys" id="tome-states-keys"></div>
+        <div id="export-bar" hidden><button id="export">Exporter le rapport Excel</button></div>
+      </div>
       <div class="msg" id="msg" hidden></div>
-      <!-- En bas à droite des fichiers ; montré seulement quand la vérification a des résultats (comme #results). -->
-      <div class="toolbar" id="export-bar" hidden><span class="spacer"></span>
-        <button id="export">Exporter le rapport Excel</button></div>
     </section>
 
     <div id="results" hidden>
@@ -1210,8 +1217,10 @@
     <div class="toolbar"><button class="primary" id="check-run">Vérifier</button></div>
   </div>
   <div id="check-sheets" hidden>
-    <p class="hint">Ces classeurs ont plusieurs feuilles : choisir, pour chacun, la feuille qui contient les exigences.</p>
-    <table class="data"><thead><tr><th>Fichier</th><th>Feuille</th></tr></thead><tbody id="check-sheet-rows"></tbody></table>
+    <p class="hint">Comme à l'import, choisir pour chaque fichier le tome auquel ses exigences sont rattachées (et la
+      feuille qui les contient, pour un classeur de plusieurs feuilles) : la vérification et le rapport de l'import sont
+      alors les mêmes.</p>
+    <table class="data"><thead><tr><th>Fichier</th><th>Feuille</th><th>Tome</th></tr></thead><tbody id="check-sheet-rows"></tbody></table>
     <div class="toolbar"><button class="primary" id="check-sheets-run">Vérifier</button></div>
   </div>
   <p id="check-summary"></p>
@@ -1692,24 +1701,34 @@ $("#check-input").addEventListener("change", async e => {
   $("#check-open").disabled = $("#check-save").disabled = true;
   $("#check-dialog").showModal();
   if (step === "requirements") {
-    // Classeurs d'exigences : la feuille de chacun qui en a plusieurs est choisie d'abord, aucune n'est proposée (un
-    // classeur illisible est signalé par la vérification elle-même).
+    // Classeurs d'exigences : pour chacun, le tome où il serait importé (comme à l'import : un tome existant ou un
+    // nouveau, jamais deviné) et, s'il en a plusieurs, sa feuille ; rien n'est proposé d'avance (un classeur illisible
+    // est signalé par la vérification elle-même).
     $("#check-summary").textContent = "Lecture des classeurs…";
     const sheets = await Promise.all(files.map(async f => {
       try { return (await store.analyseRequirements(await f.arrayBuffer(), { name: f.name })).sheets ?? []; }
       catch { return []; }
     }));
     $("#check-summary").textContent = "";
-    const several = files.map((_, i) => i).filter(i => sheets[i].length > 1);
-    if (!several.length) return runCheck(step, files);
-    $("#check-sheet-rows").innerHTML = several.map(i => `<tr><td>${escapeHtml(files[i].name)}</td><td><select data-check-sheet="${i}">
-      <option value="">— choisir —</option>${sheets[i].map(s => `<option>${escapeHtml(s)}</option>`).join("")}</select></td></tr>`).join("");
+    const NEW_TOME = "__nouveau_tome__";   // valeur de l'option « Nouveau tome »
+    const tomes = state.config.tomes ?? [];
+    $("#check-sheet-rows").innerHTML = files.map((f, i) => `<tr><td>${escapeHtml(f.name)}</td>
+      <td>${sheets[i].length > 1 ? `<select data-check-sheet="${i}"><option value="">— choisir —</option>${
+        sheets[i].map(s => `<option>${escapeHtml(s)}</option>`).join("")}</select>` : `<span class="hint">—</span>`}</td>
+      <td><select data-check-tome="${i}"><option value="">— choisir —</option>${
+        tomes.map(t => `<option>${escapeHtml(t)}</option>`).join("")}<option value="${NEW_TOME}">Nouveau tome</option></select></td></tr>`).join("");
     $("#check-sheets").hidden = false;
     $("#check-sheets-run").onclick = () => {
       const chosen = files.map((_, i) => document.querySelector(`[data-check-sheet="${i}"]`)?.value ?? "");
-      if (several.some(i => !chosen[i])) { $("#check-summary").textContent = "Choisir la feuille de chaque classeur."; return; }
+      const tomeOf = files.map((_, i) => document.querySelector(`[data-check-tome="${i}"]`).value);
+      if (files.some((_, i) => sheets[i].length > 1 && !chosen[i])) {
+        $("#check-summary").textContent = "Choisir la feuille de chaque classeur."; return;
+      }
+      if (tomeOf.some(t => !t)) { $("#check-summary").textContent = "Choisir le tome de chaque fichier."; return; }
+      $("#check-summary").textContent = "";
       $("#check-sheets").hidden = true;
-      runCheck(step, files, null, chosen);
+      // Un nouveau tome : "" pour le serveur (aucune exigence de la base n'y est).
+      runCheck(step, files, null, chosen, tomeOf.map(t => t === NEW_TOME ? "" : t));
     };
     return;
   }
@@ -1725,7 +1744,7 @@ $("#check-input").addEventListener("change", async e => {
   };
 });
 
-async function runCheck(step, files, platforms = null, sheets = null) {
+async function runCheck(step, files, platforms = null, sheets = null, tomes = null) {
   const $checkSummary = $("#check-summary");
   const $checkOpen = $("#check-open");
   const $checkSave = $("#check-save");
@@ -1735,7 +1754,8 @@ async function runCheck(step, files, platforms = null, sheets = null) {
   checkReport = null;
   // Corps : la liste des fichiers (nom, taille) en JSON, puis leurs octets dans le même ordre.
   const manifest = new TextEncoder().encode(JSON.stringify(files.map((f, i) => ({ name: f.name, size: f.size,
-    ...(platforms ? { platform: platforms[i] } : {}), ...(sheets?.[i] ? { sheet: sheets[i] } : {}) }))));
+    ...(platforms ? { platform: platforms[i] } : {}), ...(sheets?.[i] ? { sheet: sheets[i] } : {}),
+    ...(tomes ? { tome: tomes[i] } : {}) }))));
   try {
     const response = await request(`api/check/${step}?manifest_size=${manifest.length}`,
                                    { method: "POST", body: new Blob([manifest, ...files]) });

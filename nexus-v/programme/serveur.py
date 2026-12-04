@@ -572,7 +572,9 @@ class Handler(SimpleHTTPRequestHandler):
                 diff = requirements.analyse(content, query.get("sheet") or None, query["tome"].strip(),
                                             query.get("mode", "replace"), configuration, selected, choices).get("diff")
                 # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
-                report = self.import_report("requirements", query["name"], content, sheet=query.get("sheet") or "")
+                # Calculé avec le tome choisi à l'import : le même rapport que la loupe pour ce tome.
+                report = self.import_report("requirements", query["name"], content, sheet=query.get("sheet") or "",
+                                            tome=query["tome"].strip())
                 # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
                 stdhl_marks = stdhl.marks()
                 summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
@@ -686,7 +688,10 @@ class Handler(SimpleHTTPRequestHandler):
                     # feuille choisie (s'il en a plusieurs).
                     files.append((str(f["name"]), body[at:at + int(f["size"])])
                                  + ((str(f.get("platform") or ""),) if m[1] == "fiches" else ())
-                                 + ((str(f.get("sheet") or ""),) if m[1] == "requirements" else ()))
+                                 # Un classeur d'exigences : sa feuille, puis le tome choisi ("" : nouveau tome ;
+                                 # absent : deviné).
+                                 + ((str(f.get("sheet") or ""), None if f.get("tome") is None else str(f["tome"]))
+                                    if m[1] == "requirements" else ()))
                     at += int(f["size"])
                 if not files:
                     raise ValueError("aucun fichier à vérifier")
@@ -740,20 +745,21 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_json({"ok": True})
 
     @staticmethod
-    def import_report(kind, name, content, platform="", sheet="") -> Optional[str]:
+    def import_report(kind, name, content, platform="", sheet="", tome=None) -> Optional[str]:
         """Le rapport HTML de l'import d'un fichier (voir import_check), ou None."""
-        result = Handler.import_check(kind, name, content, platform, sheet)
+        result = Handler.import_check(kind, name, content, platform, sheet, tome)
         return result["html"] if result else None
 
     @staticmethod
-    def import_check(kind, name, content, platform="", sheet="") -> Optional[dict]:
+    def import_check(kind, name, content, platform="", sheet="", tome=None) -> Optional[dict]:
         """Rapport HTML de l'import d'un fichier, le même que la vérification avant import, calculé sur la base telle
         qu'elle est avant l'import (pour un classeur d'exigences, sur la feuille importée) ; None quand le calcul
         échoue (l'import, lui, se fait quand même)."""
         # noinspection PyBroadException
         try:
             if kind == "requirements":
-                result = file_check.check_requirements([(name, content, sheet)])
+                # Avec le tome choisi à l'import (None : deviné, comme une loupe sans choix).
+                result = file_check.check_requirements([(name, content, sheet, tome)])
             elif kind == "plans":
                 result = file_check.check_plans([(name, content)])
             elif kind == "stdhl":
@@ -774,7 +780,8 @@ class Handler(SimpleHTTPRequestHandler):
         # Un motif de plusieurs lignes (erreurs de référence, une par ligne) garde ses sauts de ligne.
         reason = (f'<p class="reject" style="white-space: pre-line"><strong>Chargement rejeté</strong> : '
                   f'{html.escape(message)}</p>')
-        result = (self.import_check(kind, name, content, query.get("platform") or "", query.get("sheet") or "")
+        tome = (query.get("tome") or "").strip() or None   # le tome choisi à l'import d'exigences, s'il l'a été
+        result = (self.import_check(kind, name, content, query.get("platform") or "", query.get("sheet") or "", tome)
                   if content else None)
         report = result["html"] if result else None
         if report:

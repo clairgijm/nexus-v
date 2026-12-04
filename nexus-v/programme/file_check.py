@@ -176,6 +176,9 @@ class FileCheck:
         for name, content, *chosen in files:
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
+            # Le tome choisi par l'utilisateur (loupe, ou import), comme à l'import : "" pour un nouveau tome ; None
+            # quand aucun n'est donné (il est alors celui de la base qui contient le plus d'exigences du fichier).
+            chosen_tome = chosen[1] if len(chosen) > 1 else None
             try:
                 sheets = RequirementsDatabase.sheet_names(content)
                 # La feuille choisie par l'utilisateur (la page la demande pour un classeur de plusieurs feuilles) ;
@@ -249,7 +252,13 @@ class FileCheck:
             for i in fresh + [r["id"] for r in outside]:
                 if i in before:
                     touched.setdefault(before[i]["tome"], []).append(i)
-            target = max(touched, key=lambda t: len(touched[t])) if touched else "(nouveau tome)"
+            if chosen_tome is not None:
+                # Le tome choisi : un tome de la base (sans tenir compte des majuscules), ou un nouveau tome.
+                target = next((t for t in tomes if t.casefold() == chosen_tome.casefold()), None) \
+                    or chosen_tome or "(nouveau tome)"
+            else:
+                target = max(touched, key=lambda t: len(touched[t])) if touched else "(nouveau tome)"
+            found["target"] = target
             conflicts = self.requirements.conflicts(reqs, target, mode, existing)
             elsewhere = {d["id"] for d in conflicts["duplicates"]}
             # Les lignes d'un numéro répété : la première, telle qu'elle est lue.
@@ -274,6 +283,9 @@ class FileCheck:
                 + ([plural(len(removed), "retirée")] if mode == "replace" else [])))
             if touched:
                 found["facts"].append(concerned_tomes(touched))
+            found["facts"].append(f"importé dans le tome {target}"
+                                  + (" (choisi)" if chosen_tome is not None else
+                                     " (celui de la base qui contient le plus de ses exigences)"))
             # Exigences hors release déjà dans la base : ce que l'import en fait.
             for k, group in enumerate(data["outside"]):
                 known = [r["id"] for r in group["requirements"] if r["id"] in before]
@@ -283,16 +295,43 @@ class FileCheck:
                             f"gardée{'s' if len(known) > 1 else ''} en release {release} par la base" if not gone else
                             f"{len(gone)} retirée{'s' if len(gone) > 1 else ''} de la base")
                     rejected[k]["text"] += f" ; dont {len(known)} déjà en base, {fate}"
+            # Le bilan de l'import, en tête du fichier dans le rapport : les exigences importées (dans quel tome) et
+            # celles qui ne le sont pas, avec la raison. Un fichier refusé n'importe rien.
+            refused = bool(conflicts["duplicates"])
+            not_imported = []
+            if refused:
+                not_imported.append(("fichier refusé : il contient des exigences d'un autre tome de la base",
+                                     [r["id"] for r in resolved] + sorted(elsewhere)))
+            for group in data["outside"]:
+                not_imported.append((f"hors de la release {release}"
+                                     + (f" (release{'s' if ',' in group['key'] else ''} {group['key']})"
+                                        if group["key"] else " (sans release)"),
+                                     [r["id"] for r in group["requirements"]]))
+            if bad:
+                not_imported.append(("numéro hors du format des exigences", list(bad)))
+            for r in data["repeated"]:
+                rows = [str(v["row"]) for v in r["rows"]]
+                not_imported.append((f"{r['id']} : ligne{'s' if len(rows) > 2 else ''} {', '.join(rows[1:])} "
+                                     f"non retenue{'s' if len(rows) > 2 else ''} (la ligne {rows[0]} est importée)", []))
+            found["outcome"] = {"tome": target, "imported": [] if refused else [r["id"] for r in resolved],
+                                "not_imported": not_imported}
             if conflicts["duplicates"]:
-                others = [d["id"] for d in conflicts["duplicates"]]
-                p.append(problem(BLOCKING, f"le fichier contient des exigences de {len(touched)} tomes de la base "
-                                           f"({', '.join(sorted(touched))}) : importé dans {target}, "
-                                           f"{plural(len(others), 'exigence')} d'un autre tome : " + listed(others),
+                # Rien n'est importé : les exigences d'un autre tome sont données tome par tome.
+                by_tome = {}
+                for d in conflicts["duplicates"]:
+                    by_tome.setdefault(d["existing"]["tome"], []).append(d["id"])
+                in_base = set(touched) | ({target} if target in tomes else set())   # un nouveau tome n'y est pas
+                p.append(problem(BLOCKING, f"le fichier contient des exigences de {plural(len(in_base), 'tome')} "
+                                           f"de la base : importé dans {target}, "
+                                           f"{plural(len(conflicts['duplicates']), 'exigence')} d'un autre tome, aucune "
+                                           "exigence du fichier n'est importée : "
+                                           + " ; ".join(f"{t} : {listed(ids)}" for t, ids in
+                                                        sorted(by_tome.items(), key=lambda x: natural_key(x[0]))),
                                  "un fichier d'exigences ne porte qu'un tome : le scinder, une partie par tome"))
             if added:
                 p.append(problem(INFO, f"{plural(len(added), 'exigence nouvelle', 'exigences nouvelles')}, absente"
                                        f"{'s' if len(added) > 1 else ''} de la base : " + listed(added),
-                                 f"elles rejoindront le tome {target}" if touched else
+                                 f"elles rejoindront le tome {target}" if touched or chosen_tome is not None else
                                  "à l'import, choisir le tome où elles vont"))
             for field, label in FIELD_LABELS.items():
                 changed = [i for i, fields in changes.items() if field in fields]
@@ -318,10 +357,12 @@ class FileCheck:
         between = self._between_requirements(results, files, mode)
         return {"results": results, "between": between, "plans": self.plans,
                 "requirements": RequirementsInMemory(self.requirements, replaced),
-                "hypothesis": ("le fichier est importé dans le tome qui contient le plus de ses exigences, qu'il remplace"
+                "hypothesis": ("le fichier est importé dans le tome choisi (sans choix, celui qui contient le plus de "
+                               "ses exigences), qu'il remplace"
                                if mode == "replace" else
-                               "le fichier est importé dans le tome qui contient le plus de ses exigences : elles s'y "
-                               "ajoutent ou remplacent celles de même numéro, rien n'est retiré")
+                               "le fichier est importé dans le tome choisi (sans choix, celui qui contient le plus de "
+                               "ses exigences) : elles s'y ajoutent ou remplacent celles de même numéro, rien n'est "
+                               "retiré")
                               + " ; calcul fait par le code de l'import, sans rien écrire ; choix faits comme à l'import : "
                                 "première ligne d'un numéro répété, version du fichier pour une "
                                 "exigence d'un autre tome ; le nom du fichier n'est pas utilisé"}
@@ -332,7 +373,9 @@ class FileCheck:
         found = []
         by_tome = {}
         for r in results:
-            for t in r.get("tomes", []):
+            # Les tomes concernés par ses exigences, et celui où il est importé (choisi, ou deviné).
+            for t in sorted(set(r.get("tomes", [])) | ({r["target"]} if r.get("target") not in (None, "(nouveau tome)")
+                                                       else set())):
                 by_tome.setdefault(t, []).append(r["name"])
         for tome, names in sorted(by_tome.items()):
             if len(names) > 1 and mode == "replace":
@@ -976,6 +1019,7 @@ td.old {{ color: var(--ko); text-decoration: line-through; }} td.new {{ color: v
 .rejete {{ background: var(--rej-bg); color: var(--rej); }}
 tr.changed td {{ font-weight: 600; }} td.up {{ background: #d7f0df; }} td.down {{ background: #fde0c2; }} .facts {{ color: var(--muted); margin: 0 0 6px; }}
 .hint {{ color: var(--muted); font-size: .9em; }}
+table.outcome th {{ width: 30%; }} table.outcome td {{ word-break: break-word; }}
 @media print {{ body {{ margin: 0; max-width: none; }} h2 {{ break-after: avoid; }} tr {{ break-inside: avoid; }} }}
 </style></head><body>
 <h1>{e(title)}</h1>
@@ -1025,6 +1069,19 @@ rien n'a été importé</p>"""]
             facts = r["facts"]
             if facts:
                 out.append(f'<p class="facts">{e(" · ".join(facts))}</p>')
+            # Fichier d'exigences : le bilan de l'import, exigences importées (et dans quel tome) et non importées.
+            outcome = r.get("outcome")
+            if outcome:
+                imported = outcome["imported"]
+                skipped = outcome["not_imported"]
+                count = sum(len(ids) for _, ids in skipped)
+                out.append('<table class="outcome"><tbody>'
+                           f'<tr><th>Importées dans le tome {e(outcome["tome"])} ({len(imported)})</th>'
+                           f'<td>{e(listed(imported)) if imported else "aucune"}</td></tr>'
+                           f'<tr><th>Non importées ({count})</th><td>'
+                           + ("<br>".join(f"{e(reason)}" + (f" ({len(ids)}) : {e(listed(ids))}" if ids else "")
+                                          for reason, ids in skipped) or "aucune")
+                           + "</td></tr></tbody></table>")
             if modes and "by_mode" in r:
                 out.append("<h3>Dans les deux cas</h3>")
             out.append(self._problem_table(r["problems"], e, badge) if r["problems"] else "<p>Aucun problème.</p>")
