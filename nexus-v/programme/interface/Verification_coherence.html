@@ -669,7 +669,7 @@
       <section>
         <h2>3. Exigences en défaut</h2>
         <div class="toolbar">
-          <select id="lost-filter" title="Étape à laquelle l'exigence est perdue"></select>
+          <select id="lost-filter" title="Étape à laquelle l'exigence est perdue, ou un test FAILED"></select>
           <input type="text" id="search" placeholder="Rechercher…" aria-label="Rechercher une exigence en défaut">
         </div>
         <div class="tablewrap"><table id="table"></table></div>
@@ -1565,12 +1565,19 @@ function showResults() {
 
   const query = $("#search").value.trim().toUpperCase();
   // Filtre sur l'étape où les exigences sont perdues, avec le nombre d'exigences de chaque étape.
-  if (!lost.some(([name]) => name === state.lostStage)) state.lostStage = "";
-  $("#lost-filter").innerHTML = `<option value="">Toutes les étapes (${defects})</option>` +
-    lost.map(([name, n]) => `<option value="${escapeHtml(name)}" ${name === state.lostStage ? "selected" : ""}>Perdues à : ${escapeHtml(name)} (${n})</option>`).join("");
-  // Seules les exigences qui ont un problème sont montrées.
-  const visible = rows.filter(r => r.lost_at && (!state.lostStage || r.lost_at === state.lostStage) &&
-    (!query || [r.id, r.delegation].some(v => v.toUpperCase().includes(query))));
+  // Une exigence dont un test a échoué (FAILED dans une fiche de sa plateforme) est aussi en défaut, même couverte.
+  const FAILED_FILTER = "__failed";
+  const failedRow = r => r.fiche_result === "FAILED";
+  const inDefect = r => r.lost_at || failedRow(r);
+  const failedCount = rows.filter(failedRow).length;
+  if (!lost.some(([name]) => name === state.lostStage) && state.lostStage !== FAILED_FILTER) state.lostStage = "";
+  $("#lost-filter").innerHTML = `<option value="">Toutes les étapes (${rows.filter(inDefect).length})</option>` +
+    lost.map(([name, n]) => `<option value="${escapeHtml(name)}" ${name === state.lostStage ? "selected" : ""}>Perdues à : ${escapeHtml(name)} (${n})</option>`).join("") +
+    (failedCount ? `<option value="${FAILED_FILTER}" ${state.lostStage === FAILED_FILTER ? "selected" : ""}>Tests FAILED (${failedCount})</option>` : "");
+  // Seules les exigences qui ont un problème sont montrées : perdues à une étape, ou un test FAILED.
+  const visible = rows.filter(r => inDefect(r)
+    && (!state.lostStage || (state.lostStage === FAILED_FILTER ? failedRow(r) : r.lost_at === state.lostStage))
+    && (!query || [r.id, r.delegation].some(v => v.toUpperCase().includes(query))));
 
   const fileTitles = { plan: state.plans.map(p => p.name).join(", "), stdhl: state.stdhl.map(d => d.name).join(", "),
                        xml: state.xmls.map(x => x.name).join(", ") };
@@ -1578,12 +1585,15 @@ function showResults() {
   $("#table").innerHTML =
     `<thead><tr><th>Exigence</th><th>Tome</th><th>Délégation</th>` +
     names.map(n => `<th title="${escapeHtml(fileTitles[STAGES.find(k => STAGE_NAMES[k] === n)] ?? "")}">${escapeHtml(n)}</th>`).join("") +
-    `<th>Perdue à l'étape</th></tr></thead>` +
+    `<th>Perdue à l'étape</th><th>Résultat des tests</th></tr></thead>` +
     `<tbody>${visible.map(r => `<tr><td class="id">${traceLink(r.id, r.title)}</td><td>${escapeHtml(r.tome)}</td>
         <td>${escapeHtml(r.delegation)}</td>
         ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
-        <td class="lost">${escapeHtml(r.lost_at)}</td></tr>`).join("") ||
-      `<tr><td colspan="${names.length + 4}" class="empty">Aucune exigence en défaut.</td></tr>`}</tbody>`;
+        <td class="lost">${escapeHtml(r.lost_at)}</td>
+        <td>${r.fiche_result ? `<span class="tag ${r.fiche_result.toLowerCase().replace("_", "-")}"
+          title="${escapeHtml(Object.entries(r.results_by ?? {}).map(([p, v]) => `${p} : ${v.replace("_", " ")}`).join(", "))}">${
+          r.fiche_result.replace("_", " ")}</span>` : ""}</td></tr>`).join("") ||
+      `<tr><td colspan="${names.length + 5}" class="empty">Aucune exigence en défaut.</td></tr>`}</tbody>`;
 }
 
 // Numéro d'exigence cliquable : ouvre sa traçabilité (gestionnaire commun, près de openTrace). `known` faux (numéro
