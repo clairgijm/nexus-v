@@ -208,18 +208,17 @@ def plans_rules_html(config) -> str:
 <h2>Le fichier</h2>
 <ul>
 <li>Le format du fichier est Word ({code(".docx")} ou {code(".docm")}).</li>
-<li><strong>Vérification seule.</strong> Un plan n'apporte aucune donnée : il est comparé aux exigences de son tome, et
+<li><strong>Vérification seule.</strong> Un plan est comparé aux exigences de son tome, et
   refusé à la moindre différence. Accepté, NEXUS-V garde sa copie, son rapport et sa traçabilité (pour chaque exigence,
   ses lignes dans le document).</li>
-<li><strong>Un plan, un tome.</strong> Le tome n'est jamais demandé et le nom du fichier n'est pas utilisé : le tome est
-  celui des exigences de la base que le plan cite (le plus cité s'il y en a plusieurs).</li>
+<li><strong>Un plan est associé à un tome.</strong> Le tome est déduit des exigences de la base que le plan cite.</li>
 <li>Avant de charger un plan : la release de la base est réglée, le plan d'acceptation est retenu dans le processus
   (Configuration &gt; Paramètres généraux) et les exigences de son tome sont importées.</li>
 </ul>
 
 <h2>Les tableaux</h2>
-<p>Un tableau qui comporte une <strong>première ligne</strong> avec l'en-tête de la colonne des exigences et au moins un autre colonne prévu est lu.
-Les colonnes sont trouvées dans n'importe quel ordre, sans tenir compte des majuscules ni des accents ; les textes se
+<p>Un tableau qui comporte une <strong>première ligne</strong> avec l'en-tête de la colonne des exigences et au moins un autre colonne prévue est lu.
+Les colonnes sont trouvées dans n'importe quel ordre, sans tenir compte des majuscules ni des accents ; les textes attendus des en-têtes se
 règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel il manque une colonne attendue est refusé.</p>
 <table><thead><tr><th>En-tête attendu</th><th>Contenu</th></tr></thead><tbody>"""]
     for field, label in PLAN_FIELDS.items():
@@ -242,8 +241,7 @@ règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel i
 <li><strong>Validation</strong> : {code(get("plan_validation_to_qualify"))} pour une exigence à qualifier,
   {code(get("plan_validation_qualified"))} pour une exigence déjà qualifiée, {code(get("plan_validation_out_of_scope"))}
   pour une exigence hors scope (sans tenir compte des majuscules ni des accents).</li>
-<li><strong>Une exigence n'apparaît qu'une fois</strong> dans le plan : citée sur plusieurs lignes, ou deux fois
-  dans une cellule, elle refuse le plan, même avec les mêmes valeurs.</li>
+<li><strong>Une exigence n'apparaît qu'une fois</strong> : citée sur plusieurs fois même avec les mêmes valeurs, le plan est refusé.</li>
 </ul>
 
 <h2>La comparaison avec les exigences du tome</h2>
@@ -252,10 +250,9 @@ règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel i
 <ul>
 <li><strong>Toutes les exigences du tome</strong> sont dans le plan : une exigence du tome absente est Bloquant (les
   exigences supprimées à la main dans la page Exigences par tome ne sont pas exigées).</li>
-<li>Un numéro qui n'est pas une exigence de la base, ou une exigence d'un autre tome,
-  est Bloquant.</li>
-<li>Les valeurs sont comparées au fichier d'exigences ({compared}), une
-  seule valeur par cellule. La délégation est comparée sans tenir compte des majuscules ni des accents. La validation
+<li>Un numéro qui n'est pas une exigence de la base, ou une exigence d'un autre tome, est Bloquant.</li>
+<li>Les valeurs sont comparées au fichier d'exigences ({compared}), une seule valeur par cellule.
+  La délégation est comparée sans tenir compte des majuscules ni des accents. La validation
   comparée est celle du fichier d'exigences : une exigence à qualifier associée à un fait technique reste « à
   qualifier » dans le plan.</li>
 </ul>
