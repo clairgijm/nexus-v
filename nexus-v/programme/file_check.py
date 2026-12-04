@@ -565,6 +565,24 @@ class FileCheck:
             if no_test:
                 p.append(problem(CHECK, f"{plural(len(no_test), 'exigence')} sans test SYS_ : " + listed(no_test),
                                  "mettre le nom du test (paragraphe SYS_…) avant son tableau"))
+            # Une exigence n'est spécifiée que dans un STDHL : déjà dans un STDHL chargé (autre que celui de même nom,
+            # que ce fichier remplace), elle refuse le fichier. Les fichiers de la sélection entre eux : _between_stdhl.
+            taken = {}
+            for d in docs:
+                if d["file_id"] > 0 and d["name"] != name:
+                    for row in d["rows"]:
+                        for i in row["requirements"]:
+                            taken.setdefault(i, d["name"])
+            twice = {}
+            for i in dict.fromkeys(i for i, _ in pairs):
+                if i in taken:
+                    twice.setdefault(taken[i], []).append(i)
+            for other_name, ids in twice.items():
+                p.append(problem(BLOCKING, f"{plural(len(ids), 'exigence')} déjà spécifiée{'s' if len(ids) > 1 else ''} "
+                                           f"dans le STDHL chargé {other_name} : " + listed(ids)
+                                           + " — le STDHL serait refusé",
+                                 "une exigence n'est spécifiée que dans un STDHL : la retirer de ce fichier, ou de "
+                                 f"{other_name} (le recharger, ou supprimer la ligne dans la page STDHL)"))
             # Un fichier STDHL de même nom est remplacé à l'import (FileDatabase.remove_older).
             if any(d["name"] == name for d in docs if d["file_id"] > 0):
                 p.append(problem(INFO, "un fichier STDHL de même nom est déjà chargé : l'import le remplacera"))
@@ -649,7 +667,8 @@ class FileCheck:
             if len(set(files)) > 1:
                 groups.setdefault(" et ".join(sorted(set(files))), []).append(i)
         for files, ids in groups.items():
-            found.append(problem(SETTLE, f"{plural(len(ids), 'exigence')} dans plusieurs STDHL ({files}) : {listed(ids)}",
+            # Bloquant : le second fichier chargé serait refusé (StdhlDatabase.load_file).
+            found.append(problem(BLOCKING, f"{plural(len(ids), 'exigence')} dans plusieurs STDHL ({files}) : {listed(ids)}",
                                  "une exigence n'est spécifiée que dans un STDHL : la retirer de l'un d'eux"))
         return found
 

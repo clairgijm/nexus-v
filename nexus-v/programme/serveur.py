@@ -36,7 +36,7 @@ try:
     import journal
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase
-    from regles import plans_rules_html, requirements_rules_html
+    from regles import plans_rules_html, requirements_rules_html, stdhl_rules_html
     from requirements_db import VALIDATION_STATES, RequirementsDatabase
     from stdhl_db import StdhlDatabase
     from verification import Verification
@@ -69,6 +69,9 @@ KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdh
 FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validation", "iadt": "IADT", "moc": "MOC",
                "delegation": "délégation"}
 SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "xml": "fiches d'essai"}
+# Refus d'un STDHL (vérification ou chargement) quand la plateforme de niveau système n'est pas réglée.
+NO_SYSTEM_PLATFORM = ("un STDHL spécifie les exigences de la plateforme de niveau système : la régler d'abord "
+                      "(Configuration > Paramètres généraux)")
 
 # Variables globales, toutes créées par open_storage avant le démarrage du serveur (déclarées ici avec leur type).
 base_dir: Path                        # dossier des fichiers de NEXUS-V (--base pour les tests)
@@ -354,6 +357,10 @@ class Handler(SimpleHTTPRequestHandler):
             # Les règles d'un fichier d'exigences et les vérifications faites, d'après la configuration en cours.
             self.send_body(requirements_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
+        elif path == "/api/rules/stdhl":
+            # Les règles d'un STDHL et les vérifications faites, d'après la configuration en cours.
+            self.send_body(stdhl_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
+            return
         elif path == "/api/rules/plans":
             # Les règles d'un plan d'acceptation et les vérifications faites, d'après la configuration en cours.
             self.send_body(plans_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
@@ -612,6 +619,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if step and not configuration.get(step[0]):
                     raise ValueError(f"{step[1]} n'est pas retenu dans le processus de la release "
                                      "(Configuration > Paramètres généraux)")
+                # Un STDHL spécifie les exigences de la plateforme de niveau système : sans elle, il n'est pas chargé.
+                if base is stdhl and not configuration.get("system_platform"):
+                    raise ValueError(NO_SYSTEM_PLATFORM)
                 if m[2] == "analyse":
                     if base is plans:   # avec tome et releases : inconnues et exigences d'un autre plan
                         self.send_json(plans.analyse(content, configuration, (query.get("tome") or "").strip(),
@@ -666,6 +676,8 @@ class Handler(SimpleHTTPRequestHandler):
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
                 body = self.read_body()
+                if m[1] == "stdhl" and not configuration.get("system_platform"):
+                    raise ValueError(NO_SYSTEM_PLATFORM)
                 size = int(query.get("manifest_size") or 0)
                 manifest = json.loads(body[:size] or b"[]")
                 files, at = [], size

@@ -298,3 +298,131 @@ règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel i
 chargement.</p>
 </body></html>""")
     return "".join(out)
+
+
+
+def stdhl_rules_html(config) -> str:
+    """La page des règles et des vérifications d'un STDHL, d'après la configuration `config`. Elle décrit ce que font
+    stdhl_db.py (lecture des formats 1 et 2, chargement) et file_check.check_stdhl (vérification avant import)."""
+    e = lambda text: html.escape(str(text))
+    code = lambda text: f"<code>{e(text)}</code>"
+    badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
+    get = config.get
+    every = get("headers_stdhl") or {}
+    requirements_header = [t for t, f in every.items() if f == "requirements"]
+    checked = [t for t, f in every.items() if f == "check"]
+    ignored = [t for t, f in every.items() if f == "ignore"]
+    system = get("system_platform") or ""
+    system_text = e(system) if system else "(non réglée : Configuration &gt; Paramètres généraux)"
+    skip_gaps = bool(get("stdhl2_skip_gaps"))
+    gaps_level = "Information" if skip_gaps else "Bloquant"
+
+    out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>STDHL : règles et vérifications</title>
+<style>{STYLE}</style></head><body>
+<h1>STDHL : règles et vérifications</h1>
+<h2>Le fichier</h2>
+<ul>
+<li>Le format du fichier est Word ({code(".docx")} ou {code(".docm")}). Deux formats sont reconnus : le format 1
+  (des tableaux, un document par tome) et le format 2 (un document pour tous les tomes, en texte).</li>
+<li>Ce sont les exigences qu'il cite qui le relient aux tomes. Il s'applique à la release de la base.</li>
+<li>Un STDHL spécifie les exigences de la <strong>plateforme de niveau système</strong> ({system_text}) : pour chaque
+  exigence citée, NEXUS-V mémorise le test demandé.</li>
+<li>Avant de charger un STDHL : la release de la base et la plateforme de niveau système sont réglées, le STDHL est
+  retenu dans le processus (Configuration &gt; Paramètres généraux) et les exigences sont importées. Sans plateforme de
+  niveau système, le STDHL est refusé.</li>
+</ul>
+
+<h2>Format 1 : un document STDHL par fonction</h2>
+<ul>
+<li><strong>Les tests</strong> : un paragraphe reconnu par {code(get("fiche_regex"))} ouvre un test (fiche SYS_) ;
+  chaque tableau qui suit appartient à ce test, jusqu'au suivant.</li>
+<li><strong>Les tableaux</strong> : un tableau est reconnu quand sa <strong>première ligne</strong> porte
+  l'en-tête de la colonne des exigences ({" ou ".join(code(t) for t in requirements_header)}). Il doit alors avoir
+  toutes les colonnes attendues{(" (" + ", ".join(code(t) for t in checked) + ")") if checked else ""} ; sinon il est
+  laissé de côté et signalé, sans arrêter la lecture. Les en-têtes sont trouvés dans n'importe quel ordre, sans tenir
+  compte des majuscules ni des accents (Configuration &gt; STDHL).{(" Colonnes documentées, ni attendues ni lues : "
+  + ", ".join(code(t) for t in ignored) + ".") if ignored else ""}</li>
+<li><strong>Chaque ligne</strong> : les numéros d'exigence de la cellule des exigences, au format
+  {code(get("requirement_regex"))}, sont enregistrés avec le test qui précède le tableau.</li>
+<li>Un tableau placé avant tout test, ou un tableau sans aucun numéro d'exigence reconnu, est une anomalie du document
+  (signalée, pas un refus).</li>
+</ul>
+
+<h2>Format 2 : un document pour tous les STDHL</h2>
+<ul>
+<li><strong>Les tests</strong> : un titre reconnu par {code(get("stdhl2_test_regex"))} ouvre un test, un nom de test répété est signalé.</li>
+<li><strong>Les exigences associées</strong> : la liste qui suit le libellé {code(get("stdhl2_requirements_label"))} ;
+  la fin de la liste la termine.</li>
+<li><strong>Les test cases</strong> : un paragraphe reconnu par {code(get("stdhl2_test_case_regex"))} ouvre un test
+  case ; les exigences citées dans ses phases sont sa couverture. La couverture d'un test est l'ensemble des exigences
+  de ses test cases sont enregistrés.</li>
+<li><strong>La cohérence</strong> : On vérifie la cohérence entre les exigences associées d'un test et celles de ses test cases.
+  Un écart est considéré comme <strong>{e(gaps_level)}</strong> ({"le fichier est chargé" if skip_gaps else "le fichier est refusé"} ;
+  réglage « Ne pas bloquer sur un écart », Configuration &gt; STDHL, {"coché" if skip_gaps else "décoché"}).</li>
+<li>Les test cases du STDHL sont ceux que l'on attend dans les fiches d'essai de la plateforme de niveau système :
+  au chargement d'une fiche, un test case que le STDHL ne demande pas pour ce test est ignoré (signalé dans le rapport
+  des fiches).</li>
+</ul>
+
+<h2>Les exigences citées</h2>
+<ul>
+<li>Un numéro qui n'est pas une exigence de la base refuse le fichier.</li>
+<li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système refuse le fichier.</li>
+<li>Une exigence qualifiée ou hors scope n'est pas attendue dans un STDHL : elle est signalée.</li>
+<li>Toute exigence à qualifier déléguée à la plateforme de niveau système doit être citée par un STDHL : celles qui ne
+  le seraient par aucun sont signalées, tome par tome.</li>
+<li>Une exigence n'est spécifiée que dans un STDHL : déjà citée par un STDHL chargé (autre que celui de même nom, que
+  le fichier remplace) ou par un autre fichier de la même sélection, elle refuse le fichier. Dans la page STDHL, une
+  ligne ajoutée ou rétablie à la main est refusée de même.</li>
+</ul>
+
+<h2>Le chargement</h2>
+<ul>
+<li>Le STDHL s'ajoute aux STDHL de la base ; un fichier STDHL de même nom est remplacé.</li>
+<li>Dans la page STDHL, une ligne peut être ajoutée, modifiée, supprimée ou rétablie à la main, et un test renommé ;
+  ces changements sont gardés quand le fichier est relu.</li>
+<li>Quand un STDHL est chargé, retiré ou modifié à la main, les fiches d'essai déjà chargées sont relues avec ses
+  règles (tests et test cases demandés).</li>
+</ul>
+
+<h2>Les vérifications</h2>
+<p>Chaque problème a une criticité : <strong>Bloquant</strong>, le STDHL est refusé (rien n'est chargé) ;
+<strong>À régler</strong>, un choix est à faire ; <strong>À vérifier</strong>, chargé, à contrôler ;
+<strong>Information</strong>, pour mémoire.</p>
+<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
+    checks = [
+        ("Bloquant", "Fichier illisible, ou format 1 ou 2 non trouvé.",
+         "Vérifier les en-têtes des tableaux, ou les réglages du format 2 (Configuration > STDHL)."),
+        ("Bloquant", "Plateforme de niveau système non réglée (vérification et chargement refusés).",
+         "La choisir dans Configuration > Paramètres généraux."),
+        ("Bloquant", "Exigences inconnues de la base.", "Corriger les numéros, ou importer d'abord ces exigences."),
+        ("Bloquant", "Exigences déléguées à une autre plateforme que la plateforme de niveau système.",
+         "Les retirer du STDHL, ou corriger la délégation dans le fichier d'exigences."),
+        (gaps_level, "Format 2 : exigences associées d'un test absentes de ses test cases, ou citées dans ses test "
+                     "cases mais absentes des exigences associées.",
+         "Mettre dans les exigences associées exactement les exigences des test cases."),
+        ("Bloquant", "Exigences déjà spécifiées dans un autre STDHL : un STDHL chargé (autre que celui de même nom) ou "
+                     "un autre fichier de la sélection.",
+         "Retirer l'exigence de l'un des deux (recharger l'autre STDHL, ou y supprimer la ligne dans la page STDHL)."),
+        ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
+        ("À vérifier", "Anomalies du document : tableau laissé de côté (colonne manquante), tableau sans test avant lui, "
+                       "aucun numéro d'exigence reconnu, nom de test répété, test sans exigence.",
+         "Corriger le document."),
+        ("À vérifier", "Exigences sans test SYS_ (format 1 : tableau placé avant tout test).",
+         "Placer le tableau sous le paragraphe de son test."),
+        ("À vérifier", "Exigences de la plateforme de niveau système citées dans aucun STDHL, ou qui ne le seraient plus "
+                       "après l'import (le fichier remplace un STDHL de même nom qui les citait).",
+         "Les ajouter à ce STDHL ou à un autre."),
+        ("Information", "Exigences qualifiées ou hors scope citées par ce STDHL.", "Les retirer si elles ne sont pas à "
+                                                                                     "spécifier."),
+        ("Information", "Un fichier STDHL de même nom est déjà chargé : l'import le remplacera.", "—"),
+        ("Information", "Exigences citées par ce fichier et par aucun STDHL déjà chargé ; exigences de la base au test "
+                        "demandé modifié.", "—"),
+    ]
+    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out.append("""</tbody></table>
+<p class="meta">Le rapport donne aussi le format reconnu, le nombre de tests, de test cases et d'exigences, les tomes
+concernés et la couverture avant et après l'import.</p>
+</body></html>""")
+    return "".join(out)

@@ -298,8 +298,11 @@ class StdhlDatabase:
         if (message := FileDatabase.unknown_refusal(unknown, tome)) is not None:
             raise ValueError(message)
         # Un STDHL ne spécifie que les exigences de la plateforme de niveau système : une exigence déléguée à une autre
-        # plateforme le refuse (quand la plateforme de niveau système est réglée).
+        # plateforme le refuse. Sans plateforme de niveau système réglée, le STDHL n'est pas chargé.
         system = (config.get("system_platform") if config is not None else "") or ""
+        if config is not None and not system:
+            raise ValueError("plateforme de niveau système non réglée (Configuration > Paramètres généraux) : "
+                             "fichier non chargé")
         if system:
             delegation = {r["id"]: r.get("delegation") or "" for r in requirements.requirements() if not r["deleted"]}
             elsewhere = list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"]
@@ -308,6 +311,19 @@ class StdhlDatabase:
                 raise ValueError(f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {system} : " + ", ".join(elsewhere)
                                  + " : fichier non chargé")
+        # Une exigence n'est spécifiée que dans un STDHL : déjà dans un STDHL chargé (autre que celui de même nom, que
+        # ce fichier remplace), elle le refuse.
+        cited = set(i for row in data["rows"] for i in row["requirements"])
+        taken = {}   # nom du STDHL chargé -> exigences de ce fichier qu'il spécifie déjà
+        for r in self.sql.query("SELECT DISTINCT q.req_id, f.name FROM stdhl_exi x "
+                                "JOIN requirements q ON q.id = x.requirement_id JOIN files f ON f.id = x.file_id "
+                                "WHERE x.deleted = 0 AND f.source = 'stdhl' AND f.name <> ? ORDER BY x.id", (name,)):
+            if r["req_id"] in cited:
+                taken.setdefault(r["name"], []).append(r["req_id"])
+        if taken:
+            raise ValueError(" ; ".join(f"{plural(len(ids), 'exigence')} déjà spécifiée{'s' if len(ids) > 1 else ''} "
+                                        f"dans le STDHL chargé {other} : " + ", ".join(ids)
+                                        for other, ids in taken.items()) + " : fichier non chargé")
         # La copie est enregistrée d'abord : si l'écriture du contenu échoue, la copie est retirée, rien ne reste à
         # moitié chargé.
         record = files.add("stdhl", name, content, tome=tome, releases=releases)
@@ -408,6 +424,15 @@ class StdhlDatabase:
             if head is None:
                 raise ValueError(f"STDHL inconnu : n° {file_id}")
 
+            def check_single(requirement_id, number):
+                # Une exigence n'est spécifiée que dans un STDHL : déjà dans un autre, la ligne est refusée.
+                other = db.execute("SELECT f.name FROM stdhl_exi x JOIN files f ON f.id = x.file_id "
+                                   "WHERE x.requirement_id = ? AND x.deleted = 0 AND x.file_id <> ? LIMIT 1",
+                                   (requirement_id, file_id)).fetchone()
+                if other:
+                    raise ValueError(f"l'exigence {number} est déjà spécifiée dans le STDHL {other[0]} : une exigence "
+                                     "n'est spécifiée que dans un STDHL")
+
             def find(number, name):
                 return db.execute(
                     "SELECT x.id, x.manual, x.deleted FROM stdhl_exi x JOIN requirements q ON q.id = x.requirement_id "
@@ -422,6 +447,7 @@ class StdhlDatabase:
                 if req is None:
                     raise ValueError(f"exigence inconnue{'' if head[0] is None else ' dans le tome du STDHL'} : "
                                      f"« {number} »")
+                check_single(req[0], number)
                 existing = find(number, name)
                 if existing and not existing[2]:
                     raise ValueError(f"la ligne {number} / {name or 'sans test'} est déjà dans ce STDHL")
@@ -453,5 +479,7 @@ class StdhlDatabase:
             if action == "delete":
                 remove(row)
             else:
+                check_single(db.execute("SELECT requirement_id FROM stdhl_exi WHERE id = ?", (row[0],)).fetchone()[0],
+                             requirement)
                 db.execute("UPDATE stdhl_exi SET deleted = 0 WHERE id = ?", (row[0],))
         return {"deleted": action == "delete"}
