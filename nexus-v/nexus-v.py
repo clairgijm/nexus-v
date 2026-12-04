@@ -4,8 +4,13 @@
 quand ce Python n'a pas les modules nécessaires (requirements.txt) et que l'environnement du projet (.venv) existe,
 le serveur est relancé avec le Python de cet environnement. Les options sont transmises au serveur, par exemple :
 py nexus-v.py --port 8001 --sans-navigateur
+
+Dans une fenêtre de console, le serveur tourne dans un processus enfant et la fenêtre attend une commande :
+« r » puis Entrée relance le serveur (le code modifié est relu, sans fermer la fenêtre), « q » puis Entrée ou Ctrl+C
+l'arrête. Lancé hors console (service, redirection), le serveur tourne dans ce processus, comme avant.
 """
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 PROGRAM_DIR = ROOT / "programme"   # le code ; la racine ne contient que ce fichier et les dossiers de données
 VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+CHILD = "--serveur-enfant"   # option interne : ce processus est le serveur lancé par la fenêtre de commande
+WINDOWS = os.name == "nt"
 
 
 def has_modules():
@@ -35,6 +42,72 @@ def wait_if_double_clicked():
             pass
 
 
+def in_console():
+    """True quand NEXUS-V tourne dans une fenêtre de console où l'on peut taper des commandes."""
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
+def stop(child):
+    """Arrête le serveur enfant comme un Ctrl+C (il trace son arrêt dans le journal), de force s'il ne répond pas."""
+    if child.poll() is not None:
+        return
+    try:
+        # Sous Windows, l'enfant est dans son propre groupe de processus : il reçoit Ctrl+Pause, qu'il traite comme Ctrl+C.
+        child.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGINT)
+        child.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        child.kill()
+        child.wait()
+
+
+def supervise(args):
+    """Fenêtre de commande : lance le serveur dans un processus enfant, puis attend « r » (relancer) ou « q »
+    (arrêter). Au redémarrage, le navigateur n'est pas rouvert : la page déjà ouverte se recharge (Ctrl+F5)."""
+    options = list(args)
+    while True:
+        # L'enfant a son propre groupe de processus (Windows) : un Ctrl+C dans la fenêtre n'arrive qu'ici, qui l'arrête.
+        child = subprocess.Popen([sys.executable, str(ROOT / "nexus-v.py"), CHILD, *options],
+                                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0)
+        print("Commandes : r + Entrée pour relancer le serveur, q + Entrée (ou Ctrl+C) pour l'arrêter.", flush=True)
+        while True:
+            try:
+                command = input().strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                command = "q"
+            if command in ("r", "q"):
+                break
+            if command:
+                print("Commande inconnue : r pour relancer, q pour arrêter.", flush=True)
+        stop(child)
+        if command == "q":
+            return
+        print("\nRedémarrage du serveur…\n", flush=True)
+        if "--sans-navigateur" not in options:
+            options.append("--sans-navigateur")
+
+
+def run_server(child=False):
+    """Le serveur dans ce processus. Enfant de la fenêtre de commande : Ctrl+Pause (envoyé par stop) l'arrête comme
+    Ctrl+C, et une erreur ne fait pas attendre (la fenêtre de commande reste ouverte)."""
+    if child and WINDOWS:
+        def interrupt(*_):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGBREAK, interrupt)
+    # Le code est dans programme/ : il est mis en tête du chemin d'import, puis le serveur tourne dans ce processus.
+    sys.path.insert(0, str(PROGRAM_DIR))
+    try:
+        import serveur
+        serveur.main()
+    except SystemExit as e:
+        # Un arrêt normal passe ; un message d'erreur du serveur est montré et la fenêtre attend.
+        if e.code in (None, 0):
+            raise
+        print(e.code if isinstance(e.code, str) else f"Arrêt (code {e.code}).", flush=True)
+        if not child:
+            wait_if_double_clicked()
+        sys.exit(1)
+
+
 def main():
     """Lance le serveur avec ce Python, ou avec celui de .venv quand celui-ci n'a pas les modules."""
     # Les chemins relatifs (base, fichiers-references) partent du dossier de NEXUS-V, d'où qu'il ait été lancé.
@@ -51,18 +124,13 @@ def main():
               "programme/requirements.txt)")
         wait_if_double_clicked()
         sys.exit(1)
-    # Le code est dans programme/ : il est mis en tête du chemin d'import, puis le serveur tourne dans ce processus.
-    sys.path.insert(0, str(PROGRAM_DIR))
-    try:
-        import serveur
-        serveur.main()
-    except SystemExit as e:
-        # Un arrêt normal passe ; un message d'erreur du serveur est montré et la fenêtre attend.
-        if e.code in (None, 0):
-            raise
-        print(e.code if isinstance(e.code, str) else f"Arrêt (code {e.code}).")
-        wait_if_double_clicked()
-        sys.exit(1)
+    if CHILD in sys.argv:
+        sys.argv.remove(CHILD)   # le serveur ne connaît pas cette option
+        run_server(child=True)
+    elif in_console():
+        supervise(sys.argv[1:])
+    else:
+        run_server()
 
 
 if __name__ == "__main__":
