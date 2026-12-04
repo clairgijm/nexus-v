@@ -179,7 +179,10 @@ class Verification:
         fiches = self.fiches.documents()
         row = self._rows([r], self.plans.plans(config=self.config), stdhl, fiches, set())[0]
         stages = self.stages()
-        use_stdhl = STAGE_STDHL in stages
+        # Le STDHL ne spécifie que les exigences de la plateforme de niveau système : pour une exigence déléguée à une
+        # autre plateforme, ni colonne STDHL ni statut STDHL dans le schéma.
+        system = (self.config.get("system_platform") or "").casefold()
+        use_stdhl = STAGE_STDHL in stages and bool(system) and (r.get("delegation") or "").casefold() == system
         use_plan = STAGE_PLAN in stages
         plans = [{"key": f"p{k}", "document": p["name"], "places": p["places"], "stale": p["stale"]}
                  for k, p in enumerate(self.plans.traces(req_id))] if use_plan else []
@@ -211,7 +214,7 @@ class Verification:
         links += [[o, c["key"]] for c in cases if c["test"] not in asked_tests for o in origins]
         return {"requirement": {k: r.get(k) for k in ("id", "title", "tome", "iadt", "moc", "delegation", "validation")},
                 "statuses": [{"stage": s, "status": code, "label": STATUS_LABELS[code]}
-                             for s, code in zip(stages, row["statuses"])],
+                             for s, code in zip(stages, row["statuses"]) if use_stdhl or s != STAGE_STDHL],
                 "plans": plans, "stdhl": asked, "cases": cases, "links": links, "use_plan": use_plan,
                 "use_stdhl": use_stdhl}
 

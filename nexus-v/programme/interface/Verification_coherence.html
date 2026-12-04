@@ -366,10 +366,31 @@
   .tr-node.req { border-color: var(--accent); border-width: 2px; }
   .tr-node.missing { border-color: var(--ko); background: var(--ko-bg); }
   .tr-node.other { opacity: .7; border-style: dashed; }
+  /* Fait technique (à la place d'un test), exigence qualifiée ou hors scope : seul le bord est orange ; l'étiquette FT
+     aussi. */
+  .tr-node.ft, .tr-node.ended { border-color: #c2620a; }
+  /* Titre de la fenêtre de traçabilité et sa bulle d'aide (survol ou focus de l'icône). */
+  .trace-head { display: flex; align-items: center; gap: 8px; }
+  .trace-info { position: relative; display: inline-flex; color: var(--accent); cursor: help; border-radius: 50%; }
+  .trace-info svg { width: 18px; height: 18px; }
+  .trace-help { display: none; position: absolute; top: 26px; left: -8px; z-index: 5; width: min(520px, 80vw);
+                padding: 10px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+                border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); font-size: .85rem; line-height: 1.45;
+                font-weight: normal; cursor: default; }
+  .trace-help > * { display: block; }
+  .trace-help > * + * { margin-top: 5px; }
+  .trace-info:hover .trace-help, .trace-info:focus .trace-help, .trace-info:focus-within .trace-help { display: block; }
+  .trace-help .k-ko { color: var(--ko); }
+  .trace-help .k-ft { color: #c2620a; }
+  .tag.ft-tag { background: #c2620a; color: #fff; }
   .tr-node .hint { font-size: .76rem; }
   .tr-empty { color: var(--muted); font-size: .82rem; font-style: italic; }
-  .req-trace { border: none; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer;
-               text-decoration: underline dotted; }
+  /* Icône de traçabilité à côté d'un numéro d'exigence (traceLink). */
+  .req-trace { border: none; background: none; padding: 1px; margin-left: 4px; color: var(--muted); cursor: pointer;
+               vertical-align: -3px; line-height: 0; border-radius: 4px; }
+  .req-trace svg { width: 15px; height: 15px; }
+  .req-trace:hover, .req-trace:focus-visible { color: var(--accent); background: var(--accent-bg, rgba(5, 105, 163, .1)); }
+  td.id, div.id { white-space: nowrap; }
   /* Schéma des tables : une boîte par table, ses colonnes, et un trait de chaque clé vers la table citée. */
   #schema-dialog { width: min(1400px, 96vw); max-height: 92vh; }
   #schema-body { overflow: auto; max-height: 72vh; margin: 8px 0 12px; }
@@ -1132,14 +1153,30 @@
 </dialog>
 
 <dialog id="trace-dialog" aria-labelledby="trace-title">
-  <h2 id="trace-title">Traçabilité</h2>
-  <p class="hint">L'exigence, les STDHL qui la citent avec le test que chacun demande, et les test cases des fiches qui la
-    citent. Un trait relie un test demandé aux test cases de ce test ; un test demandé qu'aucune fiche ne contient est en
-    rouge ; un test case qu'aucun STDHL ne demande est relié à l'exigence. Un test case d'une autre plateforme que celle
-    de délégation (en pointillé) ne compte pas pour la couverture.</p>
+  <!-- Titre (rempli par openTrace) et, à côté, la bulle d'aide : au survol ou au focus de l'icône. -->
+  <div class="trace-head">
+    <h2 id="trace-title">Traçabilité</h2>
+    <span class="trace-info" tabindex="0" role="button" aria-label="Lire le schéma de traçabilité"
+      aria-describedby="trace-help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12"
+      y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      <span class="trace-help" id="trace-help" role="tooltip">
+        <strong>Lire le schéma</strong>
+        <span>De gauche à droite : l'exigence, le plan d'acceptation, les STDHL avec le test que chacun demande
+          (seulement pour une exigence de la plateforme de niveau système), les test cases des fiches et les faits
+          techniques.</span>
+        <span>Un trait relie un test demandé aux test cases de ce test ; un test case qu'aucun STDHL ne demande est
+          relié à l'exigence (ou au plan) ; un fait technique est relié à l'exigence.</span>
+        <span><b class="k-ko">Bord rouge</b> : test demandé qu'aucune fiche ne contient, ou plan à recharger.</span>
+        <span><b class="k-ft">Bord orange</b> : exigence qualifiée ou hors scope, test absent qui n'est donc plus
+          attendu, fait technique (il tient lieu de test : une exigence à qualifier qui en a un est hors scope).</span>
+        <span><b>Pointillé</b> : test case d'une autre plateforme que celle de délégation, qui ne compte pas pour la
+          couverture.</span>
+      </span></span>
+  </div>
   <div id="trace-body"></div>
   <div class="toolbar dialog-actions">
-    <button class="primary" id="trace-close">Fermer</button>
+    <button class="primary" id="trace-close" autofocus>Fermer</button>
   </div>
 </dialog>
 
@@ -1542,12 +1579,24 @@ function showResults() {
     `<thead><tr><th>Exigence</th><th>Tome</th><th>Délégation</th>` +
     names.map(n => `<th title="${escapeHtml(fileTitles[STAGES.find(k => STAGE_NAMES[k] === n)] ?? "")}">${escapeHtml(n)}</th>`).join("") +
     `<th>Perdue à l'étape</th></tr></thead>` +
-    `<tbody>${visible.map(r => `<tr><td class="id" title="${escapeHtml(r.title)}">${escapeHtml(r.id)}</td><td>${escapeHtml(r.tome)}</td>
+    `<tbody>${visible.map(r => `<tr><td class="id">${traceLink(r.id, r.title)}</td><td>${escapeHtml(r.tome)}</td>
         <td>${escapeHtml(r.delegation)}</td>
         ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
         <td class="lost">${escapeHtml(r.lost_at)}</td></tr>`).join("") ||
       `<tr><td colspan="${names.length + 4}" class="empty">Aucune exigence en défaut.</td></tr>`}</tbody>`;
 }
+
+// Numéro d'exigence cliquable : ouvre sa traçabilité (gestionnaire commun, près de openTrace). `known` faux (numéro
+// absent de la base) : simple texte.
+// Le numéro reste du texte ; l'icône à côté (une loupe sur un chemin) ouvre la traçabilité.
+const TRACE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+  stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M15.5 15.5 21.5 21.5"/>
+  <path d="M6 12.5 8.5 9l2.5 2.5L14 7.5" stroke-width="1.6"/><circle cx="6" cy="12.5" r="1" fill="currentColor"
+  stroke="none"/><circle cx="14" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>`;
+const traceLink = (id, title = "", known = true) =>
+  `<span class="req-id"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(id)}</span>` + (known
+    ? `<button type="button" class="req-trace" data-req-trace="${escapeHtml(id)}" title="Traçabilité de ${escapeHtml(id)}"
+        aria-label="Traçabilité de ${escapeHtml(id)}">${TRACE_ICON}</button>` : "");
 
 // Info-bulle d'un statut TEST MANQUANT : les tests demandés par le STDHL et ceux trouvés dans les fiches.
 const testsTitle = (r, status) => status !== "test" ? "" : `title="${escapeHtml(
@@ -1572,7 +1621,7 @@ function showPart(at) {
   const withFacts = rows.some(r => factsOf(r).length);
   $("#part-body").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Tome</th>
     <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}</tr></thead>
-    <tbody>${rows.map(r => `<tr><td class="id">${escapeHtml(r.id)}</td>
+    <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
       <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f =>
         `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}
@@ -2182,8 +2231,7 @@ ${referenceCells(r)}
           <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button>`
       : `<button class="small" data-req-edit title="Modifier">✎</button>
          <button class="small" data-req-delete title="Supprimer">✕</button>`;
-    return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" title="${title}"><td class="id"><button type="button"
-        class="req-trace" data-req-trace title="Traçabilité de l'exigence : STDHL et test cases">${escapeHtml(r.id)}</button></td>
+    return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" title="${title}"><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td>
       <td>${escapeHtml(r.iadt ?? "")}</td><td class="moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
       <td${byFact(r) ? ` title="À qualifier dans le fichier ; hors scope tant qu'un fait technique lui est associé"` : ""}>${
@@ -2221,7 +2269,10 @@ function renderFaits() {
   const text = f => fold([f.number, f.title, ...f.requirements].join(" "));
   const shown = facts.filter(f => words.every(w => text(f).includes(w)) || faitEdit === f.id);
   $("#faits-filter-count").textContent = words.length ? `${shown.length} sur ${facts.length}` : "";
-  const requirementsOf = f => f.requirements.map(i => `<span>${escapeHtml(i)}</span>`).join(", ")
+  // Les exigences de la base, lues dans state.reqDb : refresh dessine cette page avant de calculer state.requirements.
+  const inBase = new Set(Object.values(state.reqDb?.tomes ?? {})
+    .flatMap(t => t.requirements.filter(r => !r.deleted).map(r => r.id)));
+  const requirementsOf = f => f.requirements.map(i => traceLink(i, "", inBase.has(i))).join(", ")
     || `<span class="hint">aucune</span>`;
   const editRow = f => `<tr data-fait="${f.id ?? "new"}">
       <td><input type="text" class="mono" data-field="number" value="${escapeHtml(f.number ?? "")}" placeholder="Numéro"></td>
@@ -2451,14 +2502,7 @@ $("#tome-table").addEventListener("click", e => {
   const row = e.target.closest("tr[data-req]");
   if (!row) return;
   const id = row.dataset.req;
-  if (e.target.closest("[data-req-trace]")) {
-    // Une erreur imprévue s'affiche dans la fenêtre, plutôt que rien.
-    openTrace(id).catch(err => {
-      $("#trace-body").innerHTML = `<p class="cfg-status ko">Schéma impossible à dessiner : ${escapeHtml(err.message || String(err))}</p>`;
-      if (!$("#trace-dialog").open) $("#trace-dialog").showModal();
-    });
-    return;
-  }
+  if (e.target.closest("[data-req-trace]")) return;   // traçabilité : gestionnaire commun (traceLink)
   if (e.target.matches("[data-ft-add]")) {
     ftEntry = id;
     $("#req-status").textContent = "";
@@ -2549,7 +2593,7 @@ function renderStdhl() {
         <button class="small icon ko" data-stdhl-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
   const viewRow = l => `<tr class="${l.deleted ? "req-deleted" : l.manual ? "req-manual" : ""}" data-stdhl-req="${escapeHtml(l.id)}"
           data-stdhl-test="${escapeHtml(l.test)}" title="${l.deleted ? "supprimée à la main" : l.manual ? "ajoutée à la main" : ""}">
-        <td class="id">${escapeHtml(l.id)}</td><td class="wrap">${escapeHtml(l.title)}</td><td>${escapeHtml(l.test)}</td>
+        <td class="id">${traceLink(l.id)}</td><td class="wrap">${escapeHtml(l.title)}</td><td>${escapeHtml(l.test)}</td>
         <td class="actions">${l.deleted
           ? `<button class="small" data-stdhl-action="restore" title="Rétablir la ligne">Rétablir</button>`
           : `<button class="small" data-stdhl-edit title="Modifier" aria-label="Modifier la ligne ${escapeHtml(l.id)}">✎</button>
@@ -2654,7 +2698,7 @@ function renderFiches() {
     $("#fiches-table").innerHTML = "";
     return;
   }
-  const reqs = ids => ids.map(i => `<div class="id" title="${escapeHtml(byId.get(i)?.title ?? "exigence inconnue")}">${escapeHtml(i)}</div>`).join("");
+  const reqs = ids => ids.map(i => `<div class="id">${traceLink(i, byId.get(i)?.title ?? "exigence inconnue", byId.has(i))}</div>`).join("");
   // Le test : ses test cases, fichier par fichier, filtrés sur le test case, le résultat, les exigences et leurs titres.
   const lines = tab.parts.flatMap(p => p.t.cases.map(c => ({ p, c })));
   const shown = searched(lines, "fiches", ({ c }) => [c.test_case, label(c.result), ...c.requirements,
@@ -3699,15 +3743,18 @@ async function openTrace(reqId) {
   const result = v => v ? `<span class="tag ${v.toLowerCase().replace("_", "-")}">${v.replace("_", " ")}</span>` : "";
   const status = s => `<div>${escapeHtml(s.stage)} : <span class="tag ${{ ok: "passed", ko: "failed", test: "failed",
     err: "failed", stale: "failed" }[s.status] ?? "not-run"}">${escapeHtml(s.label)}</span></div>`;
-  const reqBox = `<div class="tr-node req" data-node="req"><div class="mono">${escapeHtml(r.id)}</div>
+  // Qualifiée ou hors scope (fait technique compris) : plus attendue dans les STDHL ni les fiches. Sa boîte est orange,
+  // et un test demandé absent des fiches est orange (non attendu) au lieu de rouge.
+  const ended = ["qualified", "out_of_scope"].includes(r.validation);
+  const reqBox = `<div class="tr-node req ${ended ? "ended" : ""}" data-node="req"><div class="mono">${escapeHtml(r.id)}</div>
       <div>${escapeHtml(r.title ?? "")}</div>
-      <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}${state.config.use_moc === false ? "" : `, MOC ${escapeHtml(r.moc || "—")}`},
+      <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}${state.config.use_moc === false ? "" : `, ${escapeHtml(r.moc || "MOC —")}`},
         délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb?.validation_states?.[r.validation] ?? r.validation ?? "")}</div>
-      ${t.faits.length ? `<div class="hint">Faits techniques : ${t.faits.map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</div>` : ""}
       <div style="margin-top: 4px">${t.statuses.filter(s => s.stage !== "Plan d'acceptation").map(status).join("")}</div></div>`;
-  const stdhlBox = s => `<div class="tr-node ${s.found ? "" : "missing"}" data-node="${s.key}">
+  const stdhlBox = s => `<div class="tr-node ${s.found ? "" : ended ? "ended" : "missing"}" data-node="${s.key}">
       <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>
-      ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}</div>`}</div>`;
+      ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}${
+        ended ? " — non attendu, exigence " + (r.validation === "qualified" ? "qualifiée" : "hors scope") : ""}</div>`}</div>`;
   const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"}" data-node="${c.key}"
       title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
       <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
@@ -3718,16 +3765,23 @@ async function openTrace(reqId) {
       title="${p.stale ? "les exigences du tome ont changé depuis son chargement : plan à recharger" : ""}">
       <div class="mono">${escapeHtml(p.document)}</div><div class="hint">${escapeHtml(p.places)}</div>
       ${p.stale ? `<div class="hint">plan à recharger</div>` : ""}</div>`;
+  // Un fait technique tient lieu de test : une exigence à qualifier qui en a un est hors scope (qualifiée, elle le
+  // reste). Ses boîtes vont dans la colonne des tests, reliées à l'exigence à laquelle il est associé.
+  const ftBox = (f, k) => `<div class="tr-node ft" data-node="ft${k}" title="${escapeHtml(f.title)}">
+      <div class="mono">${escapeHtml(f.number)} <span class="tag ft-tag">FT</span></div>
+      <div>${escapeHtml(f.title)}</div></div>`;
+  const links = [...t.links, ...t.faits.map((f, k) => ["req", `ft${k}`])];
   const column = (title, boxes, empty) => `<div class="tr-col"><h3>${title}</h3>${boxes || `<div class="tr-empty">${empty}</div>`}</div>`;
   const columns = [column("Exigence", reqBox)];
   if (t.use_plan) columns.push(column("Plan d'acceptation", (t.plans ?? []).map(planBox).join(""), "aucun plan ne la cite"));
   if (t.use_stdhl) columns.push(column("STDHL", t.stdhl.map(stdhlBox).join(""), "aucun STDHL ne la cite"));
-  columns.push(column("Test cases (fiches)", t.cases.map(caseBox).join(""), "aucune fiche ne la cite"));
+  columns.push(column(t.faits.length ? "Test cases (fiches) et faits techniques" : "Test cases (fiches)",
+                      t.cases.map(caseBox).join("") + t.faits.map(ftBox).join(""), "aucune fiche ne la cite"));
   $("#trace-title").textContent = `Traçabilité de ${r.id}`;
   $("#trace-body").innerHTML = `<div class="tr-grid" style="grid-template-columns: repeat(${columns.length}, minmax(220px, 1fr))">
       <svg class="tr-links" aria-hidden="true"></svg>${columns.join("")}</div>`;
   $("#trace-dialog").showModal();
-  drawTraceLinks(t.links);
+  drawTraceLinks(links);
 }
 // Un trait par lien, du bord droit d'une boîte au bord gauche de l'autre.
 let traceLinks = [];
@@ -3747,6 +3801,19 @@ function drawTraceLinks(links) {
   }).join("");
 }
 $("#trace-close").addEventListener("click", () => $("#trace-dialog").close());
+// Partout où un numéro d'exigence est un bouton data-req-trace (traceLink), un clic ouvre sa traçabilité, au-dessus
+// d'une éventuelle fenêtre déjà ouverte. Le numéro est la valeur de l'attribut, sinon celui de la ligne (data-req).
+document.addEventListener("click", e => {
+  const button = e.target.closest("[data-req-trace]");
+  if (!button) return;
+  const id = button.dataset.reqTrace || button.closest("tr[data-req]")?.dataset.req;
+  if (!id) return;
+  // Une erreur imprévue s'affiche dans la fenêtre, plutôt que rien.
+  openTrace(id).catch(err => {
+    $("#trace-body").innerHTML = `<p class="cfg-status ko">Schéma impossible à dessiner : ${escapeHtml(err.message || String(err))}</p>`;
+    if (!$("#trace-dialog").open) $("#trace-dialog").showModal();
+  });
+});
 // La fenêtre change de taille : les boîtes bougent, les traits sont redessinés.
 window.addEventListener("resize", () => { if ($("#trace-dialog").open) drawTraceLinks(traceLinks); });
 
