@@ -522,8 +522,7 @@ class RequirementsDatabase:
         duplicates = found["duplicates"]
         if duplicates:
             others = sorted({d["existing"]["tome"] for d in duplicates})
-            shown = ", ".join(d["id"] for d in duplicates[:10]) + (f" … et {len(duplicates) - 10} autres"
-                                                                   if len(duplicates) > 10 else "")
+            shown = ", ".join(d["id"] for d in duplicates)
             raise ValueError(f"{plural(len(duplicates), 'exigence')} déjà dans un autre tome de la base que {tome} "
                              f"({', '.join(others)}) : {shown} — un fichier d'exigences ne porte qu'un tome : fichier "
                              "non importé")

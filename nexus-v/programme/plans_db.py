@@ -31,7 +31,6 @@ COMPARED = (("iadt", "IADT"), ("moc", "MOC"), ("delegation", "délégation"), ("
 # Validation d'une exigence -> réglage de la configuration qui donne son texte dans un plan.
 VALIDATION_SETTINGS = {"to_qualify": "plan_validation_to_qualify", "qualified": "plan_validation_qualified",
                        "out_of_scope": "plan_validation_out_of_scope"}
-LIMIT = 30   # numéros cités dans le message d'un refus, au-delà : « … et N autres »
 
 
 def natural_key(text):
@@ -379,9 +378,8 @@ class PlansDatabase:
     def refusal(cls, diffs):
         """Message du refus d'un plan qui diffère des exigences de son tome."""
         texts = [cls.difference_text(d) for d in diffs]
-        more = f" … et {len(texts) - LIMIT} autres" if len(texts) > LIMIT else ""
         return (f"{plural(len(diffs), 'différence')} avec les exigences du tome (voir le rapport) : "
-                + " ; ".join(texts[:LIMIT]) + more)
+                + " ; ".join(texts))
 
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None):
         """Charge un plan d'acceptation. Son tome est celui des exigences qu'il cite (voir cited_tome ; `tome` n'est

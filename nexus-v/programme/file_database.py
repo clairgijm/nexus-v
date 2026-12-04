@@ -408,10 +408,9 @@ class FileDatabase:
         sans tome) : il ne serait pas utilisable tel quel ; None quand il n'y en a pas."""
         if not unknown:
             return None
-        more = f" … et {len(unknown) - 30} autres" if len(unknown) > 30 else ""
         where = f"du tome {tome}" if tome else "de la base"
         what = "ne sont pas des exigences" if len(unknown) > 1 else "n'est pas une exigence"
-        return (f"{plural(len(unknown), 'numéro')} qui {what} {where} : " + ", ".join(unknown[:30]) + more
+        return (f"{plural(len(unknown), 'numéro')} qui {what} {where} : " + ", ".join(unknown)
                 + " — corriger les numéros, ou importer d'abord ces exigences : fichier non chargé")
 
     @staticmethod

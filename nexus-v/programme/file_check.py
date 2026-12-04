@@ -37,7 +37,6 @@ FIELD_LABELS = {"title": "titre", "releases": "release", "validation": "validati
 # Les champs d'une exigence, comme la fenêtre d'import les nomme (différences avec le tome).
 DIFF_LABELS = {"title": "Titre", "releases": "Releases", "validation": "Validation", "iadt": "IADT", "moc": "MOC",
                "delegation": "Délégation"}
-LIMIT = 30   # numéros listés dans un problème, au-delà : « … et N autres »
 # Champs de la référence d'une exigence, comptés dans le résumé du rapport des exigences.
 # Validation d'une exigence au singulier et au pluriel, pour les récapitulatifs du rapport (les autres libellés de
 # VALIDATION_STATES, « à qualifier » et « hors scope », ne changent pas au pluriel).
@@ -60,10 +59,9 @@ def problem(severity, text, correction="", place=""):
 
 
 def listed(numbers):
-    """Numéros joints, les LIMIT premiers, puis combien d'autres."""
+    """Numéros joints, tous (la liste n'est jamais tronquée)."""
     numbers = list(numbers)
-    more = len(numbers) - LIMIT
-    return ", ".join(numbers[:LIMIT]) + (f" … et {more} autre{'s' if more > 1 else ''}" if more > 0 else "")
+    return ", ".join(numbers)
 
 
 listed_ = listed   # pour les méthodes où `listed` nomme une liste
@@ -442,8 +440,8 @@ class FileCheck:
                                                              "fichier d'exigences")
                 else:
                     shown = "; ".join(f"{d['requirement']} : « {d['plan']} » au lieu de « {d['expected']} »"
-                                      for d in items[:LIMIT])
-                    more = f" … et {len(items) - LIMIT} autres" if len(items) > LIMIT else ""
+                                      for d in items)
+                    more = ""
                     text, fix = (f"{plural(len(ids), 'exigence')} avec une {labels[field]} différente de celle du "
                                  f"fichier d'exigences : {shown}{more}",
                                  f"mettre la {labels[field]} du fichier d'exigences (une seule valeur par cellule)")
@@ -870,6 +868,9 @@ class FileCheck:
                 row["trend"] = {}   # une répartition : pas de sens de variation
                 tiles.append(row)
         summary = {"files": len(results), "between": len(between) + sum(len(v) for v in (between_by_mode or {}).values())}
+        # Problèmes bloquants, des fichiers et entre eux : le bandeau d'un rapport de rejet les compte.
+        summary["blocking"] = (sum((r.get("counts") or {}).get(BLOCKING, 0) for r in results)
+                               + sum(x["severity"] == BLOCKING for x in between))
         changed = {f: sum((r.get("reference_changes") or {}).get(f, 0) for r in results) for f, _ in REFERENCE_FIELDS}
         fields = [(f, label) for f, label in REFERENCE_FIELDS if f != "moc" or uses_moc(self.config)]
         reference_text = ("Référence modifiée : " + ", ".join(f"{label} {changed[f]}" for f, label in fields)

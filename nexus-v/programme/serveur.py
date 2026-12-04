@@ -729,6 +729,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def import_report(kind, name, content, platform="", sheet="") -> Optional[str]:
+        """Le rapport HTML de l'import d'un fichier (voir import_check), ou None."""
+        result = Handler.import_check(kind, name, content, platform, sheet)
+        return result["html"] if result else None
+
+    @staticmethod
+    def import_check(kind, name, content, platform="", sheet="") -> Optional[dict]:
         """Rapport HTML de l'import d'un fichier, le même que la vérification avant import, calculé sur la base telle
         qu'elle est avant l'import (pour un classeur d'exigences, sur la feuille importée) ; None quand le calcul
         échoue (l'import, lui, se fait quand même)."""
@@ -747,7 +753,7 @@ class Handler(SimpleHTTPRequestHandler):
         # Le rapport n'est qu'un complément : quelle que soit l'erreur, le chargement continue sans lui.
         except Exception:
             return None
-        return result["html"]
+        return result
 
     def reject(self, kind, query, content, message):
         """Fichier rejeté à l'import : écrit son rapport de rejet (la vérification avant import, avec le motif du
@@ -756,9 +762,17 @@ class Handler(SimpleHTTPRequestHandler):
         # Un motif de plusieurs lignes (erreurs de référence, une par ligne) garde ses sauts de ligne.
         reason = (f'<p class="reject" style="white-space: pre-line"><strong>Chargement rejeté</strong> : '
                   f'{html.escape(message)}</p>')
-        report = (self.import_report(kind, name, content, query.get("platform") or "", query.get("sheet") or "")
+        result = (self.import_check(kind, name, content, query.get("platform") or "", query.get("sheet") or "")
                   if content else None)
+        report = result["html"] if result else None
         if report:
+            # Le rapport détaille les problèmes : le bandeau ne fait que les compter (le motif complet reste quand le
+            # rapport ne trouve aucun problème bloquant).
+            blocking = result.get("summary", {}).get("blocking", 0)
+            if blocking:
+                reason = (f'<p class="reject"><strong>Chargement rejeté</strong> : '
+                          f'{plural(blocking, "problème bloquant", "problèmes bloquants")}, '
+                          f'détaillé{"s" if blocking > 1 else ""} ci-dessous.</p>')
             report = report.replace("</h1>", "</h1>\n" + reason, 1)
         else:
             report = (f'<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport d\'import — '
