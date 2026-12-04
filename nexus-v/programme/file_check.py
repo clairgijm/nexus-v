@@ -14,7 +14,7 @@ from datetime import datetime
 
 from configuration import fold, plural, uses_moc
 from file_database import FileDatabase
-from plans_db import COMPARED, PlansDatabase
+from plans_db import COMPARED, PlansDatabase, natural_key
 from requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
 from stdhl_db import StdhlDatabase, unique
 from verification import Verification
@@ -611,12 +611,15 @@ class FileCheck:
                                   f"{len(changed)} au test modifié, {plural(len(tests) - len(new) - len(changed), 'inchangée')}")
             if touched:
                 found["facts"].append(concerned_tomes(touched))
-            if new:
-                p.append(problem(INFO, f"{plural(len(new), 'exigence')} citée{'s' if len(new) > 1 else ''} par ce fichier "
-                                       f"et par aucun STDHL déjà chargé : " + listed(new)))
-            if changed:
-                p.append(problem(INFO, f"{plural(len(changed), 'exigence')} de la base au test demandé modifié : "
-                                       + listed(changed)))
+            # Une ligne par tome : les listes d'un STDHL de plusieurs tomes restent lisibles.
+            for ids, text in ((new, "citée{s} par ce fichier et par aucun STDHL déjà chargé"),
+                              (changed, "de la base au test demandé modifié")):
+                by_tome = {}
+                for i in ids:
+                    by_tome.setdefault(tome_of[i], []).append(i)
+                for t, group in sorted(by_tome.items(), key=lambda x: natural_key(x[0])):
+                    p.append(problem(INFO, f"tome {t} : {plural(len(group), 'exigence')} "
+                                           + text.format(s="s" if len(group) > 1 else "") + " : " + listed(group)))
 
             specified_before = {i for d in docs for row in d["rows"] for i in row["requirements"]}
             # Les STDHL après ce fichier, comme à l'import : un fichier STDHL de même nom laisse la place, le fichier
@@ -914,11 +917,19 @@ class FileCheck:
 
     @staticmethod
     def _trend(before, after):
-        """Sens de la variation d'une tuile avant et après import : « up », « down » ou "" (inchangée, ou une étape sans
-        fichier d'un côté). Une étape de couverture se compare par son taux exact (exigences trouvées / attendues, sans
+        """Sens de la variation d'une tuile avant et après import : « up », « down » ou "" (inchangée). Une étape sans
+        fichier avant et couverte après est une hausse, l'inverse une baisse. Une étape de couverture se compare par son taux exact (exigences trouvées / attendues, sans
         l'arrondi du pourcentage) : moins d'exigences attendues au même taux n'est pas une baisse. Une tuile sans
         attendu (Exigences) se compare par sa valeur."""
-        if not before or not after or before.get("waiting") or after.get("waiting"):
+        if not before or not after:
+            return ""
+        # Une étape sans fichier d'un côté (« — ») : une couverture qui apparaît est une hausse, une qui disparaît une
+        # baisse.
+        if before.get("waiting") or after.get("waiting"):
+            if before.get("waiting") and not after.get("waiting") and after.get("value"):
+                return "up"
+            if after.get("waiting") and not before.get("waiting") and before.get("value"):
+                return "down"
             return ""
         measure = lambda t: (t["value"] / t["expected"] if t["expected"] else 1.0) if t.get("expected") is not None             else t["value"]
         old, new = measure(before), measure(after)
