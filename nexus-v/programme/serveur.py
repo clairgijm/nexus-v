@@ -588,6 +588,11 @@ class Handler(SimpleHTTPRequestHandler):
                 # Rejeté (analyse ou import) : son rapport de rejet est gardé.
                 self.reject("requirements", query, content, str(e))
                 return
+            except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
+                journal.erreur("SERVEUR", f"import d'exigences en échec : {query.get('name', '')}")
+                self.send_text_error(HTTPStatus.INTERNAL_SERVER_ERROR,
+                                     f"erreur inattendue pendant l'import : {type(e).__name__} : {e} (détail dans le journal)")
+                return
             self.send_json(summary)
             return
         if m := re.fullmatch(r"/api/(plans|stdhl|fiches)/(analyse|load)", url.path):
@@ -643,6 +648,11 @@ class Handler(SimpleHTTPRequestHandler):
                 # Rejeté (analyse ou chargement) : son rapport de rejet est gardé.
                 self.reject(m[1], query, content, str(e))
                 return
+            except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
+                journal.erreur("SERVEUR", f"chargement ({m[1]}) en échec : {query.get('name', '')}")
+                self.send_text_error(HTTPStatus.INTERNAL_SERVER_ERROR, f"erreur inattendue pendant le chargement : "
+                                     f"{type(e).__name__} : {e} (détail dans le journal)")
+                return
             self.send_json(result)
             return
         if m := re.fullmatch(r"/api/check/(requirements|plans|stdhl|fiches)", url.path):
@@ -675,6 +685,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             except (ValueError, KeyError, TypeError) as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                return
+            except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
+                journal.erreur("SERVEUR", f"vérification avant import ({m[1]}) en échec")
+                self.send_text_error(HTTPStatus.INTERNAL_SERVER_ERROR,
+                                     f"erreur inattendue pendant la vérification : {type(e).__name__} : {e} "
+                                     "(détail dans le journal)")
                 return
         if url.path == "/api/storage/choose":
             try:

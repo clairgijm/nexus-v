@@ -781,7 +781,9 @@ class FileCheck:
         # Tests demandés par le STDHL et absents de toutes les fiches après l'import, pour les exigences de chaque
         # fichier.
         after = Verification(self.config, self.requirements, self.plans, self.stdhl, FichesInMemory(docs)).run(())
-        missing = {r["id"]: r.get("tests_absent") or [] for r in after.get("rows", []) if r["statuses"][2] == "test"}
+        # Le statut de l'étape Fiches d'essai : le dernier, quelles que soient les étapes du processus retenu (sans plan
+        # ou sans STDHL, il y en a moins de trois).
+        missing = {r["id"]: r.get("tests_absent") or [] for r in after.get("rows", []) if r["statuses"][-1] == "test"}
         for r in results:
             absent = [f"{i} ({', '.join(missing[i])})" for i in r.pop("kept", []) if i in missing]
             if absent:
