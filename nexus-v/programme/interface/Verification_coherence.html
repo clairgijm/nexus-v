@@ -656,6 +656,9 @@
       <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
       <div class="tome-states-keys" id="tome-states-keys"></div>
       <div class="msg" id="msg" hidden></div>
+      <!-- En bas à droite des fichiers ; montré seulement quand la vérification a des résultats (comme #results). -->
+      <div class="toolbar" id="export-bar" hidden><span class="spacer"></span>
+        <button id="export">Exporter le rapport Excel</button></div>
     </section>
 
     <div id="results" hidden>
@@ -664,7 +667,6 @@
         <div class="verdict" id="verdict"></div>
         <div class="tiles" id="tiles"></div>
         <div class="charts" id="charts"></div>
-        <div class="toolbar"><span class="spacer"></span><button id="export">Exporter le rapport Excel</button></div>
       </section>
       <section>
         <h2>3. Exigences en défaut</h2>
@@ -1427,13 +1429,13 @@ async function check() {
   try {
     result = await store.getVerification([...selectedReleases]);
   } catch (e) {
-    $results.hidden = true;
+    $results.hidden = $("#export-bar").hidden = true;
     return showMessage("Vérification indisponible : " + (e.message || e));
   }
   if (ticket !== checkTicket) return;
   renderTomeStates(result.tome_states ?? []);
   if (!result.rows) {
-    $results.hidden = true;
+    $results.hidden = $("#export-bar").hidden = true;
     return result.message && showMessage(result.message);
   }
   // La page ne montre que ce que le serveur a calculé : statuts, tuiles, camemberts et verdict arrivent prêts.
@@ -1537,7 +1539,7 @@ function pieChart({ title, hint, parts }, at) {
 function showResults() {
   const $verdict = $("#verdict");
   const { names, rows, verdict, tiles, charts, defects, lost, status_labels: labels } = state.result;
-  $("#results").hidden = false;
+  $("#results").hidden = $("#export-bar").hidden = false;
   $verdict.className = "verdict " + verdict.kind;
   $verdict.textContent = verdict.text;
 
