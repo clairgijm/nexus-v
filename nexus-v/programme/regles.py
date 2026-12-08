@@ -316,6 +316,11 @@ def stdhl_rules_html(config) -> str:
     system_text = e(system) if system else "(non réglée : Configuration &gt; Paramètres généraux)"
     skip_gaps = bool(get("stdhl2_skip_gaps"))
     gaps_level = "Information" if skip_gaps else "Bloquant"
+    # Options (les deux formats) : exigence inconnue et exigence d'une autre plateforme seulement signalées, et non
+    # importées.
+    skip_unknown = bool(get("stdhl_skip_unknown"))
+    skip_other = bool(get("stdhl_skip_other_platform"))
+    ticked = lambda on: "coché" if on else "décoché"
 
     out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>STDHL : règles et vérifications</title>
@@ -367,14 +372,17 @@ def stdhl_rules_html(config) -> str:
 
 <h2>Les exigences citées</h2>
 <ul>
-<li>Un numéro qui n'est pas une exigence de la base refuse le fichier.</li>
-<li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système refuse le fichier.</li>
+<li>Un numéro qui n'est pas une exigence de la base refuse le fichier, sauf avec le réglage « Ignorer les exigences
+  inconnues » (Configuration &gt; STDHL, {ticked(skip_unknown)}, les deux formats) : il est alors seulement signalé
+  (Information) et n'est pas importé.</li>
+<li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système refuse le fichier, sauf avec le
+  réglage « Ignorer les exigences d'une autre plateforme » (Configuration &gt; STDHL, {ticked(skip_other)}, les deux
+  formats) : elle est alors seulement signalée (Information) et n'est pas importée.</li>
 <li>Une exigence qualifiée ou hors scope n'est pas attendue dans un STDHL : elle est signalée.</li>
 <li>Toute exigence à qualifier déléguée à la plateforme de niveau système doit être citée par un STDHL : celles qui ne
   le seraient par aucun sont signalées, tome par tome.</li>
-<li>Une exigence n'est spécifiée que dans un STDHL : déjà citée par un STDHL chargé (autre que celui de même nom, que
-  le fichier remplace) ou par un autre fichier de la même sélection, elle refuse le fichier. Dans la page STDHL, une
-  ligne ajoutée ou rétablie à la main est refusée de même.</li>
+<li>Une exigence peut être spécifiée dans plusieurs STDHL : rien n'est signalé. Les tests demandés par chaque STDHL
+  s'additionnent : chacun doit être trouvé dans les fiches.</li>
 </ul>
 
 <h2>Le chargement</h2>
@@ -396,15 +404,17 @@ def stdhl_rules_html(config) -> str:
          "Vérifier les en-têtes des tableaux, ou les réglages du format 2 (Configuration > STDHL)."),
         ("Bloquant", "Plateforme de niveau système non réglée (vérification et chargement refusés).",
          "La choisir dans Configuration > Paramètres généraux."),
-        ("Bloquant", "Exigences inconnues de la base.", "Corriger les numéros, ou importer d'abord ces exigences."),
-        ("Bloquant", "Exigences déléguées à une autre plateforme que la plateforme de niveau système.",
+        ("Information" if skip_unknown else "Bloquant",
+         "Exigences inconnues de la base"
+         + (", non importées (réglage « Ignorer les exigences inconnues » coché)." if skip_unknown else "."),
+         "Corriger les numéros, ou importer d'abord ces exigences."),
+        ("Information" if skip_other else "Bloquant",
+         "Exigences déléguées à une autre plateforme que la plateforme de niveau système"
+         + (", non importées (réglage « Ignorer les exigences d'une autre plateforme » coché)." if skip_other else "."),
          "Les retirer du STDHL, ou corriger la délégation dans le fichier d'exigences."),
         (gaps_level, "Format 2 : exigences associées d'un test absentes de ses test cases, ou citées dans ses test "
                      "cases mais absentes des exigences associées.",
          "Mettre dans les exigences associées exactement les exigences des test cases."),
-        ("Bloquant", "Exigences déjà spécifiées dans un autre STDHL : un STDHL chargé (autre que celui de même nom) ou "
-                     "un autre fichier de la sélection.",
-         "Retirer l'exigence de l'un des deux (recharger l'autre STDHL, ou y supprimer la ligne dans la page STDHL)."),
         ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
         ("À vérifier", "Anomalies du document : tableau laissé de côté (colonne manquante), tableau sans test avant lui, "
                        "aucun numéro d'exigence reconnu, nom de test répété, test sans exigence.",

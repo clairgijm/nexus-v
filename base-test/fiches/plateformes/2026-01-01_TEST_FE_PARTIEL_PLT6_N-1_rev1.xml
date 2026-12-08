@@ -21,8 +21,8 @@
                             <TestSteps>
                                 <TestStep uid="2">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_006</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_006</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_044</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_044</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -31,24 +31,24 @@
                                 </TestStep>
                                 <TestStep uid="3">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_088</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_088</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_017</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_017</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="4">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_051</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_051</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
+                            </TestSteps>
+                        </TestCase>
+                        <TestCase uid="4">
+                            <Properties>
+                                <Property name="Title">TEST CASE#2 : cas 2</Property>
+                                <Property name="RunDate">2026-09-24</Property>
+                                <Property name="RunningStatus">RUN</Property>
+                                <Property name="VerifiedRequirements"/>
+                            </Properties>
+                            <TestSteps>
                                 <TestStep uid="5">
                                     <Properties>
                                         <Property name="Description">Vérifier SSS_FCT6_REQ_029</Property>
@@ -61,8 +61,8 @@
                                 </TestStep>
                                 <TestStep uid="6">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_087</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_087</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_094</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_094</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -73,56 +73,56 @@
                         </TestCase>
                         <TestCase uid="7">
                             <Properties>
-                                <Property name="Title">TEST CASE#2 : cas 2</Property>
+                                <Property name="Title">TEST CASE#3 : cas 3</Property>
                                 <Property name="RunDate">2026-09-24</Property>
-                                <Property name="RunningStatus">RUN</Property>
+                                <Property name="RunningStatus">NOT RUN</Property>
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
                                 <TestStep uid="8">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_105</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_105</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_095</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_095</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="RunDate"/>
+                                        <Property name="RunResult"/>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
                                 <TestStep uid="9">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_087</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_087</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_051</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_051</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="RunDate"/>
+                                        <Property name="RunResult"/>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="10">
+                                    <Properties>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_079</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_079</Property>
+                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
+                                        <Property name="RunDate"/>
+                                        <Property name="RunResult"/>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
                             </TestSteps>
                         </TestCase>
-                        <TestCase uid="10">
+                        <TestCase uid="11">
                             <Properties>
-                                <Property name="Title">TEST CASE#3 : cas 3</Property>
+                                <Property name="Title">TEST CASE#4 : cas 4</Property>
                                 <Property name="RunDate">2026-09-24</Property>
                                 <Property name="RunningStatus">RUN</Property>
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="11">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_044</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_044</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">FAILED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
                                 <TestStep uid="12">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_017</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_017</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_113</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_113</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -131,58 +131,18 @@
                                 </TestStep>
                                 <TestStep uid="13">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_092</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_092</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_048</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_048</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                            </TestSteps>
-                        </TestCase>
-                        <TestCase uid="14">
-                            <Properties>
-                                <Property name="Title">TEST CASE#4 : cas 4</Property>
-                                <Property name="RunDate">2026-09-24</Property>
-                                <Property name="RunningStatus">RUN</Property>
-                                <Property name="VerifiedRequirements"/>
-                            </Properties>
-                            <TestSteps>
-                                <TestStep uid="15">
+                                <TestStep uid="14">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_097</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_097</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="16">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_036</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_036</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="17">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_079</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_079</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="18">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_105</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_105</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_006</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_006</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -201,7 +161,7 @@
                         <Property name="VerifiedRequirements"/>
                     </Properties>
                     <TestCases>
-                        <TestCase uid="19">
+                        <TestCase uid="15">
                             <Properties>
                                 <Property name="Title">TEST CASE#1 : cas 1</Property>
                                 <Property name="RunDate">2026-09-24</Property>
@@ -209,40 +169,20 @@
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="20">
+                                <TestStep uid="16">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_056</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_056</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_057</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_057</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="21">
+                                <TestStep uid="17">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_043</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_043</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">FAILED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="22">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_069</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_069</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="23">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_079</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_079</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_095</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_095</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -251,7 +191,7 @@
                                 </TestStep>
                             </TestSteps>
                         </TestCase>
-                        <TestCase uid="24">
+                        <TestCase uid="18">
                             <Properties>
                                 <Property name="Title">TEST CASE#2 : cas 2</Property>
                                 <Property name="RunDate">2026-09-24</Property>
@@ -259,47 +199,7 @@
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="25">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_040</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_040</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="26">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_094</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_094</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="27">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_097</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_097</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                            </TestSteps>
-                        </TestCase>
-                        <TestCase uid="28">
-                            <Properties>
-                                <Property name="Title">TEST CASE#3 : cas 3</Property>
-                                <Property name="RunDate">2026-09-24</Property>
-                                <Property name="RunningStatus">RUN</Property>
-                                <Property name="VerifiedRequirements"/>
-                            </Properties>
-                            <TestSteps>
-                                <TestStep uid="29">
+                                <TestStep uid="19">
                                     <Properties>
                                         <Property name="Description">Vérifier SSS_FCT6_REQ_058</Property>
                                         <Property name="VerifiedRequirements">SSS_FCT6_REQ_058</Property>
@@ -309,30 +209,30 @@
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="30">
+                                <TestStep uid="20">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_113</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_113</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_081</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_081</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="31">
+                                <TestStep uid="21">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_061</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_061</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_119</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_119</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="32">
+                                <TestStep uid="22">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_117</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_117</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_074</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_074</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -341,7 +241,37 @@
                                 </TestStep>
                             </TestSteps>
                         </TestCase>
-                        <TestCase uid="33">
+                        <TestCase uid="23">
+                            <Properties>
+                                <Property name="Title">TEST CASE#3 : cas 3</Property>
+                                <Property name="RunDate">2026-09-24</Property>
+                                <Property name="RunningStatus">RUN</Property>
+                                <Property name="VerifiedRequirements"/>
+                            </Properties>
+                            <TestSteps>
+                                <TestStep uid="24">
+                                    <Properties>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_056</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_056</Property>
+                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
+                                        <Property name="RunDate">2026-09-24</Property>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="25">
+                                    <Properties>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_119</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_119</Property>
+                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
+                                        <Property name="RunDate">2026-09-24</Property>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                            </TestSteps>
+                        </TestCase>
+                        <TestCase uid="26">
                             <Properties>
                                 <Property name="Title">TEST CASE#4 : cas 4</Property>
                                 <Property name="RunDate">2026-09-24</Property>
@@ -349,30 +279,10 @@
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="34">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_005</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_005</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="35">
+                                <TestStep uid="27">
                                     <Properties>
                                         <Property name="Description">Vérifier SSS_FCT6_REQ_020</Property>
                                         <Property name="VerifiedRequirements">SSS_FCT6_REQ_020</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="36">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_105</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_105</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -391,7 +301,7 @@
                         <Property name="VerifiedRequirements"/>
                     </Properties>
                     <TestCases>
-                        <TestCase uid="37">
+                        <TestCase uid="28">
                             <Properties>
                                 <Property name="Title">TEST CASE#1 : cas 1</Property>
                                 <Property name="RunDate">2026-09-24</Property>
@@ -399,30 +309,20 @@
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="38">
+                                <TestStep uid="29">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_086</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_086</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_069</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_069</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="39">
+                                <TestStep uid="30">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_118</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_118</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="40">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_040</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_040</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_119</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_119</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -431,7 +331,7 @@
                                 </TestStep>
                             </TestSteps>
                         </TestCase>
-                        <TestCase uid="41">
+                        <TestCase uid="31">
                             <Properties>
                                 <Property name="Title">TEST CASE#2 : cas 2</Property>
                                 <Property name="RunDate">2026-09-24</Property>
@@ -439,27 +339,17 @@
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="42">
+                                <TestStep uid="32">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_048</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_048</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_043</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_043</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="43">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_008</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_008</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="44">
+                                <TestStep uid="33">
                                     <Properties>
                                         <Property name="Description">Vérifier SSS_FCT6_REQ_014</Property>
                                         <Property name="VerifiedRequirements">SSS_FCT6_REQ_014</Property>
@@ -469,10 +359,10 @@
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="45">
+                                <TestStep uid="34">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_058</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_058</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_029</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_029</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
@@ -481,7 +371,7 @@
                                 </TestStep>
                             </TestSteps>
                         </TestCase>
-                        <TestCase uid="46">
+                        <TestCase uid="35">
                             <Properties>
                                 <Property name="Title">TEST CASE#3 : cas 3</Property>
                                 <Property name="RunDate">2026-09-24</Property>
@@ -489,49 +379,19 @@
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="47">
+                                <TestStep uid="36">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_106</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_106</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_079</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_079</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="48">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_037</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_037</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="49">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_117</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_117</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
-                                        <Property name="StepType">NORMAL</Property>
-                                    </Properties>
-                                </TestStep>
-                                <TestStep uid="50">
-                                    <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_008</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_008</Property>
-                                        <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
-                                        <Property name="RunDate">2026-09-24</Property>
-                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="RunResult">FAILED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
                             </TestSteps>
                         </TestCase>
-                        <TestCase uid="51">
+                        <TestCase uid="37">
                             <Properties>
                                 <Property name="Title">TEST CASE#4 : cas 4</Property>
                                 <Property name="RunDate">2026-09-24</Property>
@@ -539,20 +399,20 @@
                                 <Property name="VerifiedRequirements"/>
                             </Properties>
                             <TestSteps>
-                                <TestStep uid="52">
+                                <TestStep uid="38">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_074</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_074</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_094</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_094</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>
                                         <Property name="StepType">NORMAL</Property>
                                     </Properties>
                                 </TestStep>
-                                <TestStep uid="53">
+                                <TestStep uid="39">
                                     <Properties>
-                                        <Property name="Description">Vérifier SSS_FCT6_REQ_119</Property>
-                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_119</Property>
+                                        <Property name="Description">Vérifier SSS_FCT6_REQ_074</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_074</Property>
                                         <Property name="ExpectedResult">Comportement conforme à l'exigence</Property>
                                         <Property name="RunDate">2026-09-24</Property>
                                         <Property name="RunResult">PASSED</Property>

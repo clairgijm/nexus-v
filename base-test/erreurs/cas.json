@@ -320,19 +320,6 @@
  },
  {
   "type": "stdhl",
-  "file": "stdhl/2026-03-01_STDHL_ERREUR-doublon_rev1.docx",
-  "what": "SSS_FCT1_REQ_035, SSS_FCT1_REQ_105, SSS_FCT1_REQ_089 déjà spécifiées dans le STDHL chargé 2026-01-01_TEST_STDHL_FCT1_rev1.docx",
-  "severity": "Bloquant",
-  "expected": [
-   [
-    "déjà spécifiées dans le STDHL chargé",
-    "Bloquant"
-   ]
-  ],
-  "platform": ""
- },
- {
-  "type": "stdhl",
   "file": "stdhl/format2-ecart/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
   "what": "format 2, à la place du STDHL de fct1 : la liste « Exigences associées » omet SSS_FCT1_REQ_089, citée dans un test case, et ajoute SSS_FCT1_REQ_016, citée dans aucun test case",
   "severity": "Bloquant",
@@ -343,6 +330,32 @@
    ],
    [
     "citée dans aucun test case",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/format2-inconnue/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "what": "format 2, à la place du STDHL de fct1 : le test SYS_PERF_FCT1_001 cite SSS_FCT1_REQ_990, absente de la base (Information et non importée si l'option de Configuration > STDHL est cochée)",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "exigence inconnue",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "stdhl",
+  "file": "stdhl/format2-plateforme/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
+  "what": "format 2, à la place du STDHL de fct1 : le test SYS_PERF_FCT1_001 cite SSS_FCT1_REQ_003, SSS_FCT1_REQ_005, déléguées à une autre plateforme que TOP (Information et non importée si l'option de Configuration > STDHL est cochée)",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "déléguées à une autre plateforme",
     "Bloquant"
    ]
   ],

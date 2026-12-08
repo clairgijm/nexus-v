@@ -297,9 +297,8 @@ case("plans", "2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", "les exigences de f
      "Bloquant", ["d'un autre tome que fct1"])
 
 # ---------------- STDHL (format 1)
-# Une exigence n'est spécifiée que dans un STDHL : un fichier qui cite des exigences du STDHL de fct1 chargé serait
-# refusé pour cela. Les fichiers d'erreur qui partent de ce STDHL en sont donc des révisions : rangés chacun dans un
-# sous-dossier, ils portent le nom du STDHL chargé (LOADED1) et le remplacent, sans doublon.
+# Les fichiers d'erreur qui partent du STDHL de fct1 chargé en sont des révisions : rangés chacun dans un sous-dossier,
+# ils portent le nom du STDHL chargé (LOADED1) et le remplacent ; le rapport ne porte alors que sur leur erreur.
 LOADED1 = "2026-01-01_TEST_STDHL_FCT1_rev1.docx"
 first_test = next(iter(TESTS1))
 write_stdhl("2026-03-01_STDHL_ERREUR-entetes_rev1.docx", TESTS1,
@@ -322,10 +321,6 @@ write_stdhl(f"autre-test/{LOADED1}", {**{t: [i for i in v if i != moved] for t, 
                                       "SYS_COM_FCT1_950": [moved]})
 case("stdhl", f"autre-test/{LOADED1}", f"révision du STDHL de fct1 : {moved} demandée pour un autre test "
      "(SYS_COM_FCT1_950)", "Information", ["test demandé modifié"])
-dup = TESTS1[first_test][:3]
-write_stdhl("2026-03-01_STDHL_ERREUR-doublon_rev1.docx", {"SYS_COM_FCT1_960": dup})
-case("stdhl", "2026-03-01_STDHL_ERREUR-doublon_rev1.docx", f"{', '.join(dup)} déjà spécifiées dans le STDHL chargé "
-     f"{LOADED1}", "Bloquant", ["déjà spécifiées dans le STDHL chargé"])
 
 # ---------------- STDHL (format 2)
 ids = TESTS1[first_test][:3]
@@ -335,6 +330,18 @@ write_stdhl2(f"format2-ecart/{LOADED1}",
 case("stdhl", f"format2-ecart/{LOADED1}", f"format 2, à la place du STDHL de fct1 : la liste « Exigences associées » "
      f"omet {ids[-1]}, citée dans un test case, et ajoute {extra}, citée dans aucun test case", "Bloquant",
      ["absente des exigences associées", "citée dans aucun test case"])
+# Le STDHL de fct1 au format 2 (chaque test : ses exigences dans la liste et dans un test case), avec une erreur dans
+# son premier test. Options stdhl_skip_unknown et stdhl_skip_other_platform décochées (défaut) : Bloquant ; cochées,
+# ces exigences sont seulement signalées (Information) et non importées.
+for folder, added, what, message in (
+        ("format2-inconnue", ["SSS_FCT1_REQ_990"], "SSS_FCT1_REQ_990, absente de la base", "exigence inconnue"),
+        ("format2-plateforme", [r["id"] for r in OTHER1[:2]],
+         f"{', '.join(r['id'] for r in OTHER1[:2])}, déléguées à une autre plateforme que {SYSTEM}",
+         "déléguées à une autre plateforme")):
+    tests = {t: (v + added, [v + added]) if t == first_test else (v, [v]) for t, v in TESTS1.items()}
+    write_stdhl2(f"{folder}/{LOADED1}", tests)
+    case("stdhl", f"{folder}/{LOADED1}", f"format 2, à la place du STDHL de fct1 : le test {first_test} cite {what} "
+         "(Information et non importée si l'option de Configuration > STDHL est cochée)", "Bloquant", [message])
 
 # ---------------- fiches d'essai (format campagne)
 write_campaign("2026-03-01_FE_ERREUR-xml_rev1.xml", {}, raw="<Project><Tcr><Campaign><TestSuites><TestSuite>\n")
@@ -393,8 +400,8 @@ lines = ["# Fichiers erronés", "",
          "Vérifier chaque fichier avec la loupe de sa boîte (une fiche avec la plateforme indiquée) : le rapport "
          "doit donner l'erreur avec la criticité attendue. Un fichier Bloquant est refusé à l'import, et son "
          "rapport de rejet s'affiche aussitôt ; un fichier qui n'est pas Bloquant n'est pas refusé.", "",
-         f"Une exigence n'est spécifiée que dans un STDHL : les fichiers STDHL rangés dans un sous-dossier sont des "
-         f"révisions du STDHL de fct1 chargé et portent son nom ({LOADED1}), pour le remplacer sans doublon.", "",
+         f"Les fichiers STDHL rangés dans un sous-dossier sont des révisions du STDHL de fct1 chargé et portent son nom "
+         f"({LOADED1}) : ils le remplacent, et le rapport ne porte que sur leur erreur.", "",
          "Vérification automatique, sur un serveur où le scénario est chargé : `python "
          "../../base-test/generateurs/verifier_fichiers_erreur.py http://127.0.0.1:8000/api ../../base-test`.", ""]
 for kind, label in labels.items():

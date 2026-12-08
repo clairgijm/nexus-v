@@ -591,41 +591,44 @@ class FileCheck:
                                      f"{plural(data['tables'], 'tableau valide', 'tableaux valides')} · ")
                                   + f"{plural(len({i for i, _ in pairs}), 'exigence')}, "
                                   f"{plural(len({t for _, t in pairs if t}), 'test')}")
+            # Une exigence inconnue de la base refuse le fichier ; avec stdhl_skip_unknown (les deux formats), elle est
+            # seulement signalée et n'est pas importée.
             unknown = list(dict.fromkeys(i for i, _ in pairs if i not in tome_of))
-            if unknown:   # toujours refusé
-                p.append(problem(BLOCKING, f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la "
-                                           f"base : " + listed(unknown) + " — le STDHL serait refusé",
-                                 "corriger les numéros, ou importer d'abord ces exigences"))
-            p.extend(self._not_expected([i for i, _ in pairs], "ce STDHL"))
+            skip_unknown = bool(self.config.get("stdhl_skip_unknown"))
+            if unknown:
+                p.append(problem(INFO if skip_unknown else BLOCKING,
+                                 f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la base : "
+                                 + listed(unknown) + (" — non importée" + ("s" if len(unknown) > 1 else "")
+                                                      if skip_unknown else " — le STDHL serait refusé"),
+                                 "corriger les numéros, ou importer d'abord ces exigences"
+                                 + (" (option « Ignorer les exigences inconnues », Configuration > STDHL)"
+                                    if skip_unknown else "")))
+            # Une exigence déléguée à une autre plateforme refuse le fichier (les deux formats) ; avec
+            # stdhl_skip_other_platform, elle est seulement signalée et n'est pas importée.
+            skip_other = bool(self.config.get("stdhl_skip_other_platform"))
             elsewhere = list(dict.fromkeys(i for i, _ in pairs if i in other))
             if elsewhere:
-                p.append(problem(BLOCKING, f"{plural(len(elsewhere), 'exigence')} déléguée"
-                                           f"{'s' if len(elsewhere) > 1 else ''} à une autre plateforme que {default} : "
-                                           + listed(elsewhere) + " — le STDHL serait refusé",
+                p.append(problem(INFO if skip_other else BLOCKING,
+                                 f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
+                                 f"une autre plateforme que {default} : " + listed(elsewhere)
+                                 + (" — non importée" + ("s" if len(elsewhere) > 1 else "")
+                                    if skip_other else " — le STDHL serait refusé"),
                                  f"un STDHL ne spécifie que les exigences de {default} : les retirer, ou corriger la "
-                                 "délégation dans le fichier d'exigences"))
+                                 "délégation dans le fichier d'exigences"
+                                 + (" (option « Ignorer les exigences d'une autre plateforme », Configuration > STDHL)"
+                                    if skip_other else "")))
+            # Les exigences laissées de côté par ces options ne comptent plus dans la suite : elles ne sont pas importées.
+            dropped = set(unknown if skip_unknown else []) | set(elsewhere if skip_other else [])
+            if dropped:
+                pairs = [(i, t) for i, t in pairs if i not in dropped]
+                contents[-1] = (name, pairs)
+            p.extend(self._not_expected([i for i, _ in pairs], "ce STDHL"))
             no_test = list(dict.fromkeys(i for i, t in pairs if not t))
             if no_test:
                 p.append(problem(CHECK, f"{plural(len(no_test), 'exigence')} sans test SYS_ : " + listed(no_test),
                                  "mettre le nom du test (paragraphe SYS_…) avant son tableau"))
-            # Une exigence n'est spécifiée que dans un STDHL : déjà dans un STDHL chargé (autre que celui de même nom,
-            # que ce fichier remplace), elle refuse le fichier. Les fichiers de la sélection entre eux : _between_stdhl.
-            taken = {}
-            for d in docs:
-                if d["file_id"] > 0 and d["name"] != name:
-                    for row in d["rows"]:
-                        for i in row["requirements"]:
-                            taken.setdefault(i, d["name"])
-            twice = {}
-            for i in dict.fromkeys(i for i, _ in pairs):
-                if i in taken:
-                    twice.setdefault(taken[i], []).append(i)
-            for other_name, ids in twice.items():
-                p.append(problem(BLOCKING, f"{plural(len(ids), 'exigence')} déjà spécifiée{'s' if len(ids) > 1 else ''} "
-                                           f"dans le STDHL chargé {other_name} : " + listed(ids)
-                                           + " — le STDHL serait refusé",
-                                 "une exigence n'est spécifiée que dans un STDHL : la retirer de ce fichier, ou de "
-                                 f"{other_name} (le recharger, ou supprimer la ligne dans la page STDHL)"))
+            # Une exigence peut être spécifiée dans plusieurs STDHL : rien n'est signalé, les tests demandés par chacun
+            # s'additionnent.
             # Un fichier STDHL de même nom est remplacé à l'import (FileDatabase.remove_older).
             if any(d["name"] == name for d in docs if d["file_id"] > 0):
                 p.append(problem(INFO, "un fichier STDHL de même nom est déjà chargé : l'import le remplacera"))
@@ -699,23 +702,12 @@ class FileCheck:
 
     @staticmethod
     def _between_stdhl(contents):
-        """Problèmes entre fichiers STDHL : même fichier deux fois, une exigence dans plusieurs fichiers."""
+        """Problèmes entre fichiers STDHL : le même fichier sélectionné deux fois. Une exigence peut être spécifiée
+        dans plusieurs STDHL : rien n'est signalé."""
         found = []
         names = [n for n, _ in contents]
         for n in sorted({n for n in names if names.count(n) > 1}):
             found.append(problem(SETTLE, f"fichier {n} sélectionné plusieurs fois", "n'en garder qu'un"))
-        numbers = {}
-        for n, pairs in contents:
-            for i, _ in pairs:
-                numbers.setdefault(i, []).append(n)
-        groups = {}
-        for i, files in numbers.items():
-            if len(set(files)) > 1:
-                groups.setdefault(" et ".join(sorted(set(files))), []).append(i)
-        for files, ids in groups.items():
-            # Bloquant : le second fichier chargé serait refusé (StdhlDatabase.load_file).
-            found.append(problem(BLOCKING, f"{plural(len(ids), 'exigence')} dans plusieurs STDHL ({files}) : {listed(ids)}",
-                                 "une exigence n'est spécifiée que dans un STDHL : la retirer de l'un d'eux"))
         return found
 
     # ------------------------------------------------------------------ #

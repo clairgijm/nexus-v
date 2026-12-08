@@ -10,7 +10,9 @@
 - plans/2026-01-01_PA_FCTk_A-plan.docx : le plan d'acceptation de chaque tome, identique à ses exigences importées ;
 - stdhl/perTome/2026-01-01_TEST_STDHL_FCTk_rev1.docx (format 1, tableaux) : les tests demandés pour les exigences de
   TOP à qualifier de chaque tome, sauf une ou deux laissées de côté (STDHL MANQUANT), plus quelques exigences de TOP
-  qualifiées ou hors scope (signalées en Information). Test cases de 4 exigences au plus ;
+  qualifiées ou hors scope (signalées en Information). Test cases de 4 exigences au plus. Une exigence pouvant être
+  spécifiée dans plusieurs STDHL, le test SYS_INTER_FCTk_800 de chaque STDHL cite 10 % des exigences à qualifier du
+  tome suivant déjà citées par le STDHL de ce tome ;
 - stdhl/unique/2026-01-01_TEST_STDHL_UNIQUE_rev1.docx (format 2) : les mêmes tests et test cases, les 10 tomes en un
   document, à charger à la place des STDHL par tome ; phases de 0 à 6 exigences (50 % vides, 25 % à 1, 10 % à 2,
   10 % à 3, 5 % de 4 à 6), de 2 à 6 par test case ;
@@ -397,6 +399,17 @@ for k in TOMES:
     n_tests = max(2, min(5, round(len(cited) / 9)))
     names = [f"SYS_{FAMILIES[(k + n) % len(FAMILIES)]}_FCT{k}_{n:03d}" for n in range(1, n_tests + 1)]
     stdhl_tests[k] = build_tests(cited, names, f"STDHL fct{k}")
+# Une exigence peut être spécifiée dans plusieurs STDHL : le STDHL de chaque tome a aussi un test SYS_INTER_FCTk_800,
+# qui cite SHARED (10 %) des exigences à qualifier du tome suivant déjà citées par le STDHL de ce tome, en test cases
+# de PER_CASE exigences au plus (tirage à part, pour ne pas changer les autres tirages du STDHL).
+SHARED = 0.10
+cross = random.Random(20261208)
+pools = {k: [r for r in requirements_of_tests(stdhl_tests[k]) if r["state"] == "to_qualify"] for k in TOMES}
+shared = {}
+for k in TOMES:
+    pool = pools[k % len(TOMES) + 1]
+    shared[k] = cross.sample(pool, max(1, round(SHARED * len(pool))))
+    stdhl_tests[k][f"SYS_INTER_FCT{k}_800"] = [shared[k][i:i + PER_CASE] for i in range(0, len(shared[k]), PER_CASE)]
 for folder in ("perTome", "unique", "complet"):
     clear(BASE / "stdhl" / folder, "*.docx")
 for k in TOMES:
@@ -481,7 +494,10 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "- `plans/` : un plan par tome, identique à ses exigences.",
          "- `stdhl/perTome/` : un STDHL par tome (format 1). Il cite les exigences de TOP à qualifier, sauf "
          f"{sum(len(v) for v in left_out.values())} laissées de côté (STDHL MANQUANT), et quelques exigences de TOP "
-         "qualifiées ou hors scope (Information).",
+         "qualifiées ou hors scope (Information). Une exigence pouvant être spécifiée dans plusieurs STDHL, le test "
+         f"SYS_INTER_FCTk_800 de chaque STDHL cite {round(SHARED * 100)} % des exigences à qualifier du tome suivant, "
+         "déjà citées par le STDHL de ce tome (aucun message) : "
+         + "; ".join(f"fct{k} : {', '.join(r['id'] for r in shared[k])}" for k in TOMES) + ".",
          "- `stdhl/unique/` : les mêmes tests en un document (format 2), à charger à la place des STDHL par tome.",
          "- `stdhl/complet/` : le STDHL unique plus les exigences laissées de côté : toutes les exigences de TOP à "
          "qualifier y sont.",

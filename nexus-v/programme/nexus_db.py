@@ -135,9 +135,10 @@ def test_id(db, name):
 
 # Réglages retirés de config.json au fil des versions, dans n'importe quelle partie du fichier : le tome deviné d'après
 # le nom d'un fichier d'exigences, les fiches Excel des autres plateformes (partie « traceability »), l'option des
-# exigences inconnues, le séparateur de plusieurs plateformes dans la cellule Délégation d'un plan.
+# exigences inconnues, le séparateur de plusieurs plateformes dans la cellule Délégation d'un plan, et
+# stdhl2_skip_unknown (nom provisoire, jamais déployé, de stdhl_skip_unknown).
 OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req",
-                     "delegation_separator_regex")
+                     "delegation_separator_regex", "stdhl2_skip_unknown")
 
 
 def clean_config(folder):
@@ -169,10 +170,37 @@ def migrate_1_2(db, schema, folder):
     return "1.3"
 
 
+# Réglages ajoutés en 1.4 dans la partie « stdhl » de config.json, avec leur valeur à la migration (décochés : une base
+# migrée garde le comportement d'avant, ces exigences refusent le STDHL).
+SETTINGS_1_4 = {"stdhl_skip_unknown": False, "stdhl_skip_other_platform": False}
+
+
+def migrate_1_3(db, schema, folder):
+    """1.3 -> 1.4 : les tables ne changent pas ; deux réglages du STDHL (les deux formats) sont écrits dans
+    config.json, décochés : stdhl_skip_unknown (une exigence inconnue signalée et non importée, au lieu de refuser le
+    fichier) et stdhl_skip_other_platform (de même pour une exigence déléguée à une autre plateforme que celle de
+    niveau système). Un réglage déjà présent est laissé tel quel ; les réglages obsolètes sont retirés (clean_config).
+    Renvoie la nouvelle version."""
+    clean_config(folder)
+    path = Path(folder) / CONFIG_NAME
+    if path.is_file():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            part = data.setdefault("stdhl", {})
+            if isinstance(part, dict) and any(name not in part for name in SETTINGS_1_4):
+                for name, value in SETTINGS_1_4.items():
+                    part.setdefault(name, value)
+                # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(tmp, path)
+    return "1.4"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma. Les bases déployées
 # sont en 1.2 : une base plus ancienne est refusée (version inconnue).
-MIGRATIONS = {"1.2": migrate_1_2}
+MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3}
 
 
 class NexusDatabase:

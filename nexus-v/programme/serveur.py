@@ -921,7 +921,8 @@ class Handler(SimpleHTTPRequestHandler):
             # Les valeurs avant la mise à jour, pour savoir ensuite ce qui a changé.
             folders = {name: configuration.get(name) for name in FOLDER_VARIABLES}
             settings = ("requirement_regex", "fiche_regex", "headers_stdhl", "release",
-                        "stdhl2_test_regex", "stdhl2_requirements_label", "stdhl2_test_case_regex")
+                        "stdhl2_test_regex", "stdhl2_requirements_label", "stdhl2_test_case_regex",
+                        "stdhl_skip_other_platform")
             tags = ("requirement_regex", "test_tag", "test_case_tag", "requirement_tag")
             # Le STDHL dans le processus ou non, et la plateforme de niveau système : les règles du STDHL appliquées
             # aux fiches changent, elles sont relues.

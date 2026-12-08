@@ -853,7 +853,7 @@
     <section>
       <h2>Gestion des fichiers</h2>
       <p class="hint">Chaque fichier chargé est conservé dans <code id="files-dir">fichiers-references/</code> sous le nom « n°_nom du fichier »,
-        et leur liste dans <code id="database-path">nexus-v.db</code>. Cocher les fichiers à utiliser pour la vérification.</p>
+        et leur liste dans <code id="database-path">nexus-v.db</code>.</p>
       <div class="subtabs" id="files-tabs" role="tablist"></div>
       <p class="hint" id="files-tab-hint"></p>
       <div class="tome-toolbar" id="files-toolbar" hidden>
@@ -1049,6 +1049,17 @@
           <input type="checkbox" data-var="stdhl2_skip_gaps"> Ne pas bloquer sur un écart entre les exigences
           associées d'un test et les exigences de ses test cases. Coché, l'écart est signalé (Information) et le fichier
           est chargé : le test couvre les exigences de ses test cases. Décoché, le fichier est refusé.</label>
+      </div>
+      <h3>Les deux formats</h3>
+      <div class="params">
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="stdhl_skip_unknown"> Ignorer les exigences inconnues. Coché, une exigence
+          citée qui n'est pas dans la base est signalée (Information) et n'est pas importée. Décoché, le fichier est
+          refusé.</label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="stdhl_skip_other_platform"> Ignorer les exigences d'une autre plateforme.
+          Coché, une exigence citée déléguée à une autre plateforme que la plateforme de niveau système est signalée
+          (Information) et n'est pas importée. Décoché, le fichier est refusé.</label>
       </div>
       </div>
 
@@ -2816,15 +2827,9 @@ function renderFiles() {
   $("#files-tabs").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) =>
     `<button class="subtab ${slot === filesTab ? "active" : ""}" role="tab" aria-selected="${slot === filesTab}" data-files-tab="${slot}">` +
     `${escapeHtml(name)}<span class="n">(${state.records.filter(r => r.slot === slot).length})</span></button>`).join("");
-  $filesTabHint.textContent = filesTab === "requirements"
-    ? "Historique des fichiers importés : leur contenu est rangé par tome (page Exigences par tome)."
-    : filesTab === "plan"
-    ? "Chaque plan est rattaché à un tome ; tous les plans chargés sont utilisés (page Plans d'acceptation)."
-    : "Chaque fichier est rattaché à un tome, ou à aucun : il s'applique alors à tous les tomes.";
   const all = state.records.filter(r => r.slot === filesTab);
   // Les plans, STDHL et fiches s'appliquent à des releases : seuls ceux de la sélection sont montrés.
   const records = all.filter(r => !ATTACHED.has(r.slot) || inSelection(r.releases)).sort((a, b) => b.id - a.id);
-  $filesTabHint.textContent += selectionNote(records.length, all.length, "fichier");
   filesSelected = new Set(records.map(r => r.id).filter(id => filesSelected.has(id)));   // seulement ce qui est montré
   filesShown = records.map(r => r.id);
   $("#files-table").innerHTML =
@@ -3350,6 +3355,7 @@ const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str",
                       stdhl2_test_case_regex: "str", plan_validation_to_qualify: "str",
                       plan_validation_qualified: "str", plan_validation_out_of_scope: "str", process_plan: "bool",
                       process_stdhl: "bool", use_moc: "bool", skip_non_delegated_req: "bool", stdhl2_skip_gaps: "bool",
+                      stdhl_skip_unknown: "bool", stdhl_skip_other_platform: "bool",
                       show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str" };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V

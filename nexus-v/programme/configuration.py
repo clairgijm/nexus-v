@@ -37,6 +37,11 @@ Variables :
     stdhl2_test_case_regex        début d'un test case : les exigences de ses phases sont la couverture du test
     stdhl2_skip_gaps              écart entre les exigences associées d'un test et celles de ses test cases : non,
                                   le fichier est refusé ; oui, l'écart est seulement signalé (Information)
+  stdhl_skip_unknown              STDHL des deux formats, exigence citée qui n'est pas dans la base : non, le fichier
+                                  est refusé ; oui, elle est signalée (Information) et non importée
+  stdhl_skip_other_platform       STDHL des deux formats, exigence citée déléguée à une autre plateforme que celle de
+                                  niveau système : non, le fichier est refusé ; oui, elle est signalée (Information)
+                                  et non importée
   release_separator_regex         séparateur des releases dans une cellule d'un fichier d'exigences
   code_separator_regex            séparateur des codes IADT et MOC dans une cellule d'un plan
   plan_validation_to_qualify      texte de la colonne Validation d'un plan pour une exigence à qualifier,
@@ -116,6 +121,12 @@ DEFAULT_CONFIG = {
     # STDHL format 2 : coché, un écart entre les exigences associées d'un test et celles de ses test cases ne refuse
     # plus le fichier ; il est signalé (Information), le test couvrant les exigences de ses test cases.
     "stdhl2_skip_gaps": False,
+    # STDHL des deux formats : coché, une exigence citée qui n'est pas dans la base ne refuse plus le fichier ; elle est
+    # signalée (Information) et n'est pas importée.
+    "stdhl_skip_unknown": False,
+    # STDHL des deux formats : coché, une exigence citée déléguée à une autre plateforme que celle de niveau système ne
+    # refuse plus le fichier ; elle est signalée (Information) et n'est pas importée.
+    "stdhl_skip_other_platform": False,
     # Dossier des fichiers importés (relatif au dossier de NEXUS-V) et son sous-dossier pour chaque type de fichier.
     "storage_dir": ".",
     "requirements_folder": "exigences",
@@ -201,7 +212,8 @@ SECTIONS = {
     "stdhl": {"folder": "stdhl_folder",
               **{n: n for n in ("fiche_regex", "headers_stdhl",
                                 "stdhl2_test_regex", "stdhl2_requirements_label",
-                                "stdhl2_test_case_regex", "stdhl2_skip_gaps")}},
+                                "stdhl2_test_case_regex", "stdhl2_skip_gaps", "stdhl_skip_unknown",
+                                "stdhl_skip_other_platform")}},
     "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "requirement_tag",
                                                             "skip_non_delegated_req")}},
 }

@@ -291,39 +291,36 @@ class StdhlDatabase:
         files.check_requirements(requirements)
         tome = None   # un STDHL n'est rattaché à aucun tome : ce sont ses exigences qui le relient aux tomes
         data = self._readable(content, name, config)
+        get = config.get if config is not None else DEFAULT_CONFIG.get
         # Un numéro qui n'est pas une exigence de son tome (de la base sans tome) rend le STDHL inutilisable : refusé.
+        # Avec stdhl_skip_unknown (les deux formats), l'exigence inconnue est seulement signalée, et non importée.
         known = {r["id"] for r in requirements.requirements([tome] if tome else None) if not r["deleted"]}
         unknown = list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"] if i not in known))
-        # Toujours refusé (une exigence inconnue n'est ignorée que dans les fiches des autres plateformes).
-        if (message := FileDatabase.unknown_refusal(unknown, tome)) is not None:
+        if unknown and get("stdhl_skip_unknown"):
+            data = self._without(data, unknown, f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de "
+                                                f"la base, non importée{'s' if len(unknown) > 1 else ''} : "
+                                                + ", ".join(unknown))
+        elif (message := FileDatabase.unknown_refusal(unknown, tome)) is not None:
             raise ValueError(message)
         # Un STDHL ne spécifie que les exigences de la plateforme de niveau système : une exigence déléguée à une autre
-        # plateforme le refuse. Sans plateforme de niveau système réglée, le STDHL n'est pas chargé.
+        # plateforme le refuse (les deux formats), sauf avec stdhl_skip_other_platform (signalée, et non importée).
+        # Sans plateforme de niveau système réglée, le STDHL n'est pas chargé.
         system = (config.get("system_platform") if config is not None else "") or ""
         if config is not None and not system:
             raise ValueError("plateforme de niveau système non réglée (Configuration > Paramètres généraux) : "
                              "fichier non chargé")
+        elsewhere = []
         if system:
             delegation = {r["id"]: r.get("delegation") or "" for r in requirements.requirements() if not r["deleted"]}
-            elsewhere = list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"]
-                                           if i in delegation and delegation[i].casefold() != system.casefold()))
-            if elsewhere:
+            elsewhere = self.other_platform(data, delegation, system)
+            if elsewhere and get("stdhl_skip_other_platform"):
+                data = self._without(data, elsewhere, self.other_platform_issue(elsewhere, system))
+            elif elsewhere:
                 raise ValueError(f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {system} : " + ", ".join(elsewhere)
                                  + " : fichier non chargé")
-        # Une exigence n'est spécifiée que dans un STDHL : déjà dans un STDHL chargé (autre que celui de même nom, que
-        # ce fichier remplace), elle le refuse.
-        cited = set(i for row in data["rows"] for i in row["requirements"])
-        taken = {}   # nom du STDHL chargé -> exigences de ce fichier qu'il spécifie déjà
-        for r in self.sql.query("SELECT DISTINCT q.req_id, f.name FROM stdhl_exi x "
-                                "JOIN requirements q ON q.id = x.requirement_id JOIN files f ON f.id = x.file_id "
-                                "WHERE x.deleted = 0 AND f.source = 'stdhl' AND f.name <> ? ORDER BY x.id", (name,)):
-            if r["req_id"] in cited:
-                taken.setdefault(r["name"], []).append(r["req_id"])
-        if taken:
-            raise ValueError(" ; ".join(f"{plural(len(ids), 'exigence')} déjà spécifiée{'s' if len(ids) > 1 else ''} "
-                                        f"dans le STDHL chargé {other} : " + ", ".join(ids)
-                                        for other, ids in taken.items()) + " : fichier non chargé")
+        # Une exigence peut être spécifiée dans plusieurs STDHL : rien n'est signalé, les tests demandés par chacun
+        # s'additionnent.
         # La copie est enregistrée d'abord : si l'écriture du contenu échoue, la copie est retirée, rien ne reste à
         # moitié chargé.
         record = files.add("stdhl", name, content, tome=tome, releases=releases)
@@ -334,7 +331,28 @@ class StdhlDatabase:
             files.remove(record["id"])
             raise
         return {"file_id": record["id"], "rows": len(data["rows"]), "skipped": data["skipped"], "ignored": len(unknown),
-                "format": data["format"], "replaced": files.remove_older(record)}
+                "other_platform": len(elsewhere), "format": data["format"], "replaced": files.remove_older(record)}
+
+    @staticmethod
+    def other_platform(data, delegation, system):
+        """Les exigences citées par le contenu `data` qui sont déléguées à une autre plateforme que `system` (casse
+        ignorée), d'après `delegation` ({numéro: plateforme})."""
+        return list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"]
+                                  if i in delegation and delegation[i].casefold() != system.casefold()))
+
+    @staticmethod
+    def other_platform_issue(ids, system):
+        """L'anomalie notée pour des exigences d'une autre plateforme laissées de côté (stdhl_skip_other_platform)."""
+        return (f"{plural(len(ids), 'exigence')} déléguée{'s' if len(ids) > 1 else ''} à une autre plateforme que "
+                f"{system}, non importée{'s' if len(ids) > 1 else ''} : " + ", ".join(ids))
+
+    @staticmethod
+    def _without(data, ids, issue):
+        """Le contenu `data` sans les exigences `ids` (une ligne qui n'en cite plus aucune disparaît), avec l'anomalie
+        `issue` qui les nomme : la page STDHL la montre."""
+        drop = set(ids)
+        rows = [{**r, "requirements": [i for i in r["requirements"] if i not in drop]} for r in data["rows"]]
+        return {**data, "rows": [r for r in rows if r["requirements"]], "issues": data["issues"] + [issue]}
 
     def read_missing(self, files, config=None, again=False):
         """Lit et enregistre le contenu des fichiers STDHL qui n'en ont pas encore, et de tous avec `again` (réglages
@@ -349,6 +367,15 @@ class StdhlDatabase:
                     data = self.read_docx(files.content(record["id"]) or b"", record["name"], config)
                 except ValueError:
                     continue
+                # Avec stdhl_skip_other_platform, une exigence déléguée à une autre plateforme reste non importée à la
+                # relecture (sa délégation a pu changer depuis le chargement).
+                system = (config.get("system_platform") if config is not None else "") or ""
+                if system and config.get("stdhl_skip_other_platform"):
+                    delegation = {r["req_id"]: r["platform"] or "" for r in self.sql.query(
+                        "SELECT q.req_id, l.name AS platform FROM requirements q "
+                        "LEFT JOIN list_plateformes l ON l.id = q.delegation_id")}
+                    if elsewhere := self.other_platform(data, delegation, system):
+                        data = self._without(data, elsewhere, self.other_platform_issue(elsewhere, system))
                 with self.sql.transaction() as db:
                     self._write(db, record["id"], data)
                 done.append(record["name"])
@@ -424,15 +451,6 @@ class StdhlDatabase:
             if head is None:
                 raise ValueError(f"STDHL inconnu : n° {file_id}")
 
-            def check_single(requirement_id, number):
-                # Une exigence n'est spécifiée que dans un STDHL : déjà dans un autre, la ligne est refusée.
-                other = db.execute("SELECT f.name FROM stdhl_exi x JOIN files f ON f.id = x.file_id "
-                                   "WHERE x.requirement_id = ? AND x.deleted = 0 AND x.file_id <> ? LIMIT 1",
-                                   (requirement_id, file_id)).fetchone()
-                if other:
-                    raise ValueError(f"l'exigence {number} est déjà spécifiée dans le STDHL {other[0]} : une exigence "
-                                     "n'est spécifiée que dans un STDHL")
-
             def find(number, name):
                 return db.execute(
                     "SELECT x.id, x.manual, x.deleted FROM stdhl_exi x JOIN requirements q ON q.id = x.requirement_id "
@@ -447,7 +465,6 @@ class StdhlDatabase:
                 if req is None:
                     raise ValueError(f"exigence inconnue{'' if head[0] is None else ' dans le tome du STDHL'} : "
                                      f"« {number} »")
-                check_single(req[0], number)
                 existing = find(number, name)
                 if existing and not existing[2]:
                     raise ValueError(f"la ligne {number} / {name or 'sans test'} est déjà dans ce STDHL")
@@ -479,7 +496,5 @@ class StdhlDatabase:
             if action == "delete":
                 remove(row)
             else:
-                check_single(db.execute("SELECT requirement_id FROM stdhl_exi WHERE id = ?", (row[0],)).fetchone()[0],
-                             requirement)
                 db.execute("UPDATE stdhl_exi SET deleted = 0 WHERE id = ?", (row[0],))
         return {"deleted": action == "delete"}
