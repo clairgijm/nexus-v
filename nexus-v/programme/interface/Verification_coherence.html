@@ -2635,7 +2635,8 @@ let stdhlTab = (() => { try { return localStorage.getItem(STDHL_TAB_KEY); } catc
 
 // Dessine la page STDHL : un onglet par document, avec ses lignes et ses anomalies.
 function renderStdhl() {
-  const docs = state.stdhl.filter(d => inSelection(d.releases));
+  // Onglets dans l'ordre alphabétique des noms, les numéros dans l'ordre naturel (FCT2 avant FCT10).
+  const docs = state.stdhl.filter(d => inSelection(d.releases)).sort((a, b) => byName(a.name, b.name));
   const lines = d => d.rows.reduce((n, row) => n + row.requirements.length, 0);
   $("#stdhl-count").textContent = docs.length || "";
   document.querySelector('.nav-item[data-tab="stdhl"]').title = "STDHL" + (docs.length ? ` : ${plural(docs.length, "document")}` : "");
