@@ -1522,7 +1522,7 @@ function renderTomeStates(states) {
   const reportOf = (slot, tome) => state.records
     .filter(r => r.slot === slot && r.report && (!r.tome || r.tome.toLowerCase() === tome.toLowerCase()))
     .sort((a, b) => b.id - a.id)[0];
-  $("#tome-states").innerHTML = states.map(({ tome, has_requirements: loaded, done: validated }) => {
+  $("#tome-states").innerHTML = [...states].sort((a, b) => byName(a.tome, b.tome)).map(({ tome, has_requirements: loaded, done: validated }) => {
     const chevrons = steps.map(([code, step, slot, name, , kinds]) => {
       // Validé (vert) : toutes les exigences attendues du tome ont franchi l'étape ; les exigences, dès qu'il en a.
       const done = step === "requirements" ? loaded : validated.includes(step);
@@ -1753,7 +1753,7 @@ $("#check-input").addEventListener("change", async e => {
     }));
     $("#check-summary").textContent = "";
     const NEW_TOME = "__nouveau_tome__";   // valeur de l'option « Nouveau tome »
-    const tomes = state.config.tomes ?? [];
+    const tomes = sortedNames(state.config.tomes ?? []);
     $("#check-sheet-rows").innerHTML = files.map((f, i) => `<tr><td>${escapeHtml(f.name)}</td>
       <td>${sheets[i].length > 1 ? `<select data-check-sheet="${i}"><option value="">— choisir —</option>${
         sheets[i].map(s => `<option>${escapeHtml(s)}</option>`).join("")}</select>` : `<span class="hint">—</span>`}</td>
@@ -1776,7 +1776,7 @@ $("#check-input").addEventListener("change", async e => {
   }
   if (step !== "fiches") return runCheck(step, files);
   // Fiches : la plateforme de chaque fichier est choisie d'abord, aucune n'est proposée.
-  const platforms = state.config.platforms ?? [];
+  const platforms = sortedNames(state.config.platforms ?? []);
   $("#check-platform-rows").innerHTML = files.map((f, i) => `<tr><td>${escapeHtml(f.name)}</td><td><select data-check-platform="${i}">
     <option value="">— choisir —</option>${platforms.map(p => `<option>${escapeHtml(p)}</option>`).join("")}</select></td></tr>`).join("");
   $("#check-run").onclick = () => {
@@ -1842,7 +1842,7 @@ function chooseImport(fileName, sheetNames) {
     $("#import-sheet-part").hidden = sheetNames.length < 2;
     $("#import-sheets").innerHTML = sheetNames.map((n, i) => `<label class="release-row">
         <input type="radio" name="import-sheet" value="${escapeHtml(n)}"><strong>${escapeHtml(n)}</strong></label>`).join("");
-    const tomes = state.config.tomes ?? [];
+    const tomes = sortedNames(state.config.tomes ?? []);
     // Le tome est choisi par l'utilisateur, jamais deviné d'après le nom du fichier : aucun tome coché, le champ du
     // nouveau tome vide (choisi d'avance seulement quand il n'existe encore aucun tome).
     $importTomes.innerHTML = tomes.map(t => `<label class="release-row">
@@ -1911,7 +1911,7 @@ function choosePlatform(fileName, previous, slot) {
     const dialog = $("#plan-dialog");
     $("#plan-file").textContent = `${fileName} (${SLOT_NAMES[slot]})`;
     $planDialogStatus.textContent = "";
-    const others = state.config.platforms ?? [];
+    const others = sortedNames(state.config.platforms ?? []);
     const platform = others.includes(previous) ? previous : others.length === 1 ? others[0] : null;
     $("#plan-platform-file").textContent = fileName;   // le fichier dont on demande la plateforme
     $("#plan-platforms").classList.toggle("two-columns", others.length > 5);
@@ -2054,7 +2054,7 @@ function confirmPlanRows(fileName, rows, slot = "plan") {
       + values.map(v => `<option value="${escapeHtml(v)}" ${single ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
   };
   const values = r => ({ iadt: Object.keys(state.config.iadt ?? {}), moc: r.choose.includes("iadt") ? [] : expected(r.iadt),
-                         delegation: state.config.platforms ?? [] });
+                         delegation: sortedNames(state.config.platforms ?? []) });
   const select = (r, field) => `<select data-plan-field="${field}" data-plan-key="${escapeHtml(r.key)}" aria-label="${labels[field]}"
       ${field === "moc" && r.choose.includes("iadt") ? "disabled" : ""}>${field === "moc" && r.choose.includes("iadt")
         ? `<option value="">MOC (choisir l'IADT)</option>` : options(field, values(r)[field])}</select>`;
@@ -2128,6 +2128,9 @@ const selectedReleases = new Set();   // plus de sélection de releases : tout e
 
 // Noms triés par ordre alphabétique, nombres dans l'ordre naturel (VS2 avant VS10).
 const byName = (a, b) => a.localeCompare(b, "fr", { numeric: true });
+// Une liste de noms (tomes, plateformes…) dans l'ordre alphabétique, les numéros dans l'ordre naturel (fct2 avant
+// fct10), pour les menus et listes de choix.
+const sortedNames = names => [...names].sort(byName);
 
 // La release ne change que tant qu'aucun fichier n'est chargé (le serveur le refuse aussi).
 // La case « MOC utilisé » : elle se décoche toujours ; décochée (dans la configuration enregistrée), elle ne se coche
@@ -2234,7 +2237,7 @@ let tomeTab = (() => { try { return localStorage.getItem(TOME_TAB_KEY); } catch 
 
 // Dessine la page Exigences par tome, avec la ligne en cours de modification.
 function renderTomes() {
-  const tomes = Object.keys(state.reqDb.tomes);
+  const tomes = sortedNames(Object.keys(state.reqDb.tomes));
   // Pastille de la barre latérale : nombre de tomes, comme le nombre de fichiers chargés ; l'info-bulle ajoute les
   // exigences.
   const total = tomes.reduce((n, t) => n + state.reqDb.tomes[t].requirements.length, 0);
@@ -2282,7 +2285,7 @@ function renderTomes() {
   const referenceCells = r => `
       <td><select data-field="iadt" aria-label="IADT">${choices(Object.keys(state.config.iadt ?? {}), r.iadt ?? "")}</select></td>
       <td class="moc-col"><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
-      <td><select data-field="delegation" aria-label="Délégation">${choices(state.config.platforms ?? [], r.delegation ?? "")}</select></td>
+      <td><select data-field="delegation" aria-label="Délégation">${choices(sortedNames(state.config.platforms ?? []), r.delegation ?? "")}</select></td>
       <td><select data-field="validation" aria-label="Validation" ${factsOf(r).length ? `disabled
         title="Exigence associée à un fait technique : retirer ses faits techniques pour changer sa validation"` : ""}>${
         choices(Object.keys(state.reqDb.validation_states ?? {}), r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select>${
@@ -2315,7 +2318,7 @@ ${referenceCells(r)}
         aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id
         ? `<span class="ft-entry">${(() => {
              // Les faits techniques pas encore associés à l'exigence : le choix d'un fait l'associe aussitôt.
-             const free = facts.filter(f => !factsOf(r).includes(f));
+             const free = facts.filter(f => !factsOf(r).includes(f)).sort((a, b) => byName(a.number, b.number));
              return free.length
                ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${
                    free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)}${f.title ? " — " + escapeHtml(f.title) : ""}</option>`).join("")}</select>`
@@ -3577,7 +3580,7 @@ function renderConfig() {
     <button class="small" data-header-add="${name}">Ajouter une colonne</button>`;
   // La plateforme de niveau système : non définie, ou l'une des plateformes auxquelles les exigences importées sont
   // déléguées.
-  $("#cfg-system-platform").innerHTML = `<option value="">— non définie —</option>` + (state.config.system_platforms ?? [])
+  $("#cfg-system-platform").innerHTML = `<option value="">— non définie —</option>` + sortedNames(state.config.system_platforms ?? [])
     .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
   for (const field of document.querySelectorAll("[data-var]")) {
     const value = d.vars[field.dataset.var];
