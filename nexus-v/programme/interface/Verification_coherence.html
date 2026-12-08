@@ -389,6 +389,8 @@
   .tr-node .mono { font-family: Consolas, monospace; font-weight: 700; }
   .tr-node.req { border-color: var(--accent); border-width: 2px; }
   .tr-node.missing { border-color: var(--ko); background: var(--ko-bg); }
+  /* Test case FAILED : la case en rouge, comme une étape manquante. */
+  .tr-node.failed { border-color: var(--ko); background: var(--ko-bg); }
   .tr-node.other { opacity: .7; border-style: dashed; }
   /* Fait technique (à la place d'un test), exigence qualifiée ou hors scope : seul le bord est orange ; l'étiquette FT
      aussi. */
@@ -3832,7 +3834,7 @@ async function openTrace(reqId) {
       <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>
       ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}${
         ended ? " — non attendu, exigence " + (r.validation === "qualified" ? "qualifiée" : "hors scope") : ""}</div>`}</div>`;
-  const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"}" data-node="${c.key}"
+  const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"} ${String(c.result ?? "").toUpperCase() === "FAILED" ? "failed" : ""}" data-node="${c.key}"
       title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
       <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
       ${c.test_case ? `<div>${escapeHtml(c.test_case)} ${result(c.result)}</div>` : ""}
