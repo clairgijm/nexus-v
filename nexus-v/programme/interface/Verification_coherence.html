@@ -57,12 +57,15 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
-  main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 64px; }
+  /* Pas de marge en haut : le bandeau (sticky, top 0) commence en haut de la fenêtre et ne bouge pas au défilement. */
+  main { max-width: 1240px; margin: 0 auto; padding: 0 16px 64px; }
   h1 { font-size: 1.7rem; margin: 0; letter-spacing: .04em; line-height: 1.2; }
   h1 .nexus { color: var(--brand-light); }
   h1 .v { color: var(--brand-dark); }
   .slogan { font-style: italic; color: var(--brand-light); margin: 0; }
-  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 8px 0;
+  /* Les espaces au-dessus et au-dessous du bandeau sont dans son padding (et non en marges) : le bandeau, puis le haut
+     d'une page à onglets juste dessous, sont fixes dès le départ. */
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 0; padding: 32px 0 26px;
            position: sticky; top: 0; z-index: 15; background: var(--bg); }
   .brand a { display: flex; flex: none; }
   .brand .logo { width: 64px; height: 64px; flex: none; }
@@ -102,6 +105,22 @@
   .subtab:hover { color: var(--text); border-color: var(--brand-dark); }
   .subtab.active, .subtab.active:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; }
   .subtab .n { font-weight: 400; margin-left: 5px; }
+  /* Haut d'une page à onglets (titre, texte, barre d'onglets) : fixé sous le bandeau NEXUS-V, il reste visible quand
+     la page défile ; on change d'onglet sans remonter. --brand-h : hauteur du bandeau, mesurée par la page. */
+  /* top : le bas du bandeau, qui est aussi sa position de départ : il ne bouge pas. Il recouvre le haut du cadre de la
+     page (bord compris, marges de -19 px) et dessine lui-même ce bord et ses coins : rien de la page ne passe au-dessus
+     de lui en défilant. Les coins arrondis laissent voir ::before, au fond de la page, et non le texte qui défile. */
+  .page-head { position: sticky; top: var(--brand-h, 135px); z-index: 12; background: var(--surface);
+               margin: -19px -19px 0; padding: 18px 18px 1px; border: 1px solid var(--border); border-bottom: none;
+               border-radius: 10px 10px 0 0; }
+  /* Coins : ::before peint le fond de la page sur la bande du haut, ::after par-dessus le haut arrondi du cadre ; le
+     texte du haut de page passe devant les deux. */
+  .page-head::before, .page-head::after { content: ""; position: absolute; left: -1px; right: -1px; top: -1px;
+                                          height: 14px; z-index: -1; }
+  .page-head::before { background: var(--bg); }
+  .page-head::after { background: var(--surface); border: 1px solid var(--border); border-bottom: none;
+                      border-radius: 10px 10px 0 0; }
+  .page-head > :last-child { margin-bottom: 9px; }
   /* Plans : chaque exigence du tome déclinée (ok) ou certaines manquantes (ko). */
   .subtab .decl { margin-left: 6px; font-weight: 700; }
   .subtab .decl.ok { color: var(--ok); }
@@ -315,7 +334,7 @@
   #fiches-table tr.fe-test td { background: var(--surface-2); border-top: 2px solid var(--border); }
   /* Page Fiches d'essai : la liste des tests à gauche, le test choisi à droite. */
   .fe-layout { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
-  .fe-side { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .fe-side { position: sticky; top: calc(var(--brand-h, 96px) + 8px); display: flex; flex-direction: column; gap: 6px; }
   .fe-side input { width: 100%; padding: 5px 8px; }
   .fe-list { display: flex; flex-direction: column; max-height: calc(100vh - 220px); overflow-y: auto;
              border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -688,10 +707,12 @@
 
   <div data-panel="requirements" hidden>
     <section>
+      <div class="page-head">
       <h2>Exigences par tome</h2>
       <p class="hint">Contenu des fichiers d'Exigences importés, rangé par tome dans
         <code id="requirements-path">nexus-v.db</code>. C'est sur ces exigences que porte la vérification.</p>
       <div class="subtabs" id="tome-tabs" role="tablist"></div>
+      </div>
       <p class="hint" id="tome-hint"></p>
       <div class="tome-toolbar" id="req-filters" hidden>
         <input type="search" id="req-search" placeholder="Filtrer : numéro, titre, IADT, MOC, délégation, validation"
@@ -759,6 +780,7 @@
 
   <div data-panel="tables" hidden>
     <section>
+      <div class="page-head">
       <h2>Tables de la base</h2>
       <p class="hint">Le contenu de la base, une table par onglet. Les modifications sont directes et enregistrées tout de suite :
         seuls les liens entre tables sont contrôlés. Un prochain import ou chargement peut les écraser.</p>
@@ -768,6 +790,7 @@
         <button class="small" id="schema-open" style="margin-left: auto" title="Les tables, leurs colonnes et leurs liens">Schéma des tables</button>
       </div>
       <div id="db-tabs" role="tablist"></div>
+      </div>
       <div class="tome-toolbar">
         <input type="text" id="db-search" placeholder="Rechercher…" aria-label="Rechercher dans la table">
         <button class="small" id="db-add">Ajouter une ligne</button>
@@ -780,10 +803,12 @@
 
   <div data-panel="stdhl" hidden>
     <section>
+      <div class="page-head">
       <h2>STDHL</h2>
       <p class="hint">Exigences citées par les STDHL chargés, avec le test (fiche SYS_) demandé pour chacune : une ligne par
         exigence et par test (une exigence peut donc revenir plusieurs fois).</p>
       <div class="subtabs" id="stdhl-tabs" role="tablist"></div>
+      </div>
       <p class="hint" id="stdhl-hint"></p>
       <div class="tome-toolbar search-bar" id="stdhl-filters" hidden>
         <input type="search" id="stdhl-search" placeholder="Filtrer : exigence, titre, test"
@@ -805,12 +830,14 @@
 
   <div data-panel="stats" hidden>
     <section>
+      <div class="page-head">
       <h2>Statistiques</h2>
       <div class="subtabs" id="stats-tabs" role="tablist">
         <button class="subtab active" role="tab" aria-selected="true" data-stats-tab="tome">Tomes</button>
         <button class="subtab" role="tab" aria-selected="false" data-stats-tab="platform">Plateformes</button>
         <button class="subtab" role="tab" aria-selected="false" data-stats-tab="fiches">Fiches</button>
         <button class="subtab" role="tab" aria-selected="false" data-stats-tab="results">Résultats</button>
+      </div>
       </div>
       <div data-stats-panel="tome">
       <h3>Répartition des exigences par tome</h3>
@@ -851,10 +878,12 @@
 
   <div data-panel="files" hidden>
     <section>
+      <div class="page-head">
       <h2>Gestion des fichiers</h2>
       <p class="hint">Chaque fichier chargé est conservé dans <code id="files-dir">fichiers-references/</code> sous le nom « n°_nom du fichier »,
         et leur liste dans <code id="database-path">nexus-v.db</code>.</p>
       <div class="subtabs" id="files-tabs" role="tablist"></div>
+      </div>
       <p class="hint" id="files-tab-hint"></p>
       <div class="tome-toolbar" id="files-toolbar" hidden>
         <span id="files-selection"></span>
@@ -887,6 +916,7 @@
 
   <div data-panel="config" hidden>
     <section>
+      <div class="page-head">
       <h2>Configuration</h2>
       <p class="hint">Base NEXUS-V en version <strong id="base-version">—</strong>. Paramètres enregistrés dans <code id="config-path">config.json</code>.
         Les modifications de tous les onglets sont enregistrées ensemble.</p>
@@ -900,6 +930,7 @@
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="plan">Plan d'acceptation</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="stdhl">STDHL</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Fiches d'Essai</button>
+      </div>
       </div>
 
       <div data-config-pane="general">
@@ -3936,6 +3967,12 @@ $("#schema-body").addEventListener("click", e => {
   dbEdit = dbConfirm = null;
   renderTables();
 });
+
+// Hauteur du bandeau NEXUS-V (--brand-h) : le haut des pages à onglets (.page-head) se fixe juste en dessous. Mesurée
+// au démarrage et à chaque changement de taille (fenêtre plus étroite : le slogan passe à la ligne).
+const brandHeight = () => document.documentElement.style.setProperty("--brand-h", `${$(".brand").offsetHeight}px`);
+new ResizeObserver(brandHeight).observe($(".brand"));
+brandHeight();
 
 // La page a besoin du serveur : sans lui, elle ne fait que le dire.
 (async () => {
