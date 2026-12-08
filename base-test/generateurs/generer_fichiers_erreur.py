@@ -19,8 +19,9 @@ from xml.sax.saxutils import escape
 import openpyxl
 
 sys.path.insert(0, ".")
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py, à côté de ce script
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur.py, à côté de ce script
 from lisezmoi import write_html
+from classeur import save_workbook
 from configuration import Configuration
 from requirements_db import RequirementsDatabase
 from stdhl_db import StdhlDatabase
@@ -98,7 +99,7 @@ def write_xlsx(name, header, rows, sheets=None):
         wb.create_sheet(title).append(["Notes"])
     path = OUT / "exigences" / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(path)
+    save_workbook(wb, path)
 
 
 def p(text, style=""):

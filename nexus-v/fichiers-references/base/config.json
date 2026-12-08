@@ -71,8 +71,8 @@
     "stdhl2_requirements_label": "Exigences associées",
     "stdhl2_test_case_regex": "(?i)^\\s*TEST CASE\\s*#\\s*\\d+",
     "stdhl2_skip_gaps": true,
-    "stdhl_skip_unknown": false,
-    "stdhl_skip_other_platform": false
+    "stdhl_skip_unknown": true,
+    "stdhl_skip_other_platform": true
   },
   "fiches": {
     "folder": "fiches",

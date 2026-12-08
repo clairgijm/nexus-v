@@ -10,9 +10,9 @@
 - plans/2026-01-01_PA_FCTk_A-plan.docx : le plan d'acceptation de chaque tome, identique à ses exigences importées ;
 - stdhl/perTome/2026-01-01_TEST_STDHL_FCTk_rev1.docx (format 1, tableaux) : les tests demandés pour les exigences de
   TOP à qualifier de chaque tome, sauf une ou deux laissées de côté (STDHL MANQUANT), plus quelques exigences de TOP
-  qualifiées ou hors scope (signalées en Information). Test cases de 4 exigences au plus. Une exigence pouvant être
-  spécifiée dans plusieurs STDHL, le test SYS_INTER_FCTk_800 de chaque STDHL cite 10 % des exigences à qualifier du
-  tome suivant déjà citées par le STDHL de ce tome ;
+  qualifiées ou hors scope (signalées en Information). Une exigence pouvant être spécifiée dans plusieurs STDHL, le
+  test SYS_INTER_FCTk_800 de chaque STDHL cite 10 % des exigences à qualifier du tome suivant déjà citées par le
+  STDHL de ce tome ;
 - stdhl/unique/2026-01-01_TEST_STDHL_UNIQUE_rev1.docx (format 2) : les mêmes tests et test cases, les 10 tomes en un
   document, à charger à la place des STDHL par tome ; phases de 0 à 6 exigences (50 % vides, 25 % à 1, 10 % à 2,
   10 % à 3, 5 % de 4 à 6), de 2 à 6 par test case ;
@@ -27,8 +27,10 @@
   le STDHL complet aussi), les autres PASSED ;
 - generateurs/LISEZMOI.html : les scénarios de chargement et les chiffres attendus.
 
-Règle des tests (STDHL et fiches), sur les exigences citées de chaque tome : 15 % sont dans deux tests, 10 % dans
-plusieurs test cases d'un même test.
+Règle des tests (STDHL et fiches), sur les exigences citées de chaque tome : 15 % sont dans deux tests. Nombre de test
+cases par test : de 1 à 5 pour 20 % des tests, de 6 à 15 pour 50 %, de 16 à 20 pour 20 %, de 21 à 40 pour 10 % ;
+chaque test case cite de 1 à 4 exigences du test, chaque exigence du test est dans au moins un test case : une
+exigence revient donc souvent dans plusieurs test cases d'un même test.
 
 Les fichiers écrits ici remplacent ceux de même nom ; les dossiers produits sont vidés d'abord (les exemples réels
 2026-11-11-* et le gabarit stdhl/2026-11-11-STDHL-template2.docx ne sont jamais touchés).
@@ -45,8 +47,9 @@ from xml.sax.saxutils import escape
 import openpyxl
 
 sys.path.insert(0, ".")
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py, à côté de ce script
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur.py, à côté de ce script
 from lisezmoi import write_html
+from classeur import save_workbook
 from configuration import Configuration
 
 BASE = Path(sys.argv[1])
@@ -58,12 +61,14 @@ RELEASE = "A"
 TOMES = range(1, 11)
 SYSTEM = "TOP"
 PLATFORMS = [SYSTEM] + [f"PLT{k}_N-1" for k in range(1, 15)]
-TWO_TESTS, MULTI_CASES = 0.15, 0.10          # règle des tests
+TWO_TESTS = 0.15                              # règle des tests : part des exigences dans deux tests
 PARTIAL_NOT_RUN, PARTIAL_FAILED = 0.10, 0.05  # résultats des fiches partielles, par test case (les autres PASSED)
 COVERAGE_MIN, COVERAGE_MAX = 0.50, 0.90       # couverture partielle d'une plateforme, tirée dans cet intervalle
 COMPLETE_FAILED = 0.05                        # couverture complète : part des exigences FAILED, chacune seule dans son
                                               # test case (STDHL complet et fiches) ; les autres PASSED
-PER_CASE = 4                                  # exigences au plus par test case (avant la règle des 10 %)
+PER_CASE = 4                                  # exigences au plus par test case
+# Nombre de test cases par test : (au moins, au plus, part des tests).
+CASE_COUNTS = ((1, 5, 0.20), (6, 15, 0.50), (16, 20, 0.20), (21, 40, 0.10))
 # STDHL au format 2 : exigences par phase et leur part (None : de 4 à 6), de 2 à 6 phases par test case.
 SIZES = ((0, 0.50), (1, 0.25), (2, 0.10), (3, 0.10), (None, 0.05))
 MISSING_SECOND_TEST = 0.20                    # TOP partiel : part des exigences à deux tests dont l'un manque
@@ -172,7 +177,7 @@ def write_requirements(tomes):
             ws.append([r["id"], r["title"], r["releases"], r["iadt"], r["moc"], r["delegation"], r["validation"]])
         for col, width in zip("ABCDEFG", (20, 90, 22, 8, 9, 13, 22)):
             ws.column_dimensions[col].width = width
-        wb.save(folder / f"2026-01-01-fct{k}.xlsx")
+        save_workbook(wb, folder / f"2026-01-01-fct{k}.xlsx")
 
 
 def write_plans(tomes):
@@ -189,11 +194,59 @@ def write_plans(tomes):
                     table([header] + rows, 1600)])
 
 
-# ====================================================================== tests (règle 15 % / 10 %)
+# ====================================================================== tests (règle des tests)
+CASE_SIZES = []          # nombre de test cases de chaque test construit (pour LISEZMOI)
+
+
+def case_count(draw):
+    """Un nombre de test cases tiré suivant CASE_COUNTS."""
+    x, low = draw.random(), 0.0
+    for first, last, share in CASE_COUNTS:
+        low += share
+        if x < low:
+            return draw.randint(first, last)
+    first, last, _ = CASE_COUNTS[-1]
+    return draw.randint(first, last)
+
+
+def make_cases(own, draw=None):
+    """Les test cases d'un test qui cite les exigences `own` : leur nombre suit CASE_COUNTS (au moins assez pour
+    PER_CASE exigences au plus par test case) ; chaque test case cite de 1 à PER_CASE exigences du test, chaque
+    exigence est dans au moins un test case (une exigence revient donc dans plusieurs test cases quand il y a plus de
+    test cases que d'exigences)."""
+    draw = draw or rng
+    own = list(own)
+    if not own:
+        return []
+    n_cases = max(case_count(draw), math.ceil(len(own) / PER_CASE))
+    CASE_SIZES.append(n_cases)
+    cases = [[] for _ in range(n_cases)]
+    for n, r in enumerate(own):                     # chaque exigence au moins une fois
+        cases[n % n_cases].append(r)
+    for c in cases:                                 # puis de 1 à PER_CASE exigences par test case
+        target = min(len(own), draw.randint(1, PER_CASE))
+        others = [r for r in own if r not in c]
+        draw.shuffle(others)
+        c.extend(others[:max(0, target - len(c))])
+    return cases
+
+
+def in_several_cases(tests):
+    """Le nombre d'exigences dans plusieurs test cases d'un même test."""
+    several = set()
+    for cases in tests.values():
+        seen = set()
+        for c in cases:
+            for r in c:
+                if r["id"] in seen:
+                    several.add(r["id"])
+                seen.add(r["id"])
+    return len(several)
+
+
 def build_tests(reqs, names, stats_key):
     """Répartit des exigences dans des tests : {test: [test cases [exigences]]}. Chaque exigence a un test ; 15 % en
-    ont un second ; dans chaque test, autant de test cases qu'il faut pour PER_CASE exigences au plus ; 10 % des
-    exigences sont ensuite dans un second test case d'un de leurs tests (qui en a au moins deux)."""
+    ont un second ; les test cases de chaque test suivent make_cases."""
     reqs = list(reqs)
     rng.shuffle(reqs)
     of = {t: [] for t in names}
@@ -202,30 +255,10 @@ def build_tests(reqs, names, stats_key):
     two = rng.sample(reqs, round(TWO_TESTS * len(reqs))) if len(names) > 1 else []
     for r in two:
         of[rng.choice([t for t in names if r not in of[t]])].append(r)
-    tests = {}
-    for t in names:
-        own = of[t]
-        n_cases = max(1, math.ceil(len(own) / PER_CASE))
-        cases = [[] for _ in range(n_cases)]
-        for n, r in enumerate(own):
-            cases[n % n_cases].append(r)
-        tests[t] = [c for c in cases if c]
-    # 10 % dans plusieurs test cases d'un même test : une exigence d'un test à plusieurs test cases, ajoutée à un autre
-    # de ses test cases.
-    candidates = [(r, t) for t, cases in tests.items() if len(cases) > 1 for c in cases for r in c]
-    rng.shuffle(candidates)
-    wanted, done = round(MULTI_CASES * len(reqs)), set()
-    for r, t in candidates:
-        if len(done) >= wanted:
-            break
-        if r["id"] in done:
-            continue
-        others = [c for c in tests[t] if r not in c]
-        if others:
-            rng.choice(others).append(r)
-            done.add(r["id"])
-    STATS[stats_key] = {"requirements": len(reqs), "two_tests": len(two), "multi_cases": len(done),
-                        "tests": len(names), "cases": sum(len(c) for c in tests.values())}
+    tests = {t: make_cases(of[t]) for t in names}
+    tests = {t: cases for t, cases in tests.items() if cases}
+    STATS[stats_key] = {"requirements": len(reqs), "two_tests": len(two), "multi_cases": in_several_cases(tests),
+                        "tests": len(tests), "cases": sum(len(c) for c in tests.values())}
     return tests
 
 
@@ -401,7 +434,7 @@ for k in TOMES:
     stdhl_tests[k] = build_tests(cited, names, f"STDHL fct{k}")
 # Une exigence peut être spécifiée dans plusieurs STDHL : le STDHL de chaque tome a aussi un test SYS_INTER_FCTk_800,
 # qui cite SHARED (10 %) des exigences à qualifier du tome suivant déjà citées par le STDHL de ce tome, en test cases
-# de PER_CASE exigences au plus (tirage à part, pour ne pas changer les autres tirages du STDHL).
+# suivant make_cases (tirage à part, pour ne pas changer les autres tirages du STDHL).
 SHARED = 0.10
 cross = random.Random(20261208)
 pools = {k: [r for r in requirements_of_tests(stdhl_tests[k]) if r["state"] == "to_qualify"] for k in TOMES}
@@ -409,7 +442,7 @@ shared = {}
 for k in TOMES:
     pool = pools[k % len(TOMES) + 1]
     shared[k] = cross.sample(pool, max(1, round(SHARED * len(pool))))
-    stdhl_tests[k][f"SYS_INTER_FCT{k}_800"] = [shared[k][i:i + PER_CASE] for i in range(0, len(shared[k]), PER_CASE)]
+    stdhl_tests[k][f"SYS_INTER_FCT{k}_800"] = make_cases(shared[k], cross)
 for folder in ("perTome", "unique", "complet"):
     clear(BASE / "stdhl" / folder, "*.docx")
 for k in TOMES:
@@ -419,7 +452,7 @@ write_stdhl_format2(BASE / "stdhl" / "unique" / "2026-01-01_TEST_STDHL_UNIQUE_re
                     every_test)
 complete_tests = dict(every_test)
 for k in TOMES:
-    complete_tests[f"SYS_COMP_FCT{k}_900"] = [left_out[k][i:i + PER_CASE] for i in range(0, len(left_out[k]), PER_CASE)]
+    complete_tests[f"SYS_COMP_FCT{k}_900"] = make_cases(left_out[k], cross)
 # Couverture complète : COMPLETE_FAILED des exigences à qualifier de toutes les plateformes sont FAILED, chacune seule
 # dans son test case (dans le STDHL complet comme dans les fiches), pour que son échec ne touche pas les autres.
 all_expected = [r for k in TOMES for r in imported[k] if r["state"] == "to_qualify"]
@@ -482,6 +515,7 @@ for pl in PLATFORMS:
 n_imported = sum(len(v) for v in imported.values())
 n_rejected = sum(len(v) for v in tomes.values()) - n_imported
 top_expected = len(expected[SYSTEM])
+CASE_SPREAD = [sum(a <= n <= b for n in CASE_SIZES) for a, b, _ in CASE_COUNTS]
 lines = ["# Jeu de test de NEXUS-V", "",
          "Généré par `generateurs/generer_base_test.py` (tirage reproductible) : toute la chaîne, des exigences aux "
          "fiches d'essai. Régénérer depuis `nexus-v/programme` : "
@@ -506,9 +540,13 @@ lines = ["# Jeu de test de NEXUS-V", "",
          f"{', '.join(missing_tests)}.",
          "- `fiches/complet/` : couverture complète, une fiche par plateforme, TOP suivant le STDHL complet.", "",
          f"Règle des tests, dans les STDHL et les fiches : sur les exigences citées de chaque tome, {round(TWO_TESTS * 100)} % "
-         f"sont dans deux tests et {round(MULTI_CASES * 100)} % dans plusieurs test cases d'un même test.", "",
+         "sont dans deux tests. Nombre de test cases par test : "
+         + ", ".join(f"de {a} à {b} pour {round(share * 100)} %" for a, b, share in CASE_COUNTS)
+         + f" des tests ; chaque test case cite de 1 à {PER_CASE} exigences du test, chaque exigence du test est dans "
+         "au moins un test case, si bien qu'une exigence revient souvent dans plusieurs test cases d'un même test. "
+         "Obtenu, sur tous les tests des STDHL et des fiches : "
+         + ", ".join(f"de {a} à {b} : {n}" for (a, b, _), n in zip(CASE_COUNTS, CASE_SPREAD)) + " tests.", "",
          "Autres paramètres :",
-         f"- test cases de {PER_CASE} exigences au plus (avant la règle des {round(MULTI_CASES * 100)} %) ;",
          f"- couverture partielle : de {round(COVERAGE_MIN * 100)} % à {round(COVERAGE_MAX * 100)} % des exigences à "
          f"qualifier de chaque plateforme ; par test case, {round(PARTIAL_NOT_RUN * 100)} % non exécutés, "
          f"{round(PARTIAL_FAILED * 100)} % FAILED, les autres PASSED ;",
@@ -545,4 +583,6 @@ for key, s in STATS.items():
         print(f"{key} : {s['requirements']} exigences, {s['tests']} tests, {s['cases']} test cases, deux tests "
               f"{s['two_tests']} ({round(100 * s['two_tests'] / s['requirements'])} %), plusieurs test cases "
               f"{s['multi_cases']} ({round(100 * s['multi_cases'] / s['requirements'])} %)")
+print("test cases par test : " + ", ".join(f"{a}-{b} : {n} ({round(100 * n / len(CASE_SIZES))} %)"
+                                           for (a, b, _), n in zip(CASE_COUNTS, CASE_SPREAD)))
 print(f"fiches partielles : {len(partial_rows)}, complètes : {len(complete_rows)}, TEST MANQUANT : {len(missing_tests)}")
