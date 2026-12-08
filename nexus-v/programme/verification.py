@@ -28,10 +28,10 @@ import time
 from typing import Any
 
 import openpyxl
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import PatternFill
 
 from configuration import fold, plural, uses_moc
-from requirements_db import effective_validation
+from requirements_db import effective_validation, write_sheet
 
 SOURCE_NAME = "Exigences"
 STAGE_PLAN, STAGE_STDHL, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Fiches d'Essai"
@@ -599,19 +599,6 @@ class Verification:
         if (active := workbook.active) is not None:   # la feuille vide du classeur neuf
             workbook.remove(active)
 
-        # Une feuille du rapport : ligne d'en-tête en gras et figée, chaque colonne aussi large que sa plus longue
-        # valeur (de 12 à 60).
-        def sheet(title, rows):
-            ws = workbook.create_sheet(title)
-            for row in rows:
-                ws.append(row)
-            for cell in ws[1]:
-                cell.font = Font(bold=True)
-            ws.freeze_panes = "A2"
-            for col, column in enumerate(ws.columns):
-                ws.column_dimensions[column[0].column_letter].width = min(
-                    60, max(12, *(len(str(row[col] if row[col] is not None else "")) + 2 for row in rows)))
-
         labels = result["status_labels"]
         moc = uses_moc(self.config)   # sans MOC utilisé, pas de colonne MOC
         # Avec le plan d'acceptation dans le processus : le plan de chaque exigence et ses lignes (plan_exi).
@@ -620,7 +607,7 @@ class Verification:
         for t in self.plans.traces() if use_plan else []:
             in_plan.setdefault(t["requirement"], []).append(
                 f"{t['name']} ({t['places']})" + (" — à recharger" if t["stale"] else ""))
-        sheet("Traçabilité", [
+        write_sheet(workbook, "Traçabilité", [
             ["Exigence", "Titre", "Tome", "Releases", "IADT", *(["MOC"] if moc else []), "Délégation",
              *result["names"], "Perdue à l'étape", "Résultat des tests", "Résultat par plateforme",
              *(["Plan d'acceptation (lignes)"] if use_plan else []),

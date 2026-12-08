@@ -39,11 +39,14 @@ Pour la page, les exigences sont données par tome (to_dict) :
 import io
 import json
 import re
+import time
 
 import openpyxl
+from openpyxl.styles import Font, PatternFill
 from typing import Any, Optional
 
 from configuration import DEFAULT_CONFIG, fold, headers_in_use, match_header, plural, uses_moc
+from plans_db import natural_key
 
 MODES = ("replace", "complement")
 
@@ -62,6 +65,39 @@ def effective_validation(r):
     if r.get("validation") == "to_qualify" and r.get("facts"):
         return "out_of_scope"
     return r.get("validation")
+def write_sheet(workbook, title, rows):
+    """Ajoute au classeur une feuille de rapport : ligne d'en-tête en gras et figée, chaque colonne aussi large que sa
+    plus longue valeur (de 12 à 60). Renvoie la feuille."""
+    ws = workbook.create_sheet(title)
+    for row in rows:
+        ws.append(row)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    ws.freeze_panes = "A2"
+    for col, column in enumerate(ws.columns):
+        ws.column_dimensions[column[0].column_letter].width = min(
+            60, max(12, *(len(str(row[col] if row[col] is not None else "")) + 2 for row in rows)))
+    return ws
+
+
+def sheet_title(name, taken):
+    """Nom de feuille Excel tiré de `name` : sans les caractères interdits ([ ] : * ? / et la barre oblique inverse),
+    31 caractères au plus, distinct (sans tenir compte de la casse) des noms de `taken`, auquel il est ajouté."""
+    base = re.sub(r"[\[\]:*?/\\]", "_", name).strip("'") or "Feuille"
+    title, n = base[:31], 2
+    while title.casefold() in taken:
+        suffix = f" ({n})"
+        title, n = base[:31 - len(suffix)] + suffix, n + 1
+    taken.add(title.casefold())
+    return title
+
+
+NO_DELEGATION = "Sans délégation"   # feuille de l'export par plateforme des exigences sans délégation
+# Lignes de l'export par plateforme : (fond, texte) des exigences hors scope (orange clair) et qualifiées (vert
+# clair), les couleurs des lignes de la page Exigences par tome (--row-scope-bg, --row-qualified-bg).
+EXPORT_ROW_COLOURS = {"out_of_scope": ("FDEBD6", "B42318"), "qualified": ("DDF3E4", "1D7A46")}
+
+
 # Référence d'une exigence : (champ, table, colonne de la valeur).
 REFERENCE = (("iadt", "list_iadt", "code"), ("moc", "list_moc", "code"), ("delegation", "list_plateformes", "name"))
 
@@ -284,6 +320,42 @@ class RequirementsDatabase:
         return self._shares(rows, group, lambda r: ended.get(effective_validation(r)) or r["iadt"],
                             {**(colors or {}), qualified: qualified_color, out: out_color},
                             order=[qualified] + codes + [out])
+
+    def export_by_platform(self, facts=None, config=None):
+        """(nom de fichier, octets) de l'export Excel des exigences par plateforme : une feuille par plateforme de
+        délégation, dans l'ordre alphabétique (fct2 avant fct10), plus une feuille « Sans délégation » s'il y en a ;
+        dans chaque feuille, les exigences non supprimées, par tome puis par numéro, les lignes hors scope en orange
+        clair et les qualifiées en vert clair, comme dans la page. `facts` : {numéro d'exigence : [numéros de faits
+        techniques]}. ValueError quand il n'y a aucune exigence."""
+        rows = [r for r in self._requirements() if not r["deleted"]]
+        if not rows:
+            raise ValueError("aucune exigence à exporter")
+        moc = uses_moc(config)   # sans MOC utilisé, pas de colonne MOC
+        by_platform = {}
+        for r in sorted(rows, key=lambda r: (natural_key(r["tome"]), natural_key(r["id"]))):
+            by_platform.setdefault(r["delegation"], []).append(r)
+        workbook = openpyxl.Workbook()
+        if (active := workbook.active) is not None:   # la feuille vide du classeur neuf
+            workbook.remove(active)
+        taken = set()
+        for platform in sorted(by_platform, key=lambda p: (not p, natural_key(p))):
+            ws = write_sheet(workbook, sheet_title(platform or NO_DELEGATION, taken), [
+                ["Exigence", "Titre", "Tome", "IADT", *(["MOC"] if moc else []), "Délégation", "Validation",
+                 "Faits techniques"],
+                *([r["id"], r["title"], r["tome"], r["iadt"], *([r["moc"]] if moc else []), r["delegation"],
+                   # La validation qui compte : hors scope tant qu'un fait technique est associé.
+                   VALIDATION_STATES.get(effective_validation(r), r["validation"] or ""),
+                   ", ".join((facts or {}).get(r["id"], []))] for r in by_platform[platform])])
+            ws.auto_filter.ref = ws.dimensions
+            for line, r in enumerate(by_platform[platform], 2):
+                colours = EXPORT_ROW_COLOURS.get(effective_validation(r))
+                if colours:
+                    fill, font = PatternFill("solid", fgColor=colours[0]), Font(color=colours[1])
+                    for cell in ws[line]:
+                        cell.fill, cell.font = fill, font
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        return f"NEXUS-V_exigences_par_plateforme_{time.strftime('%Y-%m-%d')}.xlsx", buffer.getvalue()
 
     def requirements(self, tomes=None) -> list[dict[str, Any]]:
         """Exigences des tomes donnés (tous par défaut), chacune avec sa clé « tome »."""

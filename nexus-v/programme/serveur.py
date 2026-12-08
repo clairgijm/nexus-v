@@ -35,7 +35,7 @@ try:
     from file_database import FileDatabase
     import journal
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
-    from plans_db import PlansDatabase
+    from plans_db import PlansDatabase, natural_key
     from regles import plans_rules_html, requirements_rules_html, stdhl_rules_html
     from requirements_db import VALIDATION_STATES, RequirementsDatabase
     from stdhl_db import StdhlDatabase
@@ -278,6 +278,21 @@ class Handler(SimpleHTTPRequestHandler):
                                                                     colors.get("iadt"), "delegation", *ended),
                             "tome_iadt_shares": requirements.iadt_shares(list(configuration.get("iadt")),
                                                                          colors.get("iadt"), "tome", *ended)})
+            return
+        elif path == "/api/requirements/export":
+            # Export Excel des exigences, une feuille par plateforme de délégation, avec leurs faits techniques.
+            known = faits.to_dict()
+            number = {f["id"]: f["number"] for f in known["faits"]}
+            facts = {req: sorted((number[i] for i in ids if i in number), key=natural_key)
+                     for req, ids in known["by_requirement"].items()}
+            try:
+                name, content = requirements.export_by_platform(facts, configuration)
+            except ValueError as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                return
+            journal.info("EXPORT", f"exigences par plateforme exportées : {name}")
+            self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           file_name=name)
             return
         elif path == "/api/requirements/trace":
             # Traçabilité d'une exigence (?id=numéro) : exigence, STDHL, test cases des fiches, et ses faits techniques.

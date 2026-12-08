@@ -492,6 +492,8 @@
   #req-search { flex: 1 1 320px; max-width: 480px; min-width: 220px; width: auto; padding: 6px 8px; }
   #req-state { flex: 0 0 auto; width: auto; }
   #req-filters button, #req-filter-count { white-space: nowrap; }
+  /* Export Excel des exigences par plateforme : à droite de la barre de filtre. */
+  #req-filters #req-export { margin-left: auto; }
   #plan-filters { flex-wrap: wrap; }
   /* Recherche des pages STDHL et Fiches d'essai. */
   .search-bar { flex-wrap: wrap; }
@@ -726,6 +728,7 @@
         </select>
         <button class="small" id="req-filter-clear" hidden>Effacer le filtre</button>
         <span class="hint" id="req-filter-count"></span>
+        <button class="small" id="req-export" title="Toutes les exigences non supprimées, tous tomes confondus : une feuille par plateforme de délégation, dans l'ordre alphabétique">Exporter par plateforme (Excel)</button>
       </div>
       <div class="tome-toolbar" id="tome-toolbar" hidden>
         <button class="small" id="req-add">Ajouter une exigence</button>
@@ -3760,6 +3763,8 @@ for (const item of document.querySelectorAll(".nav-item")) {
 $("#search").addEventListener("input", () => state.result && showResults());
 $("#lost-filter").addEventListener("change", e => { state.lostStage = e.target.value; if (state.result) showResults(); });
 $("#export").addEventListener("click", exportReport);
+// Le serveur écrit le classeur des exigences, une feuille par plateforme ; le navigateur l'enregistre.
+$("#req-export").addEventListener("click", () => location.assign("api/requirements/export"));
 const $storeWarning = $("#store-warning");
 $("#backup-sql").addEventListener("click", () => location.assign("api/backup"));
 
