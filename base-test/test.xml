@@ -1,0 +1,621 @@
+<Project name="PROJET FICTIF" path="C:\Projet\IVV\">
+    <Configuration>
+        <Settings>
+            <TSRCreationGenerateTraceabilityContentEnable><![CDATA[true]]></TSRCreationGenerateTraceabilityContentEnable>
+            <TSRCreationSTDEnable><![CDATA[false]]></TSRCreationSTDEnable>
+            <TSREditionOverwriteTraceabilityEnable><![CDATA[false]]></TSREditionOverwriteTraceabilityEnable>
+            <TSREditionOverwriteSTDEnable><![CDATA[false]]></TSREditionOverwriteSTDEnable>
+            <CampaignCreationSTDSTREnable><![CDATA[true]]></CampaignCreationSTDSTREnable>
+            <ReloadTraceabilityForDocGen><![CDATA[PARTIAL]]></ReloadTraceabilityForDocGen>
+            <TestSpecificationsPrefixBase><![CDATA[TEST]]></TestSpecificationsPrefixBase>
+            <TestSpecificationsPrefixCounter><![CDATA[8]]></TestSpecificationsPrefixCounter>
+            <TestSpecificationsPrefixNumberOfDigits><![CDATA[3]]></TestSpecificationsPrefixNumberOfDigits>
+            <ActivateComparison><![CDATA[false]]></ActivateComparison>
+            <CompareToItSelf><![CDATA[true]]></CompareToItSelf>
+            <TraceabilityProjectEnvironment/>
+            <TraceabilityProjectName/>
+            <ReloadTraceabilityForCMG><![CDATA[PARTIAL]]></ReloadTraceabilityForCMG>
+            <CollectDataRequirements><![CDATA[true]]></CollectDataRequirements>
+            <CollectDataResults><![CDATA[true]]></CollectDataResults>
+            <CollectDataForCMG><![CDATA[true]]></CollectDataForCMG>
+            <GenerateMatrixForCMG><![CDATA[true]]></GenerateMatrixForCMG>
+            <OpenCMG><![CDATA[true]]></OpenCMG>
+            <UpdateRequirementProgressForCMG><![CDATA[true]]></UpdateRequirementProgressForCMG>
+            <DoorsViewForCMG><![CDATA[ORCH_IVVMngt_CMG_Interface]]></DoorsViewForCMG>
+            <DoorsViewForDocGen><![CDATA[ORCH_IVVMngt_Interface]]></DoorsViewForDocGen>
+            <DoorsViewForTraceabilityProject><![CDATA[ORCH_IVVMngt_Interface]]></DoorsViewForTraceabilityProject>
+        </Settings>
+        <Templates>
+            <Campaign_Dashboard_File><![CDATA[C:\Projet\IVV\Templates\TCD.xlsm]]></Campaign_Dashboard_File>
+            <Configuration_Folder><![CDATA[C:\Projet\IVV\Conf]]></Configuration_Folder>
+            <Metrics_File><![CDATA[C:\Projet\IVV\Templates\Metrics.xlsm]]></Metrics_File>
+            <Requirement_Traceability_For_Publication/>
+            <TestSuite_Folder><![CDATA[C:\Projet\IVV\Templates\TestSuite]]></TestSuite_Folder>
+            <Traceability_Project_Folder><![CDATA[C:\Projet\IVV\Templates\Traceability]]></Traceability_Project_Folder>
+            <TSR_Dashboard_File><![CDATA[C:\Projet\IVV\Templates\TSRD.xlsm]]></TSR_Dashboard_File>
+            <Version_Control_File><![CDATA[C:\Projet\IVV\Templates\.gitignore]]></Version_Control_File>
+            <CMG_File><![CDATA[C:\Projet\IVV\Templates\CMG.xlsm]]></CMG_File>
+        </Templates>
+        <RequirementsSources>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0001]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 1]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0002]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 2]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0003]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 3]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0004]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 4]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0005]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 5]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0006]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 6]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0007]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 7]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0008]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 8]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0009]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 9]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0010]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 10]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0011]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 11]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0012]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 12]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0013]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 13]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0014]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 14]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0015]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 15]]></Label>
+            </RequirementsSource>
+            <RequirementsSource>
+                <Uri><![CDATA[orchestra://Doors/PROJET%20FICTIF/Module/0016]]></Uri>
+                <Label><![CDATA[PROJET FICTIF - SSS - Tome 16]]></Label>
+            </RequirementsSource>
+        </RequirementsSources>
+        <RequirementsViewName><![CDATA[ORCH_IVVMngt_Interface]]></RequirementsViewName>
+        <TestSpecificationsViewName><![CDATA[ORCH_IVVMngt_Interface]]></TestSpecificationsViewName>
+        <CampaignIdentifiers>
+            <CampaignIdentifier name="Campagne de tests fictive" objective=""/>
+        </CampaignIdentifiers>
+        <ChangesRequestsSource>
+            <Uri><![CDATA[orchestra://Jira/PRJ/Query/1]]></Uri>
+            <Label><![CDATA[Projet fictif]]></Label>
+        </ChangesRequestsSource>
+    </Configuration>
+    <Tcr>
+        <Campaign name="Roadmap A">
+            <TestSuites>
+                <TestSuite name="ESSAI_ANO_004">
+                    <Properties>
+                        <Property name="Title">Test anonyme 4</Property>
+                        <Property name="DefinitionVersion">1</Property>
+                        <Property name="VersionUnderTest">v1.0</Property>
+                        <Property name="Objectives">Vérifier les exigences associées au test anonyme 4</Property>
+                        <Property name="RunDate">2026-09-22</Property>
+                        <Property name="ApproximativeRunDuration">0:05:47</Property>
+                        <Property name="Writer">Rédacteur fictif</Property>
+                        <Property name="ManualOrAuto">MANUAL</Property>
+                        <Property name="Notes"/>
+                        <Property name="Method">T</Property>
+                        <Property name="IsRegression">true</Property>
+                        <Property name="WritingStatus">WRITTEN_NOT_REVIEWED</Property>
+                        <Property name="VerifiedRequirements">SSS_FCT9_REQ_109,
+SSS_FCT3_REQ_145,
+SSS_FCT4_REQ_098,
+SSS_FCT7_REQ_004,
+SSS_FCT3_REQ_008,
+SSS_FCT9_REQ_084,
+SSS_FCT3_REQ_065,
+SSS_FCT3_REQ_090,
+SSS_FCT2_REQ_085,
+SSS_FCT3_REQ_112,
+SSS_FCT5_REQ_029,
+SSS_FCT7_REQ_100,
+SSS_FCT1_REQ_045,
+SSS_FCT3_REQ_127,
+SSS_FCT8_REQ_093,
+SSS_FCT3_REQ_144,
+SSS_FCT8_REQ_056,
+SSS_FCT5_REQ_059,
+SSS_FCT7_REQ_073,
+SSS_FCT2_REQ_035,
+SSS_FCT2_REQ_116,
+SSS_FCT7_REQ_110,
+SSS_FCT6_REQ_112</Property>
+                    </Properties>
+                    <TestCases>
+                        <TestCase uid="1">
+                            <Properties>
+                                <Property name="Title">TEST CASE #1 : Cas de test anonyme 1</Property>
+                                <Property name="RunDate">2026-09-22</Property>
+                                <Property name="RunningStatus">RUN</Property>
+                                <Property name="Description"/>
+                                <Property name="Objectives"/>
+                                <Property name="IsRegression">true</Property>
+                                <Property name="WritingStatus">WRITTEN_NOT_REVIEWED</Property>
+                                <Property name="VerifiedRequirements"/>
+                            </Properties>
+                            <TestSteps>
+                                <TestStep uid="2">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 1</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">CONTEXT</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="3">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 2</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="4">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 3</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT3_REQ_145,SSS_FCT9_REQ_109</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 3</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="5">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 4</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="6">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 5</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT4_REQ_098</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 5</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="7">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 6</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="8">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 7</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT3_REQ_144,SSS_FCT5_REQ_059</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 7</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="9">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 8</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="10">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 9</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 9</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="11">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 10</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 10</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                            </TestSteps>
+                        </TestCase>
+                        <TestCase uid="12">
+                            <Properties>
+                                <Property name="Title">TEST CASE #2 : Cas de test anonyme 2</Property>
+                                <Property name="RunDate">2026-09-22</Property>
+                                <Property name="RunningStatus">RUN</Property>
+                                <Property name="Description"/>
+                                <Property name="Objectives"/>
+                                <Property name="IsRegression">true</Property>
+                                <Property name="WritingStatus">WRITTEN_NOT_REVIEWED</Property>
+                                <Property name="VerifiedRequirements"/>
+                            </Properties>
+                            <TestSteps>
+                                <TestStep uid="13">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 1</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="14">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 2</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 2</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="15">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 3</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="16">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 4</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT3_REQ_008</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 4</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="17">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 5</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT7_REQ_004</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 5</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="18">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 6</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="19">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 7</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 7</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="20">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 8</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 8</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="21">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 9</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 9</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="22">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 10</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 10</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="23">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 11</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="24">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 12</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT7_REQ_110</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 12</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="25">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 13</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT6_REQ_112</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 13</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                            </TestSteps>
+                        </TestCase>
+                        <TestCase uid="26">
+                            <Properties>
+                                <Property name="Title">TEST CASE #3 : Cas de test anonyme 3</Property>
+                                <Property name="RunDate">2026-09-22</Property>
+                                <Property name="RunningStatus">RUN</Property>
+                                <Property name="Description"/>
+                                <Property name="Objectives"/>
+                                <Property name="IsRegression">true</Property>
+                                <Property name="WritingStatus">WRITTEN_NOT_REVIEWED</Property>
+                                <Property name="VerifiedRequirements"/>
+                            </Properties>
+                            <TestSteps>
+                                <TestStep uid="27">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 1</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="28">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 2</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT8_REQ_093,SSS_FCT9_REQ_084,SSS_FCT8_REQ_056</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 2</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="29">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 3</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT3_REQ_090</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 3</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="30">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 4</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="31">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 5</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT3_REQ_127,SSS_FCT8_REQ_056</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 5</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="32">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 6</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="33">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 7</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT2_REQ_035</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 7</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult">Commentaire anonyme</Property>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="34">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 8</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="35">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 9</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT2_REQ_116</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 9</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="36">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 10</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="37">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 11</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT1_REQ_045</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 11</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult">Commentaire anonyme</Property>
+                                        <Property name="RunResult">FAILED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="38">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 12</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="StepType">PHASE</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="39">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 13</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT3_REQ_065,SSS_FCT8_REQ_056,SSS_FCT7_REQ_073</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 13</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="40">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 14</Property>
+                                        <Property name="VerifiedRequirements"/>
+                                        <Property name="ExpectedResult">Résultat attendu 14</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="41">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 15</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT9_REQ_084</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 15</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="42">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 16</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT3_REQ_112,SSS_FCT2_REQ_085</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 16</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="43">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 17</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT5_REQ_029</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 17</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                                <TestStep uid="44">
+                                    <Properties>
+                                        <Property name="Description">Action anonyme 18</Property>
+                                        <Property name="VerifiedRequirements">SSS_FCT7_REQ_100</Property>
+                                        <Property name="ExpectedResult">Résultat attendu 18</Property>
+                                        <Property name="RunDate">2026-09-22</Property>
+                                        <Property name="AssociatedDefects"/>
+                                        <Property name="CommentOnResult"/>
+                                        <Property name="RunResult">PASSED</Property>
+                                        <Property name="StepType">NORMAL</Property>
+                                    </Properties>
+                                </TestStep>
+                            </TestSteps>
+                        </TestCase>
+                    </TestCases>
+                </TestSuite>
+            </TestSuites>
+        </Campaign>
+    </Tcr>
+</Project>
