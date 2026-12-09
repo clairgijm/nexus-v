@@ -13,6 +13,8 @@
     "show_moc_chart": false,
     "qualified_color": "#a8e281",
     "out_of_scope_color": "#2f3540",
+    "show_qualified": false,
+    "show_out_of_scope": false,
     "storage_dir": "."
   },
   "requirements": {
@@ -78,10 +80,10 @@
     "folder": "fiches",
     "test_tag": "TestSuite",
     "test_case_tag": "TestCase",
-    "skip_non_delegated_req": true,
     "step_tag": "TestStep",
     "title_property": "Title",
     "requirement_property": "VerifiedRequirements",
-    "result_property": "RunResult"
+    "result_property": "RunResult",
+    "skip_non_delegated_req": true
   }
 }

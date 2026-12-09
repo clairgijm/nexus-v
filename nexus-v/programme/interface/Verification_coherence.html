@@ -365,6 +365,9 @@
   #import-tomes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
   /* Rapport de rejet, montré dès qu'un chargement est rejeté. */
   #reject-dialog { width: min(1100px, 94vw); }
+  /* Onglet Couverture : le choix de la plateforme dans le titre. */
+  .coverage-head { display: flex; align-items: center; gap: 12px; }
+  .coverage-head select { font: inherit; font-weight: normal; flex: none; width: auto; min-width: 180px; }
   #reject-frame { width: 100%; height: 70vh; border: 1px solid var(--border); border-radius: 8px; background: #fff;
                   margin: 8px 0 12px; }
   /* Journal des actions : une ligne par entrée, le message sur plusieurs lignes au besoin. */
@@ -844,6 +847,7 @@
         <button class="subtab" role="tab" aria-selected="false" data-stats-tab="platform">Plateformes</button>
         <button class="subtab" role="tab" aria-selected="false" data-stats-tab="fiches">Fiches</button>
         <button class="subtab" role="tab" aria-selected="false" data-stats-tab="results">Résultats</button>
+        <button class="subtab" role="tab" aria-selected="false" data-stats-tab="coverage">Couverture</button>
       </div>
       </div>
       <div data-stats-panel="tome">
@@ -879,6 +883,11 @@
       <h3>État des tests, par plateforme</h3>
       <p class="hint">Exigences à qualifier déléguées à chaque plateforme, toutes les plateformes : PASSED si tous leurs tests par les fiches de la plateforme sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de la plateforme ne les couvre encore. Un clic sur une part liste ses exigences.</p>
       <div class="deleg" id="result-charts"></div>
+      </div>
+      <div data-stats-panel="coverage" hidden>
+      <h3 class="coverage-head">Couverture des tomes par les tests de la plateforme
+        <select id="coverage-platform" aria-label="Plateforme"></select></h3>
+      <div class="deleg" id="coverage-tomes"></div>
       </div>
     </section>
   </div>
@@ -1024,6 +1033,14 @@
         <div class="cfg-row two colored"><input type="text" value="Hors scope" readonly aria-label="Exigences hors scope">
           <input type="text" value="Exigences hors du scope de la release (en fin de barre)" readonly aria-label="Description">
           <input type="color" data-var="out_of_scope_color" title="Couleur dans les statistiques et les camemberts" aria-label="Couleur des exigences hors scope"></div>
+      </div>
+      <div class="params" style="margin-top: 12px">
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="show_qualified"> Afficher les exigences qualifiées (statistiques et
+          camemberts)</label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="show_out_of_scope"> Afficher les exigences hors scope (statistiques et
+          camemberts)</label>
       </div>
       </div>
 
@@ -1563,12 +1580,27 @@ function showMessage(text) {
 // --------------------------------------------------------------------------
 // Affichage
 // --------------------------------------------------------------------------
+// Parts des exigences qualifiées et hors scope : montrées ou masquées dans tous les affichages (Configuration >
+// Exigences, show_qualified et show_out_of_scope). Renvoie les parts montrées, chacune avec son rang d'origine (at) et
+// son pourcentage recalculé sur les parts montrées.
+const ENDED_LABELS = { show_qualified: "Qualifiée", show_out_of_scope: "Hors scope" };
+function visibleParts(parts) {
+  const hidden = Object.entries(ENDED_LABELS).filter(([name]) => state.config?.[name] === false).map(([, label]) => label);
+  const shown = parts.map((p, at) => ({ ...p, at: p.at ?? at })).filter(p => !hidden.includes(p.label));
+  if (shown.length === parts.length) return shown;
+  const total = shown.reduce((n, p) => n + p.count, 0);
+  return shown.map(p => ({ ...p, percent: total ? Math.round(1000 * p.count / total) / 10 : 0 }));
+}
+
 // Camembert donné par le serveur ; une catégorie garde sa couleur quand un filtre en retire d'autres (emplacements
 // donnés une fois, dans l'ordre d'apparition), et les parts « rien trouvé » sont grises.
 const SERIES = 16;   // couleurs de série des camemberts (--series-1 à --series-16)
-function pieChart({ title, hint, parts }, at) {
+function pieChart({ title, hint, parts: all }, at) {
+  // Qualifiées et hors scope masquées selon la configuration ; une part garde son rang (at) dans le camembert du
+  // serveur, pour la liste de ses exigences.
+  const parts = visibleParts(all);
   // `at` : « liste:index » du camembert dans le résultat, pour la liste des exigences d'une part cliquée.
-  const part = i => at === undefined ? "" : ` data-part="${at}:${i}"`;
+  const part = i => at === undefined ? "" : ` data-part="${at}:${parts[i].at}"`;
   const sum = parts.reduce((n, p) => n + p.count, 0);
   const slots = state.chartSlots[title] ??= {};
   // 16 couleurs de série ; au-delà, elles sont réutilisées.
@@ -1682,11 +1714,14 @@ const testsTitle = (r, status) => status !== "test" ? "" : `title="${escapeHtml(
 // Les exigences d'une part d'un camembert (cliquée sur le camembert ou dans la légende), avec leur état dans la chaîne.
 function showPart(at) {
   const [list, chart, index] = at.split(":");
-  const c = state.result?.[list]?.[Number(chart)], p = c?.parts[Number(index)];
+  const c = state.result?.[list]?.[Number(chart)];
+  // La part telle qu'elle est montrée : son pourcentage sur les parts montrées (qualifiées et hors scope masquables).
+  const p = c && visibleParts(c.parts).find(x => x.at === Number(index));
   if (!p) return;
   const byId = new Map(state.result.rows.map(r => [r.id, r]));
   const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
-  $("#part-title").textContent = `${c.title} — ${p.label}`;
+  // Une barre de l'onglet Couverture porte sa plateforme : le titre la nomme.
+  $("#part-title").textContent = `${c.title}${c.platform ? ` — plateforme ${c.platform}` : ""} — ${p.label}`;
   $("#part-summary").textContent = `${plural(p.count, "exigence")} (${p.percent} %)`;
   // Faits techniques de chaque exigence (une exigence à qualifier qui en a est hors scope) : la colonne n'est montrée
   // que si au moins une exigence de la part en a.
@@ -2466,12 +2501,43 @@ function renderStats() {
   $("#fiches-charts").innerHTML = shareBars(fromCharts("platform_charts"), { segment: p => `data-part="${p.part}"` }) || noFiches;
   $("#result-tomes").innerHTML = shareBars(fromCharts("result_tome_charts"), { segment: p => `data-part="${p.part}"` }) || noFiches;
   $("#result-charts").innerHTML = shareBars(fromCharts("result_charts"), { segment: p => `data-part="${p.part}"` }) || noFiches;
+  renderCoverage();
 }
+
+// Onglet Couverture : les barres par tome de la plateforme choisie (mémorisée dans ce navigateur). Le serveur donne
+// une liste plate, chaque barre avec sa plateforme : le rang de la barre dans la liste sert à lister une part.
+const COVERAGE_PLATFORM_KEY = "nexus-v-coverage-platform";
+function renderCoverage() {
+  const all = state.result?.platform_tome_charts ?? [];
+  const platforms = [...new Set(all.map(c => c.platform))];
+  const $select = $("#coverage-platform");
+  const saved = (() => { try { return localStorage.getItem(COVERAGE_PLATFORM_KEY); } catch { return null; } })();
+  const current = platforms.includes($select.value) ? $select.value : platforms.includes(saved) ? saved : platforms[0] ?? "";
+  $select.innerHTML = platforms.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(
+    state.config?.platform_labels?.[p] ? `${p} (${state.config.platform_labels[p]})` : p)}</option>`).join("");
+  $select.value = current;
+  $select.hidden = !platforms.length;
+  // Les qualifiées et les hors scope sont montrées ou masquées par shareBars (visibleParts).
+  const rows = all.map((c, i) => ({ c, i })).filter(({ c }) => c.platform === current).map(({ c, i }) => ({
+    name: c.title.replace(/^Tome /, ""), total: c.parts.reduce((n, p) => n + p.count, 0),
+    parts: c.parts.map((p, j) => ({ ...p, part: `platform_tome_charts:${i}:${j}` })) }));
+  $("#coverage-tomes").innerHTML = shareBars(rows, { segment: p => `data-part="${p.part}"` })
+    || `<p class="hint">Aucune fiche d'essai chargée.</p>`;
+}
+$("#coverage-platform").addEventListener("change", e => {
+  try { localStorage.setItem(COVERAGE_PLATFORM_KEY, e.target.value); } catch { /* stockage indisponible */ }
+  renderCoverage();
+});
 
 // Barres cumulées d'une vue de la page Statistiques, une ligne par élément [{name, total, parts: [{label, count,
 // percent, color}]}] : nom, barre, total, puis la légende. `row` et `segment` donnent les attributs d'une barre et
 // d'une part (clic), `label` le libellé d'une part dans la légende et l'info-bulle. Vide sans élément.
 function shareBars(rows, { row = () => "", segment = () => "", label = p => p.label } = {}) {
+  // Qualifiées et hors scope masquées selon la configuration : le total et les pourcentages sur les parts montrées.
+  rows = rows.map(s => {
+    const parts = visibleParts(s.parts);
+    return { ...s, parts, total: parts.reduce((n, p) => n + p.count, 0) };
+  }).filter(s => s.total);
   if (!rows.length) return "";
   const pctOf = p => `${Number(p.percent).toFixed(1).replace(".", ",")} %`;
   const colorOf = p => escapeHtml(p.color || "var(--muted)");
@@ -2493,7 +2559,7 @@ $("#tome-share").addEventListener("click", e => {
   document.querySelector('.nav-item[data-tab="requirements"]').click();
   renderTomes();
 });
-// Onglets de la page Statistiques : Tomes, Plateformes ou Fiches ; le dernier ouvert est mémorisé dans ce navigateur.
+// Onglets de la page Statistiques : Tomes, Plateformes, Fiches, Résultats ou Couverture ; le dernier ouvert est mémorisé dans ce navigateur.
 const STATS_TAB_KEY = "nexus-v-stats-tab";
 function showStatsTab(tab) {
   for (const b of document.querySelectorAll("[data-stats-tab]")) {
@@ -2509,7 +2575,7 @@ $("#stats-tabs").addEventListener("click", e => {
 });
 {
   const saved = (() => { try { return localStorage.getItem(STATS_TAB_KEY); } catch { return null; } })();
-  showStatsTab(["platform", "fiches", "results"].includes(saved) ? saved : "tome");
+  showStatsTab(["platform", "fiches", "results", "coverage"].includes(saved) ? saved : "tome");
 }
 
 $("#platform-tomes").addEventListener("click", e => {
@@ -3404,7 +3470,8 @@ const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str",
                       plan_validation_qualified: "str", plan_validation_out_of_scope: "str", process_plan: "bool",
                       process_stdhl: "bool", use_moc: "bool", skip_non_delegated_req: "bool", stdhl2_skip_gaps: "bool",
                       stdhl_skip_unknown: "bool", stdhl_skip_other_platform: "bool",
-                      show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str" };
+                      show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str",
+                      show_qualified: "bool", show_out_of_scope: "bool" };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
 // lit dans les colonnes, et leur libellé, viennent du serveur (fieldsOf) : ces colonnes sont obligatoires (texte

@@ -137,9 +137,12 @@ def test_id(db, name):
 # le nom d'un fichier d'exigences, les fiches Excel des autres plateformes (partie « traceability »), l'option des
 # exigences inconnues, le séparateur de plusieurs plateformes dans la cellule Délégation d'un plan,
 # stdhl2_skip_unknown (nom provisoire, jamais déployé, de stdhl_skip_unknown) et la balise des exigences du format
-# « balises » des fiches d'essai (requirement_tag, remplacée en 1.5 par la propriété requirement_property).
+# « balises » des fiches d'essai (requirement_tag, remplacée en 1.5 par la propriété requirement_property), et les
+# premiers noms des options d'affichage des qualifiées et hors scope (coverage_show_*, remplacés en 1.6 par
+# show_qualified et show_out_of_scope, valables pour tous les affichages). Configuration les retire aussi à la lecture.
 OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req",
-                     "delegation_separator_regex", "stdhl2_skip_unknown", "requirement_tag")
+                     "delegation_separator_regex", "stdhl2_skip_unknown", "requirement_tag",
+                     "coverage_show_qualified", "coverage_show_out_of_scope")
 
 
 def clean_config(folder):
@@ -227,10 +230,58 @@ def migrate_1_4(db, schema, folder):
     return "1.5"
 
 
+# Réglages ajoutés en 1.6 dans la partie « general » de config.json, avec leur valeur à la migration : les parts des
+# exigences qualifiées et hors scope sont montrées dans tous les affichages (statistiques, camemberts).
+SETTINGS_1_6 = {"show_qualified": True, "show_out_of_scope": True}
+
+
+def migrate_1_5(db, schema, folder):
+    """1.5 -> 1.6 : les tables ne changent pas ; deux réglages d'affichage sont écrits dans config.json, cochés :
+    show_qualified et show_out_of_scope (parts des exigences qualifiées et hors scope dans les statistiques et les
+    camemberts). Un réglage déjà présent est laissé tel quel. La version 1.6 apporte aussi l'onglet Couverture des
+    statistiques. La version 1.6 est aussi celle du programme qui vérifie au démarrage que le fichier de
+    schéma est le sien (SCHEMA_VERSION). Renvoie la nouvelle version."""
+    clean_config(folder)
+    path = Path(folder) / CONFIG_NAME
+    if path.is_file():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            part = data.setdefault("general", {})
+            if isinstance(part, dict) and any(name not in part for name in SETTINGS_1_6):
+                for name, value in SETTINGS_1_6.items():
+                    part.setdefault(name, value)
+                # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(tmp, path)
+    return "1.6"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma. Les bases déployées
 # sont en 1.2 : une base plus ancienne est refusée (version inconnue).
-MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3, "1.4": migrate_1_4}
+MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3, "1.4": migrate_1_4, "1.5": migrate_1_5}
+
+# Version de la base attendue par ce programme : celle du nexus-v-schema.sql livré avec lui, à changer avec chaque
+# migration. Le fichier de schéma est rangé avec les données (dossier base), que le déploiement du programme ne remplace
+# pas : un schéma resté d'une version plus ancienne ne déclencherait aucune migration, et le programme travaillerait
+# sur une base et un config.json qu'il ne sait pas lire. Le démarrage est alors refusé (check_schema_version).
+SCHEMA_VERSION = "1.6"
+
+
+def check_schema_version(version, path):
+    """ValueError, avec la marche à suivre, quand le fichier de schéma `path` (de version `version`) n'est pas celui
+    de ce programme (SCHEMA_VERSION)."""
+    if version == SCHEMA_VERSION:
+        return
+    key = lambda v: tuple(int(n) if n.isdigit() else 0 for n in v.split("."))
+    if key(version) < key(SCHEMA_VERSION):
+        raise ValueError(f"{path} est en version {version}, ce programme attend la version {SCHEMA_VERSION}. "
+                         f"Arrêter NEXUS-V, sauvegarder le dossier {Path(path).parent}, y remplacer {SCHEMA_NAME} par "
+                         f"celui livré avec le programme, puis redémarrer : la base et config.json sont migrés au "
+                         f"démarrage.")
+    raise ValueError(f"{path} est en version {version}, plus récente que celle de ce programme ({SCHEMA_VERSION}) : "
+                     f"déployer le programme livré avec ce fichier de schéma.")
 
 
 class NexusDatabase:
@@ -239,11 +290,12 @@ class NexusDatabase:
 
     def __init__(self, path):
         """path : le fichier de la base (nexus-v.db), créé s'il manque ; ses tables sont définies par
-        nexus-v-schema.sql dans le même dossier. ValueError quand ce fichier manque ou que la base est d'une autre
-        version."""
+        nexus-v-schema.sql dans le même dossier. ValueError quand ce fichier manque, n'est pas de la version de
+        ce programme (SCHEMA_VERSION), ou que la base est d'une autre version."""
         self.path = Path(path)
         self.release = ""   # la release de la base, fixée par Configuration (general.release)
         self.version, self.tables, schema = read_schema(self.path.parent / SCHEMA_NAME)
+        check_schema_version(self.version, self.path.parent / SCHEMA_NAME)   # avant de toucher la base
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self._depth = 0           # imbrication de transaction() : seule la plus extérieure valide

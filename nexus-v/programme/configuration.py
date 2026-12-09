@@ -27,6 +27,8 @@ Variables :
   chart_max_parts_platforms       la même chose pour les camemberts à une part par plateforme
   qualified_color,                couleurs (#rrggbb) des exigences qualifiées et hors scope dans les statistiques et
   out_of_scope_color              les camemberts (réglées dans Configuration > Exigences)
+  show_qualified,                 parts des exigences qualifiées et hors scope montrées dans tous les affichages
+  show_out_of_scope               (statistiques, camemberts ; réglées dans Configuration > Exigences)
   show_moc_chart                  camembert « Exigences par MOC » montré sur la page d'accueil (réglé dans
                                   Configuration > MOC)
   requirement_regex               forme d'un numéro d'exigence
@@ -99,6 +101,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Optional
 
+from nexus_db import OBSOLETE_SETTINGS
+
 DEFAULT_CONFIG = {
     "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à l'essai",
     "server_port": 8000,
@@ -109,6 +113,10 @@ DEFAULT_CONFIG = {
     # réglées dans Configuration > Exigences (deux lignes fixes, pas des codes IADT).
     "qualified_color": "#8fd4a4",
     "out_of_scope_color": "#2f3540",
+    # Parts des exigences qualifiées et hors scope montrées dans tous les affichages : statistiques et camemberts
+    # (Configuration > Exigences).
+    "show_qualified": True,
+    "show_out_of_scope": True,
     "show_moc_chart": True,   # camembert « Exigences par MOC » montré sur la page d'accueil
     # Deux formes, regroupées pour que \b borne les deux : SSS_[T<n°>_]<fonctionnalités>_REQ_<n°> (la partie T<n°>_
     # facultative), et HQ1/2_WF_<n°>[_REQ_<n°>] (la barre oblique fait partie du nom).
@@ -207,6 +215,7 @@ SECTIONS = {
                                "slogan", "server_port",
                                "open_browser", "chart_max_parts", "chart_max_parts_platforms", "show_moc_chart",
                                "qualified_color", "out_of_scope_color",
+                               "show_qualified", "show_out_of_scope",
                                "storage_dir")},
     "requirements": {"folder": "requirements_folder",
                      **{n: n for n in ("requirement_regex", "release_separator_regex",
@@ -392,10 +401,16 @@ class Configuration:
                 # Le fichier est lu partie par partie ; dans une partie, un nom peut être court (« folder ») et
                 # correspond à sa variable (« requirements_folder »). Chaque valeur est validée : une erreur faite à la
                 # main est signalée au démarrage.
+                # Un réglage obsolète (OBSOLETE_SETTINGS) est laissé de côté : le fichier est réécrit sans lui.
                 for name, value in data.items():
-                    if name in SECTIONS:
+                    if name in OBSOLETE_SETTINGS:
+                        changed = True
+                    elif name in SECTIONS:
                         for key, v in value.items():
                             var = SECTIONS[name].get(key, key)
+                            if var in OBSOLETE_SETTINGS or key in OBSOLETE_SETTINGS:
+                                changed = True
+                                continue
                             self._values[var] = self._check(var, v)
                     else:
                         self._values[name] = self._check(name, value)

@@ -60,7 +60,10 @@ COVERED = "Couvert"
 # NOT RUN : un test non exécuté, ou (couverture par les fiches) une exigence qu'aucune fiche de sa plateforme ne couvre
 # encore ; en gris, le rouge est réservé aux tests FAILED.
 PASSED, FAILED, NOT_RUN = "PASSED", "FAILED", "NOT RUN"
-NEUTRAL = (NO_PLAN, NOT_RUN)   # parts « rien trouvé » des camemberts
+# Couverture d'une plateforme par tome (page Statistiques, onglet Couverture) : une exigence qu'aucune fiche de la
+# plateforme ne couvre encore, à distinguer de NOT RUN (couverte, aucun test exécuté).
+NOT_COVERED = "Non couverte"
+NEUTRAL = (NO_PLAN, NOT_RUN, NOT_COVERED)   # parts « rien trouvé » des camemberts
 # Parts des exigences qualifiées ou hors scope (champ validation) dans les statistiques et les camemberts : la
 # qualifiée en début de barre, la hors scope en fin ; leurs couleurs sont réglées dans Configuration > Exigences
 # (qualified_color, out_of_scope_color), voir Verification._reserved_color.
@@ -68,7 +71,7 @@ ENDED_QUALIFIED, ENDED_OUT = "Qualifiée", "Hors scope"
 ENDED_PARTS = {"qualified": ENDED_QUALIFIED, "out_of_scope": ENDED_OUT}
 RESERVED = {NO_PLAN: "var(--not-covered)", COVERED: COVERED_COLOR,
             PASSED: "var(--ok)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)",
-            ENDED_QUALIFIED: "", ENDED_OUT: ""}
+            NOT_COVERED: "var(--state-fiches)", ENDED_QUALIFIED: "", ENDED_OUT: ""}
 REPORT_COLOURS = {OK: "C6EFCE", MISSING: "FFC7CE", STALE: "FFC7CE", NO_DOC: "FFEB9C", TEST_MISSING: "FFC7CE"}   # cellules de statut du rapport
 RESULT_COLOURS = {PASSED: "C6EFCE", FAILED: "FFC7CE"}   # résultat des tests dans le rapport (NOT RUN sans couleur)
 
@@ -157,7 +160,8 @@ class Verification:
                 "charts": self._charts(rows, plans, fiches), "tome_charts": self._tome_charts(rows, fiches),
                 "platform_charts": self._platform_charts(rows, fiches),
                 "result_charts": self._result_charts(rows, fiches),
-                "result_tome_charts": self._result_tome_charts(rows, fiches)}
+                "result_tome_charts": self._result_tome_charts(rows, fiches),
+                "platform_tome_charts": self._platform_tome_charts(rows, fiches)}
 
     def trace(self, req_id) -> dict[str, Any]:
         """La traçabilité d'une exigence, pour le schéma de la page : l'exigence et ses statuts (les mêmes que la
@@ -497,6 +501,37 @@ class Verification:
                 # Toujours dans le même ordre : les barres des tomes se comparent.
                 chart["parts"].sort(key=lambda part: order.index(part["label"]))
                 charts.append(chart)
+        return charts
+
+    def _platform_tome_charts(self, rows, fiches):
+        """Une barre par plateforme et par tome (page Statistiques, onglet Couverture, une plateforme choisie) : les
+        exigences du tome déléguées à la plateforme ; d'abord les qualifiées, puis celles à qualifier selon les tests des
+        fiches de la plateforme, PASSED, FAILED, NOT RUN (couverte, aucun test exécuté), non couverte (aucune fiche de
+        la plateforme ne la couvre encore) ; enfin les hors scope. Une liste plate, chaque barre avec sa plateforme
+        (« platform ») : la page garde son rang pour lister les exigences d'une part."""
+        if not fiches:
+            return []
+        known = list(self.config.get("platforms"))
+        platforms = known + sorted({p for r in rows for p in r["delegated_to"]} - set(known), key=by_name)
+        tomes = list(self.config.get("tomes"))
+        tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
+        order = (ENDED_QUALIFIED, PASSED, FAILED, NOT_RUN, NOT_COVERED, ENDED_OUT)
+        charts = []
+        for platform in platforms:
+            state = lambda r: (r.get("results_by") or {}).get(platform, NOT_COVERED)
+            for tome in tomes:
+                own = [r for r in rows if r["tome"] == tome and platform in r["delegated_to"]]
+                if not own:
+                    continue
+                expected = [r for r in own if r["covered_by"] is not None]   # à qualifier
+                chart = self._chart(
+                    f"Tome {tome}", f"Exigences du tome {tome} déléguées à {platform} : état de leurs tests par les "
+                                    f"fiches de {platform}, puis les qualifiées et les hors scope.",
+                    [(label, [r for r in expected if state(r) == label])
+                     for label in (PASSED, FAILED, NOT_RUN, NOT_COVERED)] + self._ended_parts(own))
+                # Toujours dans le même ordre : les barres des tomes se comparent.
+                chart["parts"].sort(key=lambda part: order.index(part["label"]))
+                charts.append({**chart, "platform": platform})
         return charts
 
     def _result_charts(self, rows, fiches):

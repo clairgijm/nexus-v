@@ -473,7 +473,7 @@ def fiches_rules_html(config) -> str:
 </ul>
 
 <h2>La lecture du fichier</h2>
-<ul>quelle
+<ul>
 <li><strong>Les tests</strong> : chaque balise {code(get("test_tag"))} est un test, nommé par son attribut
   {code("name")}, sinon par sa propriété {code(get("title_property"))}.</li>
 <li><strong>Les test cases</strong> : chaque balise {code(get("test_case_tag"))} d'un test est un test case, nommé par
