@@ -439,7 +439,8 @@ class Verification:
                 for part in chart["parts"]:   # la part couverte en vert (couleur réservée), NOT RUN en gris
                     if part["label"] != NOT_RUN:
                         part["color"] = COVERED_COLOR
-                charts.append(chart)
+                # Sa plateforme : la liste d'une part montre le résultat des tests de cette plateforme.
+                charts.append({**chart, "platform": platform})
         return charts
 
     def _tome_charts(self, rows, fiches):
@@ -558,7 +559,8 @@ class Verification:
                  (NOT_RUN, [r for r in delegated if state(r) not in (PASSED, FAILED)])])
             # Toujours dans l'ordre PASSED, FAILED, NOT RUN : les barres des plateformes se comparent.
             chart["parts"].sort(key=lambda part: order.index(part["label"]))
-            charts.append(chart)
+            # Sa plateforme : la liste d'une part montre le résultat des tests de cette plateforme.
+            charts.append({**chart, "platform": platform})
         return charts
 
     def _charts(self, rows, plans, fiches):

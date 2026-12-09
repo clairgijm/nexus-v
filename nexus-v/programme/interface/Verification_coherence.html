@@ -1688,9 +1688,7 @@ function showResults() {
         <td>${escapeHtml(r.delegation)}</td>
         ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
         <td class="lost">${escapeHtml(r.lost_at)}</td>
-        <td>${r.fiche_result ? `<span class="tag ${r.fiche_result.toLowerCase().replace("_", "-")}"
-          title="${escapeHtml(Object.entries(r.results_by ?? {}).map(([p, v]) => `${p} : ${v.replace("_", " ")}`).join(", "))}">${
-          r.fiche_result.replace("_", " ")}</span>` : ""}</td></tr>`).join("") ||
+        <td>${resultTag(r)}</td></tr>`).join("") ||
       `<tr><td colspan="${names.length + 5}" class="empty">Aucune exigence en défaut.</td></tr>`}</tbody>`;
 }
 
@@ -1711,6 +1709,17 @@ const testsTitle = (r, status) => status !== "test" ? "" : `title="${escapeHtml(
   `Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — manquants dans les fiches : ${r.tests_absent.join(", ")}`
   + (r.tests_found.length ? ` — trouvés : ${r.tests_found.join(", ")}` : ""))}"`;
 
+// Résultat des tests d'une exigence, en étiquette (PASSED vert, FAILED rouge, NOT RUN gris) : celui de toutes les
+// plateformes qui la couvrent (FAILED dès qu'un test a échoué), le détail par plateforme au survol ; avec `platform`,
+// celui des seules fiches de cette plateforme. Vide sans fiche qui la couvre.
+function resultTag(r, platform) {
+  const value = platform ? r.results_by?.[platform] : r.fiche_result;
+  if (!value) return "";
+  const detail = platform ? `${platform} : ${value}`
+    : Object.entries(r.results_by ?? {}).map(([p, v]) => `${p} : ${v}`).join(", ");
+  return `<span class="tag ${value.toLowerCase().replace(/[ _]/g, "-")}" title="${escapeHtml(detail)}">${escapeHtml(value.replace("_", " "))}</span>`;
+}
+
 // Les exigences d'une part d'un camembert (cliquée sur le camembert ou dans la légende), avec leur état dans la chaîne.
 function showPart(at) {
   const [list, chart, index] = at.split(":");
@@ -1720,8 +1729,10 @@ function showPart(at) {
   if (!p) return;
   const byId = new Map(state.result.rows.map(r => [r.id, r]));
   const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
-  // Une barre de l'onglet Couverture porte sa plateforme : le titre la nomme.
-  $("#part-title").textContent = `${c.title}${c.platform ? ` — plateforme ${c.platform}` : ""} — ${p.label}`;
+  // Une barre ou un camembert d'une plateforme la porte : le titre la nomme (s'il ne le fait pas déjà), et la colonne
+  // du résultat des tests ne donne que celui de cette plateforme.
+  const named = c.platform && c.title !== `Plateforme ${c.platform}`;
+  $("#part-title").textContent = `${c.title}${named ? ` — plateforme ${c.platform}` : ""} — ${p.label}`;
   $("#part-summary").textContent = `${plural(p.count, "exigence")} (${p.percent} %)`;
   // Faits techniques de chaque exigence (une exigence à qualifier qui en a est hors scope) : la colonne n'est montrée
   // que si au moins une exigence de la part en a.
@@ -1731,13 +1742,15 @@ function showPart(at) {
   const rows = [...p.ids].sort(byName).map(id => byId.get(id)).filter(Boolean);
   const withFacts = rows.some(r => factsOf(r).length);
   $("#part-body").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Tome</th>
-    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}</tr></thead>
+    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${
+      c.platform ? `Résultat des tests (${escapeHtml(c.platform)})` : "Résultat des tests"}</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
       <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f =>
         `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}
       <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
-      ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
+      <td class="c">${resultTag(r, c.platform)}</td></tr>`).join("")}</tbody></table></div>`;
   $("#part-dialog").showModal();
 }
 document.addEventListener("click", e => {
