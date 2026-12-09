@@ -372,8 +372,8 @@ case("fiches", "2026-03-01_FE_ERREUR-inconnue-autre-plateforme_rev1.xml",
      ["absent de la base des exigences", "ignorées"], "PLT1_N-1")
 write_campaign("2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
                {"SYS_COM_FCT1_960": [("TEST CASE#1 : cas 1", TESTS1[first_test][:2], "PASSED")]})
-case("fiches", "2026-03-01_FE_ERREUR-test-non-demande_rev1.xml", "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande",
-     "Information", ["qu'aucun STDHL ne demande"], SYSTEM)
+case("fiches", "2026-03-01_FE_ERREUR-test-non-demande_rev1.xml", "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande "
+     "(chargé)", "Information", ["qu'aucun STDHL ne demande, chargé"], SYSTEM)
 write_campaign("2026-03-01_FE_ERREUR-sans-titre_rev1.xml",
                {first_test: [("", TESTS1[first_test][:2], "PASSED"),
                              ("TEST CASE#2 : cas 2", TESTS1[first_test][:1], "PASSED")]})

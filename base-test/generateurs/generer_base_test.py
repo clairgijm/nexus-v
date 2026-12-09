@@ -25,6 +25,10 @@
 - fiches/complet/2026-01-01_TEST_FE_COMPLET_<plateforme>_rev1.xml (format campagne) : toutes les exigences à qualifier
   de chaque plateforme, TOP suivant le STDHL complet ; 5 % des exigences FAILED, chacune seule dans son test case (dans
   le STDHL complet aussi), les autres PASSED ;
+- les fiches de TOP (partielle et complète) ont en plus 5 % de test cases et 5 % de tests que le STDHL ne demande pas
+  (test cases ajoutés à la suite de ceux d'un test du STDHL, tests SYS_SUP_FCTk_95n), sur des exigences qu'elles
+  couvrent déjà : ils sont chargés et signalés en Information ; un test case en plus n'est vu qu'avec un STDHL au
+  format 2 (unique ou complet), le seul qui liste les test cases ;
 - generateurs/LISEZMOI.html : les scénarios de chargement et les chiffres attendus.
 
 Règle des tests (STDHL et fiches), sur les exigences citées de chaque tome : 15 % sont dans deux tests. Nombre de test
@@ -72,6 +76,7 @@ CASE_COUNTS = ((1, 5, 0.20), (6, 15, 0.50), (16, 20, 0.20), (21, 40, 0.10))
 # STDHL au format 2 : exigences par phase et leur part (None : de 4 à 6), de 2 à 6 phases par test case.
 SIZES = ((0, 0.50), (1, 0.25), (2, 0.10), (3, 0.10), (None, 0.05))
 MISSING_SECOND_TEST = 0.20                    # TOP partiel : part des exigences à deux tests dont l'un manque
+UNASKED = 0.05                                # fiches de TOP : tests et test cases en plus, que le STDHL ne demande pas
 DATE = "2026-09-24"
 FAMILIES = ["COM", "IHM", "PERF", "SECU"]
 CASE_NAME = "TEST CASE#{} : cas {}"
@@ -337,53 +342,103 @@ def properties(indent, items):
     return [f"{pad}<Properties>"] + [f"{pad}    {prop(n, v)}" for n, v in items] + [f"{pad}</Properties>"]
 
 
-def case_result(not_run, failed, reqs, by_requirement):
+def case_result(not_run, failed, reqs, by_requirement, draw=None):
     """Résultat d'un test case : d'après ses exigences (couverture complète : FAILED pour une exigence de FAILED_IDS),
-    sinon tiré (NOT_RUN, FAILED ou PASSED)."""
+    sinon tiré (NOT_RUN, FAILED ou PASSED) avec `draw` (rng par défaut)."""
     if by_requirement:
         return "FAILED" if any(r["id"] in FAILED_IDS for r in reqs) else "PASSED"
-    draw = rng.random()
-    return "NOT_RUN" if draw < not_run else "FAILED" if draw < not_run + failed else "PASSED"
+    x = (draw or rng).random()
+    return "NOT_RUN" if x < not_run else "FAILED" if x < not_run + failed else "PASSED"
 
 
-def write_campaign(path, tests, not_run, failed, by_requirement=False):
+def write_campaign(path, tests, not_run, failed, by_requirement=False, extra_cases=None, extra_tests=None,
+                   extra_draw=None):
     """Une fiche au format campagne : un TestSuite par test, un TestCase par test case, un TestStep par exigence.
-    Renvoie le nombre de test cases par résultat."""
+    `extra_cases` {test: [(nom, exigences)]} : test cases ajoutés à la fin de leur test, `extra_tests` {test: [(nom,
+    exigences)]} : tests ajoutés à la fin ; leurs résultats sont tirés avec `extra_draw`, pour ne pas changer les
+    autres tirages. Renvoie le nombre de test cases par résultat."""
     counts = {"PASSED": 0, "FAILED": 0, "NOT_RUN": 0}
     uid = 0
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<Project name="NEXUS-V tests" path="base-test">', "    <Tcr>",
            '        <Campaign name="Roadmap A">', "            <TestSuites>"]
-    for t, cases in tests.items():
+
+    def test_case(title, reqs, draw):
+        nonlocal uid
+        result = case_result(not_run, failed, reqs, by_requirement, draw)
+        counts[result] += 1
+        failing = -1
+        if result == "FAILED":
+            failing = (next(j for j, r in enumerate(reqs) if r["id"] in FAILED_IDS) if by_requirement
+                       else (draw or rng).randrange(len(reqs)))
+        uid += 1
+        out.append(f'                        <TestCase uid="{uid}">')
+        out.extend(properties(28, [("Title", title), ("RunDate", DATE),
+                                   ("RunningStatus", "NOT RUN" if result == "NOT_RUN" else "RUN"),
+                                   ("VerifiedRequirements", "")]))
+        out.append("                            <TestSteps>")
+        for j, r in enumerate(reqs):
+            uid += 1
+            step = "" if result == "NOT_RUN" else "FAILED" if j == failing else "PASSED"
+            out.append(f'                                <TestStep uid="{uid}">')
+            out.extend(properties(36, [("Description", f"Vérifier {r['id']}"), ("VerifiedRequirements", r["id"]),
+                                       ("ExpectedResult", "Comportement conforme à l'exigence"),
+                                       ("RunDate", DATE if step else ""), ("RunResult", step), ("StepType", "NORMAL")]))
+            out.append("                                </TestStep>")
+        out.extend(["                            </TestSteps>", "                        </TestCase>"])
+
+    def test_suite(t, cases):
         out.append(f'                <TestSuite name="{escape(t)}">')
-        out += properties(20, [("Title", t), ("RunDate", DATE), ("Method", "T"), ("VerifiedRequirements", "")])
+        out.extend(properties(20, [("Title", t), ("RunDate", DATE), ("Method", "T"), ("VerifiedRequirements", "")]))
         out.append("                    <TestCases>")
         for c, reqs in enumerate(cases, 1):
-            result = case_result(not_run, failed, reqs, by_requirement)
-            counts[result] += 1
-            failing = -1
-            if result == "FAILED":
-                failing = (next(j for j, r in enumerate(reqs) if r["id"] in FAILED_IDS) if by_requirement
-                           else rng.randrange(len(reqs)))
-            uid += 1
-            out.append(f'                        <TestCase uid="{uid}">')
-            out += properties(28, [("Title", CASE_NAME.format(c, c)), ("RunDate", DATE),
-                                   ("RunningStatus", "NOT RUN" if result == "NOT_RUN" else "RUN"),
-                                   ("VerifiedRequirements", "")])
-            out.append("                            <TestSteps>")
-            for j, r in enumerate(reqs):
-                uid += 1
-                step = "" if result == "NOT_RUN" else "FAILED" if j == failing else "PASSED"
-                out.append(f'                                <TestStep uid="{uid}">')
-                out += properties(36, [("Description", f"Vérifier {r['id']}"), ("VerifiedRequirements", r["id"]),
-                                       ("ExpectedResult", "Comportement conforme à l'exigence"),
-                                       ("RunDate", DATE if step else ""), ("RunResult", step), ("StepType", "NORMAL")])
-                out.append("                                </TestStep>")
-            out += ["                            </TestSteps>", "                        </TestCase>"]
-        out += ["                    </TestCases>", "                </TestSuite>"]
+            test_case(CASE_NAME.format(c, c), reqs, None)
+        for title, reqs in (extra_cases or {}).get(t, []):
+            test_case(title, reqs, extra_draw)
+        out.extend(["                    </TestCases>", "                </TestSuite>"])
+
+    for t, cases in tests.items():
+        test_suite(t, cases)
+    for t, cases in (extra_tests or {}).items():
+        out.append(f'                <TestSuite name="{escape(t)}">')
+        out.extend(properties(20, [("Title", t), ("RunDate", DATE), ("Method", "T"), ("VerifiedRequirements", "")]))
+        out.append("                    <TestCases>")
+        for title, reqs in cases:
+            test_case(title, reqs, extra_draw)
+        out.extend(["                    </TestCases>", "                </TestSuite>"])
     out += ["            </TestSuites>", "        </Campaign>", "    </Tcr>", "</Project>"]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
     return counts
+
+
+def unasked(tests, asked, draw, avoid=()):
+    """Fiches de TOP : des test cases et des tests que le STDHL ne demande pas, UNASKED (5 %) du nombre de test cases
+    et du nombre de tests de la fiche `tests` (au moins un de chaque). Un test case en plus prend la suite des test
+    cases que le STDHL `asked` {test: [test cases]} demande pour son test ; un test en plus, SYS_SUP_FCTk_95n, cite des
+    exigences du tome k que la fiche couvre déjà (la couverture ne change pas). Les exigences de `avoid` (FAILED_IDS,
+    chacune seule dans son test case) ne sont pas reprises. Renvoie (test cases {test: [(nom, exigences)]}, tests {test:
+    [(nom, exigences)]})."""
+    n_cases = max(1, round(UNASKED * sum(len(c) for c in tests.values())))
+    n_tests = max(1, round(UNASKED * len(tests)))
+    usable = lambda reqs: [r for r in reqs if r["id"] not in avoid]
+    names = [t for t in tests if t in asked and usable(requirements_of_tests({t: tests[t]}))]
+    extra_cases = {}
+    for _ in range(n_cases):
+        t = draw.choice(names)
+        own = usable(requirements_of_tests({t: tests[t]}))
+        number = len(asked[t]) + len(extra_cases.get(t, [])) + 1
+        extra_cases.setdefault(t, []).append((CASE_NAME.format(number, number),
+                                              draw.sample(own, min(len(own), draw.randint(1, PER_CASE)))))
+    by_tome = {}
+    for r in usable(requirements_of_tests(tests)):
+        by_tome.setdefault(int(re.match(r"SSS_FCT(\d+)_", r["id"])[1]), []).append(r)
+    extra_tests = {}
+    for n, k in enumerate(draw.sample(sorted(by_tome), min(n_tests, len(by_tome))), 1):
+        own = by_tome[k]
+        extra_tests[f"SYS_SUP_FCT{k}_{950 + n}"] = [
+            (CASE_NAME.format(c, c), draw.sample(own, min(len(own), draw.randint(1, PER_CASE))))
+            for c in range(1, draw.randint(1, 3) + 1)]
+    return extra_cases, extra_tests
 
 
 def restricted(tests, keep):
@@ -479,6 +534,8 @@ expected = {pl: [r for k in TOMES for r in imported[k] if r["delegation"] == pl 
 clear(BASE / "fiches" / "plateformes", "*.xml")
 clear(BASE / "fiches" / "complet", "*.xml")
 partial_rows, complete_rows, missing_tests = [], [], []
+extra = random.Random(20261209)   # tests et test cases que le STDHL ne demande pas (fiches de TOP)
+UNASKED_ROWS = {}                 # fiche de TOP -> (test cases en plus, tests en plus), pour LISEZMOI
 for pl in PLATFORMS:
     own = expected[pl]
     if not own:
@@ -504,12 +561,20 @@ for pl in PLATFORMS:
         partial = restricted(every_test, covered)
         partial, chosen = without_second_tests(partial, MISSING_SECOND_TEST)
         missing_tests = chosen
+    # Fiches de TOP : UNASKED (5 %) de test cases et de tests en plus, que le STDHL ne demande pas (chargés, signalés
+    # en Information) ; tirage à part, pour ne pas changer les autres tirages.
+    plus_partial = unasked(partial, every_test, extra) if pl == SYSTEM else ({}, {})
+    plus_complete = unasked(complete, complete_tests, extra, FAILED_IDS) if pl == SYSTEM else ({}, {})
+    if pl == SYSTEM:
+        UNASKED_ROWS.update({"partielle": plus_partial, "complète": plus_complete})
     name = f"2026-01-01_TEST_FE_PARTIEL_{pl}_rev1.xml"
-    counts = write_campaign(BASE / "fiches" / "plateformes" / name, partial, PARTIAL_NOT_RUN, PARTIAL_FAILED)
-    partial_rows.append((name, pl, len(own), len(covered), counts, len(partial)))
+    counts = write_campaign(BASE / "fiches" / "plateformes" / name, partial, PARTIAL_NOT_RUN, PARTIAL_FAILED,
+                            extra_cases=plus_partial[0], extra_tests=plus_partial[1], extra_draw=extra)
+    partial_rows.append((name, pl, len(own), len(covered), counts, len(partial) + len(plus_partial[1])))
     name = f"2026-01-01_TEST_FE_COMPLET_{pl}_rev1.xml"
-    counts = write_campaign(BASE / "fiches" / "complet" / name, complete, 0, 0, by_requirement=True)
-    complete_rows.append((name, pl, len(own), counts, len(complete)))
+    counts = write_campaign(BASE / "fiches" / "complet" / name, complete, 0, 0, by_requirement=True,
+                            extra_cases=plus_complete[0], extra_tests=plus_complete[1], extra_draw=extra)
+    complete_rows.append((name, pl, len(own), counts, len(complete) + len(plus_complete[1])))
 
 # ====================================================================== LISEZMOI
 n_imported = sum(len(v) for v in imported.values())
@@ -538,7 +603,15 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "- `fiches/plateformes/` : couverture partielle (format campagne, avec résultats), une fiche par plateforme. "
          f"Pour TOP, {len(missing_tests)} exigences demandées par deux tests n'ont que l'un des deux (TEST MANQUANT) : "
          f"{', '.join(missing_tests)}.",
-         "- `fiches/complet/` : couverture complète, une fiche par plateforme, TOP suivant le STDHL complet.", "",
+         "- `fiches/complet/` : couverture complète, une fiche par plateforme, TOP suivant le STDHL complet.",
+         f"- Fiches de TOP : {round(UNASKED * 100)} % de test cases et {round(UNASKED * 100)} % de tests en plus, que "
+         "le STDHL ne demande pas, sur des exigences qu'elles couvrent déjà ; ils sont chargés et signalés en "
+         "Information (« qu'aucun STDHL ne demande, chargés », « absents du STDHL de leur test, chargés »). Un test "
+         "case en plus n'est vu qu'avec un STDHL au format 2 (unique ou complet), le seul qui liste les test cases. "
+         + " ".join(f"Fiche {which} : {sum(len(v) for v in cases.values())} test cases en plus ("
+                    + ", ".join(f"{t} / {n}" for t, v in cases.items() for n, _ in v) + ") ; "
+                    + f"{len(tests)} tests en plus ({', '.join(tests)})."
+                    for which, (cases, tests) in UNASKED_ROWS.items()), "",
          f"Règle des tests, dans les STDHL et les fiches : sur les exigences citées de chaque tome, {round(TWO_TESTS * 100)} % "
          "sont dans deux tests. Nombre de test cases par test : "
          + ", ".join(f"de {a} à {b} pour {round(share * 100)} %" for a, b, share in CASE_COUNTS)

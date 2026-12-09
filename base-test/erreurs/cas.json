@@ -446,11 +446,11 @@
  {
   "type": "fiches",
   "file": "fiches/2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
-  "what": "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande",
+  "what": "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande (chargé)",
   "severity": "Information",
   "expected": [
    [
-    "qu'aucun STDHL ne demande",
+    "qu'aucun STDHL ne demande, chargé",
     "Information"
    ]
   ],
