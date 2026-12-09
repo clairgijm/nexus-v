@@ -266,6 +266,8 @@
   .cfg-row { display: grid; gap: 8px; align-items: start; }
   .cfg-row.one { grid-template-columns: 1fr auto; }
   .cfg-row.two { grid-template-columns: 140px 1fr auto; }
+  /* Balises et propriétés des fiches d'essai : des noms plus longs (VerifiedRequirements). */
+  .cfg-list.xml-names .cfg-row.two { grid-template-columns: 220px 1fr auto; }
   /* Nom, couleur, bouton de suppression (carré, à côté de la couleur). */
   .cfg-row.platform-row { grid-template-columns: 220px 1fr 44px auto; align-items: center; }
   /* Barre cumulée : un segment par tome, sa largeur la part des exigences (page Exigences). */
@@ -678,7 +680,7 @@
           <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
         <div class="drop has-check" data-slot="stdhl" data-check="stdhl"><span class="drop-head"><span class="kind">STDHL<button type="button" class="kind-info" data-open="api/rules/stdhl" title="Règles d'un STDHL et vérifications faites" aria-label="Règles d'un STDHL et vérifications faites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">Word</span></span>
           <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
-        <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span class="kind">Fiches d'Essai</span><span class="step">XML</span></span>
+        <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span class="kind">Fiches d'Essai<button type="button" class="kind-info" data-open="api/rules/fiches" title="Règles d'un fichier de fiches d'essai et vérifications faites" aria-label="Règles d'un fichier de fiches d'essai et vérifications faites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">XML</span></span>
           <span class="name"></span><input type="file" accept=".xml" multiple></div>
       </div>
       <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
@@ -1106,15 +1108,21 @@
           Un changement renomme le sous-dossier à l'enregistrement.
           <input type="text" data-var="fiches_folder" spellcheck="false"></label>
       </div>
-      <h3>Balises XML</h3>
-      <p class="hint">Balises lues dans le fichier : un test contient des test cases, qui contiennent les exigences testées.</p>
-      <div class="cfg-list">
+      <h3>Balises et propriétés XML</h3>
+      <p class="hint">Les fiches sont l'export XML de l'outil de campagne : un test contient des test cases, qui contiennent des étapes. Le nom d'un test case, les exigences testées et le résultat d'une étape sont des propriétés (balise &lt;Property name="…"&gt; d'un bloc &lt;Properties&gt;). Majuscules ignorées.</p>
+      <div class="cfg-list xml-names">
         <div class="cfg-row two"><input type="text" data-var="test_tag" spellcheck="false" placeholder="Balise" aria-label="Balise du test">
-          <span class="hint">balise du test</span></div>
+          <span class="hint">balise du test (nommé par son attribut name, sinon par sa propriété de nom)</span></div>
         <div class="cfg-row two"><input type="text" data-var="test_case_tag" spellcheck="false" placeholder="Balise" aria-label="Balise du test case">
           <span class="hint">balise du test case (dans le test)</span></div>
-        <div class="cfg-row two"><input type="text" data-var="requirement_tag" spellcheck="false" placeholder="Balise" aria-label="Balise des exigences">
-          <span class="hint">balise des exigences testées (dans le test case)</span></div>
+        <div class="cfg-row two"><input type="text" data-var="step_tag" spellcheck="false" placeholder="Balise" aria-label="Balise d'une étape">
+          <span class="hint">balise d'une étape (dans le test case)</span></div>
+        <div class="cfg-row two"><input type="text" data-var="title_property" spellcheck="false" placeholder="Propriété" aria-label="Propriété du nom">
+          <span class="hint">propriété du nom d'un test case</span></div>
+        <div class="cfg-row two"><input type="text" data-var="requirement_property" spellcheck="false" placeholder="Propriété" aria-label="Propriété des exigences testées">
+          <span class="hint">propriété des exigences testées (étapes, test case, test)</span></div>
+        <div class="cfg-row two"><input type="text" data-var="result_property" spellcheck="false" placeholder="Propriété" aria-label="Propriété du résultat">
+          <span class="hint">propriété du résultat d'une étape (PASSED, FAILED)</span></div>
       </div>
       <h3>Exigences non déléguées</h3>
       <div class="params">
@@ -3388,8 +3396,8 @@ $("#files-table").addEventListener("click", e => {
 const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str", plan_folder: "str", stdhl_folder: "str",
                       fiches_folder: "str", requirement_regex: "str", release_separator_regex: "str",
                       code_separator_regex: "str", fiche_regex: "str",
-                      test_tag: "str", test_case_tag: "str",
-                      requirement_tag: "str", server_port: "int", chart_max_parts: "int", chart_max_parts_platforms: "int",
+                      test_tag: "str", test_case_tag: "str", step_tag: "str", title_property: "str",
+                      requirement_property: "str", result_property: "str", server_port: "int", chart_max_parts: "int", chart_max_parts_platforms: "int",
                       open_browser: "bool", system_platform: "str", stdhl2_test_regex: "str",
                       stdhl2_requirements_label: "str",
                       stdhl2_test_case_regex: "str", plan_validation_to_qualify: "str",

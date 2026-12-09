@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlparse
 from nexus_db import random_platform_color
 
 try:
-    from configuration import FOLDER_VARIABLES, Configuration, fold, plural, storage_path
+    from configuration import FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold, plural, storage_path
     from faits_db import FaitsTechniquesDatabase
     from fiches_db import FichesDatabase
     from file_check import FileCheck
@@ -36,7 +36,7 @@ try:
     import journal
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase, natural_key
-    from regles import plans_rules_html, requirements_rules_html, stdhl_rules_html
+    from regles import fiches_rules_html, plans_rules_html, requirements_rules_html, stdhl_rules_html
     from requirements_db import VALIDATION_STATES, RequirementsDatabase
     from stdhl_db import StdhlDatabase
     from verification import Verification
@@ -375,6 +375,10 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/rules/stdhl":
             # Les règles d'un STDHL et les vérifications faites, d'après la configuration en cours.
             self.send_body(stdhl_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
+            return
+        elif path == "/api/rules/fiches":
+            # Les règles d'un fichier de fiches d'essai et les vérifications faites, d'après la configuration en cours.
+            self.send_body(fiches_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
         elif path == "/api/rules/plans":
             # Les règles d'un plan d'acceptation et les vérifications faites, d'après la configuration en cours.
@@ -938,7 +942,7 @@ class Handler(SimpleHTTPRequestHandler):
             settings = ("requirement_regex", "fiche_regex", "headers_stdhl", "release",
                         "stdhl2_test_regex", "stdhl2_requirements_label", "stdhl2_test_case_regex",
                         "stdhl_skip_other_platform")
-            tags = ("requirement_regex", "test_tag", "test_case_tag", "requirement_tag")
+            tags = ("requirement_regex",) + TAG_VARIABLES
             # Le STDHL dans le processus ou non, et la plateforme de niveau système : les règles du STDHL appliquées
             # aux fiches changent, elles sont relues.
             process = ("process_stdhl", "system_platform")

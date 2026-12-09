@@ -76,9 +76,12 @@
   },
   "fiches": {
     "folder": "fiches",
-    "test_tag": "test",
-    "test_case_tag": "test_case",
-    "requirement_tag": "requirements",
-    "skip_non_delegated_req": true
+    "test_tag": "TestSuite",
+    "test_case_tag": "TestCase",
+    "skip_non_delegated_req": true,
+    "step_tag": "TestStep",
+    "title_property": "Title",
+    "requirement_property": "VerifiedRequirements",
+    "result_property": "RunResult"
   }
 }

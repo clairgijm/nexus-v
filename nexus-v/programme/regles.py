@@ -366,8 +366,8 @@ def stdhl_rules_html(config) -> str:
   Un écart est considéré comme <strong>{e(gaps_level)}</strong> ({"le fichier est chargé" if skip_gaps else "le fichier est refusé"} ;
   réglage « Ne pas bloquer sur un écart », Configuration &gt; STDHL, {"coché" if skip_gaps else "décoché"}).</li>
 <li>Les test cases du STDHL sont ceux que l'on attend dans les fiches d'essai de la plateforme de niveau système :
-  au chargement d'une fiche, un test case que le STDHL ne demande pas pour ce test est ignoré (signalé dans le rapport
-  des fiches).</li>
+  au chargement d'une fiche, un test case que le STDHL ne demande pas pour ce test est chargé, et signalé dans le
+  rapport des fiches (Information).</li>
 </ul>
 
 <h2>Les exigences citées</h2>
@@ -434,5 +434,132 @@ def stdhl_rules_html(config) -> str:
     out.append("""</tbody></table>
 <p class="meta">Le rapport donne aussi le format reconnu, le nombre de tests, de test cases et d'exigences, les tomes
 concernés et la couverture avant et après l'import.</p>
+</body></html>""")
+    return "".join(out)
+
+
+def fiches_rules_html(config) -> str:
+    """La page des règles et des vérifications d'un fichier de fiches d'essai, d'après la configuration `config`. Elle
+    décrit ce que font fiches_db.py (lecture de l'export de l'outil de campagne, règles de l'import, chargement)
+    et file_check.check_fiches (vérification avant import)."""
+    e = lambda text: html.escape(str(text))
+    code = lambda text: f"<code>{e(text)}</code>"
+    badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
+    get = config.get
+    system = get("system_platform") or ""
+    system_text = e(system) if system else "(non réglée : Configuration &gt; Paramètres généraux)"
+    with_stdhl = bool(get("process_stdhl"))
+    skip_delegated = bool(get("skip_non_delegated_req"))
+    ticked = lambda on: "coché" if on else "décoché"
+    stdhl_text = ("Le STDHL fait partie du processus retenu : elles s'appliquent."
+                  if with_stdhl else "Le STDHL ne fait pas partie du processus retenu : elles ne s'appliquent pas "
+                                     "pour l'instant.")
+
+    out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Fiches d'essai : règles et vérifications</title>
+<style>{STYLE}</style></head><body>
+<h1>Fiches d'essai : règles et vérifications</h1>
+<h2>Le fichier</h2>
+<ul>
+<li>Un fichier de fiches est l'export XML de l'outil de campagne ({code(".xml")}). Les noms de ses balises et de ses
+  propriétés se règlent dans Configuration &gt; Fiches d'Essai ; ceux en vigueur sont donnés ci-dessous.</li>
+<li>Chaque fichier vient d'une <strong>plateforme</strong>, choisie au chargement parmi celles de la configuration
+  (obligatoire) : une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est déléguée.</li>
+<li>Un fichier n'est rattaché à aucun tome : ce sont les exigences qu'il cite qui le relient aux tomes ; le tome
+  nommé dans le nom du fichier n'est pas utilisé. Il s'applique à la release de la base.</li>
+<li>Les exigences doivent être importées avant de charger des fiches : tant que la base n'a aucune exigence, un
+  fichier de fiches est refusé.</li>
+<li>Un XML mal formé, ou un fichier où aucun numéro d'exigence n'est trouvé, est refusé.</li>
+</ul>
+
+<h2>La lecture du fichier</h2>
+<ul>quelle
+<li><strong>Les tests</strong> : chaque balise {code(get("test_tag"))} est un test, nommé par son attribut
+  {code("name")}, sinon par sa propriété {code(get("title_property"))}.</li>
+<li><strong>Les test cases</strong> : chaque balise {code(get("test_case_tag"))} d'un test est un test case, nommé par
+  sa propriété {code(get("title_property"))} ; un test case sans nom est ignoré.</li>
+<li><strong>Les exigences</strong> : la propriété {code(get("requirement_property"))} des étapes
+  ({code(get("step_tag"))}) du test case, du test case lui-même et de son test ; les numéros sont reconnus au format
+  {code(get("requirement_regex"))}.</li>
+<li><strong>Le résultat</strong> d'un test case, d'après la propriété {code(get("result_property"))} de ses étapes :
+  FAILED si l'une a échoué, PASSED si toutes celles exécutées sont passées, NOT RUN sinon.</li>
+<li>Une propriété est une balise {code('<Property name="…">')} d'un bloc {code("<Properties>")} de l'élément. Balises
+  et noms de propriétés sont reconnus sans tenir compte des majuscules ni de l'espace de noms.</li>
+<li>Le nom de la campagne et la configuration de l'outil ne sont pas lus.</li>
+</ul>
+
+<h2>Les exigences citées</h2>
+<ul>
+<li>Un numéro qui n'est pas une exigence de la base refuse les fiches de la <strong>plateforme de niveau
+  système</strong> ({system_text}) ; dans les fiches d'une autre plateforme, il est seulement signalé (Information)
+  et ses données sont ignorées.</li>
+<li>Une exigence déléguée à une autre plateforme que celle du fichier refuse le fichier, sauf avec le réglage
+  « Exigences non déléguées » (Configuration &gt; Fiches d'Essai, {ticked(skip_delegated)}) : elle est alors seulement
+  signalée (Information) et n'est pas importée.</li>
+<li>Une exigence qualifiée ou hors scope n'est pas attendue dans les fiches : elle est signalée.</li>
+<li>Une exigence peut être citée par plusieurs test cases, plusieurs tests et plusieurs fichiers : elle est couverte
+  dès qu'une fiche de sa plateforme de délégation la cite.</li>
+</ul>
+
+<h2>Les règles du STDHL</h2>
+<p>Ces règles ne valent que pour les fiches de la <strong>plateforme de niveau système</strong> ({system_text}), et
+seulement quand le STDHL fait partie du processus retenu. {stdhl_text} Dans les fiches des autres plateformes, rien
+n'est signalé.</p>
+<ul>
+<li>Fiches de la plateforme de niveau système : un test qu'aucun STDHL ne demande est chargé, avec ses test cases ;
+  une information le signale.</li>
+<li>Fiches de la plateforme de niveau système : pour un test d'un STDHL « unique » (format 2), un test case que ce
+  STDHL ne demande pas est chargé ; une information le signale.</li>
+<li>Fiches de la plateforme de niveau système : une exigence citée par aucun STDHL est chargée, et signalée.</li>
+<li>Exigences déléguées à la plateforme de niveau système : chaque test que le STDHL leur associe doit les citer dans
+  les fiches ; sinon l'exigence est TEST MANQUANT à la vérification. Des tests en plus sont acceptés.</li>
+</ul>
+
+<h2>Le chargement</h2>
+<ul>
+<li>Le fichier s'ajoute aux fiches de la base ; un fichier de même nom est remplacé.</li>
+<li>Dans la page Fiches d'essai, le résultat d'un test case se corrige à la main (PASSED, FAILED, NOT RUN) ; ce
+  résultat est gardé quand le fichier est relu.</li>
+<li>Quand un STDHL est chargé, retiré ou modifié, ou que le STDHL entre dans le processus ou en sort, les fiches déjà
+  chargées sont relues avec ses règles.</li>
+</ul>
+
+<h2>Les vérifications</h2>
+<p>Chaque problème a une criticité : <strong>Bloquant</strong>, le fichier est refusé (rien n'est chargé) ;
+<strong>À régler</strong>, un choix est à faire ; <strong>À vérifier</strong>, chargé, à contrôler ;
+<strong>Information</strong>, pour mémoire.</p>
+<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
+    checks = [
+        ("Bloquant", "Aucune exigence dans la base.", "Importer d'abord les exigences."),
+        ("Bloquant", "XML mal formé, ou aucun numéro d'exigence trouvé dans les balises et propriétés attendues.",
+         "Corriger le fichier, ou les balises et propriétés (Configuration > Fiches d'Essai)."),
+        ("Bloquant", "Plateforme non choisie, ou absente de la configuration.",
+         "Choisir la plateforme d'où vient le fichier."),
+        ("Bloquant", "Fiches de la plateforme de niveau système : numéros absents de la base des exigences.",
+         "Corriger les numéros, ou importer d'abord ces exigences."),
+        ("Information" if skip_delegated else "Bloquant",
+         "Exigences déléguées à une autre plateforme que celle du fichier"
+         + (", non importées (réglage « Exigences non déléguées » coché)." if skip_delegated else "."),
+         "Corriger la délégation dans le fichier d'exigences, ou cocher « Exigences non déléguées »."),
+        ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
+        ("À vérifier", "Exigences sans tous les tests demandés par le STDHL après l'import (TEST MANQUANT).",
+         "Ajouter les tests manquants dans une fiche."),
+        ("Information", "Fiches d'une autre plateforme : numéros absents de la base des exigences, ignorés.",
+         "Corriger les numéros, ou importer d'abord ces exigences."),
+        ("Information", "Fiches de la plateforme de niveau système : tests qu'aucun STDHL ne demande, test cases "
+                        "absents du STDHL de leur test (chargés).", "—"),
+        ("Information", "Test cases sans nom, ignorés.", "—"),
+        ("Information", "Fiches de la plateforme de niveau système : exigences citées par aucun STDHL (chargées).",
+         "Les ajouter à un STDHL."),
+        ("Information", "Exigences qualifiées ou hors scope citées par ces fiches.",
+         "Les retirer, ou corriger leur validation."),
+        ("Information", "Test cases FAILED, test cases non exécutés.", "—"),
+        ("Information", "Exigences sans fiche dans la base, couvertes par ce fichier ; une fiche de même nom déjà "
+                        "chargée, qui sera remplacée.", "—"),
+    ]
+    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out.append("""</tbody></table>
+<p class="meta">Le rapport donne aussi la plateforme, le format reconnu, le nombre de tests, de test cases et
+d'exigences chargées, les tomes concernés et la couverture avant et après l'import.</p>
 </body></html>""")
     return "".join(out)

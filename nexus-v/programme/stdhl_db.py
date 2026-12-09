@@ -167,7 +167,7 @@ class StdhlDatabase:
         return {"rows": rows, "tables": len(tests), "skipped": [], "issues": issues,
                 "format": FORMATS[2], "gaps": gaps,
                 "cases": sum(len(t["cases"]) for t in tests),
-                # Les test cases demandés, par leur nom complet : une fiche d'un autre test case est ignorée.
+                # Les test cases demandés, par leur nom complet : dans une fiche, un autre test case est chargé et signalé.
                 "test_cases": list(dict.fromkeys((t["name"], c["name"]) for t in tests for c in t["cases"]))}
 
     @classmethod

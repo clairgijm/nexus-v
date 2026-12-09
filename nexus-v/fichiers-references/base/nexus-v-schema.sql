@@ -1,6 +1,6 @@
 -- Définition des tables de la base NEXUS-V (nexus-v.db), lue au démarrage par nexus_db.py.
 -- La version ne change que lorsqu'une migration est décidée ; une base d'une autre version est refusée.
--- version : 1.4
+-- version : 1.5
 
 -- Réglages internes : version de la base, prochain numéro de fichier, référentiels initialisés
 CREATE TABLE IF NOT EXISTS meta (

@@ -8,7 +8,7 @@ Le fichier est un objet JSON découpé en parties, une pour les paramètres gén
       "requirements": {"requirement_regex": "...", "iadt_moc_rules": {...}, "headers_requirements": {...}},
       "plan": {"headers_plan": {...}},
       "stdhl": {"fiche_regex": "...", "headers_stdhl": {...}},
-      "fiches": {"test_tag": "test", "test_case_tag": "test_case", "requirement_tag": "requirements"}
+      "fiches": {"test_tag": "TestSuite", "test_case_tag": "TestCase", "step_tag": "TestStep", ...}
     }
 
 Types : texte, entier, décimal, booléen, liste de textes, dictionnaire texte -> texte.
@@ -50,9 +50,12 @@ Variables :
   iadt_moc_rules                  MOC attendus pour chaque IADT, dans le fichier d'exigences (un autre MOC le refuse)
   et
                                   dans un plan : au moins un ; un autre MOC, ou aucun, est à régler à l'import
-  test_tag                        balise XML d'un test dans les fiches ; elle contient
+  test_tag                        fiches d'essai (XML) : balise d'un test ; elle contient
   test_case_tag                   la balise d'un test case, qui contient
-  requirement_tag                 la balise des exigences testées
+  step_tag                        la balise de ses étapes
+  title_property                  propriété du nom d'un test case (et d'un test sans attribut name)
+  requirement_property            propriété des exigences testées (étapes, test case, test)
+  result_property                 propriété du résultat d'une étape (PASSED, FAILED)
                                   (pour fiche_regex : groupe 1 s'il y en a un, sinon toute la
                                   correspondance)
   use_moc                         MOC utilisé (paramètres généraux) : non, la colonne MOC n'est ni recherchée ni
@@ -142,10 +145,14 @@ DEFAULT_CONFIG = {
     "plan_validation_out_of_scope": "hors scope",
     # Règles IADT / MOC : pour chaque code IADT, les codes MOC attendus (au moins l'un d'eux, et aucun autre).
     "iadt_moc_rules": {"D": ["MOC4"], "T": ["MOC4"], "I": ["MOC7"], "A": ["MOC2", "MOC3"]},
-    # Fiches d'Essai (XML) : un test contient des testcases, qui contiennent les exigences testées.
-    "test_tag": "test",
-    "test_case_tag": "test_case",
-    "requirement_tag": "requirements",
+    # Fiches d'Essai (XML, export de l'outil de campagne) : un test contient des test cases, qui contiennent des
+    # étapes ; le nom, les exigences testées et le résultat sont des propriétés <Property name="...">.
+    "test_tag": "TestSuite",
+    "test_case_tag": "TestCase",
+    "step_tag": "TestStep",
+    "title_property": "Title",
+    "requirement_property": "VerifiedRequirements",
+    "result_property": "RunResult",
     "system_platform": "",
     # Processus retenu pour la release : les étapes Plan d'acceptation et STDHL sont facultatives (Exigences et Fiches
     # d'essai toujours là). Non retenues par défaut.
@@ -214,16 +221,18 @@ SECTIONS = {
                                 "stdhl2_test_regex", "stdhl2_requirements_label",
                                 "stdhl2_test_case_regex", "stdhl2_skip_gaps", "stdhl_skip_unknown",
                                 "stdhl_skip_other_platform")}},
-    "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "requirement_tag",
-                                                            "skip_non_delegated_req")}},
+    "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "step_tag",
+                                                            "title_property", "requirement_property",
+                                                            "result_property", "skip_non_delegated_req")}},
 }
 SECTION_VARIABLES = tuple(var for names in SECTIONS.values() for var in names.values())
 
 # Variables qui contiennent le nom d'un sous-dossier du dossier des fichiers.
 FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "fiches_folder")
 
-# Variables qui contiennent le nom d'une balise XML.
-TAG_VARIABLES = ("test_tag", "test_case_tag", "requirement_tag")
+# Variables qui contiennent le nom d'une balise XML, ou d'une propriété (attribut name d'une balise Property), des
+# fiches d'essai.
+TAG_VARIABLES = ("test_tag", "test_case_tag", "step_tag", "title_property", "requirement_property", "result_property")
 
 # Variables qui contiennent une expression régulière.
 REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
@@ -657,7 +666,7 @@ class Configuration:
                 raise ValueError(f"nom de dossier invalide ({name}) : « {value} »")
         elif name in TAG_VARIABLES:
             if not re.fullmatch(r"[^\W\d][\w.-]*", value):
-                raise ValueError(f"nom de balise XML invalide ({name}) : « {value} »")
+                raise ValueError(f"nom de balise ou de propriété XML invalide ({name}) : « {value} »")
         elif name in REGEX_VARIABLES:
             try:
                 re.compile(value)

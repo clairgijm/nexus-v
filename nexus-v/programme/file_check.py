@@ -732,7 +732,7 @@ class FileCheck:
         return found
 
     def check_fiches(self, files):
-        """Vérifie des fiches d'essai XML [(nom, octets, plateforme)], formats « balises » et « campagne », chacune
+        """Vérifie des fiches d'essai XML [(nom, octets, plateforme)], export de l'outil de campagne, chacune
         venant de sa plateforme (obligatoire), avec les règles de l'import (FichesDatabase.screen). Une fiche ne
         modifie pas la base : un résultat par fichier, le fichier chargé tel quel (un fichier de même nom remplacé).
         Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence est cherchée dans toute la base. Les
@@ -754,7 +754,8 @@ class FileCheck:
                 data = FichesDatabase._readable(content, self.config)
             except Exception as e:   # XML mal formé, aucun numéro d'exigence
                 results.append({"name": name, "tome": "", "platform": platform, "problems": [problem(BLOCKING, str(e),
-                                "corriger le fichier (XML bien formé, balises ou format campagne)")], "facts": []})
+                                "corriger le fichier (XML bien formé), ou les balises et propriétés "
+                                "(Configuration > Fiches d'Essai)")], "facts": []})
                 continue
             found = self.fiches.screen(data, None, self.config, platform)
             # Une exigence inconnue refuse les fiches de la plateforme de niveau système ; ailleurs, elle est
@@ -783,33 +784,31 @@ class FileCheck:
                                  "une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est "
                                  "déléguée (fichier d'exigences) ; pour les ignorer, cocher « Ignorer les exigences "
                                  "non déléguées » (Configuration > Fiches d'Essai)"))
-            if found["ignored_tests"]:
-                p.append(problem(INFO, f"{plural(len(found['ignored_tests']), 'test')} qu'aucun STDHL ne demande, "
-                                       "ignoré" + ("s" if len(found["ignored_tests"]) > 1 else "") + " : "
-                                       + listed(found["ignored_tests"])))
-            if found["ignored_cases"]:
-                p.append(problem(INFO, f"{plural(len(found['ignored_cases']), 'test case')} absent"
-                                       f"{'s' if len(found['ignored_cases']) > 1 else ''} du STDHL de leur test, "
-                                       "ignoré" + ("s" if len(found["ignored_cases"]) > 1 else "") + " : "
-                                       + listed(found["ignored_cases"])))
+            if found["unasked_tests"]:
+                p.append(problem(INFO, f"{plural(len(found['unasked_tests']), 'test')} qu'aucun STDHL ne demande, "
+                                       "chargé" + ("s" if len(found["unasked_tests"]) > 1 else "") + " : "
+                                       + listed(found["unasked_tests"])))
+            if found["unasked_cases"]:
+                s_ = "s" if len(found["unasked_cases"]) > 1 else ""
+                p.append(problem(INFO, f"{plural(len(found['unasked_cases']), 'test case')} absent{s_} du STDHL de "
+                                       f"leur test, chargé{s_} : " + listed(found["unasked_cases"])))
             if found["untitled"]:
                 p.append(problem(INFO, f"{plural(len(found['untitled']), 'test case')} sans titre, ignoré"
                                        f"{'s' if len(found['untitled']) > 1 else ''} (test"
                                        f"{'s' if len(set(found['untitled'])) > 1 else ''} "
                                        + listed(unique(found["untitled"])) + ")"))
-            # Résultats des test cases gardés (format campagne) : ceux qui ont échoué, ceux non exécutés.
+            # Résultats des test cases gardés : ceux qui ont échoué, ceux non exécutés.
             cases = {}
             for test, case, ids, result in found["rows"]:
                 if result != "NOT_RUN" or (test, case) not in cases:
                     cases[(test, case)] = result
-            if data["format"] == "campagne":
-                failed = [f"{t} / {c}" for (t, c), r in cases.items() if r == "FAILED"]
-                not_run = [f"{t} / {c}" for (t, c), r in cases.items() if r == "NOT_RUN"]
-                if failed:
-                    p.append(problem(INFO, f"{plural(len(failed), 'test case')} FAILED : " + listed(failed)))
-                if not_run:
-                    p.append(problem(INFO, f"{plural(len(not_run), 'test case')} non exécuté"
-                                           f"{'s' if len(not_run) > 1 else ''} : " + listed(not_run)))
+            failed = [f"{t} / {c}" for (t, c), r in cases.items() if r == "FAILED"]
+            not_run = [f"{t} / {c}" for (t, c), r in cases.items() if r == "NOT_RUN"]
+            if failed:
+                p.append(problem(INFO, f"{plural(len(failed), 'test case')} FAILED : " + listed(failed)))
+            if not_run:
+                p.append(problem(INFO, f"{plural(len(not_run), 'test case')} non exécuté"
+                                       f"{'s' if len(not_run) > 1 else ''} : " + listed(not_run)))
             kept = unique(i for _, _, ids, _ in found["rows"] for i in ids)
             touched: list[str] = sorted({tome_of[i] for i in kept if i in tome_of})
             new = [i for i in kept if i not in covered_before]
@@ -849,8 +848,7 @@ class FileCheck:
                    for n in sorted({n for n in names if names.count(n) > 1})]
         return self._result("fiches", results, between, self.requirements, self.plans,
                             "le fichier est chargé tel quel (une fiche de même nom est remplacée) ; les exigences "
-                            "inconnues, les tests qu'aucun STDHL ne demande, les test cases absents du STDHL et les test "
-                            "cases sans titre sont ignorés ; un fichier refusé laisse la base telle quelle ; le nom du "
+                            "inconnues et les test cases sans titre sont ignorés ; un fichier refusé laisse la base telle quelle ; le nom du "
                             "fichier n'est pas utilisé", fiches=FichesInMemory(docs))
 
     # ------------------------------------------------------------------ #

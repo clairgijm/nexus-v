@@ -7,18 +7,17 @@ Comme un STDHL, un fichier de fiches appartient à un tome, ou à aucun : il s'a
 tomes. Seules les exigences de son tome (de toute la base sans tome) sont enregistrées ; un autre numéro est montré à
 l'import, où il ne peut qu'être ignoré. Retirer le fichier retire son contenu (cascade).
 
-Le XML est lu au moyen de trois balises réglables (test_tag, test_case_tag, requirement_tag) : un test contient des
-test cases, qui contiennent les exigences testées, séparées par des virgules dans une balise. Chaque valeur est le
-texte entre les balises ouvrante et fermante (sans le texte des balises qu'elle contient) ; les attributs ne sont pas
-lus. La table fiches_essai a une ligne par exigence de chaque test case : le test (référentiel fe_tests), le test
-case et l'exigence. Un fichier où aucun numéro n'est trouvé ainsi est refusé.
-
-Un second format XML, « campagne » (export de l'outil de campagne), est reconnu à ses éléments TestSuite : un
-TestSuite est un test (attribut name, sinon sa propriété Title), ses TestCases sont les test cases (propriété Title)
-; les exigences d'un test case sont la propriété VerifiedRequirements de ses TestSteps, de lui-même et de son
-TestSuite ; chacune prend le résultat du test case, d'après le RunResult de ses steps (FAILED si l'un a échoué,
-PASSED si tous ceux exécutés sont passés, NOT_RUN sinon). Le nom de la campagne (release) et la configuration de
-l'outil ne sont pas lus. Le format reconnu est gardé dans files.format (« balises » ou « campagne »).
+Un fichier de fiches est l'export XML de l'outil de campagne. Les noms de ses balises et de ses propriétés sont réglés
+dans la configuration (partie « fiches ») ; les valeurs par défaut sont entre parenthèses. Un test (test_tag,
+TestSuite) est nommé par son attribut name, sinon par sa propriété title_property (Title) ; ses test cases
+(test_case_tag, TestCase) sont nommés par leur propriété title_property ; les exigences d'un test case sont la propriété
+requirement_property (VerifiedRequirements) de ses étapes (step_tag, TestStep), de lui-même et de son test ; chacune
+prend le résultat du test case, d'après la propriété result_property (RunResult) de ses étapes (FAILED si l'une a
+échoué, PASSED si toutes celles exécutées sont passées, NOT_RUN sinon). Une propriété est une balise
+<Property name="..."> d'un bloc <Properties> de l'élément. Balises et noms de propriétés sont reconnus sans tenir compte
+des majuscules ni de l'espace de noms. Le nom de la campagne (release) et la configuration de l'outil ne sont pas lus.
+Un fichier où aucun numéro d'exigence n'est trouvé est refusé. Le format du fichier est gardé dans files.format
+(« campagne » ; un format Excel viendra plus tard).
 
 Pour la page (to_dict) :
 
@@ -40,27 +39,21 @@ def local_name(el):
     return el.tag.rsplit("}", 1)[-1].lower()
 
 
-# Formats de fiches XML reconnus à l'import, gardés dans files.format.
-FORMATS = {"tags": "balises", "campaign": "campagne"}
+# Formats de fiches reconnus à l'import, gardés dans files.format : l'export XML de l'outil de campagne (un format
+# Excel viendra plus tard).
+FORMATS = {"campaign": "campagne"}
 
 
 def properties(el):
-    """{nom: texte} des propriétés <Properties><Property name="...">texte</Property></Properties> d'un élément (les
-    siennes, pas celles des éléments qu'il contient)."""
+    """{nom en minuscules: texte} des propriétés <Properties><Property name="...">texte</Property></Properties> d'un
+    élément (les siennes, pas celles des éléments qu'il contient)."""
     found = {}
     for block in el:
         if local_name(block) == "properties":
             for prop in block:
                 if local_name(prop) == "property" and prop.get("name"):
-                    found[prop.get("name")] = (prop.text or "").strip()
+                    found[prop.get("name").strip().lower()] = (prop.text or "").strip()
     return found
-
-
-def own_text(el):
-    """Texte entre les balises ouvrante et fermante d'un élément, sans le texte des éléments qu'il contient."""
-    # Le texte d'un élément est son texte de tête plus le texte qui suit chaque enfant (tail) ; le texte propre des
-    # enfants est laissé de côté. Les suites d'espaces et de sauts de ligne deviennent une espace.
-    return " ".join(" ".join([el.text or "", *(child.tail or "" for child in el)]).split())
 
 
 class FichesDatabase:
@@ -73,11 +66,13 @@ class FichesDatabase:
 
     @staticmethod
     def read_xml(content, config=None):
-        """Lit un fichier de Fiches d'Essai (octets XML). Renvoie {"rows": [{test, test_case, requirements: [ID]}],
-        "ids": numéros d'exigence testés}, au moyen des trois balises réglées (un test contient des test cases, qui
-        contiennent les exigences)."""
+        """Lit un fichier de Fiches d'Essai (octets XML, export de l'outil de campagne ; voir le docstring du module).
+        Renvoie {"rows": une ligne par test case qui a des exigences, {test, test_case, requirements: [ID], result
+        PASSED | FAILED | NOT_RUN}, "ids": numéros d'exigence testés, une fois, dans l'ordre de lecture, "format"}."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         regex = re.compile(get("requirement_regex"))
+        title, verified, run_result = (get(n).strip().lower() for n in
+                                       ("title_property", "requirement_property", "result_property"))
         try:
             root = ET.fromstring(content)
         except ET.ParseError as e:
@@ -86,49 +81,31 @@ class FichesDatabase:
         def children(parent, tag):
             """Éléments sous `parent` (lui compris) qui ont cette balise, quels que soient leur espace de noms et
             leur casse."""
-            tag = tag.lower()
+            tag = tag.strip().lower()
             return [el for el in parent.iter() if local_name(el) == tag]
 
-        if children(root, "testsuite"):
-            return FichesDatabase.read_campaign(root, regex, children)
-        rows = []
-        # Une ligne par test case de chaque test, avec les numéros d'exigence de ses balises d'exigence (séparés par des
-        # virgules dans une balise, ou dans plusieurs balises). WordDocument.normalize remplace les tirets et espaces
-        # spéciaux d'un copier-coller par des ordinaires, pour que les numéros correspondent.
-        for test in children(root, get("test_tag")):
-            for case in children(test, get("test_case_tag")):
-                text = [own_text(el) for el in children(case, get("requirement_tag"))]
-                ids = list(dict.fromkeys(regex.findall(WordDocument.normalize("\n".join(text)))))
-                if ids:
-                    rows.append({"test": own_text(test), "test_case": own_text(case), "requirements": ids})
-        # ids : chaque numéro d'exigence du fichier, une fois, dans l'ordre de lecture.
-        return {"rows": rows, "ids": list(dict.fromkeys(i for row in rows for i in row["requirements"])),
-                "format": FORMATS["tags"]}
-
-    @staticmethod
-    def read_campaign(root, regex, children):
-        """Un fichier de fiches au format « campagne » : une ligne par TestCase qui a des exigences, {test,
-        test_case, requirements, result PASSED | FAILED | NOT_RUN du test case} (voir le docstring du module)."""
+        # WordDocument.normalize remplace les tirets et espaces spéciaux d'un copier-coller par des ordinaires, pour que
+        # les numéros correspondent.
         numbers = lambda text: regex.findall(WordDocument.normalize(text or ""))
         rows = []
-        for suite in children(root, "testsuite"):
+        for suite in children(root, get("test_tag")):
             suite_props = properties(suite)
-            test = (suite.get("name") or suite_props.get("Title") or "").strip()
-            for case in children(suite, "testcase"):
+            test = (suite.get("name") or suite_props.get(title) or "").strip()
+            for case in children(suite, get("test_case_tag")):
                 case_props = properties(case)
-                title = case_props.get("Title") or ""   # sans titre : ignoré à l'import
-                found, runs = [], []   # exigences du test case ; résultats de ses steps
-                for step in children(case, "teststep"):
+                name = case_props.get(title) or ""   # sans titre : ignoré à l'import
+                found, runs = [], []   # exigences du test case ; résultats de ses étapes
+                for step in children(case, get("step_tag")):
                     step_props = properties(step)
-                    found += numbers(step_props.get("VerifiedRequirements"))
-                    if (step_props.get("RunResult") or "").upper() in ("PASSED", "FAILED"):
-                        runs.append(step_props["RunResult"].upper())
-                found += numbers(case_props.get("VerifiedRequirements")) + numbers(suite_props.get("VerifiedRequirements"))
-                # Le résultat du test case : FAILED si un step a échoué, PASSED si tous les steps exécutés sont passés,
-                # sinon NOT_RUN.
+                    found += numbers(step_props.get(verified))
+                    if (step_props.get(run_result) or "").upper() in ("PASSED", "FAILED"):
+                        runs.append(step_props[run_result].upper())
+                found += numbers(case_props.get(verified)) + numbers(suite_props.get(verified))
+                # Le résultat du test case : FAILED si une étape a échoué, PASSED si toutes les étapes exécutées sont
+                # passées, sinon NOT_RUN.
                 result = "FAILED" if "FAILED" in runs else "PASSED" if runs else "NOT_RUN"
                 if found:
-                    rows.append({"test": test, "test_case": title, "requirements": list(dict.fromkeys(found)),
+                    rows.append({"test": test, "test_case": name, "requirements": list(dict.fromkeys(found)),
                                  "result": result})
         return {"rows": rows, "ids": list(dict.fromkeys(i for row in rows for i in row["requirements"])),
                 "format": FORMATS["campaign"]}
@@ -138,8 +115,8 @@ class FichesDatabase:
         """Contenu d'un fichier chargeable : ValueError quand aucun numéro d'exigence n'a été trouvé."""
         data = cls.read_xml(content, config)
         if not data["ids"]:
-            raise ValueError("aucun numéro d'exigence trouvé dans les balises attendues (voir Configuration > "
-                             "En-têtes des tableaux) : fichier non chargé")
+            raise ValueError("aucun numéro d'exigence trouvé dans les balises et propriétés attendues (voir "
+                             "Configuration > Fiches d'Essai) : fichier non chargé")
         return data
 
     def analyse(self, content, config=None, releases=(), tome=None):
@@ -154,11 +131,12 @@ class FichesDatabase:
     def screen(self, data, tome=None, config=None, platform=""):
         """Les règles de l'import sur les lignes lues dans un fichier de fiches XML : {"rows" : les lignes à
         enregistrer [(test, test case, [numéros], résultat)], "unknown" : numéros absents de la base (du `tome`),
-        ignorés ; "untitled" : test cases sans titre, ignorés ; "ignored_tests" : tests qu'aucun STDHL ne demande,
-        leurs lignes ignorées ; "not_specified" : exigences citées par aucun STDHL (une information : leurs lignes sont chargées) ;
+        ignorés ; "untitled" : test cases sans titre, ignorés ; "unasked_tests" : tests qu'aucun STDHL ne demande
+        (une information : leurs lignes sont chargées) ; "not_specified" : exigences citées par aucun STDHL (une information : leurs lignes sont chargées) ;
         "delegated" : exigences déléguées à une autre plateforme que la `platform` du fichier (obligatoire), jamais
         enregistrées ;
-        "ignored_cases" : test cases que le STDHL « unique » de leur test ne demande pas, ignorés}. Les règles du
+        "unasked_cases" : test cases que le STDHL « unique » de leur test ne demande pas (une information : leurs
+        lignes sont chargées)}. Les règles du
         STDHL (tests et test cases demandés, exigence dans aucun STDHL) s'appliquent à une fiche de la plateforme de
         niveau système (system_platform), sur les exigences qui lui sont déléguées."""
         # Les STDHL spécifient les tests de leur plateforme (configuration system_platform) : ses fiches sont vérifiées
@@ -188,7 +166,7 @@ class FichesDatabase:
             "WHERE LOWER(l.name) = LOWER(?)", (platform,))}
         planned = {r["req_id"] for r in self.sql.query(
             "SELECT req_id FROM requirements WHERE delegation_id IS NOT NULL")}
-        rows, unknown, untitled, ignored_tests, ignored_cases = [], [], [], [], []
+        rows, unknown, untitled, unasked_tests, unasked_cases = [], [], [], [], []
         for r in data["rows"]:
             # Un numéro inconnu est relevé sur toute ligne, même ignorée ensuite : le fichier qui le cite est refusé
             # (plateforme de niveau système), ou ses données sont ignorées (autres plateformes).
@@ -196,13 +174,12 @@ class FichesDatabase:
             if not (r["test_case"] or "").strip():
                 untitled.append(r["test"])
                 continue
-            if with_stdhl and r["test"] not in asked:
-                if r["test"] not in ignored_tests:
-                    ignored_tests.append(r["test"])
-                continue
+            # Un test qu'aucun STDHL ne demande est chargé : c'est une information, pas un refus.
+            if with_stdhl and r["test"] not in asked and r["test"] not in unasked_tests:
+                unasked_tests.append(r["test"])
+            # De même, un test case que le STDHL « unique » de son test ne demande pas est chargé (une information).
             if with_stdhl and r["test"] in with_cases and (r["test"], r["test_case"].strip()) not in cases:
-                ignored_cases.append(f"{r['test']} / {r['test_case']}")
-                continue
+                unasked_cases.append(f"{r['test']} / {r['test_case']}")
             keep = [i for i in r["requirements"] if i in tome_of]
             if keep:
                 rows.append((r["test"], r["test_case"], keep, r.get("result")))
@@ -216,7 +193,7 @@ class FichesDatabase:
         # skip_non_delegated_req (voir refusal) ; elle est alors ignorée.
         kept = [(test, case, [i for i in ids if i not in delegated], result) for test, case, ids, result in rows]
         return {"rows": [x for x in kept if x[2]], "unknown": unknown, "untitled": untitled,
-                "ignored_tests": ignored_tests, "ignored_cases": ignored_cases,
+                "unasked_tests": unasked_tests, "unasked_cases": unasked_cases,
                 "not_specified": not_specified, "delegated": delegated}
 
     @staticmethod
@@ -315,8 +292,8 @@ class FichesDatabase:
             raise
         stored = len({i for _, _, ids, _ in found["rows"] for i in ids})
         return {"file_id": record["id"], "ids": stored, "ignored": len(found["unknown"]), "format": data["format"],
-                "unknown": found["unknown"], "untitled": found["untitled"], "ignored_tests": found["ignored_tests"],
-                "ignored_cases": found["ignored_cases"],
+                "unknown": found["unknown"], "untitled": found["untitled"], "unasked_tests": found["unasked_tests"],
+                "unasked_cases": found["unasked_cases"],
                 "delegated": found["delegated"], "replaced": files.remove_older(record)}
 
     def set_result(self, file_id, test, test_case, result):
