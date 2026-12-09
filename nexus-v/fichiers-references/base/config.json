@@ -13,8 +13,8 @@
     "show_moc_chart": false,
     "qualified_color": "#a8e281",
     "out_of_scope_color": "#2f3540",
-    "show_qualified": false,
-    "show_out_of_scope": false,
+    "show_qualified": true,
+    "show_out_of_scope": true,
     "storage_dir": "."
   },
   "requirements": {

@@ -60,6 +60,9 @@ COVERED = "Couvert"
 # NOT RUN : un test non exécuté, ou (couverture par les fiches) une exigence qu'aucune fiche de sa plateforme ne couvre
 # encore ; en gris, le rouge est réservé aux tests FAILED.
 PASSED, FAILED, NOT_RUN = "PASSED", "FAILED", "NOT RUN"
+# Exigence de la plateforme de niveau système à laquelle manque un test demandé par le STDHL (TEST MANQUANT), mais dont
+# tous les tests trouvés dans les fiches sont passés : en vert clair, ni PASSED ni FAILED.
+PARTIAL = "PARTIALLY PASSED"
 # Couverture d'une plateforme par tome (page Statistiques, onglet Couverture) : une exigence qu'aucune fiche de la
 # plateforme ne couvre encore, à distinguer de NOT RUN (couverte, aucun test exécuté).
 NOT_COVERED = "Non couverte"
@@ -70,10 +73,10 @@ NEUTRAL = (NO_PLAN, NOT_RUN, NOT_COVERED)   # parts « rien trouvé » des camem
 ENDED_QUALIFIED, ENDED_OUT = "Qualifiée", "Hors scope"
 ENDED_PARTS = {"qualified": ENDED_QUALIFIED, "out_of_scope": ENDED_OUT}
 RESERVED = {NO_PLAN: "var(--not-covered)", COVERED: COVERED_COLOR,
-            PASSED: "var(--ok)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)",
+            PASSED: "var(--ok)", PARTIAL: "var(--partial)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)",
             NOT_COVERED: "var(--state-fiches)", ENDED_QUALIFIED: "", ENDED_OUT: ""}
 REPORT_COLOURS = {OK: "C6EFCE", MISSING: "FFC7CE", STALE: "FFC7CE", NO_DOC: "FFEB9C", TEST_MISSING: "FFC7CE"}   # cellules de statut du rapport
-RESULT_COLOURS = {PASSED: "C6EFCE", FAILED: "FFC7CE"}   # résultat des tests dans le rapport (NOT RUN sans couleur)
+RESULT_COLOURS = {PASSED: "C6EFCE", PARTIAL: "E4F4D2", FAILED: "FFC7CE"}   # résultat des tests dans le rapport (NOT RUN sans couleur)
 
 
 def unique(values):
@@ -324,7 +327,18 @@ class Verification:
                     else NOT_RUN
             results = {p: result_of([c.get("result") for x in sheets if x["platform"] == p for c in x["rows"]
                                      if req_id in c["requirements"]]) for p in ([] if ended else covering)}
-            fiche_result = result_of(list(results.values())) if results else None
+            # TEST MANQUANT : les tests trouvés de la plateforme de niveau système donnent quand même un résultat ;
+            # tous passés, l'exigence n'est que partiellement passée (PARTIALLY PASSED), puisqu'un test demandé manque.
+            if partial and not ended:
+                run = result_of([c.get("result") for x in sheets if x["platform"] == default for c in x["rows"]
+                                 if req_id in c["requirements"]])
+                results[default] = PARTIAL if run == PASSED else run
+            # Toutes plateformes : FAILED dès qu'une a échoué, PASSED si toutes sont passées, PARTIALLY PASSED si
+            # toutes le sont au moins partiellement, NOT RUN sinon.
+            values = list(results.values())
+            fiche_result = (None if not values else FAILED if FAILED in values
+                            else PASSED if all(v == PASSED for v in values)
+                            else PARTIAL if all(v in (PASSED, PARTIAL) for v in values) else NOT_RUN)
             rows.append({**r, "statuses": statuses, "lost_at": lost, "fiche_result": fiche_result,
                          "results_by": results,
                          # Plateformes de délégation dont les fiches couvrent l'exigence (None : qualifiée ou hors
@@ -479,14 +493,15 @@ class Verification:
 
     def _result_tome_charts(self, rows, fiches):
         """Une barre par tome (page Statistiques, onglet Résultats) : toutes les exigences du tome ; d'abord les
-        exigences qualifiées, en vert clair ; puis celles à qualifier, toutes plateformes, PASSED, FAILED, NOT RUN (aucun
+        exigences qualifiées, en vert clair ; puis celles à qualifier, toutes plateformes, PASSED, PARTIALLY PASSED (un
+        test demandé par le STDHL manque, les autres sont passés), FAILED, NOT RUN (aucun
         test exécuté, ou pas encore couverte par une fiche de sa plateforme), comme le camembert des résultats de la page
         d'accueil ; enfin les hors scope. Les qualifiées et les hors scope ne sont pas attendues."""
         if not fiches:
             return []
         tomes = list(self.config.get("tomes"))
         tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
-        order = (ENDED_QUALIFIED, PASSED, FAILED, NOT_RUN, ENDED_OUT)
+        order = (ENDED_QUALIFIED, PASSED, PARTIAL, FAILED, NOT_RUN, ENDED_OUT)
         charts = []
         for tome in tomes:
             own = [r for r in rows if r["tome"] == tome]
@@ -496,8 +511,9 @@ class Verification:
                     f"Tome {tome}", f"Exigences du tome {tome} : état des tests de celles à qualifier, puis les "
                                     "qualifiées et les hors scope.",
                     [(PASSED, [r for r in expected if r.get("fiche_result") == PASSED]),
+                     (PARTIAL, [r for r in expected if r.get("fiche_result") == PARTIAL]),
                      (FAILED, [r for r in expected if r.get("fiche_result") == FAILED]),
-                     (NOT_RUN, [r for r in expected if r.get("fiche_result") not in (PASSED, FAILED)])]
+                     (NOT_RUN, [r for r in expected if r.get("fiche_result") not in (PASSED, PARTIAL, FAILED)])]
                     + self._ended_parts(own))
                 # Toujours dans le même ordre : les barres des tomes se comparent.
                 chart["parts"].sort(key=lambda part: order.index(part["label"]))
@@ -507,7 +523,8 @@ class Verification:
     def _platform_tome_charts(self, rows, fiches):
         """Une barre par plateforme et par tome (page Statistiques, onglet Couverture, une plateforme choisie) : les
         exigences du tome déléguées à la plateforme ; d'abord les qualifiées, puis celles à qualifier selon les tests des
-        fiches de la plateforme, PASSED, FAILED, NOT RUN (couverte, aucun test exécuté), non couverte (aucune fiche de
+        fiches de la plateforme, PASSED, PARTIALLY PASSED (un test demandé par le STDHL manque, les autres sont passés),
+        FAILED, NOT RUN (couverte, aucun test exécuté), non couverte (aucune fiche de
         la plateforme ne la couvre encore) ; enfin les hors scope. Une liste plate, chaque barre avec sa plateforme
         (« platform ») : la page garde son rang pour lister les exigences d'une part."""
         if not fiches:
@@ -516,7 +533,7 @@ class Verification:
         platforms = known + sorted({p for r in rows for p in r["delegated_to"]} - set(known), key=by_name)
         tomes = list(self.config.get("tomes"))
         tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
-        order = (ENDED_QUALIFIED, PASSED, FAILED, NOT_RUN, NOT_COVERED, ENDED_OUT)
+        order = (ENDED_QUALIFIED, PASSED, PARTIAL, FAILED, NOT_RUN, NOT_COVERED, ENDED_OUT)
         charts = []
         for platform in platforms:
             state = lambda r: (r.get("results_by") or {}).get(platform, NOT_COVERED)
@@ -529,7 +546,7 @@ class Verification:
                     f"Tome {tome}", f"Exigences du tome {tome} déléguées à {platform} : état de leurs tests par les "
                                     f"fiches de {platform}, puis les qualifiées et les hors scope.",
                     [(label, [r for r in expected if state(r) == label])
-                     for label in (PASSED, FAILED, NOT_RUN, NOT_COVERED)] + self._ended_parts(own))
+                     for label in (PASSED, PARTIAL, FAILED, NOT_RUN, NOT_COVERED)] + self._ended_parts(own))
                 # Toujours dans le même ordre : les barres des tomes se comparent.
                 chart["parts"].sort(key=lambda part: order.index(part["label"]))
                 charts.append({**chart, "platform": platform})
@@ -545,7 +562,7 @@ class Verification:
         expected = [r for r in rows if r["covered_by"] is not None]   # à qualifier
         known = list(self.config.get("platforms"))
         platforms = known + sorted({p for r in expected for p in r["delegated_to"]} - set(known), key=by_name)
-        order = (PASSED, FAILED, NOT_RUN)
+        order = (PASSED, PARTIAL, FAILED, NOT_RUN)
         charts = []
         for platform in platforms:
             delegated = [r for r in expected if platform in r["delegated_to"]]
@@ -555,9 +572,10 @@ class Verification:
             chart = self._chart(
                 f"Plateforme {platform}", f"Exigences à qualifier déléguées à {platform} : état de leurs tests.",
                 [(PASSED, [r for r in delegated if state(r) == PASSED]),
+                 (PARTIAL, [r for r in delegated if state(r) == PARTIAL]),
                  (FAILED, [r for r in delegated if state(r) == FAILED]),
-                 (NOT_RUN, [r for r in delegated if state(r) not in (PASSED, FAILED)])])
-            # Toujours dans l'ordre PASSED, FAILED, NOT RUN : les barres des plateformes se comparent.
+                 (NOT_RUN, [r for r in delegated if state(r) not in (PASSED, PARTIAL, FAILED)])])
+            # Toujours dans l'ordre PASSED, PARTIALLY PASSED, FAILED, NOT RUN : les barres des plateformes se comparent.
             chart["parts"].sort(key=lambda part: order.index(part["label"]))
             # Sa plateforme : la liste d'une part montre le résultat des tests de cette plateforme.
             charts.append({**chart, "platform": platform})
@@ -615,11 +633,13 @@ class Verification:
         if fiches and tested:
             charts.append(self._chart(
                 "Résultats des fiches d'essai",
-                "Exigences à qualifier, toutes plateformes : PASSED si tous leurs tests sont passés, FAILED si l'un a "
-                "échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre.",
+                "Exigences à qualifier, toutes plateformes : PASSED si tous leurs tests sont passés, PARTIALLY PASSED "
+                "s'il manque un test demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT "
+                "RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre.",
                 [(PASSED, [r for r in tested if r.get("fiche_result") == PASSED]),
+                 (PARTIAL, [r for r in tested if r.get("fiche_result") == PARTIAL]),
                  (FAILED, [r for r in tested if r.get("fiche_result") == FAILED]),
-                 (NOT_RUN, [r for r in tested if r.get("fiche_result") not in (PASSED, FAILED)])]))
+                 (NOT_RUN, [r for r in tested if r.get("fiche_result") not in (PASSED, PARTIAL, FAILED)])]))
         return charts
 
     # ------------------------------------------------------------------ #
@@ -657,7 +677,7 @@ class Verification:
                *(["; ".join(in_plan.get(r["id"], []))] if use_plan else []), ", ".join(r["tests_asked"]),
                ", ".join(r["tests_found"]), ", ".join(r["tests_absent"])] for r in result["rows"])])
         # Cellules de statut colorées comme les badges de la page : vert OK, rouge manquant ou erreur, jaune document
-        # non chargé ; le résultat des tests en vert (PASSED) ou rouge (FAILED).
+        # non chargé ; le résultat des tests en vert (PASSED), vert clair (PARTIALLY PASSED) ou rouge (FAILED).
         first = 8 if moc else 7   # première colonne des statuts
         outcome = first + len(result["names"]) + 1   # colonne « Résultat des tests »
         for line, r in enumerate(result["rows"], 2):

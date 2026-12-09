@@ -23,6 +23,7 @@
     --step-bg: color-mix(in srgb, var(--brand-light) 24%, #ffffff);
     --ok: #1d7a46; --ok-bg: #e2f4ea; --ko: #b42318; --ko-bg: #fde8e6; --not-covered: #e8211a;
     --warn: #8a5a00; --warn-bg: #fdf1d6;
+    --partial: #9fd36b; --partial-bg: #edf8e1; --partial-text: #3e7a17;
     /* Catégories des camemberts, sans rouge, vert ni gris (réservés) ; orange et rose en dernier (proches des rouges) ;
        réutilisées à tour de rôle au-delà de 16. Une plateforme a sa propre couleur (list_plateformes.color). */
     --series-1: #2a78d6; --series-2: #6250d6; --series-3: #eda100; --series-4: #0e8fa3;
@@ -37,6 +38,7 @@
       --step-bg: color-mix(in srgb, var(--brand-light) 30%, #0d1320);
       --ok: #5fd08f; --ok-bg: #173826; --ko: #ff8a7f; --ko-bg: #4a1d1a; --not-covered: #ff3b30; --row-scope-bg: #45301a; --row-qualified-bg: #183a26; --check-bg: #182a44;
       --warn: #f0c060; --warn-bg: #3d3014;
+      --partial: #8cc95a; --partial-bg: #26381a; --partial-text: #a9e07a;
       --series-1: #3987e5; --series-2: #8c7ff0; --series-3: #f2b630; --series-4: #22aec4;
       --series-5: #c27a47; --series-6: #d64cbf; --series-7: #7384ea; --series-8: #e8b83a;
       --series-9: #5b7fe0; --series-10: #b06fd1; --series-11: #33c2f0; --series-12: #e08a26;
@@ -49,6 +51,7 @@
     --step-bg: color-mix(in srgb, var(--brand-light) 30%, #0d1320);
     --ok: #5fd08f; --ok-bg: #173826; --ko: #ff8a7f; --ko-bg: #4a1d1a; --not-covered: #ff3b30; --row-scope-bg: #45301a; --row-qualified-bg: #183a26; --check-bg: #182a44;
     --warn: #f0c060; --warn-bg: #3d3014;
+    --partial: #8cc95a; --partial-bg: #26381a; --partial-text: #a9e07a;
     --series-1: #3987e5; --series-2: #8c7ff0; --series-3: #f2b630; --series-4: #22aec4;
     --series-5: #c27a47; --series-6: #d64cbf; --series-7: #7384ea; --series-8: #e8b83a;
     --series-9: #5b7fe0; --series-10: #b06fd1; --series-11: #33c2f0; --series-12: #e08a26;
@@ -330,6 +333,8 @@
   .tag.new { background: var(--warn-bg); color: var(--warn); }
   /* Résultat d'un test case dans la page Fiches d'essai : PASSED, FAILED, NOT RUN. */
   .tag.passed { background: var(--ok-bg); color: var(--ok); }
+  /* Exigence partiellement passée : un test demandé par le STDHL manque, les autres sont passés (vert clair). */
+  .tag.partially-passed { background: var(--partial-bg); color: var(--partial-text); }
   .tag.failed { background: var(--ko-bg); color: var(--ko); }
   .tag.not-run { background: var(--surface-2); color: var(--muted); }
   /* Fiches d'essai : une ligne par test, ses test cases en retrait en dessous. */
@@ -878,10 +883,10 @@
       </div>
       <div data-stats-panel="results" hidden>
       <h3>État des tests, par tome</h3>
-      <p class="hint">Toutes les exigences de chaque tome : d'abord celles déjà qualifiées, puis celles à qualifier, toutes plateformes, PASSED si tous leurs tests sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre encore ; enfin celles hors scope. Les qualifiées et les hors scope ne sont attendues dans aucune fiche. Un clic sur une part liste ses exigences.</p>
+      <p class="hint">Toutes les exigences de chaque tome : d'abord celles déjà qualifiées, puis celles à qualifier, toutes plateformes, PASSED si tous leurs tests sont passés, PARTIALLY PASSED s'il manque un test demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre encore ; enfin celles hors scope. Les qualifiées et les hors scope ne sont attendues dans aucune fiche. Un clic sur une part liste ses exigences.</p>
       <div class="deleg" id="result-tomes"></div>
       <h3>État des tests, par plateforme</h3>
-      <p class="hint">Exigences à qualifier déléguées à chaque plateforme, toutes les plateformes : PASSED si tous leurs tests par les fiches de la plateforme sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de la plateforme ne les couvre encore. Un clic sur une part liste ses exigences.</p>
+      <p class="hint">Exigences à qualifier déléguées à chaque plateforme, toutes les plateformes : PASSED si tous leurs tests par les fiches de la plateforme sont passés, PARTIALLY PASSED s'il manque un test demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est exécuté ou si aucune fiche de la plateforme ne les couvre encore. Un clic sur une part liste ses exigences.</p>
       <div class="deleg" id="result-charts"></div>
       </div>
       <div data-stats-panel="coverage" hidden>
@@ -1709,7 +1714,7 @@ const testsTitle = (r, status) => status !== "test" ? "" : `title="${escapeHtml(
   `Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — manquants dans les fiches : ${r.tests_absent.join(", ")}`
   + (r.tests_found.length ? ` — trouvés : ${r.tests_found.join(", ")}` : ""))}"`;
 
-// Résultat des tests d'une exigence, en étiquette (PASSED vert, FAILED rouge, NOT RUN gris) : celui de toutes les
+// Résultat des tests d'une exigence, en étiquette (PASSED vert, PARTIALLY PASSED vert clair, FAILED rouge, NOT RUN gris) : celui de toutes les
 // plateformes qui la couvrent (FAILED dès qu'un test a échoué), le détail par plateforme au survol ; avec `platform`,
 // celui des seules fiches de cette plateforme. Vide sans fiche qui la couvre.
 function resultTag(r, platform) {
@@ -2554,7 +2559,16 @@ function shareBars(rows, { row = () => "", segment = () => "", label = p => p.la
   if (!rows.length) return "";
   const pctOf = p => `${Number(p.percent).toFixed(1).replace(".", ",")} %`;
   const colorOf = p => escapeHtml(p.color || "var(--muted)");
-  const used = new Map(rows.flatMap(s => s.parts.map(p => [p.label, p])));
+  // Légende dans l'ordre des parts dans les barres : chaque libellé à sa position moyenne (une part absente d'une barre,
+  // comme PARTIALLY PASSED, ne passe pas en fin de légende).
+  const positions = new Map();
+  rows.forEach(s => s.parts.forEach((p, i) => {
+    const e = positions.get(p.label) ?? { part: p, sum: 0, n: 0 };
+    e.sum += i / s.parts.length;
+    e.n += 1;
+    positions.set(p.label, e);
+  }));
+  const used = new Map([...positions.values()].sort((a, b) => a.sum / a.n - b.sum / b.n).map(e => [e.part.label, e.part]));
   return rows.map(s => `
       <span class="name" ${row(s)}>${escapeHtml(s.name)}</span>
       <div class="bar" ${row(s)} role="img" aria-label="${escapeHtml(s.name)}">${s.parts.map(p =>
