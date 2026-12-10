@@ -606,6 +606,40 @@
                  padding: 1px 6px; margin: 2px 4px 2px 0; font-size: .85rem; }
   .empty { color: var(--muted); padding: 18px; text-align: center; }
   .msg { color: var(--ko); margin-top: 10px; }
+  /* Page Évolution : courbes dans le temps, légende cliquable (une série masquée est grisée). */
+  .files-foot #export-bar:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+  .evo-chart { background: var(--surface-2); border-radius: 8px; padding: 12px; min-width: 0; }
+  .evo-chart h3 { margin: 0; font-size: .95rem; }
+  .evo-chart.wide { grid-column: 1 / -1; }
+  .evo-chart-head { display: flex; align-items: center; gap: 12px; }
+  .evo-chart-head select { width: auto; }
+  .line-chart .bar rect { stroke: var(--surface-2); stroke-width: .5; }
+  .line-chart .bar:hover rect { opacity: .8; }
+  .evo-result-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: .85rem; }
+  .evo-result-keys span { display: inline-flex; align-items: center; gap: 5px; }
+  .evo-result-keys i { width: 12px; height: 12px; border-radius: 2px; }
+  .evo-grid { display: grid; gap: 12px; margin-bottom: 12px; }
+  .evo-toolbar:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 12px; }
+  .evo-toolbar label.check { margin: 0; }
+  .evo-toolbar > label:first-child { flex-direction: row; align-items: center; gap: 6px; margin: 0; }
+  .evo-toolbar select { width: auto; margin-left: 6px; }
+  .evo-cfg-tomes { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .evo-cfg-tomes label.check { margin: 0; }
+  .line-chart { display: block; width: 100%; height: auto; margin-top: 6px; overflow: visible; }
+  .line-chart text { font-size: 11px; fill: var(--muted); }
+  .line-chart .grid { stroke: var(--border); stroke-width: 1; }
+  .line-chart .serie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .line-chart .serie.total { stroke-width: 3.5; }
+  .line-chart circle { stroke: var(--surface-2); stroke-width: 1.5; }
+  .line-chart circle:hover { r: 6; }
+  .evo-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: .85rem; }
+  .evo-keys span { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  .evo-keys span i { width: 12px; height: 12px; border-radius: 2px; }
+  .evo-keys span.off { opacity: .4; text-decoration: line-through; }
+  .tile .delta { display: block; font-size: .78rem; color: var(--muted); margin-top: 2px; }
+  .tile .delta.up { color: var(--ok); }
+  .tile .delta.down { color: var(--ko); }
+  #evolution-table td.num, #evolution-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
 
 </style>
@@ -620,6 +654,10 @@
   <button class="nav-item" data-tab="stats" title="Statistiques" aria-label="Statistiques">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+  </button>
+  <button class="nav-item" data-tab="evolution" title="Évolution de la couverture" aria-label="Évolution de la couverture">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
   </button>
   <button class="nav-item" data-tab="files" title="Gestion des fichiers" aria-label="Gestion des fichiers">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -696,7 +734,9 @@
            a des résultats (comme #results). -->
       <div class="files-foot">
         <div class="tome-states-keys" id="tome-states-keys"></div>
-        <div id="export-bar" hidden><button id="export">Exporter le rapport Excel</button></div>
+        <div id="export-bar" hidden><span class="cfg-status" id="releve-status" role="status"></span>
+          <button id="save-releve" title="Enregistre, à la date du jour, les statistiques de la plateforme de niveau système : couverture de chaque tome par le STDHL et par les fiches, résultat de leurs tests, nombre de fiches d'essai (tests) et de test cases. Elles se suivent dans la page Évolution ; un nouvel enregistrement du même jour remplace le précédent.">Enregistrer les statistiques</button>
+          <button id="export">Exporter le rapport Excel</button></div>
       </div>
       <div class="msg" id="msg" hidden></div>
     </section>
@@ -897,6 +937,45 @@
     </section>
   </div>
 
+  <div data-panel="evolution" hidden>
+    <section>
+      <h2>Évolution de la couverture</h2>
+      <p class="hint" id="evolution-hint"></p>
+      <p class="msg" id="evolution-msg" hidden></p>
+      <div class="evo-toolbar" id="evolution-toolbar" hidden>
+        <label>Période <select id="evolution-months" aria-label="Période montrée"><option value="0">Tous les relevés</option><option value="1">Le dernier mois</option><option value="3">Les 3 derniers mois</option><option value="6">Les 6 derniers mois</option><option value="12">Les 12 derniers mois</option><option value="24">Les 24 derniers mois</option></select></label>
+        <span class="hint">Graphiques :</span>
+        <label class="check"><input type="checkbox" data-evo-show="evolution_show_stdhl"> couverture STDHL</label>
+        <label class="check"><input type="checkbox" data-evo-show="evolution_show_fiches"> couverture fiches</label>
+        <label class="check"><input type="checkbox" data-evo-show="evolution_show_tests"> fiches d'essai</label>
+        <label class="check"><input type="checkbox" data-evo-show="evolution_show_test_cases"> test cases</label>
+        <label class="check"><input type="checkbox" data-evo-show="evolution_show_results"> résultats des tests</label>
+        <span class="cfg-status" id="evolution-status" role="status"></span>
+      </div>
+      <div id="evolution-body" hidden>
+        <div class="tiles" id="evolution-tiles"></div>
+        <div class="keys evo-keys" id="evolution-keys" aria-label="Tomes montrés dans les courbes"></div>
+        <div class="evo-grid">
+          <div class="evo-chart" data-evo-box="evolution_show_stdhl"><h3>Couverture des tomes par le STDHL</h3><div id="evolution-stdhl"></div></div>
+          <div class="evo-chart" data-evo-box="evolution_show_fiches"><h3>Couverture des tomes par les fiches d'essai</h3><div id="evolution-fiches"></div></div>
+        </div>
+        <div class="evo-grid">
+          <div class="evo-chart" data-evo-box="evolution_show_tests"><h3>Fiches d'essai (tests)</h3><div id="evolution-count-tests"></div></div>
+          <div class="evo-chart" data-evo-box="evolution_show_test_cases"><h3>Test cases</h3><div id="evolution-count-cases"></div></div>
+        </div>
+        <div class="evo-grid">
+          <div class="evo-chart wide" data-evo-box="evolution_show_results">
+            <h3>Résultats des tests <span class="hint" id="evolution-results-scope"></span></h3>
+            <div id="evolution-results"></div>
+            <div class="keys evo-result-keys" id="evolution-result-keys"></div>
+          </div>
+        </div>
+        <h3>Relevés</h3>
+        <div class="tablewrap"><table id="evolution-table"></table></div>
+      </div>
+    </section>
+  </div>
+
   <div data-panel="files" hidden>
     <section>
       <div class="page-head">
@@ -951,6 +1030,7 @@
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="plan">Plan d'acceptation</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="stdhl">STDHL</button>
         <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Fiches d'Essai</button>
+        <button class="subtab" role="tab" aria-selected="false" data-config-tab="evolution">Évolution</button>
       </div>
       </div>
 
@@ -1153,6 +1233,29 @@
           déléguée à une autre plateforme ne fait plus refuser le fichier : ses données sont ignorées,
           avec une information dans le rapport. <br>Décoché, le fichier est refusé.</label>
       </div>
+      </div>
+
+      <div data-config-pane="evolution" hidden>
+      <p class="hint">Choix d'affichage de la page Évolution : ils se changent aussi dans la page, où chaque changement est enregistré aussitôt.</p>
+      <div class="params">
+        <label>Période montrée
+          <select data-var="evolution_months"><option value="0">Tous les relevés</option><option value="1">Le dernier mois</option><option value="3">Les 3 derniers mois</option><option value="6">Les 6 derniers mois</option><option value="12">Les 12 derniers mois</option><option value="24">Les 24 derniers mois</option></select></label>
+      </div>
+      <h3>Graphiques montrés</h3>
+      <div class="params">
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="evolution_show_stdhl"> Couverture des tomes par le STDHL</label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="evolution_show_fiches"> Couverture des tomes par les fiches d'essai</label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="evolution_show_tests"> Nombre de fiches d'essai (tests)</label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="evolution_show_test_cases"> Nombre de test cases</label>
+        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+          <input type="checkbox" data-var="evolution_show_results"> Résultats des tests (PASSED, PARTIALLY PASSED, FAILED, NOT RUN, non couverte)</label>
+      </div>
+      <h3>Courbes montrées dans les graphiques de couverture</h3>
+      <div class="evo-cfg-tomes" id="cfg-evolution-tomes"></div>
       </div>
 
       <div data-config-pane="platforms" hidden>
@@ -1473,6 +1576,11 @@ const serverStore = {
   getFiches: () => request("api/fiches").then(r => r.json()),
   getLastReports: () => request("api/reports/last").then(r => r.json()),
   getJournal: () => request("api/journal").then(r => r.json()),
+  // Relevés des statistiques de la plateforme de niveau système (page Évolution) : la liste, le relevé du jour, une
+  // suppression.
+  getReleves: () => request("api/releves").then(r => r.json()),
+  saveReleve: () => request("api/releves", { method: "POST" }).then(r => r.json()),
+  removeReleve: id => request(`api/releves/${id}`, { method: "DELETE" }),
   // Fichier d'exigences envoyé tel quel : le serveur le lit (RequirementsDatabase.analyse / import_file).
   analyseRequirements: (buffer, params, choices) => {
     const { body, size } = withChoices(buffer, choices);
@@ -3498,7 +3606,9 @@ const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str",
                       process_stdhl: "bool", use_moc: "bool", skip_non_delegated_req: "bool", stdhl2_skip_gaps: "bool",
                       stdhl_skip_unknown: "bool", stdhl_skip_other_platform: "bool",
                       show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str",
-                      show_qualified: "bool", show_out_of_scope: "bool" };
+                      show_qualified: "bool", show_out_of_scope: "bool", evolution_months: "int",
+                      evolution_show_stdhl: "bool", evolution_show_fiches: "bool", evolution_show_tests: "bool",
+                      evolution_show_test_cases: "bool", evolution_show_results: "bool" };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
 // lit dans les colonnes, et leur libellé, viennent du serveur (fieldsOf) : ces colonnes sont obligatoires (texte
@@ -3533,7 +3643,9 @@ function toDraft(config) {
            vars: Object.fromEntries(Object.keys(SCALAR_VARS).map(name => [name, config[name]])),
            headers: Object.fromEntries(Object.keys(HEADER_SETTINGS).map(name =>
              [name, Object.entries(config[name])])),
-           rules: Object.entries(config.iadt_moc_rules ?? {}).map(([iadt, mocs]) => [iadt, [...mocs]]) };
+           rules: Object.entries(config.iadt_moc_rules ?? {}).map(([iadt, mocs]) => [iadt, [...mocs]]),
+           // Courbes masquées de la page Évolution (noms de tome, TOTAL_SERIES pour l'ensemble des tomes).
+           hiddenTomes: [...(config.evolution_hidden_tomes ?? [])] };
 }
 
 // Variables simples du brouillon, converties dans leur type.
@@ -3608,7 +3720,7 @@ function fromDraft(draft) {
   const platform_labels = Object.fromEntries(draft.platforms.map((row, i) => [row[0].trim(), draft.platformLabels[i] ?? ""])
     .filter(([name]) => name));
   return { platforms, colors, tome_descriptions, platform_labels, tomes: names(draft.tomes, "tome"), renames, iadt: codes(draft.iadt, "IADT"), mocs: codes(draft.mocs, "MOC"),
-           iadt_moc_rules: rules,
+           iadt_moc_rules: rules, evolution_hidden_tomes: draft.hiddenTomes,
            ...scalarsFromDraft(draft.vars), ...headers };
 }
 
@@ -3690,6 +3802,10 @@ function renderConfig() {
   // déléguées.
   $("#cfg-system-platform").innerHTML = `<option value="">— non définie —</option>` + sortedNames(state.config.system_platforms ?? [])
     .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+  // Courbes de la page Évolution : l'ensemble des tomes, puis chaque tome ; cochée, la courbe est montrée.
+  $("#cfg-evolution-tomes").innerHTML = [[TOTAL_SERIES, TOTAL_NAME], ...d.tomes.map(([n]) => [n.trim(), n.trim()]).filter(([n]) => n)]
+    .map(([key, name]) => `<label class="check"><input type="checkbox" data-evo-tome="${escapeHtml(key)}" ${
+      d.hiddenTomes.includes(key) ? "" : "checked"}> ${escapeHtml(name)}</label>`).join("");
   for (const field of document.querySelectorAll("[data-var]")) {
     const value = d.vars[field.dataset.var];
     if (field.type === "checkbox") field.checked = !!value; else field.value = value ?? "";
@@ -3723,6 +3839,9 @@ $("[data-panel=config]").addEventListener("input", e => {
   } else if (target.dataset.edit) {
     const [list, i, k] = target.dataset.edit.split(":");
     state.draft[list][Number(i)][Number(k)] = target.value;
+  } else if (target.dataset.evoTome) {
+    const hidden = state.draft.hiddenTomes, key = target.dataset.evoTome;
+    if (target.checked) hidden.splice(hidden.indexOf(key), 1); else if (!hidden.includes(key)) hidden.push(key);
   } else if (target.dataset.var) {
     state.draft.vars[target.dataset.var] = target.type === "checkbox" ? target.checked : target.value;
   } else if (target.dataset.header) {
@@ -3863,15 +3982,381 @@ for (const item of document.querySelectorAll(".nav-item")) {
     document.querySelectorAll("[data-panel]").forEach(p => { p.hidden = p.dataset.panel !== item.dataset.tab; });
     if (item.dataset.tab === "tables") renderTables();
     if (item.dataset.tab === "journal") loadJournal();
+    if (item.dataset.tab === "evolution") loadReleves();
   });
 }
 $("#search").addEventListener("input", () => state.result && showResults());
 $("#lost-filter").addEventListener("change", e => { state.lostStage = e.target.value; if (state.result) showResults(); });
 $("#export").addEventListener("click", exportReport);
+$("#save-releve").addEventListener("click", saveReleve);
 // Le serveur écrit le classeur des exigences, une feuille par plateforme ; le navigateur l'enregistre.
 $("#req-export").addEventListener("click", () => location.assign("api/requirements/export"));
 const $storeWarning = $("#store-warning");
 $("#backup-sql").addEventListener("click", () => location.assign("api/backup"));
+
+// --------------------------------------------------------------------------
+// Évolution : relevés des statistiques de la plateforme de niveau système, enregistrés depuis la page d'accueil et
+// montrés dans le temps
+// --------------------------------------------------------------------------
+let releves = [];                 // du plus ancien au plus récent, tels que donnés par le serveur
+// Courbes masquées (nom de tome, ou TOTAL_SERIES), d'après la configuration (evolution_hidden_tomes) : lues à chaque
+// dessin de la page.
+let hiddenSeries = new Set();
+const TOTAL_SERIES = "*", TOTAL_NAME = "Ensemble des tomes";   // « * » : nom de la courbe dans config.json
+// Couleurs des tomes sans couleur dans le référentiel (tome retiré depuis le relevé, par exemple).
+const SERIES_COLORS = ["#2a6fdb", "#e07b00", "#1d9a52", "#c0392b", "#7d3cc8", "#0f9aa8", "#b7860b", "#d63384",
+                       "#4b5563", "#6b8e23"];
+const frDate = d => d.split("-").reverse().join("/");
+const pctOf = (n, d) => d ? 100 * n / d : null;
+const pctText = v => `${v.toFixed(1).replace(".", ",")} %`;
+
+// Résultats des tests d'un relevé, de bas en haut du graphique : colonne de releves_tomes, libellé, couleur (celles de
+// l'onglet Couverture des statistiques).
+const RESULT_PARTS = [["passed", "PASSED", "var(--ok)"], ["partial", "PARTIALLY PASSED", "var(--partial)"],
+                      ["failed", "FAILED", "var(--not-covered)"], ["not_run", "NOT RUN", "var(--muted)"],
+                      ["not_covered", "Non couverte", "var(--state-fiches)"]];
+// Parts dessinées dans les barres : la part non couverte ne l'est pas ; le vide au-dessus de la barre, jusqu'à 100 %,
+// montre les exigences qu'aucune fiche ne cite encore (leur nombre reste dans le survol).
+const BAR_PARTS = RESULT_PARTS.filter(([key]) => key !== "not_covered");
+// Résultats d'un relevé, sommés sur les tomes choisis (null : tous les tomes) : {passed, …, total}, ou null quand le
+// relevé n'a pas de résultats (enregistré avant qu'ils soient relevés) ou aucun de ces tomes.
+function releveResults(r, tomes) {
+  const rows = r.tomes.filter(t => !tomes || tomes.has(t.tome));
+  if (!rows.length || rows.some(t => t.passed == null)) return null;
+  const sums = Object.fromEntries(RESULT_PARTS.map(([key]) => [key, rows.reduce((n, t) => n + t[key], 0)]));
+  sums.total = RESULT_PARTS.reduce((n, [key]) => n + sums[key], 0);
+  return sums.total ? sums : null;
+}
+
+// Barres verticales empilées des résultats des tests : pour chaque relevé, un groupe d'une barre par courbe choisie
+// (l'ensemble des tomes, puis chaque tome coché), en % des exigences à qualifier : PASSED en bas, puis PARTIALLY
+// PASSED, FAILED et NOT RUN (BAR_PARTS) : la barre monte jusqu'à la part couverte par les fiches, le reste jusqu'à
+// 100 % est la part non couverte. Un trait sous chaque barre porte la couleur de son tome dans
+// la légende. groups : [{date, bars: [{name, color, values}]}], values comme releveResults (null : pas de barre) ; le
+// survol d'une barre donne ses chiffres.
+function resultsChart(groups) {
+  const n = Math.max(1, ...groups.map(g => g.bars.length));
+  const W = 1100, H = 280, L = 46, R = 16, T = 12, B = 36;
+  const y = v => T + (1 - v / 100) * (H - T - B);
+  const slot = (W - L - R) / groups.length;               // largeur d'un groupe
+  const bw = Math.max(1.5, Math.min(40, slot * 0.82 / n));  // largeur d'une barre
+  let svg = "";
+  for (let v = 0; v <= 100; v += 25) {
+    svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v} %</text>`;
+  }
+  // Dates sous les groupes, espacées d'au moins 90 px ; la dernière toujours (à la place de la précédente si trop près).
+  const labelled = [];
+  groups.forEach((g, i) => {
+    const cx = L + slot * (i + 0.5), prev = labelled.length ? L + slot * (labelled[labelled.length - 1] + 0.5) : -Infinity;
+    if (cx - prev >= 90) labelled.push(i);
+    else if (i === groups.length - 1) labelled[labelled.length - 1] = i;
+  });
+  for (const i of labelled) {
+    svg += `<text x="${(L + slot * (i + 0.5)).toFixed(1)}" y="${H - 6}" text-anchor="middle">${frDate(groups[i].date)}</text>`;
+  }
+  groups.forEach(({ date, bars }, i) => {
+    const cx = L + slot * (i + 0.5), start = cx - bw * bars.length / 2;
+    bars.forEach(({ name, color, values: v }, j) => {
+      if (!v) return;
+      const left = start + j * bw;
+      const tip = `${frDate(date)} · ${name} — ${plural(v.total, "exigence")} à qualifier\n` + RESULT_PARTS.map(([key, label]) =>
+        `${label} : ${v[key]} (${pctText(100 * v[key] / v.total)})`).join("\n");
+      let low = 0;
+      svg += `<g class="bar"><title>${escapeHtml(tip)}</title>` + BAR_PARTS.map(([key, , c]) => {
+        const high = low + 100 * v[key] / v.total;
+        const rect = `<rect x="${left.toFixed(1)}" y="${y(high).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, y(low) - y(high)).toFixed(1)}" style="fill: ${c}"/>`;
+        low = high;
+        return rect;
+      }).join("") + `<rect class="tome-mark" x="${left.toFixed(1)}" y="${(y(0) + 2).toFixed(1)}" width="${bw.toFixed(1)}" height="4" style="fill: ${color}"/></g>`;
+    });
+  });
+  return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img">${svg}</svg>`;
+}
+
+// Enregistre le relevé du jour (bouton de la page d'accueil) ; le serveur le calcule sur toute la base.
+async function saveReleve() {
+  const $status = $("#releve-status");
+  $status.className = "cfg-status";
+  $status.textContent = "Enregistrement…";
+  try {
+    const { releve, replaced } = await store.saveReleve();
+    $status.className = "cfg-status ok";
+    $status.textContent = `Statistiques de ${releve.platform} enregistrées pour le ${frDate(releve.date)}`
+      + (replaced ? " (relevé du jour remplacé)." : ".");
+  } catch (e) {
+    $status.className = "cfg-status ko";
+    $status.textContent = e.message || String(e);
+  }
+}
+
+async function loadReleves() {
+  const $msg = $("#evolution-msg");
+  try {
+    releves = (await store.getReleves()).releves ?? [];
+    $msg.hidden = true;
+  } catch (e) {
+    releves = [];
+    $msg.textContent = "Relevés indisponibles : " + (e.message || e);
+    $msg.hidden = false;
+  }
+  renderEvolution();
+}
+
+// Totaux d'un relevé, tous tomes : exigences, à qualifier, citées par un STDHL, couvertes par les fiches.
+const releveTotals = r => r.tomes.reduce((t, x) => ({ requirements: t.requirements + x.requirements,
+  expected: t.expected + x.expected, stdhl: t.stdhl + x.stdhl, fiches: t.fiches + x.fiches }),
+  { requirements: 0, expected: 0, stdhl: 0, fiches: 0 });
+
+// Un pas de graduation lisible (1, 2 ou 5 × 10ⁿ), au moins 1 : les nombres comptés sont entiers.
+function niceStep(raw) {
+  const power = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
+  const f = raw / power;
+  return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * power);
+}
+
+// Courbes dans le temps, en SVG : l'axe horizontal suit les dates (un relevé espacé de trois mois est loin du
+// précédent), l'axe vertical va de 0 à 100 % ou au plus grand nombre. series : [{key, name, color, total, points:
+// [{v, tip} ou null par relevé]}] ; une valeur absente coupe la courbe. Chaque point a son info-bulle.
+function lineChart(dates, series, { percent = false, width = 640 } = {}) {
+  const W = width, H = 250, L = 46, R = 16, T = 12, B = 30;
+  const times = dates.map(d => Date.parse(d + "T00:00:00"));
+  const t0 = Math.min(...times), t1 = Math.max(...times);
+  const x = t => t1 === t0 ? (L + W - R) / 2 : L + (t - t0) / (t1 - t0) * (W - L - R);
+  const shown = series.filter(s => !hiddenSeries.has(s.key));
+  const values = shown.flatMap(s => s.points.filter(Boolean).map(p => p.v));
+  let max = 100, step = 25;
+  if (!percent) {
+    step = niceStep(Math.max(...values, 1) / 4);
+    max = Math.max(step, Math.ceil(Math.max(...values, 1) / step) * step);
+  }
+  const y = v => T + (1 - v / max) * (H - T - B);
+  let svg = "";
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`
+      + `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${percent ? `${v} %` : v}</text>`;
+  }
+  // Dates de l'axe : la première, la dernière, et entre elles celles qui ne chevauchent pas leur voisine.
+  const GAP = 100;   // en unités du dessin : une date centrée ne touche pas la dernière, alignée à droite
+  const labelled = [];
+  dates.forEach((d, i) => {
+    const at = x(times[i]);
+    if (!labelled.length || at - x(times[labelled[labelled.length - 1]]) >= GAP) labelled.push(i);
+    else if (i === dates.length - 1 && labelled.length > 1) labelled[labelled.length - 1] = i;
+  });
+  for (const i of labelled) {
+    const anchor = dates.length === 1 ? "middle" : i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle";
+    svg += `<text x="${x(times[i])}" y="${H - 8}" text-anchor="${anchor}">${frDate(dates[i])}</text>`;
+  }
+  // L'ensemble des tomes en dernier : par-dessus les autres courbes.
+  for (const s of [...shown].sort((a, b) => !!a.total - !!b.total)) {
+    let d = "", pen = "M";
+    s.points.forEach((p, i) => {
+      if (!p) { pen = "M"; return; }
+      d += `${pen}${x(times[i]).toFixed(1)},${y(p.v).toFixed(1)} `;
+      pen = "L";
+    });
+    svg += `<path class="serie${s.total ? " total" : ""}" d="${d}" style="stroke: ${escapeHtml(s.color)}"/>`;
+    s.points.forEach((p, i) => {
+      if (p) svg += `<circle cx="${x(times[i])}" cy="${y(p.v)}" r="${s.total ? 5 : 3.5}" style="fill: ${escapeHtml(s.color)}"><title>${escapeHtml(`${s.name} — ${frDate(dates[i])} : ${p.tip}`)}</title></circle>`;
+    });
+  }
+  return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img">${svg}</svg>`;
+}
+
+// Page Évolution : tuiles du dernier relevé (avec l'écart au précédent), courbes de couverture par tome, courbes des
+// fiches d'essai (tests) et des test cases, puis la liste des relevés.
+function renderEvolution() {
+  const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
+  hiddenSeries = new Set(config.evolution_hidden_tomes ?? []);
+  // Réglages de la page, d'après la configuration.
+  $("#evolution-toolbar").hidden = !releves.length;
+  $("#evolution-months").value = String(config.evolution_months ?? 0);
+  for (const box of document.querySelectorAll("[data-evo-show]")) box.checked = config[box.dataset.evoShow] !== false;
+  if (!releves.length) {
+    $body.hidden = true;
+    $hint.textContent = "Aucun relevé : enregistrer les statistiques depuis la page d'accueil (bouton « Enregistrer les statistiques »).";
+    return;
+  }
+  // Période montrée : les relevés des N derniers mois, comptés depuis aujourd'hui (0 : tous).
+  const months = Number(config.evolution_months) || 0;
+  const since = new Date();
+  since.setMonth(since.getMonth() - months);
+  const from = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
+  const releves_ = months ? releves.filter(r => r.date >= from) : releves;
+  if (!releves_.length) {
+    $body.hidden = true;
+    $hint.textContent = `Aucun relevé sur la période choisie : le dernier date du ${frDate(releves[releves.length - 1].date)}.`;
+    return;
+  }
+  return renderEvolutionOf(releves_, releves.length);
+}
+
+// La page Évolution pour les relevés de la période choisie (`total` : tous les relevés de la base).
+function renderEvolutionOf(releves, total) {
+  const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
+  $body.hidden = false;
+  const last = releves[releves.length - 1], previous = releves[releves.length - 2];
+  const platforms = [...new Set(releves.map(r => r.platform))];
+  $hint.textContent = `${plural(releves.length, "relevé")}${releves.length < total ? ` sur ${total}` : ""} de la plateforme ${platforms.join(", ")}, du ${frDate(releves[0].date)} au ${frDate(last.date)}. `
+    + "Couverture : part des exigences à qualifier du tome citées par un STDHL, ou couvertes par les fiches de la plateforme.";
+  const dates = releves.map(r => r.date);
+  const withStdhl = releves.some(r => r.stdhl);
+
+  // Tuiles : le dernier relevé, et l'écart au précédent.
+  const now = releveTotals(last), before = previous && releveTotals(previous);
+  const delta = (a, b, points) => {
+    if (b == null || a == null) return "";
+    const diff = a - b;
+    const text = points ? `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1).replace(".", ",")} pt`
+      : `${diff >= 0 ? "+" : "−"}${Math.abs(diff)}`;
+    return `<span class="delta ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${text} depuis le ${frDate(previous.date)}</span>`;
+  };
+  const tile = (label, value, extra = "") => `<div class="tile"><div class="lbl">${label}</div><div class="val">${value}</div>${extra}</div>`;
+  const tiles = [
+    tile(`Exigences de ${escapeHtml(last.platform)}`, now.requirements,
+         `<span class="delta">dont ${now.expected} à qualifier</span>${delta(now.requirements, before?.requirements)}`),
+    withStdhl && tile("Couverture STDHL", pctOf(now.stdhl, now.expected) == null ? "—" : pctText(pctOf(now.stdhl, now.expected)),
+         delta(pctOf(now.stdhl, now.expected), before && pctOf(before.stdhl, before.expected), true)),
+    tile("Couverture fiches", pctOf(now.fiches, now.expected) == null ? "—" : pctText(pctOf(now.fiches, now.expected)),
+         delta(pctOf(now.fiches, now.expected), before && pctOf(before.fiches, before.expected), true)),
+    (() => {   // part des exigences à qualifier dont tous les tests sont passés (relevés avec résultats)
+      const now_ = releveResults(last, null), before_ = previous && releveResults(previous, null);
+      if (!now_) return null;
+      return tile("Tests PASSED", pctText(100 * now_.passed / now_.total),
+        `<span class="delta">${now_.passed} exigences sur ${now_.total}</span>`
+        + delta(100 * now_.passed / now_.total, before_ ? 100 * before_.passed / before_.total : null, true));
+    })(),
+    tile("Fiches d'essai (tests)", last.tests, delta(last.tests, previous?.tests)),
+    tile("Test cases", last.test_cases, delta(last.test_cases, previous?.test_cases)),
+  ].filter(Boolean);
+  $("#evolution-tiles").style.gridTemplateColumns = `repeat(${tiles.length}, 1fr)`;
+  $("#evolution-tiles").innerHTML = tiles.join("");
+
+  // Courbes par tome : les tomes du dernier relevé d'abord, dans son ordre, puis ceux des relevés plus anciens.
+  const tomes = [...new Set([...last.tomes, ...releves.flatMap(r => r.tomes)].map(t => t.tome))];
+  const known = Object.fromEntries((state.reqDb?.distribution ?? []).map(d => [d.tome, d.color]));
+  const colorOf = (tome, i) => known[tome] || SERIES_COLORS[i % SERIES_COLORS.length];
+  const tomeSeries = kind => [
+    { key: TOTAL_SERIES, name: TOTAL_NAME, color: "var(--text)", total: true, points: releves.map(r => {
+      const t = releveTotals(r), v = pctOf(t[kind], t.expected);
+      return v == null || (kind === "stdhl" && !r.stdhl) ? null : { v, tip: `${pctText(v)} (${t[kind]} / ${plural(t.expected, "exigence")} à qualifier)` };
+    }) },
+    ...tomes.map((tome, i) => ({ key: tome, name: `Tome ${tome}`, color: colorOf(tome, i), points: releves.map(r => {
+      const t = r.tomes.find(x => x.tome === tome), v = t && pctOf(t[kind], t.expected);
+      return v == null || (kind === "stdhl" && !r.stdhl) ? null : { v, tip: `${pctText(v)} (${t[kind]} / ${plural(t.expected, "exigence")} à qualifier)` };
+    }) })),
+  ];
+  $("#evolution-keys").innerHTML = [{ key: TOTAL_SERIES, name: TOTAL_NAME, color: "var(--text)" },
+    ...tomes.map((tome, i) => ({ key: tome, name: tome, color: colorOf(tome, i) }))]
+    .map(s => `<span data-series="${escapeHtml(s.key)}" class="${hiddenSeries.has(s.key) ? "off" : ""}" title="Montrer ou masquer cette courbe"><i style="background: ${escapeHtml(s.color)}"></i>${escapeHtml(s.name)}</span>`).join("");
+  // Graphiques montrés (configuration) ; la couverture STDHL seulement si le STDHL a été retenu un jour. Deux
+  // colonnes par rangée : un graphique seul garde la même taille ; une rangée vide est masquée.
+  const shown = { evolution_show_results: config.evolution_show_results !== false,
+                  evolution_show_stdhl: withStdhl && config.evolution_show_stdhl !== false,
+                  evolution_show_fiches: config.evolution_show_fiches !== false,
+                  evolution_show_tests: config.evolution_show_tests !== false,
+                  evolution_show_test_cases: config.evolution_show_test_cases !== false };
+  for (const box of document.querySelectorAll("[data-evo-box]")) box.hidden = !shown[box.dataset.evoBox];
+  for (const grid of document.querySelectorAll("#evolution-body .evo-grid")) {
+    const n = [...grid.children].filter(c => !c.hidden).length;
+    grid.hidden = !n;
+    grid.style.gridTemplateColumns = "repeat(2, minmax(0, 1fr))";   // .wide : sur les deux colonnes
+  }
+  $("#evolution-keys").hidden = !shown.evolution_show_stdhl && !shown.evolution_show_fiches && !shown.evolution_show_results;
+  if (shown.evolution_show_stdhl) $("#evolution-stdhl").innerHTML = lineChart(dates, tomeSeries("stdhl"), { percent: true });
+  if (shown.evolution_show_fiches) $("#evolution-fiches").innerHTML = lineChart(dates, tomeSeries("fiches"), { percent: true });
+
+  // Fiches d'essai (une fiche est un test) et test cases : une courbe chacun, à sa propre échelle. Le nombre de
+  // fichiers XML (champ fiches du relevé) n'est pas montré.
+  const count = (field, name) => lineChart(dates, [{ key: `count:${field}`, name, color: "var(--brand-dark)",
+    points: releves.map(r => ({ v: r[field], tip: String(r[field]) })) }]);
+  if (shown.evolution_show_tests) $("#evolution-count-tests").innerHTML = count("tests", "Fiches d'essai (tests)");
+  if (shown.evolution_show_test_cases) $("#evolution-count-cases").innerHTML = count("test_cases", "Test cases");
+
+  // Résultats des tests des relevés de la période : pour chacun, une barre par courbe montrée dans la légende des
+  // courbes par tome (l'ensemble des tomes, puis chaque tome coché), dans l'ordre de la légende.
+  if (shown.evolution_show_results) {
+    const picked = [{ key: TOTAL_SERIES, name: TOTAL_NAME, color: "var(--text)" },
+      ...tomes.map((tome, i) => ({ key: tome, name: `tome ${tome}`, color: colorOf(tome, i) }))].filter(c => !hiddenSeries.has(c.key));
+    const groups = releves.map(r => ({ date: r.date, bars: picked.map(c => ({ name: c.name, color: c.color,
+      values: releveResults(r, c.key === TOTAL_SERIES ? null : new Set([c.key])) })) }));
+    $("#evolution-results-scope").textContent = picked.length ? `· ${picked.length === 1 ? picked[0].name : plural(picked.length, "barre") + " par relevé"}` : "";
+    $("#evolution-results").innerHTML = groups.some(g => g.bars.some(b => b.values)) ? resultsChart(groups)
+      : `<p class="hint">${picked.length ? "Aucun relevé de la période n'a les résultats des tests : enregistrer un nouveau relevé."
+        : "Aucune courbe n'est montrée : en cocher une dans la légende."}</p>`;
+    $("#evolution-result-keys").innerHTML = BAR_PARTS.map(([, label, color]) =>
+      `<span><i style="background: ${color}"></i>${escapeHtml(label)}</span>`).join("");
+  }
+
+  // Les relevés, le plus récent d'abord.
+  const cell = v => `<td class="num">${v}</td>`;
+  $("#evolution-table").innerHTML = `<thead><tr><th>Date</th><th>Heure</th><th>Release</th><th>Plateforme</th>
+      <th class="num">Exigences</th><th class="num">À qualifier</th>${withStdhl ? `<th class="num">Couverture STDHL</th>` : ""}
+      <th class="num">Couverture fiches</th><th class="num">PASSED</th><th class="num">Fiches d'essai (tests)</th><th class="num">Test cases</th><th></th></tr></thead>
+    <tbody>${[...releves].reverse().map(r => {
+      const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), f = pctOf(t.fiches, t.expected);
+      return `<tr><td>${frDate(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.release)}</td><td>${escapeHtml(r.platform)}</td>
+        ${cell(t.requirements)}${cell(t.expected)}${withStdhl ? cell(r.stdhl && s != null ? pctText(s) : "—") : ""}
+        ${cell(f == null ? "—" : pctText(f))}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${cell(r.tests)}${cell(r.test_cases)}
+        <td><button class="small danger" data-releve-delete="${r.id}" data-date="${escapeHtml(r.date)}">Supprimer</button></td></tr>`;
+    }).join("")}</tbody>`;
+}
+
+// Choix d'affichage de la page Évolution : enregistrés aussitôt dans config.json (partie « evolution »), puis repris
+// dans le brouillon de la page Configuration pour qu'un enregistrement de celle-ci ne les écrase pas.
+// Les choix sont appliqués aussitôt (un second clic rapide part du premier), puis enregistrés l'un après l'autre ;
+// seule la réponse du dernier enregistrement remplace la configuration.
+let evolutionSaves = Promise.resolve(), evolutionSeq = 0;
+function saveEvolution(values) {
+  state.config = { ...state.config, ...values };
+  if (state.draft) {
+    for (const name of Object.keys(values)) {
+      if (name === "evolution_hidden_tomes") state.draft.hiddenTomes = [...values[name]];
+      else state.draft.vars[name] = values[name];
+    }
+    renderConfig();   // l'onglet Évolution de la Configuration montre aussitôt le nouveau choix
+  }
+  renderEvolution();
+  const seq = ++evolutionSeq, $status = $("#evolution-status");
+  evolutionSaves = evolutionSaves.then(async () => {
+    try {
+      const saved = await store.saveConfig(values);
+      if (seq !== evolutionSeq) return;
+      state.config = saved;
+      $status.textContent = "";
+    } catch (e) {
+      $status.className = "cfg-status ko";
+      $status.textContent = "Choix non enregistré : " + (e.message || e);
+    }
+  });
+  return evolutionSaves;
+}
+
+// Légende des courbes : un clic montre ou masque la courbe d'un tome, dans les deux graphiques de couverture.
+$("#evolution-keys").addEventListener("click", e => {
+  const key = e.target.closest("[data-series]")?.dataset.series;
+  if (key == null) return;
+  const hidden = new Set(state.config?.evolution_hidden_tomes ?? []);
+  if (hidden.has(key)) hidden.delete(key); else hidden.add(key);
+  saveEvolution({ evolution_hidden_tomes: [...hidden] });
+});
+$("#evolution-months").addEventListener("change", e => saveEvolution({ evolution_months: Number(e.target.value) }));
+$("#evolution-toolbar").addEventListener("change", e => {
+  const name = e.target.dataset.evoShow;
+  if (name) saveEvolution({ [name]: e.target.checked });
+});
+$("#evolution-table").addEventListener("click", async e => {
+  const button = e.target.closest("[data-releve-delete]");
+  if (!button) return;
+  if (!confirm(`Supprimer le relevé du ${frDate(button.dataset.date)} ? Il ne pourra pas être retrouvé.`)) return;
+  try {
+    await store.removeReleve(button.dataset.releveDelete);
+  } catch (err) {
+    $("#evolution-msg").textContent = "Suppression refusée : " + (err.message || err);
+    $("#evolution-msg").hidden = false;
+  }
+  await loadReleves();
+});
 
 // Journal des actions : lu sur le serveur à l'ouverture de la page (et par Actualiser), puis filtré ici.
 let journalEntries = [];

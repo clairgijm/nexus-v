@@ -36,6 +36,7 @@ try:
     import journal
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase, natural_key
+    from releves_db import RelevesDatabase
     from regles import fiches_rules_html, plans_rules_html, requirements_rules_html, stdhl_rules_html
     from requirements_db import VALIDATION_STATES, RequirementsDatabase
     from stdhl_db import StdhlDatabase
@@ -83,6 +84,7 @@ plans: PlansDatabase                  # PlansDatabase du dossier des fichiers
 stdhl: StdhlDatabase                  # StdhlDatabase du dossier des fichiers
 fiches: FichesDatabase                # FichesDatabase du dossier des fichiers
 faits: FaitsTechniquesDatabase        # faits techniques, saisis à la main, et leurs exigences
+releves: RelevesDatabase              # relevés des statistiques de la plateforme de niveau système (page Évolution)
 verification: Verification            # Verification du dossier des fichiers
 file_check: FileCheck                 # FileCheck : fichiers vérifiés avant leur import
 sql: NexusDatabase                    # NexusDatabase du dossier des fichiers (fichier nexus-v.db)
@@ -98,7 +100,7 @@ def open_storage(base):
     # Les objets ci-dessous sont des variables globales du module partagées par chaque fil de requête ; ils sont tous
     # reconstruits ici, aussi quand le dossier des fichiers change.
     global base_dir, files_dir, database, configuration, requirements, plans, stdhl, fiches, verification, sql
-    global file_check, faits
+    global file_check, faits, releves
     base_dir = Path(base).resolve()
     # Le journal des actions, à côté de la base.
     journal.open_journal(base_dir)
@@ -118,6 +120,7 @@ def open_storage(base):
     stdhl = StdhlDatabase(sql)
     fiches = FichesDatabase(sql)
     faits = FaitsTechniquesDatabase(sql)
+    releves = RelevesDatabase(sql)
     verification = Verification(configuration, requirements, plans, stdhl, fiches)
     file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql)
     # Les documents dont le contenu manque dans la base (nouvelle base, migration, tables vidées) sont relus depuis leur
@@ -341,6 +344,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            file_name=name)
             return
+        elif path == "/api/releves":
+            # Les relevés des statistiques de la plateforme de niveau système, pour la page Évolution.
+            self.send_json(releves.to_dict())
+            return
         elif path == "/api/backup":
             # Toute la base en SQL, enregistrée par le navigateur.
             name = time.strftime("nexus-v_%Y-%m-%d_%H-%M.sql")
@@ -434,6 +441,29 @@ class Handler(SimpleHTTPRequestHandler):
         if m := re.fullmatch(r"/api/tables/(\w+)", url.path):
             table = m[1]
             self.change_table(lambda values: sql.insert_row(table, values), "ajout", table)
+            return
+        if url.path == "/api/releves":
+            # Relevé du jour des statistiques de la plateforme de niveau système, d'après la vérification de toute la
+            # base ; il remplace un relevé du même jour.
+            platform = configuration.get("system_platform")
+            try:
+                if not platform:
+                    raise ValueError("régler d'abord la plateforme de niveau système "
+                                     "(Configuration > Paramètres généraux)")
+                result = verification.run([])
+                if not result.get("rows"):
+                    raise ValueError("aucune exigence vérifiée : rien à enregistrer")
+                figures = releves.measure(result, fiches.documents(), platform, configuration.get("tomes"))
+                if not figures["tomes"]:
+                    raise ValueError(f"aucune exigence déléguée à la plateforme {platform} : rien à enregistrer")
+                releve_id, replaced = releves.save(figures, platform, configuration.get("release"))
+            except ValueError as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                return
+            saved = next(r for r in releves.to_dict()["releves"] if r["id"] == releve_id)
+            journal.info("STATISTIQUES", f"statistiques de la plateforme {platform} enregistrées pour le {saved['date']}"
+                                         + (" (relevé du jour remplacé)" if replaced else ""))
+            self.send_json({"releve": saved, "replaced": replaced})
             return
         if url.path == "/api/files/delete":
             # Plusieurs fichiers à la fois : {ids: [numéros de fichier]} ; les numéros déjà partis sont laissés de côté.
@@ -970,7 +1000,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     # noinspection PyPep8Naming
     def do_DELETE(self):
-        """Retire une ligne d'une table ou un fichier."""
+        """Retire une ligne d'une table, un relevé des statistiques ou un fichier."""
         if m := re.fullmatch(r"/api/tables/(\w+)/(-?\d+)", urlparse(self.path).path):
             # Une ligne de fichier est retirée comme depuis la page Gestion des fichiers : sa copie et son contenu
             # partent avec elle.
@@ -982,6 +1012,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             table, row_id = m[1], int(m[2])
             self.change_table(lambda values: sql.delete_row(table, row_id), "suppression", table, row_id)
+            return
+        if m := re.fullmatch(r"/api/releves/(\d+)", urlparse(self.path).path):
+            # Un relevé de la page Évolution, avec ses tomes.
+            try:
+                day = releves.delete(int(m[1]))
+            except ValueError as e:
+                self.send_text_error(HTTPStatus.NOT_FOUND, str(e))
+                return
+            journal.info("STATISTIQUES", f"relevé des statistiques du {day} supprimé")
+            self.send_json({"ok": True})
             return
         file_id = self.file_id()
         if file_id is None or database.get(file_id) is None:

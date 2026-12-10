@@ -85,5 +85,25 @@
     "requirement_property": "VerifiedRequirements",
     "result_property": "RunResult",
     "skip_non_delegated_req": true
+  },
+  "evolution": {
+    "months": 24,
+    "hidden_tomes": [
+      "fct1",
+      "fct2",
+      "fct3",
+      "fct4",
+      "fct5",
+      "fct6",
+      "fct8",
+      "fct9",
+      "fct10",
+      "fct7"
+    ],
+    "show_stdhl": true,
+    "show_fiches": true,
+    "show_tests": true,
+    "show_test_cases": true,
+    "show_results": true
   }
 }

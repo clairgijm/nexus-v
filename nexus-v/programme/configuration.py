@@ -8,7 +8,8 @@ Le fichier est un objet JSON découpé en parties, une pour les paramètres gén
       "requirements": {"requirement_regex": "...", "iadt_moc_rules": {...}, "headers_requirements": {...}},
       "plan": {"headers_plan": {...}},
       "stdhl": {"fiche_regex": "...", "headers_stdhl": {...}},
-      "fiches": {"test_tag": "TestSuite", "test_case_tag": "TestCase", "step_tag": "TestStep", ...}
+      "fiches": {"test_tag": "TestSuite", "test_case_tag": "TestCase", "step_tag": "TestStep", ...},
+      "evolution": {"months": 0, "hidden_tomes": [], "show_stdhl": true, ...}
     }
 
 Types : texte, entier, décimal, booléen, liste de textes, dictionnaire texte -> texte.
@@ -31,6 +32,16 @@ Variables :
   show_out_of_scope               (statistiques, camemberts ; réglées dans Configuration > Exigences)
   show_moc_chart                  camembert « Exigences par MOC » montré sur la page d'accueil (réglé dans
                                   Configuration > MOC)
+  evolution_*                     choix d'affichage de la page Évolution, réglés dans la page elle-même ou dans
+                                  Configuration > Évolution (partie « evolution » du fichier) :
+    evolution_months              période montrée : les relevés des N derniers mois (0 : tous)
+    evolution_hidden_tomes        courbes masquées dans les graphiques de couverture : noms de tome, et
+                                  EVOLUTION_TOTAL pour la courbe de l'ensemble des tomes
+    evolution_show_stdhl,         graphiques montrés : couverture des tomes par le STDHL, par les fiches,
+    evolution_show_fiches,        nombre de fiches d'essai (tests), nombre de test cases
+    evolution_show_tests,         nombre de test cases, résultats des tests
+    evolution_show_test_cases,
+    evolution_show_results
   requirement_regex               forme d'un numéro d'exigence
   fiche_regex                     nom d'une fiche (test) dans un paragraphe d'un STDHL
   stdhl2_*                        STDHL de format 2 (un document, sans tableau STDHL) :
@@ -118,6 +129,15 @@ DEFAULT_CONFIG = {
     "show_qualified": True,
     "show_out_of_scope": True,
     "show_moc_chart": True,   # camembert « Exigences par MOC » montré sur la page d'accueil
+    # Page Évolution : période montrée en mois (0 : tous les relevés), courbes masquées (noms de tome, et
+    # EVOLUTION_TOTAL pour l'ensemble des tomes), graphiques montrés.
+    "evolution_months": 0,
+    "evolution_hidden_tomes": [],
+    "evolution_show_stdhl": True,
+    "evolution_show_fiches": True,
+    "evolution_show_tests": True,
+    "evolution_show_test_cases": True,
+    "evolution_show_results": True,
     # Deux formes, regroupées pour que \b borne les deux : SSS_[T<n°>_]<fonctionnalités>_REQ_<n°> (la partie T<n°>_
     # facultative), et HQ1/2_WF_<n°>[_REQ_<n°>] (la barre oblique fait partie du nom).
     "requirement_regex": r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|HQ1/2_WF_\d+(?:_REQ_\d+)?)\b",
@@ -233,7 +253,15 @@ SECTIONS = {
     "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "step_tag",
                                                             "title_property", "requirement_property",
                                                             "result_property", "skip_non_delegated_req")}},
+    "evolution": {n: f"evolution_{n}" for n in ("months", "hidden_tomes", "show_stdhl", "show_fiches", "show_tests",
+                                                "show_test_cases", "show_results")},
 }
+
+# Nom de la courbe de l'ensemble des tomes dans evolution_hidden_tomes (page Évolution) : il ne peut pas être celui
+# d'un tome.
+EVOLUTION_TOTAL = "*"
+# Périodes proposées pour la page Évolution, en mois (0 : tous les relevés).
+EVOLUTION_MONTHS = (0, 1, 3, 6, 12, 24)
 SECTION_VARIABLES = tuple(var for names in SECTIONS.values() for var in names.values())
 
 # Variables qui contiennent le nom d'un sous-dossier du dossier des fichiers.
@@ -697,6 +725,11 @@ class Configuration:
             raise ValueError(f"{name} : couleur invalide « {value} » (attendu #rrggbb)")
         elif name in ("chart_max_parts", "chart_max_parts_platforms") and not 2 <= value <= 50:
             raise ValueError(f"{name} doit être compris entre 2 et 50")
+        elif name == "evolution_months" and value not in EVOLUTION_MONTHS:
+            raise ValueError(f"evolution_months : période invalide ({value}), attendu l'une de "
+                             f"{', '.join(map(str, EVOLUTION_MONTHS))} (0 : tous les relevés)")
+        elif name == "evolution_hidden_tomes":
+            value = list(dict.fromkeys(value))   # chaque courbe une fois
         return copy.deepcopy(value)
 
     # ------------------------------------------------------------------ #

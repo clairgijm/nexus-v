@@ -137,12 +137,14 @@ def test_id(db, name):
 # le nom d'un fichier d'exigences, les fiches Excel des autres plateformes (partie « traceability »), l'option des
 # exigences inconnues, le séparateur de plusieurs plateformes dans la cellule Délégation d'un plan,
 # stdhl2_skip_unknown (nom provisoire, jamais déployé, de stdhl_skip_unknown) et la balise des exigences du format
-# « balises » des fiches d'essai (requirement_tag, remplacée en 1.5 par la propriété requirement_property), et les
-# premiers noms des options d'affichage des qualifiées et hors scope (coverage_show_*, remplacés en 1.6 par
-# show_qualified et show_out_of_scope, valables pour tous les affichages). Configuration les retire aussi à la lecture.
+# « balises » des fiches d'essai (requirement_tag, remplacée en 1.3 par la propriété requirement_property), les
+# premiers noms des options d'affichage des qualifiées et hors scope (coverage_show_*, remplacés par show_qualified et
+# show_out_of_scope, valables pour tous les affichages) et le tome du graphique des résultats de la page Évolution
+# (results_tome, jamais déployé). Configuration les retire aussi à la lecture.
 OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req",
                      "delegation_separator_regex", "stdhl2_skip_unknown", "requirement_tag",
-                     "coverage_show_qualified", "coverage_show_out_of_scope")
+                     "coverage_show_qualified", "coverage_show_out_of_scope", "results_tome",
+                     "evolution_results_tome")
 
 
 def clean_config(folder):
@@ -166,107 +168,67 @@ def clean_config(folder):
         os.replace(tmp, path)
 
 
+# Réglages écrits dans config.json par la migration 1.2 -> 1.3, partie par partie, avec leur valeur à la migration.
+# « stdhl » : les exigences inconnues ou déléguées à une autre plateforme refusent encore le STDHL (décochés : une base
+# migrée garde le comportement d'avant). « general » : les parts des exigences qualifiées et hors scope sont montrées
+# dans tous les affichages. « evolution » : les choix d'affichage de la page Évolution (tous les relevés, aucune courbe
+# masquée, tous les graphiques montrés). Un réglage déjà présent y est laissé tel quel.
+SETTINGS_1_3 = {
+    "stdhl": {"stdhl_skip_unknown": False, "stdhl_skip_other_platform": False},
+    "general": {"show_qualified": True, "show_out_of_scope": True},
+    "evolution": {"months": 0, "hidden_tomes": [], "show_stdhl": True, "show_fiches": True, "show_tests": True,
+                  "show_test_cases": True, "show_results": True},
+}
+# Partie « fiches » en 1.3 : les noms de l'export de l'outil de campagne, seul format des fiches d'essai ; ils
+# remplacent les balises du format « balises » retiré (test, test_case), même déjà présents.
+FICHES_1_3 = {"test_tag": "TestSuite", "test_case_tag": "TestCase", "step_tag": "TestStep",
+              "title_property": "Title", "requirement_property": "VerifiedRequirements",
+              "result_property": "RunResult"}
+
+
 def migrate_1_2(db, schema, folder):
-    """1.2 -> 1.3 : les tables ne changent pas ; le réglage delegation_separator_regex (séparateur de plusieurs
-    plateformes dans la cellule Délégation d'un plan) est retiré de config.json (clean_config) : une seule plateforme est
-    admise, la cellule est comparée telle qu'écrite. Renvoie la nouvelle version."""
-    clean_config(folder)
-    return "1.3"
-
-
-# Réglages ajoutés en 1.4 dans la partie « stdhl » de config.json, avec leur valeur à la migration (décochés : une base
-# migrée garde le comportement d'avant, ces exigences refusent le STDHL).
-SETTINGS_1_4 = {"stdhl_skip_unknown": False, "stdhl_skip_other_platform": False}
-
-
-def migrate_1_3(db, schema, folder):
-    """1.3 -> 1.4 : les tables ne changent pas ; deux réglages du STDHL (les deux formats) sont écrits dans
-    config.json, décochés : stdhl_skip_unknown (une exigence inconnue signalée et non importée, au lieu de refuser le
-    fichier) et stdhl_skip_other_platform (de même pour une exigence déléguée à une autre plateforme que celle de
-    niveau système). Un réglage déjà présent est laissé tel quel ; les réglages obsolètes sont retirés (clean_config).
-    Renvoie la nouvelle version."""
+    """1.2 -> 1.3. Tables : releves et releves_tomes (relevés des statistiques de la plateforme de niveau système,
+    page Évolution) sont ajoutées ; elles sont créées vides par le schéma après la migration (CREATE TABLE IF NOT
+    EXISTS) ; les autres tables ne changent pas, et les fiches déjà chargées ne sont pas relues (leur contenu est dans
+    la base). config.json : les réglages obsolètes sont retirés (clean_config : delegation_separator_regex, une seule
+    plateforme étant admise dans la cellule Délégation d'un plan ; requirement_tag, du format « balises » des fiches
+    retiré…) ; les réglages de SETTINGS_1_3 sont écrits dans leur partie quand ils manquent ; la partie « fiches »
+    reçoit les noms de FICHES_1_3. Renvoie la nouvelle version."""
     clean_config(folder)
     path = Path(folder) / CONFIG_NAME
     if path.is_file():
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
-            part = data.setdefault("stdhl", {})
-            if isinstance(part, dict) and any(name not in part for name in SETTINGS_1_4):
-                for name, value in SETTINGS_1_4.items():
-                    part.setdefault(name, value)
-                # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
-                tmp = path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-                os.replace(tmp, path)
-    return "1.4"
-
-
-# Réglages de la partie « fiches » de config.json en 1.5, avec leur valeur à la migration : les noms de l'export de
-# l'outil de campagne, seul format des fiches d'essai. Les balises du format « balises » retiré (test, test_case) sont
-# remplacées.
-SETTINGS_1_5 = {"test_tag": "TestSuite", "test_case_tag": "TestCase", "step_tag": "TestStep",
-                "title_property": "Title", "requirement_property": "VerifiedRequirements",
-                "result_property": "RunResult"}
-
-
-def migrate_1_4(db, schema, folder):
-    """1.4 -> 1.5 : les tables ne changent pas ; les fiches d'essai n'ont plus qu'un format, l'export de l'outil de
-    campagne, dont les noms de balises et de propriétés sont réglables. Dans la partie « fiches » de config.json, les
-    réglages de SETTINGS_1_5 sont écrits avec les noms de l'outil de campagne (test_tag et test_case_tag, qui
-    nommaient les balises du format retiré, sont remplacés) ; requirement_tag est retiré (clean_config). Les fiches
-    déjà chargées ne sont pas relues : leur contenu est dans la base. Renvoie la nouvelle version."""
-    clean_config(folder)
-    path = Path(folder) / CONFIG_NAME
-    if path.is_file():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
+            changed = False
+            for name, settings in SETTINGS_1_3.items():
+                part = data.setdefault(name, {})
+                if isinstance(part, dict):
+                    for key, value in settings.items():
+                        if key not in part:
+                            part[key] = value
+                            changed = True
             part = data.setdefault("fiches", {})
-            if isinstance(part, dict) and any(part.get(n) != v for n, v in SETTINGS_1_5.items()):
-                part.update(SETTINGS_1_5)
+            if isinstance(part, dict) and any(part.get(n) != v for n, v in FICHES_1_3.items()):
+                part.update(FICHES_1_3)
+                changed = True
+            if changed:
                 # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
                 tmp = path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
                 os.replace(tmp, path)
-    return "1.5"
-
-
-# Réglages ajoutés en 1.6 dans la partie « general » de config.json, avec leur valeur à la migration : les parts des
-# exigences qualifiées et hors scope sont montrées dans tous les affichages (statistiques, camemberts).
-SETTINGS_1_6 = {"show_qualified": True, "show_out_of_scope": True}
-
-
-def migrate_1_5(db, schema, folder):
-    """1.5 -> 1.6 : les tables ne changent pas ; deux réglages d'affichage sont écrits dans config.json, cochés :
-    show_qualified et show_out_of_scope (parts des exigences qualifiées et hors scope dans les statistiques et les
-    camemberts). Un réglage déjà présent est laissé tel quel. La version 1.6 apporte aussi l'onglet Couverture des
-    statistiques. La version 1.6 est aussi celle du programme qui vérifie au démarrage que le fichier de
-    schéma est le sien (SCHEMA_VERSION). Renvoie la nouvelle version."""
-    clean_config(folder)
-    path = Path(folder) / CONFIG_NAME
-    if path.is_file():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            part = data.setdefault("general", {})
-            if isinstance(part, dict) and any(name not in part for name in SETTINGS_1_6):
-                for name, value in SETTINGS_1_6.items():
-                    part.setdefault(name, value)
-                # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
-                tmp = path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-                os.replace(tmp, path)
-    return "1.6"
+    return "1.3"
 
 
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma. Les bases déployées
 # sont en 1.2 : une base plus ancienne est refusée (version inconnue).
-MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3, "1.4": migrate_1_4, "1.5": migrate_1_5}
+MIGRATIONS = {"1.2": migrate_1_2}
 
 # Version de la base attendue par ce programme : celle du nexus-v-schema.sql livré avec lui, à changer avec chaque
 # migration. Le fichier de schéma est rangé avec les données (dossier base), que le déploiement du programme ne remplace
 # pas : un schéma resté d'une version plus ancienne ne déclencherait aucune migration, et le programme travaillerait
 # sur une base et un config.json qu'il ne sait pas lire. Le démarrage est alors refusé (check_schema_version).
-SCHEMA_VERSION = "1.6"
+SCHEMA_VERSION = "1.3"
 
 
 def check_schema_version(version, path):

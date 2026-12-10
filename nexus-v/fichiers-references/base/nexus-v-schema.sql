@@ -1,6 +1,6 @@
 -- Définition des tables de la base NEXUS-V (nexus-v.db), lue au démarrage par nexus_db.py.
 -- La version ne change que lorsqu'une migration est décidée ; une base d'une autre version est refusée.
--- version : 1.6
+-- version : 1.3
 
 -- Réglages internes : version de la base, prochain numéro de fichier, référentiels initialisés
 CREATE TABLE IF NOT EXISTS meta (
@@ -183,3 +183,37 @@ BEGIN
         AND NOT EXISTS (SELECT 1 FROM fiches_essai WHERE test_id = OLD.test_id)
         AND NOT EXISTS (SELECT 1 FROM fe_test_case WHERE test_id = OLD.test_id);
 END;
+
+-- Relevés des statistiques de la plateforme de niveau système (page Évolution), enregistrés par le bouton de la page
+-- d'accueil : un relevé par jour au plus (un nouveau relevé du même jour remplace le précédent). Les noms de tome et de
+-- plateforme sont gardés en texte : l'historique reste lisible quand un référentiel change.
+CREATE TABLE IF NOT EXISTS releves (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL UNIQUE,                -- jour du relevé (AAAA-MM-JJ)
+    time TEXT NOT NULL DEFAULT '',            -- heure de l'enregistrement (HH:MM)
+    release TEXT NOT NULL DEFAULT '',         -- release de la base ce jour-là
+    platform TEXT NOT NULL,                   -- plateforme de niveau système ce jour-là
+    stdhl INTEGER NOT NULL DEFAULT 1,         -- 1 : le STDHL était retenu dans le processus (sa couverture a un sens)
+    fiches INTEGER NOT NULL DEFAULT 0,        -- fichiers de fiches d'essai de la plateforme
+    tests INTEGER NOT NULL DEFAULT 0,         -- tests de ces fichiers (noms distincts)
+    test_cases INTEGER NOT NULL DEFAULT 0     -- test cases de ces fichiers (distincts)
+);
+
+-- Relevés : une ligne par tome qui a des exigences déléguées à la plateforme de niveau système.
+CREATE TABLE IF NOT EXISTS releves_tomes (
+    id INTEGER PRIMARY KEY,
+    releve_id INTEGER NOT NULL REFERENCES releves (id) ON DELETE CASCADE,
+    tome TEXT NOT NULL,
+    requirements INTEGER NOT NULL DEFAULT 0,  -- exigences du tome déléguées à la plateforme (hors supprimées)
+    expected INTEGER NOT NULL DEFAULT 0,      -- dont à qualifier : attendues dans le STDHL et les fiches
+    stdhl INTEGER NOT NULL DEFAULT 0,         -- dont citées par un STDHL (statut OK)
+    fiches INTEGER NOT NULL DEFAULT 0,        -- dont couvertes par les fiches de la plateforme (statut OK)
+    -- Résultat des tests des exigences à qualifier par les fiches de la plateforme, comme l'onglet Couverture des
+    -- statistiques (NULL : relevé enregistré sans résultats)
+    passed INTEGER,                           -- PASSED : tous leurs tests passés
+    partial INTEGER,                          -- PARTIALLY PASSED : un test demandé manque, les autres sont passés
+    failed INTEGER,                           -- FAILED : un test a échoué
+    not_run INTEGER,                          -- NOT RUN : couvertes, aucun test exécuté
+    not_covered INTEGER,                      -- Non couverte : aucune fiche de la plateforme ne les couvre
+    UNIQUE (releve_id, tome)
+);
