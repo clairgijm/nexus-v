@@ -219,16 +219,57 @@ def migrate_1_2(db, schema, folder):
     return "1.3"
 
 
+def write_settings(folder, settings):
+    """Écrit dans le config.json du dossier de la base les réglages de `settings` ({partie: {réglage: valeur}}) qui y
+    manquent ; un réglage déjà présent est laissé tel quel, et rien n'est écrit quand il ne manque rien."""
+    path = Path(folder) / CONFIG_NAME
+    if not path.is_file():
+        return
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return
+    changed = False
+    for name, values in settings.items():
+        part = data.setdefault(name, {})
+        if isinstance(part, dict):
+            for key, value in values.items():
+                if key not in part:
+                    part[key] = value
+                    changed = True
+    if changed:
+        # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+
+
+# Réglages écrits dans config.json par la migration 1.3 -> 1.4 : chaque camembert de la page d'accueil peut être
+# masqué (Configuration > Paramètres généraux) ; une base migrée les montre tous. show_moc_chart existait déjà (réglé
+# jusque-là dans Configuration > MOC) : sa valeur est gardée.
+SETTINGS_1_4 = {
+    "general": {"show_platform_chart": True, "show_iadt_chart": True, "show_moc_chart": True,
+                "show_coverage_chart": True, "show_results_chart": True, "show_system_results_chart": True},
+}
+
+
+def migrate_1_3(db, schema, folder):
+    """1.3 -> 1.4. Les tables ne changent pas. config.json : les réglages d'affichage des camemberts de la page
+    d'accueil (SETTINGS_1_4) sont écrits dans la partie « general » quand ils manquent. Renvoie la nouvelle version."""
+    clean_config(folder)
+    write_settings(folder, SETTINGS_1_4)
+    return "1.4"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma. Les bases déployées
 # sont en 1.2 : une base plus ancienne est refusée (version inconnue).
-MIGRATIONS = {"1.2": migrate_1_2}
+MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3}
 
 # Version de la base attendue par ce programme : celle du nexus-v-schema.sql livré avec lui, à changer avec chaque
 # migration. Le fichier de schéma est rangé avec les données (dossier base), que le déploiement du programme ne remplace
 # pas : un schéma resté d'une version plus ancienne ne déclencherait aucune migration, et le programme travaillerait
 # sur une base et un config.json qu'il ne sait pas lire. Le démarrage est alors refusé (check_schema_version).
-SCHEMA_VERSION = "1.3"
+SCHEMA_VERSION = "1.4"
 
 
 def check_schema_version(version, path):

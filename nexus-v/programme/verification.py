@@ -592,27 +592,28 @@ class Verification:
             labels = known + sorted({r[field] for r in rows if r[field]} - set(known), key=by_name)
             return [(label, [r for r in rows if r[field] == label]) for label in labels]
 
+        # Chaque camembert peut être masqué (Configuration > Paramètres généraux, show_*_chart) : (réglage, camembert),
+        # ceux masqués retirés à la fin.
         charts = []
         if rows:
-            charts.append(self._chart("Exigences par plateforme", "Toutes les exigences, par plateforme de délégation "
+            charts.append(("show_platform_chart", self._chart("Exis par plateforme", "Toutes les exigences, par plateforme de délégation "
                                       "(fichier d'exigences).", split("delegation", list(self.config.get("platforms"))),
-                                      by_platform=True, names=self.config.get("platform_labels")))
+                                      by_platform=True, names=self.config.get("platform_labels"))))
             # IADT : les exigences qualifiées et hors scope en parts à elles, comme les vues IADT des statistiques.
             to_qualify = [r for r in rows if r.get("validation") not in ENDED_PARTS]
             iadt_codes = list(self.config.get("iadt"))
             iadt_codes += sorted({r["iadt"] for r in to_qualify if r["iadt"]} - set(iadt_codes), key=by_name)
-            charts.append({**self._chart(
-                "Exigences par IADT", "Toutes les exigences : les qualifiées, celles à qualifier par IADT (fichier "
+            charts.append(("show_iadt_chart", {**self._chart(
+                "Exis par IADT", "Toutes les exigences : les qualifiées, celles à qualifier par IADT (fichier "
                 "d'exigences), les hors scope.",
                 [(code, [r for r in to_qualify if r["iadt"] == code]) for code in iadt_codes] + self._ended_parts(rows),
-                colors="iadt", names=self.config.get("iadt")), "column": "reference"})
-            # Le camembert des MOC peut être masqué (Configuration > MOC, show_moc_chart) ; sans MOC utilisé, il n'y en a
-            # pas.
-            if self.config.get("show_moc_chart") and uses_moc(self.config):
+                colors="iadt", names=self.config.get("iadt")), "column": "reference"}))
+            # Sans MOC utilisé, pas de camembert des MOC.
+            if uses_moc(self.config):
                 # Sa propre colonne, entre l'IADT et la couverture par les fiches.
-                charts.append(self._chart("Exigences par MOC", "Toutes les exigences, par MOC (fichier d'exigences).",
+                charts.append(("show_moc_chart", self._chart("Exis par MOC", "Toutes les exigences, par MOC (fichier d'exigences).",
                                           split("moc", list(self.config.get("mocs"))), colors="mocs",
-                                          names=self.config.get("mocs")))
+                                          names=self.config.get("mocs"))))
         # Couverture par les fiches : couvertes (vert) ou non (rouge), les exigences qualifiées ou hors scope laissées
         # de côté. Une exigence est couverte par une fiche de la plateforme à laquelle elle est déléguée.
         tested = [r for r in rows if r["covered_by"] is not None]
@@ -621,26 +622,40 @@ class Verification:
             # Une part par plateforme (ses exigences couvertes par ses fiches, à sa couleur), puis NOT RUN.
             known = list(self.config.get("platforms"))
             covering = known + sorted({p for r in tested for p in r["covered_by"]} - set(known), key=by_name)
-            charts.append(self._chart(
-                "Couverture par les fiches",
+            charts.append(("show_coverage_chart", self._chart(
+                "Couverture fiches",
                 "Exigences à qualifier, par plateforme dont les fiches les couvrent (celle à laquelle elles sont "
                 "déléguées ; une fiche d'une autre plateforme ne compte pas), ou NOT RUN : aucune fiche de leur "
                 "plateforme ne les couvre encore.",
                 [(p, [r for r in tested if p in r["covered_by"]]) for p in covering]
-                + [(NOT_RUN, [r for r in tested if not r["covered_by"]])], by_platform=True, names=self.config.get("platform_labels")))
+                + [(NOT_RUN, [r for r in tested if not r["covered_by"]])], by_platform=True, names=self.config.get("platform_labels"))))
         # Résultats des fiches : toutes les exigences à qualifier, de toutes les plateformes ; une exigence qu'aucune
         # fiche de sa plateforme ne couvre encore, ou dont aucun test n'est exécuté, est NOT RUN.
         if fiches and tested:
-            charts.append(self._chart(
-                "Résultats des fiches d'essai",
+            charts.append(("show_results_chart", self._chart(
+                "Résultats globaux",
                 "Exigences à qualifier, toutes plateformes : PASSED si tous leurs tests sont passés, PARTIALLY PASSED "
                 "s'il manque un test demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT "
                 "RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre.",
                 [(PASSED, [r for r in tested if r.get("fiche_result") == PASSED]),
                  (PARTIAL, [r for r in tested if r.get("fiche_result") == PARTIAL]),
                  (FAILED, [r for r in tested if r.get("fiche_result") == FAILED]),
-                 (NOT_RUN, [r for r in tested if r.get("fiche_result") not in (PASSED, PARTIAL, FAILED)])]))
-        return charts
+                 (NOT_RUN, [r for r in tested if r.get("fiche_result") not in (PASSED, PARTIAL, FAILED)])])))
+            # Résultats de la plateforme de niveau système seule, comme la page Évolution et l'onglet Couverture des
+            # statistiques : le résultat par ses fiches (results_by), et Non couverte quand aucune ne cite l'exigence.
+            system = self.config.get("system_platform")
+            own = [r for r in tested if system and fold(r.get("delegation") or "") == fold(system)]
+            if own:
+                state = lambda r: (r.get("results_by") or {}).get(system, NOT_COVERED)
+                charts.append(("show_system_results_chart", self._chart(
+                    f"Résultats {system}",
+                    f"Exigences à qualifier de la plateforme de niveau système ({system}) : PASSED si tous leurs tests "
+                    "sont passés, PARTIALLY PASSED s'il manque un test demandé par le STDHL et que les autres sont "
+                    "passés, FAILED si l'un a échoué, NOT RUN si une fiche les cite sans test exécuté, Non couverte si "
+                    "aucune fiche de la plateforme ne les cite.",
+                    [(name, [r for r in own if state(r) == name]) for name in (PASSED, PARTIAL, FAILED, NOT_RUN,
+                                                                               NOT_COVERED)])))
+        return [chart for name, chart in charts if self.config.get(name)]
 
     # ------------------------------------------------------------------ #
     # Rapport Excel

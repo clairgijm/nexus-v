@@ -30,8 +30,13 @@ Variables :
   out_of_scope_color              les camemberts (réglées dans Configuration > Exigences)
   show_qualified,                 parts des exigences qualifiées et hors scope montrées dans tous les affichages
   show_out_of_scope               (statistiques, camemberts ; réglées dans Configuration > Exigences)
-  show_moc_chart                  camembert « Exigences par MOC » montré sur la page d'accueil (réglé dans
-                                  Configuration > MOC)
+  show_*_chart                    camemberts montrés sur la page d'accueil (Configuration > Paramètres généraux) :
+    show_platform_chart           « Exigences par plateforme »
+    show_iadt_chart               « Exigences par IADT »
+    show_moc_chart                « Exigences par MOC » (seulement quand le MOC est utilisé, use_moc)
+    show_coverage_chart           « Couverture par les fiches »
+    show_results_chart            « Résultats globaux » (toutes plateformes)
+    show_system_results_chart     « Résultats » de la plateforme de niveau système
   evolution_*                     choix d'affichage de la page Évolution, réglés dans la page elle-même ou dans
                                   Configuration > Évolution (partie « evolution » du fichier) :
     evolution_months              période montrée : les relevés des N derniers mois (0 : tous)
@@ -128,7 +133,13 @@ DEFAULT_CONFIG = {
     # (Configuration > Exigences).
     "show_qualified": True,
     "show_out_of_scope": True,
-    "show_moc_chart": True,   # camembert « Exigences par MOC » montré sur la page d'accueil
+    # Camemberts montrés sur la page d'accueil (Configuration > Paramètres généraux).
+    "show_platform_chart": True,
+    "show_iadt_chart": True,
+    "show_moc_chart": True,
+    "show_coverage_chart": True,
+    "show_results_chart": True,
+    "show_system_results_chart": True,
     # Page Évolution : période montrée en mois (0 : tous les relevés), courbes masquées (noms de tome, et
     # EVOLUTION_TOTAL pour l'ensemble des tomes), graphiques montrés.
     "evolution_months": 0,
@@ -233,7 +244,9 @@ HEADER_FIELDS = {
 SECTIONS = {
     "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "use_moc",
                                "slogan", "server_port",
-                               "open_browser", "chart_max_parts", "chart_max_parts_platforms", "show_moc_chart",
+                               "open_browser", "chart_max_parts", "chart_max_parts_platforms",
+                               "show_platform_chart", "show_iadt_chart", "show_moc_chart",
+                               "show_coverage_chart", "show_results_chart", "show_system_results_chart",
                                "qualified_color", "out_of_scope_color",
                                "show_qualified", "show_out_of_scope",
                                "storage_dir")},

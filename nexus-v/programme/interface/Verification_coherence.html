@@ -254,6 +254,22 @@
     border-radius: 6px; padding: 2px 7px; width: 100%; }
   textarea { resize: vertical; min-height: 15px; }
   input[type=text].mono { font-family: Consolas, monospace; }
+  /* Toutes les cases à cocher de l'application sont dessinées en interrupteurs, comme ceux du processus retenu : gris
+     décoché, bleu coché. Elles restent des cases (clavier, lecteurs d'écran, code inchangés). */
+  input[type=checkbox] { appearance: none; -webkit-appearance: none; position: relative; flex: none; display: inline-block;
+                         width: 26px; height: 14px; margin: 0; border-radius: 7px; background: var(--muted);
+                         vertical-align: -3px; cursor: pointer; transition: background .15s; }
+  input[type=checkbox]::before { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px;
+                                 border-radius: 50%; background: #fff; transition: left .15s; }
+  input[type=checkbox]:checked { background: var(--brand-dark); }
+  input[type=checkbox]:checked::before { left: 14px; }
+  input[type=checkbox]:indeterminate { background: var(--brand-light); }   /* une partie sélectionnée */
+  input[type=checkbox]:indeterminate::before { left: 8px; }
+  input[type=checkbox]:disabled { opacity: .5; cursor: default; }
+  input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Paramètres généraux : les camemberts de la page d'accueil, sur trois colonnes. */
+  .home-charts { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 32px; }
+  .home-charts label.check { margin: 6px 0; }
   .hint { font-size: .8rem; color: var(--muted); }
 
   /* Boutons d'action : couleur de la marque, texte blanc (les icônes de navigation, les onglets et les filtres ont leur
@@ -541,6 +557,7 @@
   body.no-moc .moc-col { display: none !important; }
   .chart { background: var(--surface-2); border-radius: 8px; padding: 12px; }
   .chart h3 { margin: 0 0 2px; font-size: .95rem; }
+  .charts .chart h3 { text-align: center; }   /* titres des camemberts de l'accueil, centrés dans leur cellule */
   /* Camembert en haut, légende dessous (en colonnes quand le camembert a beaucoup de parts). */
   .chart .body { display: flex; flex-direction: column; gap: 12px; align-items: stretch; margin-top: 8px; }
   .chart svg { width: 150px; height: 150px; flex: none; align-self: center; }
@@ -640,6 +657,9 @@
   .tile .delta.up { color: var(--ok); }
   .tile .delta.down { color: var(--ko); }
   #evolution-table td.num, #evolution-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  /* Les relevés tiennent dans la largeur de la page : en-têtes sur deux lignes au besoin, cellules resserrées. */
+  #evolution-table th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+  #evolution-table th, #evolution-table td { padding: 6px 8px; }
   [hidden] { display: none !important; }
 
 </style>
@@ -939,7 +959,7 @@
 
   <div data-panel="evolution" hidden>
     <section>
-      <h2>Évolution de la couverture</h2>
+      <h2 id="evolution-title">Évolution de la couverture</h2>
       <p class="hint" id="evolution-hint"></p>
       <p class="msg" id="evolution-msg" hidden></p>
       <div class="evo-toolbar" id="evolution-toolbar" hidden>
@@ -1060,6 +1080,17 @@
           fichiers d'exigences et les plans, le MOC est contrôlé (valeur connue, règles IADT / MOC) et montré.<br>
           Décoché, la colonne MOC n'est pas recherchée.<br>
           Se décoche à tout moment ; ne se coche que tant qu'aucune exigence n'est chargée.</label>
+      </div>
+
+      <h3>Camemberts de la page d'accueil</h3>
+      <p class="hint">Les camemberts montrés sur la page d'accueil.</p>
+      <div class="home-charts">
+        <label class="check"><input type="checkbox" data-var="show_platform_chart"> Exigences par plateforme</label>
+        <label class="check"><input type="checkbox" data-var="show_iadt_chart"> Exigences par IADT</label>
+        <label class="check moc-col"><input type="checkbox" data-var="show_moc_chart"> Exigences par MOC</label>
+        <label class="check"><input type="checkbox" data-var="show_coverage_chart"> Couverture par les fiches</label>
+        <label class="check"><input type="checkbox" data-var="show_results_chart"> Résultats globaux (toutes plateformes)</label>
+        <label class="check"><input type="checkbox" data-var="show_system_results_chart"> Résultats de la plateforme de niveau système</label>
       </div>
 
       <h3>Autres paramètres</h3>
@@ -1274,11 +1305,6 @@
       <p class="hint">Codes MOC (Means Of Compliance) acceptés dans la colonne MOC :  </p>
       <div class="cfg-list" id="cfg-mocs"></div>
       <button class="small" data-add="mocs">Ajouter un MOC</button>
-      <div class="params" style="margin-top: 16px">
-        <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-          <input type="checkbox" data-var="show_moc_chart"> Afficher le camembert « Exigences par MOC » sur la page
-          d'accueil</label>
-      </div>
       <h3>Règles IADT / MOC</h3>
       <p class="hint">Pour chaque IADT, les MOC attendus :</p>
       <div class="cfg-list" id="cfg-rules"></div>
@@ -3605,7 +3631,9 @@ const SCALAR_VARS = { release: "str", slogan: "str", requirements_folder: "str",
                       plan_validation_qualified: "str", plan_validation_out_of_scope: "str", process_plan: "bool",
                       process_stdhl: "bool", use_moc: "bool", skip_non_delegated_req: "bool", stdhl2_skip_gaps: "bool",
                       stdhl_skip_unknown: "bool", stdhl_skip_other_platform: "bool",
-                      show_moc_chart: "bool", qualified_color: "str", out_of_scope_color: "str",
+                      show_platform_chart: "bool", show_iadt_chart: "bool", show_moc_chart: "bool",
+                      show_coverage_chart: "bool", show_results_chart: "bool", show_system_results_chart: "bool",
+                      qualified_color: "str", out_of_scope_color: "str",
                       show_qualified: "bool", show_out_of_scope: "bool", evolution_months: "int",
                       evolution_show_stdhl: "bool", evolution_show_fiches: "bool", evolution_show_tests: "bool",
                       evolution_show_test_cases: "bool", evolution_show_results: "bool" };
@@ -4093,6 +4121,10 @@ async function loadReleves() {
   const $msg = $("#evolution-msg");
   try {
     releves = (await store.getReleves()).releves ?? [];
+    // Couverture par les fiches de la page : les exigences citées par une fiche de la plateforme, celles à qui il
+    // manque un test demandé (PARTIALLY PASSED) comprises, soit les exigences à qualifier moins les non couvertes ;
+    // un relevé sans résultats garde sa couverture stricte (fiches : tous les tests demandés trouvés).
+    for (const r of releves) for (const t of r.tomes) t.covered = t.not_covered == null ? t.fiches : t.expected - t.not_covered;
     $msg.hidden = true;
   } catch (e) {
     releves = [];
@@ -4102,10 +4134,11 @@ async function loadReleves() {
   renderEvolution();
 }
 
-// Totaux d'un relevé, tous tomes : exigences, à qualifier, citées par un STDHL, couvertes par les fiches.
+// Totaux d'un relevé, tous tomes : exigences, à qualifier, citées par un STDHL, couvertes par les fiches (strictement,
+// puis test manquant compris : covered, voir loadReleves).
 const releveTotals = r => r.tomes.reduce((t, x) => ({ requirements: t.requirements + x.requirements,
-  expected: t.expected + x.expected, stdhl: t.stdhl + x.stdhl, fiches: t.fiches + x.fiches }),
-  { requirements: 0, expected: 0, stdhl: 0, fiches: 0 });
+  expected: t.expected + x.expected, stdhl: t.stdhl + x.stdhl, fiches: t.fiches + x.fiches, covered: t.covered + x.covered }),
+  { requirements: 0, expected: 0, stdhl: 0, fiches: 0, covered: 0 });
 
 // Un pas de graduation lisible (1, 2 ou 5 × 10ⁿ), au moins 1 : les nombres comptés sont entiers.
 function niceStep(raw) {
@@ -4168,6 +4201,9 @@ function lineChart(dates, series, { percent = false, width = 640 } = {}) {
 function renderEvolution() {
   const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
   hiddenSeries = new Set(config.evolution_hidden_tomes ?? []);
+  // Le titre nomme la plateforme suivie : celle de niveau système, sinon celle du dernier relevé.
+  const followed = config.system_platform || releves[releves.length - 1]?.platform || "";
+  $("#evolution-title").textContent = `Évolution de la couverture${followed ? ` · plateforme ${followed}` : ""}`;
   // Réglages de la page, d'après la configuration.
   $("#evolution-toolbar").hidden = !releves.length;
   $("#evolution-months").value = String(config.evolution_months ?? 0);
@@ -4197,8 +4233,7 @@ function renderEvolutionOf(releves, total) {
   $body.hidden = false;
   const last = releves[releves.length - 1], previous = releves[releves.length - 2];
   const platforms = [...new Set(releves.map(r => r.platform))];
-  $hint.textContent = `${plural(releves.length, "relevé")}${releves.length < total ? ` sur ${total}` : ""} de la plateforme ${platforms.join(", ")}, du ${frDate(releves[0].date)} au ${frDate(last.date)}. `
-    + "Couverture : part des exigences à qualifier du tome citées par un STDHL, ou couvertes par les fiches de la plateforme.";
+  $hint.textContent = `${plural(releves.length, "relevé")}${releves.length < total ? ` sur ${total}` : ""} de la plateforme ${platforms.join(", ")}, du ${frDate(releves[0].date)} au ${frDate(last.date)}. `;
   const dates = releves.map(r => r.date);
   const withStdhl = releves.some(r => r.stdhl);
 
@@ -4217,8 +4252,8 @@ function renderEvolutionOf(releves, total) {
          `<span class="delta">dont ${now.expected} à qualifier</span>${delta(now.requirements, before?.requirements)}`),
     withStdhl && tile("Couverture STDHL", pctOf(now.stdhl, now.expected) == null ? "—" : pctText(pctOf(now.stdhl, now.expected)),
          delta(pctOf(now.stdhl, now.expected), before && pctOf(before.stdhl, before.expected), true)),
-    tile("Couverture fiches", pctOf(now.fiches, now.expected) == null ? "—" : pctText(pctOf(now.fiches, now.expected)),
-         delta(pctOf(now.fiches, now.expected), before && pctOf(before.fiches, before.expected), true)),
+    tile("Couverture fiches", pctOf(now.covered, now.expected) == null ? "—" : pctText(pctOf(now.covered, now.expected)),
+         delta(pctOf(now.covered, now.expected), before && pctOf(before.covered, before.expected), true)),
     (() => {   // part des exigences à qualifier dont tous les tests sont passés (relevés avec résultats)
       const now_ = releveResults(last, null), before_ = previous && releveResults(previous, null);
       if (!now_) return null;
@@ -4264,7 +4299,7 @@ function renderEvolutionOf(releves, total) {
   }
   $("#evolution-keys").hidden = !shown.evolution_show_stdhl && !shown.evolution_show_fiches && !shown.evolution_show_results;
   if (shown.evolution_show_stdhl) $("#evolution-stdhl").innerHTML = lineChart(dates, tomeSeries("stdhl"), { percent: true });
-  if (shown.evolution_show_fiches) $("#evolution-fiches").innerHTML = lineChart(dates, tomeSeries("fiches"), { percent: true });
+  if (shown.evolution_show_fiches) $("#evolution-fiches").innerHTML = lineChart(dates, tomeSeries("covered"), { percent: true });
 
   // Fiches d'essai (une fiche est un test) et test cases : une courbe chacun, à sa propre échelle. Le nombre de
   // fichiers XML (champ fiches du relevé) n'est pas montré.
@@ -4294,7 +4329,7 @@ function renderEvolutionOf(releves, total) {
       <th class="num">Exigences</th><th class="num">À qualifier</th>${withStdhl ? `<th class="num">Couverture STDHL</th>` : ""}
       <th class="num">Couverture fiches</th><th class="num">PASSED</th><th class="num">Fiches d'essai (tests)</th><th class="num">Test cases</th><th></th></tr></thead>
     <tbody>${[...releves].reverse().map(r => {
-      const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), f = pctOf(t.fiches, t.expected);
+      const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), f = pctOf(t.covered, t.expected);
       return `<tr><td>${frDate(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.release)}</td><td>${escapeHtml(r.platform)}</td>
         ${cell(t.requirements)}${cell(t.expected)}${withStdhl ? cell(r.stdhl && s != null ? pctText(s) : "—") : ""}
         ${cell(f == null ? "—" : pctText(f))}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${cell(r.tests)}${cell(r.test_cases)}
