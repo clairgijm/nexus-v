@@ -206,6 +206,14 @@ def choose_directory(initial):
 class Handler(SimpleHTTPRequestHandler):
     """Fichiers statiques de interface/ plus une petite API JSON sous /api/."""
 
+    # Types de la page, de sa feuille de style et de son code, fixés ici : sous Windows, le type d'une extension est lu
+    # dans le registre, où .js et .css peuvent être mal déclarés (text/plain), et le navigateur refuse alors la feuille
+    # de style.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
+                      ".html": "text/html; charset=utf-8",
+                      ".css": "text/css; charset=utf-8",
+                      ".js": "text/javascript; charset=utf-8"}
+
     def __init__(self, *args, **kwargs):
         """Les fichiers statiques sont servis depuis le dossier interface."""
         super().__init__(*args, directory=str(INTERFACE_DIR), **kwargs)

@@ -1,0 +1,3412 @@
+// Code de la page NEXUS-V (Verification_coherence.html) : chargement des fichiers, vérification, statistiques,
+// évolution, configuration et tables de la base, par l'API du serveur (serveur.py). Script classique, chargé en
+// fin de page : les éléments de la page existent déjà quand il s'exécute.
+//
+// Sommaire. L'ordre des sections est celui de l'exécution au chargement : n'en déplacer une qu'après avoir vérifié
+// qu'aucun code exécuté au chargement n'y utilise une constante définie plus bas.
+//    1. Constantes et état de la page : étapes, emplacements, état partagé, petits outils
+//    2. Préférences gardées dans le navigateur : localStorage
+//    3. Appels au serveur : le magasin (store) : fichiers, configuration, base
+//    4. Vérification : check() et l'avancement des tomes
+//    5. Accueil : statistiques : verdict, tuiles, camemberts, exigences en défaut, liste d'une part
+//    6. Accueil : vérification avant import : loupes des boîtes, rapport de vérification
+//    7. Fenêtres de chargement : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
+//    8. En-tête et boîtes de chargement : MOC, release, boîtes, dernier chargement
+//    9. Page Exigences par tome : tableau et filtres
+//   10. Page Faits techniques : liste, ajout, modification
+//   11. Page Statistiques : barres par tome et par plateforme, onglet Couverture
+//   12. Exigences : modifications à la main : ajout, modification, suppression, faits liés
+//   13. Pages STDHL et Fiches d'essai : tableaux, recherche, résultats modifiés
+//   14. Page Fichiers : liste par type, sélection, suppression
+//   15. Page Tables de la base : un onglet par table, lignes modifiables
+//   16. Chargement des fichiers et rafraîchissement : refresh(), loadFiles(), rapports
+//   17. Fenêtre des nouveaux référentiels : plateformes et autres valeurs inconnues à ajouter
+//   18. Suppression d'un fichier : et dépôt d'un fichier sur une boîte
+//   19. Page Configuration : brouillon, onglets, enregistrement, dossier des fichiers
+//   20. Navigation entre les pages : menu de gauche, recherche, exports
+//   21. Page Évolution : relevés, tuiles, courbes, barres des résultats
+//   22. Page Journal : entrées filtrées
+//   23. Traçabilité d'une exigence : fenêtre et traits entre les colonnes
+//   24. Schéma des tables : boîtes et liens
+//   25. Démarrage : hauteur du bandeau, premier chargement
+
+// ==================================================================================================================
+// 1. CONSTANTES ET ÉTAT DE LA PAGE : étapes, emplacements, état partagé, petits outils
+// ==================================================================================================================
+const SOURCE_NAME = "Exigences";
+const STAGES = ["plan", "stdhl", "xml"];
+const STAGE_NAMES = {plan: "Plan d'acceptation", stdhl: "STDHL", xml: "Fiches d'Essai"};
+const SLOT_NAMES = {requirements: SOURCE_NAME, ...STAGE_NAMES};
+const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "xml"]);   // plusieurs fichiers à la fois
+// Fichiers rattachés, au chargement, à un tome (avec des exigences) et à des releases ; ils sont tous utilisés (pas de
+// « Utilisé »).
+const ATTACHED = new Set(["plan", "stdhl", "xml"]);
+// Emplacements sans boîte à eux (aucun aujourd'hui) : {emplacement: boîte où ses fichiers sont déposés}.
+const CARD_OF = {};
+// Type de fichier d'une boîte, pour son rapport de rejet (api/rejects/<type>).
+const REJECT_KIND = {requirements: "requirements", plan: "plans", stdhl: "stdhl", xml: "fiches"};
+const SLOTS_OF_CARD = {};   // boîte qui prend plusieurs emplacements : {boîte: [emplacements]} (aucune aujourd'hui)
+const ATTACHED_API = {plan: "plans", stdhl: "stdhl", xml: "fiches"};   // adresses de leurs classes
+// Releases sélectionnées dans l'en-tête : chaque vue ne montre que ce qui s'y applique (rien de sélectionné = tout).
+const inSelection = releases => !selectedReleases.size || (releases ?? []).some(x => selectedReleases.has(x));
+const selectionNote = (shown, total, noun) => selectedReleases.size && shown < total ? ` — filtré sur ${selectedReleases.size > 1 ? "les releases" : "la release"} ${[...selectedReleases].sort(byName).join(", ")} :` + ` ${plural(shown, noun)} sur ${total}` : "";
+
+
+// Configuration utilisée quand la page est ouverte sans le serveur (la même que configuration.py).
+
+// Forme comparable d'un libellé : sans accents, en minuscules, espaces simples.
+const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+const state = {
+    records: [],         // fichiers connus du magasin, voir la section du magasin
+    cache: {},           // id d'enregistrement -> données extraites, ou { error }
+    errors: {},          // emplacement -> erreur du dernier envoi
+    reqDb: {tomes: {}},   // exigences enregistrées par tome (voir requirements_db.py)
+    plansDb: {plans: {}},   // contenu des plans d'acceptation, par n° de fichier (voir plans_db.py)
+    lostStage: "",           // page d'accueil : étape où les exigences montrées sont perdues ("" = toutes)
+    chartSlots: {},          // emplacement de couleur de chaque catégorie, par camembert
+    stdhlDb: {stdhl: {}},   // contenu des STDHL, par n° de fichier (voir stdhl_db.py)
+    fichesDb: {fiches: {}}, // numéros d'exigence des fichiers de fiches, par n° de fichier (voir fiches_db.py)
+    requirements: [],    // chaque exigence de la base : { id, title, releases, iadt, moc, delegation, validation, tome }
+    plans: [],           // plans d'acceptation utilisés : { name, text, rows }
+    stdhl: [],           // documents STDHL utilisés : { name, tome, rows, issues }
+    xml: null,           // Fiches d'Essai utilisées : { name, text }
+    config: {},          // lue sur le serveur au démarrage de la page
+    draft: null,         // configuration en cours de modification dans l'onglet Configuration
+    result: null,
+};
+const $ = s => document.querySelector(s);
+const escapeHtml = s => String(s ?? "").replace(/[&<>"]/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
+}[c]));
+const unique = values => [...new Set(values.filter(Boolean))];
+
+// Préférences gardées d'une session à l'autre
+// v3 : les versions précédentes gardaient l'expression régulière par défaut elle-même, ce qui masquait les changements
+// ultérieurs de la configuration.
+const PREFS_KEY = "verif-coherence-prefs-v3";
+
+// ==================================================================================================================
+// 2. PRÉFÉRENCES GARDÉES DANS LE NAVIGATEUR : localStorage
+// ==================================================================================================================
+// Choix de ce navigateur, gardés dans localStorage.
+function readPrefs() {
+    try {
+        return JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
+    } catch {
+        return {};
+    }
+}
+
+// Mémorise les releases sélectionnées dans l'en-tête.
+function writePrefs() {
+    Object.assign(prefs, {releases: [...selectedReleases]});
+    try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch { /* stockage indisponible */
+    }
+}
+
+const prefs = readPrefs();
+
+// En-tête rempli d'après la configuration une fois chargée.
+function applyConfigDefaults() {
+    $("#slogan").textContent = state.config.slogan;
+}
+
+// ==================================================================================================================
+// 3. APPELS AU SERVEUR : le magasin (store) : fichiers, configuration, base
+// ==================================================================================================================
+// Magasin : fichiers et configuration gardés par serveur.py dans son dossier des fichiers,
+// ou en mémoire quand la page est ouverte sans le serveur.
+// Enregistrement : { id, slot, name, stored_name, tome }
+async function request(url, options) {
+    const response = await fetch(url, options);
+    // Un refus (400) porte un message destiné à l'utilisateur ; les autres erreurs gardent leur statut HTTP.
+    if (!response.ok) {
+        const text = await response.text();
+        const error = new Error(response.status === 400 ? text : `serveur : ${response.status} ${text}`);
+        error.status = response.status;   // 400 : fichier rejeté
+        throw error;
+    }
+    return response;
+}
+
+const jsonOptions = (method, data) => ({
+    method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
+});
+
+// Corps d'une requête d'exigences : les choix de l'utilisateur en JSON, puis le fichier.
+function withChoices(buffer, choices) {
+    // Tout choix (ligne d'un numéro répété, version gardée) vient en premier.
+    const text = new TextEncoder().encode(choices && Object.keys(choices).length ? JSON.stringify(choices) : "");
+    return {body: new Blob([text, buffer]), size: text.length};
+}
+
+const serverStore = {
+    list: () => request("api/files").then(r => r.json()),
+    remove: id => request(`api/files/${id}`, {method: "DELETE"}),
+    removeMany: ids => request("api/files/delete", jsonOptions("POST", {ids})),
+    getConfig: () => request("api/config").then(r => r.json()),
+    drawColor: taken => request(`api/platform-color?taken=${encodeURIComponent(taken.join(","))}`).then(r => r.json()),
+    saveConfig: config => request("api/config", jsonOptions("PUT", config)).then(r => r.json()),
+    getRequirements: () => request("api/requirements").then(r => r.json()),
+    getPlans: () => request("api/plans").then(r => r.json()), // Fichier de plan, STDHL ou fiches envoyé tel quel : le serveur le lit, le vérifie et l'enregistre (analyse, puis
+    // load_file de PlansDatabase, StdhlDatabase ou FichesDatabase).
+    analyseFile: (slot, file, buffer, params = {}) => request(`api/${ATTACHED_API[slot]}/analyse?${new URLSearchParams({name: file.name, ...params})}`, {
+        method: "POST",
+        body: buffer
+    }).then(r => r.json()),
+    loadFile: (slot, file, buffer, params) => request(`api/${ATTACHED_API[slot]}/load?${new URLSearchParams({name: file.name, ...params})}`, {
+        method: "POST",
+        body: buffer
+    }).then(r => r.json()),
+    getVerification: releases => request(`api/verification?${new URLSearchParams({releases: releases.join(",")})}`).then(r => r.json()),
+    getTables: () => request("api/tables").then(r => r.json()),
+    getSchema: () => request("api/schema").then(r => r.json()),
+    getTrace: id => request(`api/requirements/trace?id=${encodeURIComponent(id)}`).then(r => r.json()),
+    getTable: name => request(`api/tables/${name}`).then(r => r.json()),
+    addRow: (name, values) => request(`api/tables/${name}`, jsonOptions("POST", values)),
+    saveRow: (name, rowid, values) => request(`api/tables/${name}/${rowid}`, jsonOptions("PUT", values)),
+    removeRow: (name, rowid) => request(`api/tables/${name}/${rowid}`, {method: "DELETE"}),
+    getStdhl: () => request("api/stdhl").then(r => r.json()),
+    getFiches: () => request("api/fiches").then(r => r.json()),
+    getLastReports: () => request("api/reports/last").then(r => r.json()),
+    getJournal: () => request("api/journal").then(r => r.json()), // Relevés des statistiques de la plateforme de niveau système (page Évolution) : la liste, le relevé du jour, une
+    // suppression.
+    getReleves: () => request("api/releves").then(r => r.json()),
+    saveReleve: () => request("api/releves", {method: "POST"}).then(r => r.json()),
+    removeReleve: id => request(`api/releves/${id}`, {method: "DELETE"}), // Fichier d'exigences envoyé tel quel : le serveur le lit (RequirementsDatabase.analyse / import_file).
+    analyseRequirements: (buffer, params, choices) => {
+        const {body, size} = withChoices(buffer, choices);
+        return request(`api/requirements/analyse?${new URLSearchParams({
+            ...params,
+            choices_size: size
+        })}`, {method: "POST", body}).then(r => r.json());
+    },
+    importRequirementsFile: (file, buffer, params, choices) => {
+        const {body, size} = withChoices(buffer, choices);
+        return request(`api/requirements/import?${new URLSearchParams({
+            name: file.name, ...params, choices_size: size
+        })}`, {method: "POST", body}).then(r => r.json());
+    },
+    editRequirement: body => request("api/requirements/edit", jsonOptions("POST", body)).then(r => r.json()), // Faits techniques : la liste (avec leurs exigences), et une saisie (ajout, modification, suppression).
+    getFaits: () => request("api/faits").then(r => r.json()),
+    editFait: body => request("api/faits/edit", jsonOptions("POST", body)).then(r => r.json()),
+    setFicheResult: body => request("api/fiches/result", jsonOptions("POST", body)).then(r => r.json()),
+    linkFait: body => request("api/faits/link", jsonOptions("POST", body)).then(r => r.json()),
+};
+
+const store = serverStore;
+
+// ==================================================================================================================
+// 4. VÉRIFICATION : check() et l'avancement des tomes
+// ==================================================================================================================
+const isPlatform = name => state.config.platforms.some(p => fold(p) === fold(name));
+
+// Forme comparable d'un nom de STDHL : lettres et chiffres seulement, en minuscules, sans préfixe « STDHL ».
+
+// Demande au serveur la vérification des releases sélectionnées ; la page ne fait qu'en montrer le résultat (classe
+// Verification).
+let checkTicket = 0;   // seule la dernière demande compte
+async function check() {
+    const $results = $("#results");
+    $("#msg").hidden = true;
+    renderReleasePicker();
+    // Plusieurs vérifications peuvent tourner à la fois (chargements rapides) : seule la réponse de la dernière demandée
+    // est montrée, une réponse plus ancienne arrivée en retard est abandonnée.
+    const ticket = ++checkTicket;
+    let result;
+    try {
+        result = await store.getVerification([...selectedReleases]);
+    } catch (e) {
+        $results.hidden = $("#export-bar").hidden = true;
+        return showMessage("Vérification indisponible : " + (e.message || e));
+    }
+    if (ticket !== checkTicket) return;
+    renderTomeStates(result.tome_states ?? []);
+    if (!result.rows) {
+        $results.hidden = $("#export-bar").hidden = true;
+        return result.message && showMessage(result.message);
+    }
+    // La page ne montre que ce que le serveur a calculé : statuts, tuiles, camemberts et verdict arrivent prêts.
+    state.result = result;
+    showResults();
+}
+
+// Avancement des tomes, sous les boîtes : pour chaque tome, ses étapes retenues en chevrons (exigences, plan,
+// STDHL, fiches), chacun avec l'icône de son étape et la couleur de son état (gris à faire, jaune en cours, vert validé,
+// rouge rejeté). Chaque étape est jugée seule, d'après les exigences du tome (le serveur donne les étapes validées) :
+// elle n'attend pas la précédente. Un chevron validé, en cours ou rejeté ouvre le rapport du dernier fichier de son
+// étape qui s'applique au tome ; un chevron à faire ne s'ouvre pas.
+const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte du fichier, nom, réglage qui la retient,
+                       //  types de fichier de l'étape (rapports de rejet)]
+    ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
+// Icône de chaque étape dans son chevron : celle de sa page dans le menu ; le plan d'acceptation n'a plus de page.
+const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>';
+const STEP_TABS = {EX: "requirements", ST: "stdhl", FE: "fiches"};
+const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", xml: "FE"};   // boîte de l'accueil -> étape
+const stepIcon = code => code === "PL" ? PLAN_ICON : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
+
+function renderTomeStates(states) {
+    const steps = TOME_STEPS.filter(([, , , , key]) => !key || state.config?.[key]);
+    // Légende : trois couleurs, les mêmes pour toutes les étapes (un rejet s'ouvre par le bouton Rapport de sa boîte).
+    $("#tome-states-keys").innerHTML = states.length ? "<b>Étapes de traçabilité :</b>" + [["todo", "à faire"], ["doing", "incomplet"], ["done", "terminé"]].map(([c, text]) => `<span><i style="background: var(--chev-${c})"></i>${escapeHtml(text)}</span>`).join("") : "";
+    // Dernier fichier d'une étape qui s'applique au tome (son tome, ou aucun pour un STDHL ou des fiches) et qui a un
+    // rapport.
+    const reportOf = (slot, tome) => state.records
+        .filter(r => r.slot === slot && r.report && (!r.tome || r.tome.toLowerCase() === tome.toLowerCase()))
+        .sort((a, b) => b.id - a.id)[0];
+    $("#tome-states").innerHTML = [...states].sort((a, b) => byName(a.tome, b.tome)).map(({
+                                                                                              tome,
+                                                                                              has_requirements: loaded,
+                                                                                              done: validated
+                                                                                          }) => {
+        const chevrons = steps.map(([code, step, slot, name, , kinds]) => {
+            // Validé (vert) : toutes les exigences attendues du tome ont franchi l'étape ; les exigences, dès qu'il en a.
+            const done = step === "requirements" ? loaded : validated.includes(step);
+            // En cours (jaune) : l'étape n'est pas validée, mais un fichier de l'étape s'applique déjà au tome.
+            const file = loaded ? reportOf(slot, tome) : null;
+            const status = done ? "done" : file ? "doing" : "todo";
+            const title = `${name} : ${done ? (file ? `terminé — rapport de ${file.name}` : "terminé") : file ? `incomplet — rapport de ${file.name}` : "à faire"}`;
+            return `<button type="button" class="chev" style="--chev: var(--chev-${status})"
+        ${status === "todo" ? "disabled" : file ? `data-open="api/files/${file.id}/rapport"` : ""}
+        title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${stepIcon(code)}</button>`;
+        }).join("");
+        return `<div class="tome-state" title="${escapeHtml(tome)}">
+      <span class="label">${escapeHtml(tome)}</span><span class="chevrons">${chevrons}</span></div>`;
+    }).join("");
+}
+
+// Montre un message au-dessus des résultats.
+function showMessage(text) {
+    const $msg = $("#msg");
+    $msg.textContent = text;
+    $msg.hidden = false;
+}
+
+// ==================================================================================================================
+// 5. ACCUEIL : STATISTIQUES : verdict, tuiles, camemberts, exigences en défaut, liste d'une part
+// ==================================================================================================================
+// Parts des exigences qualifiées et hors scope : montrées ou masquées dans tous les affichages (Configuration >
+// Exigences, show_qualified et show_out_of_scope). Renvoie les parts montrées, chacune avec son rang d'origine (at) et
+// son pourcentage recalculé sur les parts montrées.
+const ENDED_LABELS = {show_qualified: "Qualifiée", show_out_of_scope: "Hors scope"};
+
+function visibleParts(parts) {
+    const hidden = Object.entries(ENDED_LABELS).filter(([name]) => state.config?.[name] === false).map(([, label]) => label);
+    const shown = parts.map((p, at) => ({...p, at: p.at ?? at})).filter(p => !hidden.includes(p.label));
+    if (shown.length === parts.length) return shown;
+    const total = shown.reduce((n, p) => n + p.count, 0);
+    return shown.map(p => ({...p, percent: total ? Math.round(1000 * p.count / total) / 10 : 0}));
+}
+
+// Camembert donné par le serveur ; une catégorie garde sa couleur quand un filtre en retire d'autres (emplacements
+// donnés une fois, dans l'ordre d'apparition), et les parts « rien trouvé » sont grises.
+const SERIES = 16;   // couleurs de série des camemberts (--series-1 à --series-16)
+function pieChart({title, hint, parts: all}, at) {
+    // Qualifiées et hors scope masquées selon la configuration ; une part garde son rang (at) dans le camembert du
+    // serveur, pour la liste de ses exigences.
+    const parts = visibleParts(all);
+    // `at` : « liste:index » du camembert dans le résultat, pour la liste des exigences d'une part cliquée.
+    const part = i => at === undefined ? "" : ` data-part="${at}:${parts[i].at}"`;
+    const sum = parts.reduce((n, p) => n + p.count, 0);
+    const slots = state.chartSlots[title] ??= {};
+    // 16 couleurs de série ; au-delà, elles sont réutilisées.
+    // Un libellé garde la même couleur de série d'un dessin à l'autre (emplacements par camembert) ; quand il y a plus de
+    // libellés que de couleurs, les emplacements recommencent.
+    if (parts.filter(p => !(p.label in slots) && !p.neutral).length + Object.keys(slots).length > SERIES) state.chartSlots[title] = {};
+    const slotOf = label => (state.chartSlots[title][label] ??= Object.keys(state.chartSlots[title]).length + 1);
+    // La couleur donnée par le serveur d'abord (plateforme, couleurs réservées), puis le gris, puis les couleurs de
+    // série.
+    const color = p => p.color || (p.neutral ? "var(--muted)" : `var(--series-${(slotOf(p.label) - 1) % SERIES + 1})`);
+    // Parts dessinées dans le sens des aiguilles d'une montre à partir de midi, sur un cercle de rayon 48 centré dans une
+    // boîte de 100 × 100 ; une part qui fait tout le camembert est un cercle complet (un arc ne peut pas dessiner 360°).
+    let angle = -Math.PI / 2;
+    const point = a => `${(50 + 48 * Math.cos(a)).toFixed(2)} ${(50 + 48 * Math.sin(a)).toFixed(2)}`;
+    const slices = parts.map((p, i) => {
+        const tip = `<title>${escapeHtml(p.label)} : ${p.count} (${p.percent} %) — cliquer pour la liste</title>`;
+        if (p.count === sum) return `<circle cx="50" cy="50" r="48" fill="${color(p)}"${part(i)}>${tip}</circle>`;
+        const start = angle;
+        angle += 2 * Math.PI * p.count / sum;
+        // Arc SVG : l'indicateur de grand arc est mis pour une part de plus de la moitié du camembert.
+        return `<path d="M50 50 L${point(start)} A48 48 0 ${p.count / sum > .5 ? 1 : 0} 1 ${point(angle)} Z" fill="${color(p)}"${part(i)}>${tip}</path>`;
+    }).join("");
+    // L'explication du camembert n'est montrée qu'au survol de son titre.
+    return `<div class="chart"><h3 title="${escapeHtml(hint)}">${escapeHtml(title)}</h3>
+    <div class="body"><svg viewBox="0 0 100 100" role="img" aria-label="${escapeHtml(title)}">${slices}</svg>
+      <ul${parts.length > 6 ? ' class="two-columns"' : ""}>${parts.map((p, i) => `<li${part(i)} title="${escapeHtml(p.label)}"><i style="background:${color(p)}"></i><span>${escapeHtml(p.label)}</span>
+        <b>${p.count}</b><small>${p.percent} %</small></li>`).join("")}</ul></div></div>`;
+}
+
+// Dessine le verdict, les tuiles, les camemberts, le tableau des exigences en défaut et les anomalies donnés par le
+// serveur.
+function showResults() {
+    const $verdict = $("#verdict");
+    const {names, rows, verdict, tiles, charts, defects, lost, status_labels: labels} = state.result;
+    $("#results").hidden = $("#export-bar").hidden = false;
+    $verdict.className = "verdict " + verdict.kind;
+    $verdict.textContent = verdict.text;
+
+    $("#tiles").style.gridTemplateColumns = `repeat(${tiles.length}, 1fr)`;   // une tuile par étape retenue
+    $("#tiles").innerHTML = tiles.map(t => t.waiting ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">—<small> à charger</small></div></div>` : t.expected === undefined ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">${t.value}</div></div>` : `<div class="tile ${t.value < t.expected ? "ko" : ""}"><div class="lbl">${escapeHtml(t.label)}</div>
+        <div class="val">${t.value}<small> / ${t.expected}</small> <small class="pct">${t.percent} %</small></div></div>`).join("");
+
+    // Une colonne par camembert ; ceux qui ont la même « column » (IADT et MOC) sont empilés dans la même colonne.
+    const columns = [];
+    charts.forEach((c, i) => {
+        const pie = pieChart(c, `charts:${i}`);
+        const same = c.column && columns.find(col => col.name === c.column);
+        if (same) same.pies.push(pie); else columns.push({name: c.column, pies: [pie]});
+    });
+    $("#charts").innerHTML = columns.map(col => col.pies.length > 1 ? `<div class="chart-column">${col.pies.join("")}</div>` : col.pies[0]).join("");
+    $("#charts").style.setProperty("--chart-columns", columns.length || 1);   // tous sur une ligne
+    // Page Statistiques : couverture et état des tests de chaque plateforme, en barres.
+    renderStats();
+
+    const query = $("#search").value.trim().toUpperCase();
+    // Filtre sur l'étape où les exigences sont perdues, avec le nombre d'exigences de chaque étape.
+    // Une exigence dont un test a échoué (FAILED dans une fiche de sa plateforme) est aussi en défaut, même couverte.
+    const FAILED_FILTER = "__failed";
+    const failedRow = r => r.fiche_result === "FAILED";
+    const inDefect = r => r.lost_at || failedRow(r);
+    const failedCount = rows.filter(failedRow).length;
+    if (!lost.some(([name]) => name === state.lostStage) && state.lostStage !== FAILED_FILTER) state.lostStage = "";
+    $("#lost-filter").innerHTML = `<option value="">Toutes les étapes (${rows.filter(inDefect).length})</option>` + lost.map(([name, n]) => `<option value="${escapeHtml(name)}" ${name === state.lostStage ? "selected" : ""}>Perdues à : ${escapeHtml(name)} (${n})</option>`).join("") + (failedCount ? `<option value="${FAILED_FILTER}" ${state.lostStage === FAILED_FILTER ? "selected" : ""}>Tests FAILED (${failedCount})</option>` : "");
+    // Seules les exigences qui ont un problème sont montrées : perdues à une étape, ou un test FAILED.
+    const visible = rows.filter(r => inDefect(r) && (!state.lostStage || (state.lostStage === FAILED_FILTER ? failedRow(r) : r.lost_at === state.lostStage)) && (!query || [r.id, r.delegation].some(v => v.toUpperCase().includes(query))));
+
+    const fileTitles = {
+        plan: state.plans.map(p => p.name).join(", "),
+        stdhl: state.stdhl.map(d => d.name).join(", "),
+        xml: state.xmls.map(x => x.name).join(", ")
+    };
+    const badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
+    $("#table").innerHTML = `<thead><tr><th>Exigence</th><th>Tome</th><th>Délégation</th>` + names.map(n => `<th title="${escapeHtml(fileTitles[STAGES.find(k => STAGE_NAMES[k] === n)] ?? "")}">${escapeHtml(n)}</th>`).join("") + `<th>Perdue à l'étape</th><th>Résultat des tests</th></tr></thead>` + `<tbody>${visible.map(r => `<tr><td class="id">${traceLink(r.id, r.title)}</td><td>${escapeHtml(r.tome)}</td>
+        <td>${escapeHtml(r.delegation)}</td>
+        ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
+        <td class="lost">${escapeHtml(r.lost_at)}</td>
+        <td>${resultTag(r)}</td></tr>`).join("") || `<tr><td colspan="${names.length + 5}" class="empty">Aucune exigence en défaut.</td></tr>`}</tbody>`;
+}
+
+// Numéro d'exigence cliquable : ouvre sa traçabilité (gestionnaire commun, près de openTrace). `known` faux (numéro
+// absent de la base) : simple texte.
+// Le numéro reste du texte ; l'icône à côté (une loupe sur un chemin) ouvre la traçabilité.
+const TRACE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+  stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M15.5 15.5 21.5 21.5"/>
+  <path d="M6 12.5 8.5 9l2.5 2.5L14 7.5" stroke-width="1.6"/><circle cx="6" cy="12.5" r="1" fill="currentColor"
+  stroke="none"/><circle cx="14" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>`;
+const traceLink = (id, title = "", known = true) => `<span class="req-id"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(id)}</span>` + (known ? `<button type="button" class="req-trace" data-req-trace="${escapeHtml(id)}" title="Traçabilité de ${escapeHtml(id)}"
+        aria-label="Traçabilité de ${escapeHtml(id)}">${TRACE_ICON}</button>` : "");
+
+// Info-bulle d'un statut TEST MANQUANT : les tests demandés par le STDHL et ceux trouvés dans les fiches.
+const testsTitle = (r, status) => status !== "test" ? "" : `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — manquants dans les fiches : ${r.tests_absent.join(", ")}` + (r.tests_found.length ? ` — trouvés : ${r.tests_found.join(", ")}` : ""))}"`;
+
+// Résultat des tests d'une exigence, en étiquette (PASSED vert, PARTIALLY PASSED vert clair, FAILED rouge, NOT RUN gris) : celui de toutes les
+// plateformes qui la couvrent (FAILED dès qu'un test a échoué), le détail par plateforme au survol ; avec `platform`,
+// celui des seules fiches de cette plateforme. Vide sans fiche qui la couvre.
+function resultTag(r, platform) {
+    const value = platform ? r.results_by?.[platform] : r.fiche_result;
+    if (!value) return "";
+    const detail = platform ? `${platform} : ${value}` : Object.entries(r.results_by ?? {}).map(([p, v]) => `${p} : ${v}`).join(", ");
+    return `<span class="tag ${value.toLowerCase().replace(/[ _]/g, "-")}" title="${escapeHtml(detail)}">${escapeHtml(value.replace("_", " "))}</span>`;
+}
+
+// Les exigences d'une part d'un camembert (cliquée sur le camembert ou dans la légende), avec leur état dans la chaîne.
+function showPart(at) {
+    const [list, chart, index] = at.split(":");
+    const c = state.result?.[list]?.[Number(chart)];
+    // La part telle qu'elle est montrée : son pourcentage sur les parts montrées (qualifiées et hors scope masquables).
+    const p = c && visibleParts(c.parts).find(x => x.at === Number(index));
+    if (!p) return;
+    const byId = new Map(state.result.rows.map(r => [r.id, r]));
+    const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
+    // Une barre ou un camembert d'une plateforme la porte : le titre la nomme (s'il ne le fait pas déjà), et la colonne
+    // du résultat des tests ne donne que celui de cette plateforme.
+    const named = c.platform && c.title !== `Plateforme ${c.platform}`;
+    $("#part-title").textContent = `${c.title}${named ? ` — plateforme ${c.platform}` : ""} — ${p.label}`;
+    $("#part-summary").textContent = `${plural(p.count, "exigence")} (${p.percent} %)`;
+    // Faits techniques de chaque exigence (une exigence à qualifier qui en a est hors scope) : la colonne n'est montrée
+    // que si au moins une exigence de la part en a.
+    const facts = new Map((state.faitsDb?.faits ?? []).map(f => [f.id, f]));
+    const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.get(id)).filter(Boolean)
+        .sort((a, b) => byName(a.number, b.number));
+    const rows = [...p.ids].sort(byName).map(id => byId.get(id)).filter(Boolean);
+    const withFacts = rows.some(r => factsOf(r).length);
+    $("#part-body").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Tome</th>
+    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${c.platform ? `Résultat des tests (${escapeHtml(c.platform)})` : "Résultat des tests"}</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
+      <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
+      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}
+      <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
+      ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
+      <td class="c">${resultTag(r, c.platform)}</td></tr>`).join("")}</tbody></table></div>`;
+    $("#part-dialog").showModal();
+}
+
+document.addEventListener("click", e => {
+    const target = e.target.closest(".chart [data-part], .deleg [data-part]");
+    if (target) showPart(target.dataset.part);
+});
+$("#part-close").addEventListener("click", () => $("#part-dialog").close());
+
+// Vérification de fichiers avant leur import, depuis le bouton à gauche d'une tuile : les fichiers de cette étape sont
+// envoyés au serveur, qui les lit sans rien enregistrer et répond par un rapport HTML, ouvert ou enregistré ici.
+const CHECKS = {
+    requirements: {accept: ".xlsx,.xlsm", what: "d'exigences"},
+    plans: {accept: ".docx", what: "de plan"},
+    stdhl: {accept: ".docx,.docm", what: "STDHL"},
+    fiches: {accept: ".xml", what: "de fiches d'essai"}
+};
+let checkReport = null;   // dernière réponse du serveur : {summary, file_name, html}
+
+// ==================================================================================================================
+// 6. ACCUEIL : VÉRIFICATION AVANT IMPORT : loupes des boîtes, rapport de vérification
+// ==================================================================================================================
+// Le bouton de vérification, sur le bord gauche des cartes des étapes qui en ont un (data-check).
+function checkButton(step) {
+    return `<button class="drop-check" data-check="${step}" title="Vérifier des fichiers ${CHECKS[step].what} avant import"
+    aria-label="Vérifier des fichiers ${CHECKS[step].what} avant import"><svg viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>`;
+}
+
+for (const card of document.querySelectorAll(".drop[data-check]")) {
+    card.insertAdjacentHTML("afterbegin", checkButton(card.dataset.check));
+    // Plan d'acceptation : il n'est que vérifié, le charger c'est le vérifier ; sa loupe fait comme le reste de la boîte.
+    if (card.dataset.slot === "plan") {
+        const loupe = card.querySelector(".drop-check");
+        loupe.title = loupe.ariaLabel = "Vérifier un plan d'acceptation par rapport aux exigences de son tome";
+        continue;
+    }
+    // Sur le bouton lui-même : la carte en dessous importe sur un clic, la vérification ne fait que lire.
+    card.querySelector(".drop-check").addEventListener("click", e => {
+        e.stopPropagation();
+        const $checkInput = $("#check-input");
+        $checkInput.accept = CHECKS[card.dataset.check].accept;
+        $checkInput.dataset.check = card.dataset.check;
+        $checkInput.value = "";
+        $checkInput.click();
+    });
+}
+
+// Fichiers choisis : vérifiés aussitôt (exigences pour les deux imports, remplacement et complément).
+$("#check-input").addEventListener("change", async e => {
+    const files = [...e.target.files];
+    const step = e.target.dataset.check;
+    if (!files.length) return;
+    $("#check-title").textContent = `Vérification avant import — fichiers ${CHECKS[step].what}`;
+    $("#check-platforms").hidden = step !== "fiches";
+    $("#check-sheets").hidden = true;
+    $("#check-summary").textContent = "";
+    $("#check-open").disabled = $("#check-save").disabled = true;
+    $("#check-dialog").showModal();
+    if (step === "requirements") {
+        // Classeurs d'exigences : pour chacun, le tome où il serait importé (comme à l'import : un tome existant ou un
+        // nouveau, jamais deviné) et, s'il en a plusieurs, sa feuille ; rien n'est proposé d'avance (un classeur illisible
+        // est signalé par la vérification elle-même).
+        $("#check-summary").textContent = "Lecture des classeurs…";
+        const sheets = await Promise.all(files.map(async f => {
+            try {
+                return (await store.analyseRequirements(await f.arrayBuffer(), {name: f.name})).sheets ?? [];
+            } catch {
+                return [];
+            }
+        }));
+        $("#check-summary").textContent = "";
+        const NEW_TOME = "__nouveau_tome__";   // valeur de l'option « Nouveau tome »
+        const tomes = sortedNames(state.config.tomes ?? []);
+        $("#check-sheet-rows").innerHTML = files.map((f, i) => `<tr><td>${escapeHtml(f.name)}</td>
+      <td>${sheets[i].length > 1 ? `<select data-check-sheet="${i}"><option value="">— choisir —</option>${sheets[i].map(s => `<option>${escapeHtml(s)}</option>`).join("")}</select>` : `<span class="hint">—</span>`}</td>
+      <td><select data-check-tome="${i}"><option value="">— choisir —</option>${tomes.map(t => `<option>${escapeHtml(t)}</option>`).join("")}<option value="${NEW_TOME}">Nouveau tome</option></select></td></tr>`).join("");
+        $("#check-sheets").hidden = false;
+        $("#check-sheets-run").onclick = () => {
+            const chosen = files.map((_, i) => document.querySelector(`[data-check-sheet="${i}"]`)?.value ?? "");
+            const tomeOf = files.map((_, i) => document.querySelector(`[data-check-tome="${i}"]`).value);
+            if (files.some((_, i) => sheets[i].length > 1 && !chosen[i])) {
+                $("#check-summary").textContent = "Choisir la feuille de chaque classeur.";
+                return;
+            }
+            if (tomeOf.some(t => !t)) {
+                $("#check-summary").textContent = "Choisir le tome de chaque fichier.";
+                return;
+            }
+            $("#check-summary").textContent = "";
+            $("#check-sheets").hidden = true;
+            // Un nouveau tome : "" pour le serveur (aucune exigence de la base n'y est).
+            runCheck(step, files, null, chosen, tomeOf.map(t => t === NEW_TOME ? "" : t));
+        };
+        return;
+    }
+    if (step !== "fiches") return runCheck(step, files);
+    // Fiches : la plateforme de chaque fichier est choisie d'abord, aucune n'est proposée.
+    const platforms = sortedNames(state.config.platforms ?? []);
+    $("#check-platform-rows").innerHTML = files.map((f, i) => `<tr><td>${escapeHtml(f.name)}</td><td><select data-check-platform="${i}">
+    <option value="">— choisir —</option>${platforms.map(p => `<option>${escapeHtml(p)}</option>`).join("")}</select></td></tr>`).join("");
+    $("#check-run").onclick = () => {
+        const chosen = files.map((_, i) => document.querySelector(`[data-check-platform="${i}"]`).value);
+        if (chosen.some(p => !p)) {
+            $("#check-summary").textContent = "Choisir la plateforme de chaque fichier.";
+            return;
+        }
+        runCheck(step, files, chosen);
+    };
+});
+
+async function runCheck(step, files, platforms = null, sheets = null, tomes = null) {
+    const $checkSummary = $("#check-summary");
+    const $checkOpen = $("#check-open");
+    const $checkSave = $("#check-save");
+    $checkSummary.textContent = `Vérification de ${plural(files.length, "fichier")}…`;
+    $checkSummary.className = "hint";
+    $checkOpen.disabled = $checkSave.disabled = true;
+    checkReport = null;
+    // Corps : la liste des fichiers (nom, taille) en JSON, puis leurs octets dans le même ordre.
+    const manifest = new TextEncoder().encode(JSON.stringify(files.map((f, i) => ({
+        name: f.name,
+        size: f.size, ...(platforms ? {platform: platforms[i]} : {}), ...(sheets?.[i] ? {sheet: sheets[i]} : {}), ...(tomes ? {tome: tomes[i]} : {})
+    }))));
+    try {
+        const response = await request(`api/check/${step}?manifest_size=${manifest.length}`, {
+            method: "POST",
+            body: new Blob([manifest, ...files])
+        });
+        checkReport = await response.json();
+        $checkSummary.textContent = checkReport.summary.text;
+        $checkSummary.className = "";
+        $checkOpen.disabled = $checkSave.disabled = false;
+    } catch (err) {
+        $checkSummary.textContent = err.message;
+        $checkSummary.className = "cfg-status ko";
+    }
+}
+
+const reportUrl = () => URL.createObjectURL(new Blob([checkReport.html], {type: "text/html;charset=utf-8"}));
+$("#check-open").addEventListener("click", () => {
+    if (checkReport) window.open(reportUrl(), "_blank");
+});
+$("#check-save").addEventListener("click", () => {
+    if (!checkReport) return;
+    const link = document.createElement("a");
+    link.href = reportUrl();
+    link.download = checkReport.file_name;
+    link.click();
+});
+$("#check-close").addEventListener("click", () => $("#check-dialog").close());
+
+// ==================================================================================================================
+// 7. FENÊTRES DE CHARGEMENT : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
+// ==================================================================================================================
+// Le serveur écrit le rapport Excel complet ; le navigateur l'enregistre.
+function exportReport() {
+    location.assign(`api/verification/report?${new URLSearchParams({releases: [...selectedReleases].join(",")})}`);
+}
+
+// Demande, à l'import d'un fichier d'exigences, quelle feuille lire (seulement quand il y en a plusieurs) et à quel
+// tome appartiennent les exigences : un tome existant ou un nouveau, ajouté alors à la configuration.
+// Quand le tome a déjà des exigences, demande si le fichier les complète ou les remplace.
+// Résout en { sheet, tome, mode }, ou null en cas d'annulation.
+function chooseImport(fileName, sheetNames) {
+    const $importStatus = $("#import-status");
+    const $importNewTomeChoice = $("#import-new-tome-choice");
+    const $importNewTome = $("#import-new-tome");
+    const $importTomes = $("#import-tomes");
+    return new Promise(resolve => {
+        const dialog = $("#import-dialog");
+        $("#import-file").textContent = fileName;
+        $("#import-sheet-part").hidden = sheetNames.length < 2;
+        $("#import-sheets").innerHTML = sheetNames.map((n, i) => `<label class="release-row">
+        <input type="radio" name="import-sheet" value="${escapeHtml(n)}"><strong>${escapeHtml(n)}</strong></label>`).join("");
+        const tomes = sortedNames(state.config.tomes ?? []);
+        // Le tome est choisi par l'utilisateur, jamais deviné d'après le nom du fichier : aucun tome coché, le champ du
+        // nouveau tome vide (choisi d'avance seulement quand il n'existe encore aucun tome).
+        $importTomes.innerHTML = tomes.map(t => `<label class="release-row">
+        <input type="radio" name="import-tome" value="${escapeHtml(t)}"><strong>${escapeHtml(t)}</strong></label>`).join("");
+        $importNewTome.value = "";
+        $importNewTomeChoice.checked = !tomes.length;
+        $importStatus.textContent = "";
+        let result = null;
+        // Le complément ou le remplacement n'est demandé que lorsque le tome choisi a déjà des exigences.
+        const showMode = () => {
+            const choice = document.querySelector("[name=import-tome]:checked");
+            const tome = !choice || choice.id === "import-new-tome-choice" ? $importNewTome.value.trim() : choice.value;
+            const existing = state.reqDb.tomes[tome];
+            $("#import-mode-part").hidden = !existing;
+            $("#import-mode-count").textContent = existing ? plural(existing.requirements.length, "exigence") : "";
+        };
+        document.querySelector("[name=import-mode][value=complement]").checked = true;
+        $importTomes.onchange = showMode;
+        $importNewTomeChoice.onchange = showMode;
+        $importNewTome.oninput = () => {
+            $importNewTomeChoice.checked = true;
+            showMode();
+        };
+        showMode();
+        $("#import-ok").onclick = async () => {
+            const choice = document.querySelector("[name=import-tome]:checked");
+            const isNew = !choice || choice.id === "import-new-tome-choice";
+            const tome = isNew ? $importNewTome.value.trim() : choice.value;
+            if (!tome) {
+                $importStatus.textContent = "Choisir un tome ou saisir le nom d'un nouveau tome.";
+                return;
+            }
+            // Un classeur de plusieurs feuilles : la feuille est choisie par l'utilisateur, aucune n'est cochée d'avance.
+            if (sheetNames.length > 1 && !document.querySelector("[name=import-sheet]:checked")) {
+                $importStatus.textContent = "Choisir la feuille qui contient les exigences.";
+                return;
+            }
+            if (isNew && tomes.some(t => fold(t) === fold(tome))) {
+                $importStatus.textContent = `Le tome « ${tome} » existe déjà : le choisir dans la liste.`;
+                return;
+            }
+            try {
+                if (isNew) {
+                    state.config = await store.saveConfig({...state.config, tomes: [...tomes, tome]});
+                    state.draft.tomes = state.config.tomes.map(n => [n, n]);
+                    state.draft.tomeDescriptions = state.config.tomes.map(n => state.config.tome_descriptions?.[n] ?? "");
+                    state.draft.colors.tomes = state.config.tomes.map(n => state.config.colors?.tomes?.[n] ?? "");
+                    renderConfig();
+                }
+            } catch (e) {
+                $importStatus.textContent = "Tome non créé : " + (e.message || e);
+                return;
+            }
+            const sheet = sheetNames.length > 1 ? document.querySelector("[name=import-sheet]:checked")?.value : undefined;
+            const mode = state.reqDb.tomes[tome] ? document.querySelector("[name=import-mode]:checked").value : "replace";
+            result = {tome, mode, ...(sheet ? {sheet} : {})};
+            dialog.close();
+        };
+        $("#import-cancel").onclick = () => dialog.close();
+        dialog.addEventListener("close", () => resolve(result), {once: true});
+        dialog.showModal();
+    });
+}
+
+// Demande, au chargement d'un fichier de fiches XML, la plateforme d'où il vient : le seul choix d'un
+// chargement hors exigences (le tome ne se choisit qu'à l'import des exigences, la release est celle de la base).
+// previous = la plateforme du fichier précédent du même chargement, proposée à nouveau. Résout en la plateforme, ou
+// null en cas d'annulation.
+function choosePlatform(fileName, previous, slot) {
+    const $planDialogStatus = $("#plan-dialog-status");
+    return new Promise(resolve => {
+        const dialog = $("#plan-dialog");
+        $("#plan-file").textContent = `${fileName} (${SLOT_NAMES[slot]})`;
+        $planDialogStatus.textContent = "";
+        const others = sortedNames(state.config.platforms ?? []);
+        const platform = others.includes(previous) ? previous : others.length === 1 ? others[0] : null;
+        $("#plan-platform-file").textContent = fileName;   // le fichier dont on demande la plateforme
+        $("#plan-platforms").classList.toggle("two-columns", others.length > 5);
+        $("#plan-platforms").innerHTML = others.map(p => `<label class="release-row">
+        <input type="radio" name="plan-platform" value="${escapeHtml(p)}" ${p === platform ? "checked" : ""}><strong>${escapeHtml(p)}</strong></label>`).join("") || `<p class="hint">Aucune autre plateforme : en ajouter dans Configuration &gt; Plateformes.</p>`;
+        let result = null;
+        $("#plan-ok").onclick = () => {
+            const chosen = document.querySelector("[name=plan-platform]:checked")?.value ?? "";
+            if (!chosen) {
+                $planDialogStatus.textContent = "Choisir la plateforme.";
+                return;
+            }
+            result = chosen;
+            dialog.close();
+        };
+        $("#plan-cancel").onclick = () => dialog.close();
+        dialog.addEventListener("close", () => resolve(result), {once: true});
+        dialog.showModal();
+    });
+}
+
+// Différences entre les exigences d'un tome et celles d'un fichier, pour un import « complement » ou « replace ».
+const DIFF_FIELDS = {
+    title: "Titre", releases: "Releases", validation: "Validation", iadt: "IADT", moc: "MOC", delegation: "Délégation"
+};
+
+
+// Fenêtre d'approbation de l'import, montrée avant d'enregistrer un fichier d'exigences dans un tome qui a déjà des
+// exigences : les différences (ajoutées en vert, modifiées, retirées en rouge). Résout en true si l'utilisateur
+// approuve (ou pour un nouveau tome).
+function approveImport(fileName, {tome, mode}, analysis) {
+    const $diffBody = $("#diff-body");
+    if (!analysis.tome_exists) return Promise.resolve(true);
+    const dialog = $("#diff-dialog");
+    const modeLabel = !analysis.tome_exists ? "nouveau tome" : mode === "replace" ? "remplacement" : "complément";
+    $("#diff-title").textContent = `Import de ${fileName} dans ${tome} (${modeLabel})`;
+    const list = (rows, cls) => `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Releases</th></tr></thead>
+    <tbody>${rows.map(r => `<tr class="${cls}"><td class="id">${escapeHtml(r.id)}</td><td class="wrap">${escapeHtml(r.title)}</td>
+      <td>${escapeHtml(r.releases.join(", "))}</td></tr>`).join("")}</tbody></table></div>`;
+    const diff = analysis.diff;
+    $("#diff-summary").textContent = (diff ? `${plural(diff.added.length, "exigence ajoutée", "exigences ajoutées")}, ${plural(diff.updated.length, "modifiée")}, ${plural(diff.removed.length, "retirée")}.` + (mode === "replace" ? " Les fichiers précédemment importés dans ce tome seront supprimés." : "") : `${plural(analysis.count, "exigence")} à importer.`);
+    $diffBody.innerHTML = (!diff ? "" : (diff.added.length ? `<h3>Exigences ajoutées (${diff.added.length})</h3>${list(diff.added, "diff-added")}` : "") + (diff.updated.length ? `<h3>Exigences modifiées (${diff.updated.length})</h3>
+        <div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Champ</th><th>Avant</th><th>Après</th></tr></thead>
+        <tbody>${diff.updated.flatMap(u => u.changes.map((c, i) => `<tr>${i ? "<td></td>" : `<td class="id">${escapeHtml(u.id)}</td>`}
+          <td>${DIFF_FIELDS[c.field]}</td><td class="wrap diff-old">${escapeHtml(c.before)}</td>
+          <td class="wrap diff-new">${escapeHtml(c.after)}</td></tr>`)).join("")}</tbody></table></div>` : "") + (diff.removed.length ? `<h3>Exigences retirées du tome (${diff.removed.length})</h3>${list(diff.removed, "diff-removed")}` : "") + (!diff.added.length && !diff.updated.length && !diff.removed.length ? `<p class="hint">Aucune différence : le tome contient déjà exactement ces exigences.</p>` : ""));
+    $diffBody.scrollTop = 0;
+    return new Promise(resolve => {
+        let approved = false;
+        $("#diff-ok").onclick = () => {
+            approved = true;
+            dialog.close();
+        };
+        $("#diff-cancel").onclick = () => dialog.close();
+        dialog.addEventListener("close", () => resolve(approved), {once: true});
+        dialog.showModal();
+    });
+}
+
+// Conflits trouvés par le serveur. Un numéro sur plusieurs lignes du fichier est réglé d'abord, seul : les autres
+// conflits dépendent de la ligne gardée. Puis l'utilisateur garde une version d'une exigence déjà dans un autre tome de
+// la base. Renvoie les choix, null en cas d'annulation ; rien n'est demandé sans conflit.
+// Dans un complément d'un tome (`mode` « complement »), la version du nouveau fichier est cochée par défaut ; sinon
+// seule une exigence identique est cochée, sur sa version existante.
+function chooseConflicts(fileName, analysis) {
+    // Une exigence déjà dans un autre tome refuse le fichier côté serveur (un fichier ne porte qu'un tome) : seules les
+    // lignes d'un numéro répété dans le fichier restent à choisir.
+    const $conflictOk = $("#conflict-ok");
+    const $conflictBody = $("#conflict-body");
+    const repeated = (analysis.repeated ?? []).filter(r => r.chosen === null);
+    if (!repeated.length) return Promise.resolve({});
+    const dialog = $("#conflict-dialog");
+    $("#conflict-title").textContent = `Conflits dans ${fileName}`;
+    const version = v => `<div class="wrap">${escapeHtml(v.title)}</div><div class="hint">${escapeHtml(v.releases.join(", ")) || "sans release"}</div>`;
+    $conflictBody.innerHTML = `<h3>Exigences présentes plusieurs fois dans ce fichier (${repeated.length})</h3>
+      <p class="hint">Une exigence ne peut être importée qu'une fois : choisir la ligne à conserver.
+        <button class="small" data-row-all="first">Tout garder la première ligne</button></p>
+      <div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Lignes du fichier</th></tr></thead>
+      <tbody>${repeated.map(r => `<tr><td class="id">${escapeHtml(r.id)}</td><td class="wrap">${r.rows.map(v => `<label class="check"><input type="radio" name="row:${escapeHtml(r.id)}" value="${v.row}"> ligne ${v.row}</label>${version(v)}`).join("")}</td>
+      </tr>`).join("")}</tbody></table></div>`;
+    const picked = () => Object.fromEntries([...document.querySelectorAll('#conflict-body input[name^="row:"]:checked')]
+        .map(box => [box.name.slice(4), box.value]));
+    const left = () => repeated.length - Object.keys(picked()).length;
+    // Continuer est cliquable une fois chaque choix fait.
+    const update = () => {
+        const n = left();
+        $conflictOk.disabled = n > 0;
+        $("#conflict-status").textContent = n ? `${plural(n, "choix", "choix")} à faire.` : "";
+    };
+    $conflictBody.onclick = e => {
+        if (e.target.dataset.rowAll) for (const r of repeated) document.querySelector(`#conflict-body input[name="row:${CSS.escape(r.id)}"]`).checked = true;
+        update();
+    };
+    $conflictBody.onchange = update;
+    update();
+    return new Promise(resolve => {
+        let choices = null;
+        $conflictOk.onclick = () => {
+            if (left()) return;
+            choices = {row: picked()};
+            dialog.close();
+        };
+        $("#conflict-cancel").onclick = () => dialog.close();
+        dialog.addEventListener("close", () => {
+            $conflictBody.onchange = null;
+            $conflictOk.disabled = false;
+            resolve(choices);
+        }, {once: true});
+        dialog.showModal();
+    });
+}
+
+// Lignes de plan que l'utilisateur doit régler avant le chargement : un IADT, un MOC ou une délégation vide ou inconnu,
+// un MOC qui ne respecte pas les règles IADT/MOC ou plusieurs délégations sont remplacés par une valeur de la
+// configuration — le MOC parmi ceux attendus pour l'IADT —, ou la ligne est ignorée. Renvoie {rows: {clé: décision}},
+// null en cas d'annulation.
+function confirmPlanRows(fileName, rows, slot = "plan") {
+    const $conflictOk = $("#conflict-ok");
+    const $conflictBody = $("#conflict-body");
+    const dialog = $("#conflict-dialog");
+    const plan = slot === "plan";   // un fichier de traçabilité n'a que des numéros (inconnus, à ignorer)
+    $("#conflict-title").textContent = `${plan ? "Lignes" : "Numéros"} à régler dans ${fileName}`;
+    const rules = state.config.iadt_moc_rules ?? {};
+    // MOC proposés pour une cellule IADT : ceux attendus (et tous ensemble), chaque MOC sans règle.
+    const expected = iadtCell => {
+        const codes = iadtCell.split(",").map(c => c.trim()).filter(Boolean);
+        if (!codes.length || codes.some(c => !(c in rules))) return Object.keys(state.config.mocs ?? {});
+        const allowed = [...new Set(codes.flatMap(c => rules[c]))];
+        return allowed.length > 1 ? [...allowed, allowed.join(", ")] : allowed;
+    };
+    const labels = {iadt: "IADT", moc: "MOC", delegation: "délégation"};
+    const options = (field, values) => {
+        // Une seule valeur possible est déjà choisie.
+        const single = values.length === 1;
+        return (single ? "" : `<option value="">${labels[field]}…</option>`) + values.map(v => `<option value="${escapeHtml(v)}" ${single ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
+    };
+    const values = r => ({
+        iadt: Object.keys(state.config.iadt ?? {}),
+        moc: r.choose.includes("iadt") ? [] : expected(r.iadt),
+        delegation: sortedNames(state.config.platforms ?? [])
+    });
+    const select = (r, field) => `<select data-plan-field="${field}" data-plan-key="${escapeHtml(r.key)}" aria-label="${labels[field]}"
+      ${field === "moc" && r.choose.includes("iadt") ? "disabled" : ""}>${field === "moc" && r.choose.includes("iadt") ? `<option value="">MOC (choisir l'IADT)</option>` : options(field, values(r)[field])}</select>`;
+    $conflictBody.innerHTML = `<p class="hint">${plan ? `Ces lignes citent une exigence inconnue du tome ou qui ne s'applique
+      à aucune release du plan (à ignorer), ont une valeur vide ou inconnue de la configuration, ou ne respectent pas les règles IADT / MOC (Configuration &gt; MOC).
+      Choisir la valeur attendue, ou ignorer la ligne ; une ligne ignorée est gardée barrée dans le plan (une exigence inconnue
+      n'est pas gardée).` : "Ces numéros ne sont pas des exigences de la base, ou ne s'appliquent pas à la release du fichier : ils ne peuvent qu'être ignorés (ils ne sont pas enregistrés)."}
+      <button class="small" data-plan-all="ignore">Tout ignorer</button></p>
+    <div class="tablewrap"><table><thead><tr><th>Exigence</th>${plan ? "<th>Dans le document</th><th>IADT</th><th class=\"moc-col\">MOC</th><th>Délégation</th>" : ""}
+      <th>Problème</th><th>Choix</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td class="id">${escapeHtml(r.key)}</td>
+      ${plan ? `<td class="hint">${r.places.map(([t, n]) => `tableau ${t}, ligne ${n}`).join("<br>")}</td>
+      <td>${escapeHtml(r.iadt)}</td><td class="moc-col">${escapeHtml(r.moc)}</td><td>${escapeHtml(r.delegation)}</td>` : ""}
+      <td class="wrap">${r.issues.map(x => `<span class="badge ko">${escapeHtml(x)}</span>`).join(" ")}</td>
+      <td><div class="plan-choice">${r.unknown ? "" : `<label class="check"><input type="radio" name="plan:${escapeHtml(r.key)}" value="accept">
+          ${r.duplicate?.length ? "prendre celle de ce fichier" : "corriger"}${r.choose.length ? " avec" : ""}</label>
+        <span class="plan-values">${r.choose.map(f => select(r, f)).join("")}</span>`}
+        <label class="check"><input type="radio" name="plan:${escapeHtml(r.key)}" value="ignore">
+          ${r.duplicate?.length ? `garder celle de ${escapeHtml(r.duplicate.join(", "))}` : `ignorer ${plan ? "la ligne" : "ce numéro"}`}</label></div></td></tr>`).join("")}
+    </tbody></table></div>`;
+    const field = (key, name) => document.querySelector(`#conflict-body select[data-plan-key="${CSS.escape(key)}"][data-plan-field="${name}"]`);
+    // Réponse d'une ligne : ignorée, ou corrigée avec une valeur pour chaque cellule à choisir ; null tant qu'elle est
+    // incomplète.
+    const answer = r => {
+        const picked = document.querySelector(`#conflict-body input[name="plan:${CSS.escape(r.key)}"]:checked`)?.value;
+        const chosen = Object.fromEntries(r.choose.map(f => [f, field(r.key, f).value]));
+        return picked === "ignore" ? {ignore: true} : picked === "accept" && Object.values(chosen).every(Boolean) ? chosen : null;
+    };
+    // Continuer est cliquable une fois que chaque ligne a sa réponse.
+    const update = () => {
+        const left = rows.filter(r => !answer(r)).length;
+        $conflictOk.disabled = left > 0;
+        $("#conflict-status").textContent = left ? `${plural(left, "ligne")} à régler : choisir les valeurs attendues ou ignorer.` : "";
+    };
+    $conflictBody.onclick = e => {
+        const all = e.target.dataset.planAll;
+        if (all) for (const box of document.querySelectorAll(`#conflict-body input[value="${all}"]`)) box.checked = true;
+        update();
+    };
+    // Choisir une valeur sélectionne « corriger avec » ; choisir l'IADT donne le MOC attendu pour lui.
+    $conflictBody.onchange = e => {
+        const {planKey: key, planField: name} = e.target.dataset;
+        if (!key) return;
+        if (name === "iadt") {
+            const moc = field(key, "moc");
+            moc.disabled = !e.target.value;
+            moc.innerHTML = e.target.value ? options("moc", expected(e.target.value)) : `<option value="">MOC (choisir l'IADT)</option>`;
+        }
+        if (e.target.value) document.querySelector(`#conflict-body input[name="plan:${CSS.escape(key)}"][value="accept"]`).checked = true;
+        update();
+    };
+    update();
+    return new Promise(resolve => {
+        let decisions = null;
+        $conflictOk.onclick = () => {
+            if (rows.some(r => !answer(r))) return;
+            decisions = {rows: Object.fromEntries(rows.map(r => [r.key, answer(r)]))};
+            dialog.close();
+        };
+        $("#conflict-cancel").onclick = () => dialog.close();
+        dialog.addEventListener("close", () => {
+            $conflictBody.onchange = null;
+            $conflictOk.disabled = false;
+            resolve(decisions);
+        }, {once: true});
+        dialog.showModal();
+    });
+}
+
+const selectedReleases = new Set();   // plus de sélection de releases : tout est vérifié
+
+// ==================================================================================================================
+// 8. EN-TÊTE ET BOÎTES DE CHARGEMENT : MOC, release, boîtes, dernier chargement
+// ==================================================================================================================
+// Noms triés par ordre alphabétique, nombres dans l'ordre naturel (VS2 avant VS10).
+const byName = (a, b) => a.localeCompare(b, "fr", {numeric: true});
+// Une liste de noms (tomes, plateformes…) dans l'ordre alphabétique, les numéros dans l'ordre naturel (fct2 avant
+// fct10), pour les menus et listes de choix.
+const sortedNames = names => [...names].sort(byName);
+
+// La release ne change que tant qu'aucun fichier n'est chargé (le serveur le refuse aussi).
+// La case « MOC utilisé » : elle se décoche toujours ; décochée (dans la configuration enregistrée), elle ne se coche
+// plus dès qu'un fichier d'exigences est chargé (ses exigences ont été lues sans MOC). Le MOC enregistré (pas celui en
+// cours de saisie) masque ou montre ce qui le concerne.
+function applyMoc() {
+    const locked = state.config?.use_moc === false && state.records.some(r => r.slot === "requirements");
+    const box = $("#cfg-use-moc");
+    if (box) {
+        box.disabled = locked;
+        box.closest("label").title = locked ? "Des exigences sont chargées, lues sans MOC : supprimer les fichiers d'exigences pour utiliser le MOC." : "";
+    }
+    document.body.classList.toggle("no-moc", state.config?.use_moc === false);
+}
+
+function lockRelease() {
+    const $cfgRelease = $("#cfg-release");
+    const loaded = state.records.length > 0;
+    $cfgRelease.disabled = loaded;
+    $cfgRelease.title = loaded ? "Des fichiers sont chargés : les supprimer pour changer de release." : "";
+}
+
+// Montre la release de la base dans l'en-tête.
+function renderReleasePicker() {
+    const $releaseName = $("#release-name");
+    const release = state.config.release ?? "";
+    $releaseName.textContent = release ? `Release ${release}` : "Release à définir";
+    $releaseName.classList.toggle("missing", !release);
+}
+
+// Zones de dépôt : noms des fichiers utilisés, ou la dernière erreur.
+// Contenu d'un fichier de plan, STDHL ou fiches dans la base.
+const stored = r => r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id] : state.fichesDb.fiches[r.id];
+
+// Dessine les boîtes de chargement de la page d'accueil : nombre de fichiers et dernier message.
+function renderCards() {
+    // Étapes du processus retenu : les boîtes Plan d'acceptation et STDHL (et la page STDHL) n'existent que si elles
+    // sont retenues.
+    const retained = {plan: !!state.config?.process_plan, stdhl: !!state.config?.process_stdhl};
+    for (const [slot, on] of Object.entries(retained)) {
+        document.querySelector(`.drop[data-slot="${slot}"]`).hidden = !on;
+    }
+    document.querySelector('.nav-item[data-tab="stdhl"]').hidden = !retained.stdhl;
+    // La ligne sous le nom NEXUS-V : les étapes du processus retenu.
+    $("#process-line").textContent = ["Exigences", retained.plan && "Plan d'acceptation", retained.stdhl && "STDHL", "Fiches d'Essai"].filter(Boolean).join(" → ") + ".";
+    $(".chain").style.gridTemplateColumns = `repeat(${2 + retained.plan + retained.stdhl}, 1fr)`;
+    for (const card of document.querySelectorAll(".drop")) {
+        const slot = card.dataset.slot, slots = SLOTS_OF_CARD[slot] ?? [slot];
+        const count = slot === "requirements" ? Object.keys(state.reqDb.tomes).length : state.records.filter(r => slots.includes(r.slot) && stored(r)).length;
+        const error = slots.map(s => state.errors[s]).filter(Boolean).join(" ; ");
+        card.classList.toggle("loaded", count > 0 && !error);
+        card.classList.toggle("error", !!error);
+        // Seule la dernière opération (« import fct1 », « import rejeté »…) ; le bouton Rapport ouvre le dernier rapport
+        // de la boîte, donné par le serveur (un fichier rejeté avant le choix de son tome n'a aucun chevron qui l'ouvrirait).
+        // Le détail est dans les autres pages.
+        const last = prefs.lastLoad?.[slot];
+        const {
+            text = "", report = null, rejected = false, file = ""
+        } = typeof last === "object" && last ? last : {text: last ?? ""};
+        card.classList.toggle("rejected", !error && rejected);
+        if (rejected) card.classList.remove("loaded");   // un rejet s'affiche en rouge, pas en vert
+        const shown = error || (count || rejected ? text || plural(count, "chargé") : "") || (MULTI_SLOTS.has(slot) ? "Déposer un ou plusieurs documents…" : "Déposer ou cliquer…");
+        const name = card.querySelector(".name");
+        name.textContent = shown;
+        name.title = !error && file ? `${file} : ${shown}` : shown;   // le fichier et le message entier au survol
+        card.querySelector(".drop-report")?.remove();
+        const latest = state.lastReports?.[slot];
+        if (latest) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "drop-report" + (latest.rejected ? " rejected" : "");
+            button.dataset.open = latest.url;
+            button.textContent = "Rapport";
+            button.title = latest.rejected ? "Ouvrir le dernier rapport : rejet du dernier fichier chargé" : `Ouvrir le dernier rapport : import de ${latest.name}`;
+            card.append(button);
+        }
+    }
+}
+
+// « 1 ligne », « 3 lignes » (singulier jusqu'à 1, comme en français).
+const plural = (n, singular, several = singular + "s") => `${n} ${n > 1 ? several : singular}`;
+
+// Mémorise le dernier chargement d'une boîte (gardé dans ce navigateur seulement) : son texte (« import fct1 »,
+// « complément fct1 », « import rejeté »), l'adresse de son rapport, s'il a été rejeté, et le nom du fichier (montré au
+// survol).
+function setLastLoad(slot, text, report = null, rejected = false, file = "") {
+    prefs.lastLoad = {...prefs.lastLoad, [CARD_OF[slot] ?? slot]: {text, report, rejected, file}};
+    writePrefs();
+}
+
+// Le bouton Rapport d'une boîte ouvre le rapport dans une nouvelle fenêtre (sans ouvrir le choix de fichiers).
+document.addEventListener("click", e => {
+    const button = e.target.closest("[data-open]");
+    if (!button) return;
+    e.stopPropagation();
+    window.open(button.dataset.open, "_blank", "noopener");
+}, true);
+
+// Page « Exigences par tome » : un onglet par tome, le dernier ouvert étant mémorisé.
+const TOME_TAB_KEY = "nexus-v-tome-tab";
+let tomeTab = (() => {
+    try {
+        return localStorage.getItem(TOME_TAB_KEY);
+    } catch {
+        return null;
+    }
+})();
+
+// ==================================================================================================================
+// 9. PAGE EXIGENCES PAR TOME : tableau et filtres
+// ==================================================================================================================
+// Dessine la page Exigences par tome, avec la ligne en cours de modification.
+function renderTomes() {
+    const tomes = sortedNames(Object.keys(state.reqDb.tomes));
+    // Pastille de la barre latérale : nombre de tomes, comme le nombre de fichiers chargés ; l'info-bulle ajoute les
+    // exigences.
+    const total = tomes.reduce((n, t) => n + state.reqDb.tomes[t].requirements.length, 0);
+    $("#tomes-count").textContent = tomes.length || "";
+    document.querySelector('.nav-item[data-tab="requirements"]').title = "Exigences par tome" + (tomes.length ? ` : ${plural(tomes.length, "tome")}, ${plural(total, "exigence")}` : "");
+    if (!tomes.includes(tomeTab)) tomeTab = tomes[0] ?? null;
+    const shown = t => state.reqDb.tomes[t].requirements.filter(r => inSelection(r.releases));
+    $("#tome-tabs").innerHTML = tomes.map(t => `<button class="subtab ${t === tomeTab ? "active" : ""}" role="tab" aria-selected="${t === tomeTab}" data-tome-tab="${escapeHtml(t)}">` + `${escapeHtml(t)}<span class="n">(${shown(t).filter(r => !r.deleted).length})</span></button>`).join("");
+    const fileName = id => state.records.find(r => r.id === id)?.name ?? "";
+    const tome = tomeTab ? {...state.reqDb.tomes[tomeTab], requirements: shown(tomeTab)} : null;
+    // Filtre de la page, sur le tome montré : tous les mots de la recherche trouvés, et l'état choisi.
+    const words = fold($("#req-search").value).split(" ").filter(Boolean), wanted = $("#req-state").value;
+    const stateOf = r => r.deleted ? "deleted" : r.manual === "added" ? "added" : r.manual ? "modified" : "imported";
+    const validationLabel = v => state.reqDb.validation_states?.[v] ?? v ?? "";
+    // Faits techniques de chaque exigence (donnés par le serveur) : leurs numéros, dans l'ordre des numéros.
+    const facts = state.faitsDb?.faits ?? [];
+    const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.find(f => f.id === id))
+        .filter(Boolean).sort((a, b) => byName(a.number, b.number));
+    // Une exigence à qualifier associée à un fait technique est hors scope (sa validation enregistrée ne change pas).
+    const byFact = r => r.validation === "to_qualify" && factsOf(r).length > 0;
+    const shownValidation = r => byFact(r) ? "out_of_scope" : r.validation;
+    const shownLabel = r => validationLabel(shownValidation(r)) + (byFact(r) ? " (FT)" : "");
+    const text = r => fold([r.id, r.title, r.releases.join(" "), r.iadt, r.moc, r.delegation, shownLabel(r), ...factsOf(r).map(f => f.number)].join(" "));
+    const filtering = words.length > 0 || wanted !== "";
+    const before = tome ? tome.requirements.length : 0;
+    if (tome && filtering) tome.requirements = tome.requirements.filter(r => (!wanted || stateOf(r) === wanted) && words.every(w => text(r).includes(w)) || reqEdit?.id === r.id);
+    $("#req-filters").hidden = !tome;
+    $("#req-filter-clear").hidden = !filtering;
+    $("#req-filter-count").textContent = tome && filtering ? `${plural(tome.requirements.length, "exigence affichée", "exigences affichées")} sur ${before}` : "";
+    $("#tome-hint").textContent = tome ? `${tome.description ? `${tome.description} — ` : ""}${tome.files.length > 1 ? "fichiers" : "fichier"} : ${tome.files.map(id => `n° ${id} ${fileName(id)}`).join(", ")}` + selectionNote(tome.requirements.length, state.reqDb.tomes[tomeTab].requirements.length, "exigence") : "Aucun tome : importer un fichier d'Exigences depuis la page Vérification.";
+    $("#tome-toolbar").hidden = !tome;
+    if (reqEdit && reqEdit.tome !== tomeTab) reqEdit = null;
+    // Une ligne en cours de modification : IADT, MOC, délégation et validation choisis parmi les valeurs de la
+    // configuration (et du serveur).
+    const choices = (values, current, labels = {}) => values.map(v => `<option value="${escapeHtml(v)}" ${v === current ? "selected" : ""}>${escapeHtml(labels[v] ?? v)}</option>`).join("");
+    const referenceCells = r => `
+      <td><select data-field="iadt" aria-label="IADT">${choices(Object.keys(state.config.iadt ?? {}), r.iadt ?? "")}</select></td>
+      <td class="moc-col"><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
+      <td><select data-field="delegation" aria-label="Délégation">${choices(sortedNames(state.config.platforms ?? []), r.delegation ?? "")}</select></td>
+      <td><select data-field="validation" aria-label="Validation" ${factsOf(r).length ? `disabled
+        title="Exigence associée à un fait technique : retirer ses faits techniques pour changer sa validation"` : ""}>${choices(Object.keys(state.reqDb.validation_states ?? {}), r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select>${byFact(r) ? `<div class="hint">hors scope (FT)</div>` : ""}</td>`;
+    // Ligne en cours de modification (ou d'ajout) : champs de saisie.
+    const editRow = r => `<tr class="req-manual" data-req="${escapeHtml(r.id ?? "")}">
+      <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
+      <td><input type="text" data-field="title" value="${escapeHtml(r.title ?? "")}" placeholder="Titre"></td>
+${referenceCells(r)}
+      <td class="ft-list">${factsOf(r).map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</td>
+      <td class="actions"><button class="small icon ok" data-req-save title="Enregistrer" aria-label="Enregistrer">✓</button>
+        <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
+    const viewRow = r => {
+        // Le fond suit la validation (hors scope orange, déjà qualifiée vert), le texte les changements à la main.
+        const cls = [r.deleted ? "req-deleted" : r.manual ? "req-manual" : "", {
+            out_of_scope: "req-scope",
+            qualified: "req-qualified"
+        }[shownValidation(r)] ?? ""].join(" ").trim();
+        const title = r.deleted ? "supprimée à la main" : r.manual === "added" ? "ajoutée à la main" : r.manual ? "modifiée à la main" : "";
+        const actions = r.deleted ? `<button class="small" data-req-restore title="Rétablir">Rétablir</button>` : reqConfirm === r.id ? `<button class="small icon ok" data-req-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+          <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-req-edit title="Modifier">✎</button>
+         <button class="small" data-req-delete title="Supprimer">✕</button>`;
+        return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" title="${title}"><td class="id">${traceLink(r.id)}</td>
+      <td class="wrap">${escapeHtml(r.title)}</td>
+      <td>${escapeHtml(r.iadt ?? "")}</td><td class="moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
+      <td${byFact(r) ? ` title="À qualifier dans le fichier ; hors scope tant qu'un fait technique lui est associé"` : ""}>${escapeHtml(shownLabel(r))}</td>
+      <td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
+        type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
+        aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id ? `<span class="ft-entry">${(() => {
+            // Les faits techniques pas encore associés à l'exigence : le choix d'un fait l'associe aussitôt.
+            const free = facts.filter(f => !factsOf(r).includes(f)).sort((a, b) => byName(a.number, b.number));
+            return free.length ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)}${f.title ? " — " + escapeHtml(f.title) : ""}</option>`).join("")}</select>` : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
+        })()}<button class="small icon ko" data-ft-cancel title="Fermer" aria-label="Fermer">✕</button></span>` : `<button type="button" class="ft-add" data-ft-add title="Associer un fait technique" aria-label="Associer un fait technique">+</button>`}</td>
+      <td class="actions">${actions}</td></tr>`;
+    };
+    $("#tome-table").innerHTML = tome ? `<thead><tr><th>Exigence</th><th>Titre</th><th>IADT</th><th class="moc-col">MOC</th><th>Délégation</th><th>Validation</th><th>Faits techniques</th><th></th></tr></thead>` + `<tbody>${reqEdit?.id === null ? editRow({}) : ""}${tome.requirements.map(r => reqEdit?.id === r.id ? editRow(r) : viewRow(r)).join("")}</tbody>` : "";
+}
+
+// Page Faits techniques : la liste, avec les exigences de chaque fait ; ajout, modification et suppression.
+let faitEdit = null;      // id du fait en cours de modification ; "new" : nouveau fait
+let faitConfirm = null;   // id du fait dont la suppression attend une confirmation
+
+// ==================================================================================================================
+// 10. PAGE FAITS TECHNIQUES : liste, ajout, modification
+// ==================================================================================================================
+function renderFaits() {
+    const facts = state.faitsDb?.faits ?? [];
+    $("#faits-count").textContent = facts.length || "";
+    document.querySelector('.nav-item[data-tab="faits"]').title = "Faits techniques" + (facts.length ? ` : ${plural(facts.length, "fait technique", "faits techniques")}` : "");
+    const words = fold($("#faits-search").value).split(" ").filter(Boolean);
+    const text = f => fold([f.number, f.title, ...f.requirements].join(" "));
+    const shown = facts.filter(f => words.every(w => text(f).includes(w)) || faitEdit === f.id);
+    $("#faits-filter-count").textContent = words.length ? `${shown.length} sur ${facts.length}` : "";
+    // Les exigences de la base, lues dans state.reqDb : refresh dessine cette page avant de calculer state.requirements.
+    const inBase = new Set(Object.values(state.reqDb?.tomes ?? {})
+        .flatMap(t => t.requirements.filter(r => !r.deleted).map(r => r.id)));
+    const requirementsOf = f => f.requirements.map(i => traceLink(i, "", inBase.has(i))).join(", ") || `<span class="hint">aucune</span>`;
+    const editRow = f => `<tr data-fait="${f.id ?? "new"}">
+      <td><input type="text" class="mono" data-field="number" value="${escapeHtml(f.number ?? "")}" placeholder="Numéro"></td>
+      <td><input type="text" data-field="title" value="${escapeHtml(f.title ?? "")}" placeholder="Titre"></td>
+      <td class="ft-list">${f.id ? requirementsOf(f) : ""}</td>
+      <td class="actions"><button class="small icon ok" data-fait-save title="Enregistrer" aria-label="Enregistrer">✓</button>
+        <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
+    const viewRow = f => `<tr data-fait="${f.id}"><td class="id">${escapeHtml(f.number)}</td>
+      <td class="wrap">${escapeHtml(f.title)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
+      <td class="actions">${faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+           <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
+           <button class="small" data-fait-delete title="Supprimer (ses associations aux exigences aussi)">✕</button>`}</td></tr>`;
+    $("#faits-table").innerHTML = facts.length || faitEdit === "new" ? `<thead><tr><th>Numéro</th><th>Titre</th><th>Exigences</th><th></th></tr></thead><tbody>` + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("") + "</tbody>" : `<tbody><tr><td class="hint">Aucun fait technique : « Ajouter un fait technique » en crée un.</td></tr></tbody>`;
+}
+
+// Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
+async function saveFait(body) {
+    try {
+        await store.editFait(body);
+        $("#faits-status").textContent = "";
+        faitEdit = null;
+        faitConfirm = null;
+        await refresh();
+    } catch (e) {
+        $("#faits-status").textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+    }
+}
+
+$("#faits-search").addEventListener("input", () => renderFaits());
+$("#faits-add").addEventListener("click", () => {
+    faitEdit = "new";
+    faitConfirm = null;
+    $("#faits-status").textContent = "";
+    renderFaits();
+    $("#faits-table [data-field=number]")?.focus();
+});
+$("#faits-table").addEventListener("click", e => {
+    const row = e.target.closest("tr[data-fait]");
+    if (!row) return;
+    const id = row.dataset.fait === "new" ? null : Number(row.dataset.fait);
+    if (e.target.matches("[data-fait-edit]")) {
+        faitEdit = id;
+        faitConfirm = null;
+        renderFaits();
+        $(`#faits-table tr[data-fait="${id}"] [data-field=number]`)?.focus();
+    } else if (e.target.matches("[data-fait-cancel]")) {
+        faitEdit = null;
+        faitConfirm = null;
+        $("#faits-status").textContent = "";
+        renderFaits();
+    } else if (e.target.matches("[data-fait-delete]")) {
+        faitConfirm = id;
+        renderFaits();
+    } else if (e.target.matches("[data-fait-delete-ok]")) saveFait({
+        action: "delete",
+        id
+    }); else if (e.target.matches("[data-fait-save]")) {
+        const value = f => row.querySelector(`[data-field=${f}]`).value;
+        saveFait({action: id === null ? "add" : "update", id, number: value("number"), title: value("title")});
+    }
+});
+// Entrée enregistre, Échap annule, dans la ligne en cours de modification.
+$("#faits-table").addEventListener("keydown", e => {
+    if (!e.target.matches("input[data-field]")) return;
+    if (e.key === "Enter") e.target.closest("tr").querySelector("[data-fait-save]").click();
+    if (e.key === "Escape") e.target.closest("tr").querySelector("[data-fait-cancel]").click();
+});
+
+// Filtre de la page Exigences : appliqué pendant la saisie.
+$("#req-search").addEventListener("input", () => renderTomes());
+$("#req-state").addEventListener("change", () => renderTomes());
+$("#req-filter-clear").addEventListener("click", () => {
+    $("#req-search").value = "";
+    $("#req-state").value = "";
+    renderTomes();
+});
+
+// ==================================================================================================================
+// 11. PAGE STATISTIQUES : barres par tome et par plateforme, onglet Couverture
+// ==================================================================================================================
+// Page Statistiques : part des exigences par tome, délégations par tome et par plateforme (données fournies par le
+// serveur).
+function renderStats() {
+    // Part des exigences dans chaque tome, donnée par le serveur : un segment chacun, à la couleur du tome.
+    const share = state.reqDb.distribution ?? [];
+    const pct = s => `${s.percent.toFixed(1).replace(".", ",")} %`;
+    // Place du nom laissée vide (alignée sur les autres barres), puis la barre, puis le total.
+    $("#tome-share").innerHTML = share.length ? `<span></span><div class="bar" role="img" aria-label="Répartition des exigences par tome">${share.map(s => `<span data-tome-tab="${escapeHtml(s.tome)}"
+      style="flex: ${s.count} 0 0; background: ${escapeHtml(s.color || "var(--muted)")}"
+      title="${escapeHtml(s.tome)} : ${plural(s.count, "exigence")} (${pct(s)})">${escapeHtml(s.tome)}<small>${pct(s)}</small></span>`).join("")}</div>
+    <span class="total">${share.reduce((n, s) => n + s.count, 0)}</span>` : `<p class="hint">Aucune exigence importée.</p>`;
+    // Barres données par le serveur, une ligne chacune : délégation de chaque tome, tomes et IADT de chaque plateforme.
+    const empty = `<p class="hint">Aucune exigence importée.</p>`;
+    const reqDb = state.reqDb ?? {};
+    $("#plan-deleg").innerHTML = shareBars([...(reqDb.delegation_shares ?? [])].sort((a, b) => byName(a.name, b.name)), {row: s => `data-plan-tab="${escapeHtml(s.name)}"`}) || empty;
+    $("#platform-tomes").innerHTML = shareBars(reqDb.platform_shares ?? [], {segment: p => `data-tome-tab="${escapeHtml(p.label)}"`}) || empty;
+    const iadtLabel = p => state.config?.iadt?.[p.label] ? `${p.label} (${state.config.iadt[p.label]})` : p.label;
+    $("#platform-iadt").innerHTML = shareBars(reqDb.iadt_shares ?? [], {label: iadtLabel}) || empty;
+    $("#tome-iadt").innerHTML = shareBars(reqDb.tome_iadt_shares ?? [], {label: iadtLabel}) || empty;
+    // Couverture et état des tests : les camemberts par plateforme de la vérification, en barres ; un clic sur une part
+    // liste ses exigences, comme sur un camembert.
+    const fromCharts = list => (state.result?.[list] ?? []).map((c, i) => ({
+        name: c.title.replace(/^(Plateforme|Tome) /, ""),
+        total: c.parts.reduce((n, p) => n + p.count, 0),
+        parts: c.parts.map((p, j) => ({...p, part: `${list}:${i}:${j}`}))
+    }));
+    const noFiches = `<p class="hint">Aucune fiche d'essai chargée.</p>`;
+    $("#fiches-tomes").innerHTML = shareBars(fromCharts("tome_charts"), {segment: p => `data-part="${p.part}"`}) || noFiches;
+    $("#fiches-charts").innerHTML = shareBars(fromCharts("platform_charts"), {segment: p => `data-part="${p.part}"`}) || noFiches;
+    $("#result-tomes").innerHTML = shareBars(fromCharts("result_tome_charts"), {segment: p => `data-part="${p.part}"`}) || noFiches;
+    $("#result-charts").innerHTML = shareBars(fromCharts("result_charts"), {segment: p => `data-part="${p.part}"`}) || noFiches;
+    renderCoverage();
+}
+
+// Onglet Couverture : les barres par tome de la plateforme choisie (mémorisée dans ce navigateur). Le serveur donne
+// une liste plate, chaque barre avec sa plateforme : le rang de la barre dans la liste sert à lister une part.
+const COVERAGE_PLATFORM_KEY = "nexus-v-coverage-platform";
+
+function renderCoverage() {
+    const all = state.result?.platform_tome_charts ?? [];
+    const platforms = [...new Set(all.map(c => c.platform))];
+    const $select = $("#coverage-platform");
+    const saved = (() => {
+        try {
+            return localStorage.getItem(COVERAGE_PLATFORM_KEY);
+        } catch {
+            return null;
+        }
+    })();
+    const current = platforms.includes($select.value) ? $select.value : platforms.includes(saved) ? saved : platforms[0] ?? "";
+    $select.innerHTML = platforms.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(state.config?.platform_labels?.[p] ? `${p} (${state.config.platform_labels[p]})` : p)}</option>`).join("");
+    $select.value = current;
+    $select.hidden = !platforms.length;
+    // Les qualifiées et les hors scope sont montrées ou masquées par shareBars (visibleParts).
+    const rows = all.map((c, i) => ({c, i})).filter(({c}) => c.platform === current).map(({c, i}) => ({
+        name: c.title.replace(/^Tome /, ""),
+        total: c.parts.reduce((n, p) => n + p.count, 0),
+        parts: c.parts.map((p, j) => ({...p, part: `platform_tome_charts:${i}:${j}`}))
+    }));
+    $("#coverage-tomes").innerHTML = shareBars(rows, {segment: p => `data-part="${p.part}"`}) || `<p class="hint">Aucune fiche d'essai chargée.</p>`;
+}
+
+$("#coverage-platform").addEventListener("change", e => {
+    try {
+        localStorage.setItem(COVERAGE_PLATFORM_KEY, e.target.value);
+    } catch { /* stockage indisponible */
+    }
+    renderCoverage();
+});
+
+// Barres cumulées d'une vue de la page Statistiques, une ligne par élément [{name, total, parts: [{label, count,
+// percent, color}]}] : nom, barre, total, puis la légende. `row` et `segment` donnent les attributs d'une barre et
+// d'une part (clic), `label` le libellé d'une part dans la légende et l'info-bulle. Vide sans élément.
+function shareBars(rows, {row = () => "", segment = () => "", label = p => p.label} = {}) {
+    // Qualifiées et hors scope masquées selon la configuration : le total et les pourcentages sur les parts montrées.
+    rows = rows.map(s => {
+        const parts = visibleParts(s.parts);
+        return {...s, parts, total: parts.reduce((n, p) => n + p.count, 0)};
+    }).filter(s => s.total);
+    if (!rows.length) return "";
+    const pctOf = p => `${Number(p.percent).toFixed(1).replace(".", ",")} %`;
+    const colorOf = p => escapeHtml(p.color || "var(--muted)");
+    // Légende dans l'ordre des parts dans les barres : chaque libellé à sa position moyenne (une part absente d'une barre,
+    // comme PARTIALLY PASSED, ne passe pas en fin de légende).
+    const positions = new Map();
+    rows.forEach(s => s.parts.forEach((p, i) => {
+        const e = positions.get(p.label) ?? {part: p, sum: 0, n: 0};
+        e.sum += i / s.parts.length;
+        e.n += 1;
+        positions.set(p.label, e);
+    }));
+    const used = new Map([...positions.values()].sort((a, b) => a.sum / a.n - b.sum / b.n).map(e => [e.part.label, e.part]));
+    return rows.map(s => `
+      <span class="name" ${row(s)}>${escapeHtml(s.name)}</span>
+      <div class="bar" ${row(s)} role="img" aria-label="${escapeHtml(s.name)}">${s.parts.map(p => `<span ${segment(p)} style="flex: ${p.count} 0 0; background: ${colorOf(p)}" title="${escapeHtml(label(p))} : ${plural(p.count, "exigence")} (${pctOf(p)})">${p.percent >= 8 ? `${escapeHtml(p.label)} ${pctOf(p)}` : ""}</span>`).join("")}</div>
+      <span class="total">${s.total}</span>`).join("") + `<div class="keys">${[...used.values()].map(p => `<span><i style="background: ${colorOf(p)}"></i>${escapeHtml(label(p))}</span>`).join("")}</div>`;
+}
+
+// Une barre des statistiques ouvre son tome dans la page Exigences ou Plans d'acceptation.
+$("#tome-share").addEventListener("click", e => {
+    const seg = e.target.closest("[data-tome-tab]");
+    if (!seg) return;
+    tomeTab = seg.dataset.tomeTab;
+    document.querySelector('.nav-item[data-tab="requirements"]').click();
+    renderTomes();
+});
+// Onglets de la page Statistiques : Tomes, Plateformes, Fiches, Résultats ou Couverture ; le dernier ouvert est mémorisé dans ce navigateur.
+const STATS_TAB_KEY = "nexus-v-stats-tab";
+
+function showStatsTab(tab) {
+    for (const b of document.querySelectorAll("[data-stats-tab]")) {
+        b.classList.toggle("active", b.dataset.statsTab === tab);
+        b.setAttribute("aria-selected", b.dataset.statsTab === tab);
+    }
+    for (const p of document.querySelectorAll("[data-stats-panel]")) p.hidden = p.dataset.statsPanel !== tab;
+    try {
+        localStorage.setItem(STATS_TAB_KEY, tab);
+    } catch { /* stockage indisponible */
+    }
+}
+
+$("#stats-tabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-stats-tab]");
+    if (b) showStatsTab(b.dataset.statsTab);
+});
+{
+    const saved = (() => {
+        try {
+            return localStorage.getItem(STATS_TAB_KEY);
+        } catch {
+            return null;
+        }
+    })();
+    showStatsTab(["platform", "fiches", "results", "coverage"].includes(saved) ? saved : "tome");
+}
+
+$("#platform-tomes").addEventListener("click", e => {
+    const seg = e.target.closest("[data-tome-tab]");
+    if (!seg) return;
+    tomeTab = seg.dataset.tomeTab;
+    document.querySelector('.nav-item[data-tab="requirements"]').click();
+    renderTomes();
+});
+$("#plan-deleg").addEventListener("click", e => {
+    const seg = e.target.closest("[data-plan-tab]");
+    if (!seg) return;
+    tomeTab = seg.dataset.planTab;
+    document.querySelector('.nav-item[data-tab="requirements"]').click();
+    renderTomes();
+});
+
+// Un onglet, ou un segment de la barre cumulée, montre son tome.
+const chooseTome = e => {
+    const tab = e.target.closest("[data-tome-tab]");
+    if (!tab) return;
+    tomeTab = tab.dataset.tomeTab;
+    try {
+        localStorage.setItem(TOME_TAB_KEY, tomeTab);
+    } catch { /* stockage indisponible */
+    }
+    renderTomes();
+};
+$("#tome-tabs").addEventListener("click", chooseTome);
+
+// Faits techniques d'une exigence, associés ou retirés un à un dans sa ligne ; ftEntry : l'exigence dont le champ
+// « associer un fait » est ouvert.
+let ftEntry = null;
+
+// ==================================================================================================================
+// 12. EXIGENCES : MODIFICATIONS À LA MAIN : ajout, modification, suppression, faits liés
+// ==================================================================================================================
+async function linkFait(reqId, number, action) {
+    const $reqStatus = $("#req-status");
+    try {
+        await store.linkFait({req_id: reqId, number, action});
+        $reqStatus.textContent = "";
+        if (action === "add") ftEntry = null;
+        // Associer ou retirer un fait change l'état de l'exigence (hors scope) : tout est relu et revérifié.
+        await refresh();
+        if (action === "add") $(`#tome-table tr[data-req="${CSS.escape(reqId)}"] [data-ft-add]`)?.focus();
+    } catch (e) {
+        $reqStatus.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+    }
+}
+
+// Modifications à la main des exigences du tome ouvert (écrasées par le prochain import du tome).
+let reqEdit = null;      // { tome, id } de la ligne en cours de modification ; id null : nouvelle exigence
+let reqConfirm = null;   // ID dont la suppression attend une confirmation
+
+// Envoie une modification à la main d'une exigence, puis recharge tout.
+async function saveRequirementChange(body) {
+    const $reqStatus = $("#req-status");
+    try {
+        await store.editRequirement({tome: tomeTab, ...body});
+        $reqStatus.textContent = "";
+        reqEdit = null;
+        reqConfirm = null;
+        await refresh();
+    } catch (e) {
+        $reqStatus.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+    }
+}
+
+$("#req-add").addEventListener("click", () => {
+    reqEdit = {tome: tomeTab, id: null};
+    reqConfirm = null;
+    $("#req-status").textContent = "";
+    renderTomes();
+    $("#tome-table [data-field=id]")?.focus();
+});
+
+// Ligne en cours de modification : amenée à l'écran, le curseur dans son premier champ.
+function showEditedRow(selector) {
+    const row = document.querySelector(selector);
+    if (!row) return;
+    row.scrollIntoView({block: "nearest"});
+    row.querySelector("input, select")?.focus();
+}
+
+$("#tome-table").addEventListener("click", e => {
+    const row = e.target.closest("tr[data-req]");
+    if (!row) return;
+    const id = row.dataset.req;
+    if (e.target.closest("[data-req-trace]")) return;   // traçabilité : gestionnaire commun (traceLink)
+    if (e.target.matches("[data-ft-add]")) {
+        ftEntry = id;
+        $("#req-status").textContent = "";
+        renderTomes();
+        $(`#tome-table tr[data-req="${CSS.escape(id)}"] [data-ft-input]`)?.focus();
+        return;
+    }
+    if (e.target.matches("[data-ft-cancel]")) {
+        ftEntry = null;
+        renderTomes();
+        return;
+    }
+    if (e.target.matches("[data-ft-remove]")) {
+        linkFait(id, e.target.dataset.ftRemove, "remove");
+        return;
+    }
+    if (e.target.matches("[data-req-edit]")) {
+        reqEdit = {tome: tomeTab, id};
+        reqConfirm = null;
+        renderTomes();
+        showEditedRow(`#tome-table tr[data-req="${CSS.escape(id)}"]`);
+    } else if (e.target.matches("[data-req-cancel]")) {
+        reqEdit = null;
+        reqConfirm = null;
+        $("#req-status").textContent = "";
+        renderTomes();
+    } else if (e.target.matches("[data-req-delete]")) {
+        reqConfirm = id;
+        renderTomes();
+    } else if (e.target.matches("[data-req-delete-ok]")) saveRequirementChange({
+        action: "delete",
+        id
+    }); else if (e.target.matches("[data-req-restore]")) saveRequirementChange({
+        action: "restore",
+        id
+    }); else if (e.target.matches("[data-req-save]")) {
+        const value = f => row.querySelector(`[data-field=${f}]`).value;
+        saveRequirementChange({
+            action: reqEdit.id === null ? "add" : "update", id: reqEdit.id, requirement: {
+                id: value("id"),
+                title: value("title"),
+                iadt: value("iadt"),
+                moc: value("moc"),
+                delegation: value("delegation"),
+                validation: value("validation")
+            }
+        });
+    }
+});
+
+// Entrée enregistre, Échap annule, dans la ligne en cours de modification.
+// Un fait choisi dans la liste « associer un fait » est associé aussitôt.
+$("#tome-table").addEventListener("change", e => {
+    if (!e.target.matches("[data-ft-input]") || !e.target.value) return;
+    linkFait(e.target.closest("tr[data-req]").dataset.req, e.target.value, "add");
+});
+$("#tome-table").addEventListener("keydown", e => {
+    // Liste « associer un fait » : Échap la ferme.
+    if (e.target.matches("[data-ft-input]")) {
+        if (e.key === "Escape") e.target.closest("td").querySelector("[data-ft-cancel]").click();
+        return;
+    }
+    if (!e.target.matches("input[data-field]")) return;
+    if (e.key === "Enter") e.target.closest("tr").querySelector("[data-req-save]").click();
+    if (e.key === "Escape") e.target.closest("tr").querySelector("[data-req-cancel]").click();
+});
+
+// Page STDHL : un onglet par STDHL, le dernier ouvert étant mémorisé.
+const STDHL_TAB_KEY = "nexus-v-stdhl-tab";
+let stdhlTab = (() => {
+    try {
+        return localStorage.getItem(STDHL_TAB_KEY);
+    } catch {
+        return null;
+    }
+})();
+
+// ==================================================================================================================
+// 13. PAGES STDHL ET FICHES D'ESSAI : tableaux, recherche, résultats modifiés
+// ==================================================================================================================
+// Dessine la page STDHL : un onglet par document, avec ses lignes et ses anomalies.
+function renderStdhl() {
+    // Onglets dans l'ordre alphabétique des noms, les numéros dans l'ordre naturel (FCT2 avant FCT10).
+    const docs = state.stdhl.filter(d => inSelection(d.releases)).sort((a, b) => byName(a.name, b.name));
+    const lines = d => d.rows.reduce((n, row) => n + row.requirements.length, 0);
+    $("#stdhl-count").textContent = docs.length || "";
+    document.querySelector('.nav-item[data-tab="stdhl"]').title = "STDHL" + (docs.length ? ` : ${plural(docs.length, "document")}` : "");
+    if (!docs.some(d => d.name === stdhlTab)) stdhlTab = docs[0]?.name ?? null;
+    $("#stdhl-tabs").innerHTML = docs.map(d => `<button class="subtab ${d.name === stdhlTab ? "active" : ""}" role="tab" aria-selected="${d.name === stdhlTab}" data-stdhl-tab="${escapeHtml(d.name)}" title="${escapeHtml(d.name)}">` + // Libellé de l'onglet : le nom du fichier, sans .docx (un STDHL n'a pas de tome).
+        `${escapeHtml(d.name.replace(/\.docx$/i, ""))}<span class="n">(${lines(d)})</span></button>`).join("");
+    const doc = docs.find(d => d.name === stdhlTab);
+    $("#stdhl-hint").textContent = doc ? `${doc.name}` + ` — ${doc.tome ? `tome ${doc.tome}` : "tous les tomes"}` + ` — ${plural(new Set(doc.rows.map(r => r.test).filter(Boolean)).size, "test")}, ${plural(new Set(doc.rows.flatMap(r => r.requirements)).size, "exigence")}` + selectionNote(docs.length, state.stdhl.length, "STDHL") : "Aucun STDHL : en charger depuis la page Vérification (après les Exigences).";
+    // Les titres ne sont pas enregistrés avec le STDHL : ils sont pris dans les exigences.
+    const titles = new Map(state.requirements.map(r => [r.id, r.title]));
+    const all = doc ? doc.rows.flatMap(row => row.requirements.map(id => ({
+        id, title: titles.get(id) ?? "", test: row.test, deleted: row.deleted, manual: row.manual
+    }))) : [];
+    const shown = searched(all, "stdhl", l => [l.id, l.title, l.test]);
+    $("#stdhl-toolbar").hidden = !doc;
+    if (stdhlEdit && stdhlEdit.doc !== doc?.name) stdhlEdit = null;
+    // Choix proposés à la saisie : les exigences du tome du STDHL (toutes sans tome), et les tests déjà connus.
+    $("#stdhl-req-list").innerHTML = state.requirements.filter(r => !doc?.tome || r.tome === doc.tome)
+        .map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.title)}</option>`).join("");
+    $("#stdhl-test-list").innerHTML = [...new Set(state.stdhl.flatMap(d => d.rows.map(r => r.test)).filter(Boolean))].sort(byName)
+        .map(t => `<option value="${escapeHtml(t)}"></option>`).join("");
+    const key = l => `${l.id}|${l.test}`;
+    // Ligne en cours de modification (ou d'ajout) : champs de saisie, comme dans la page Exigences.
+    const editRow = l => `<tr class="req-manual" data-stdhl-req="${escapeHtml(l.id ?? "")}" data-stdhl-test="${escapeHtml(l.test ?? "")}">
+      <td><input type="text" class="mono" data-stdhl-field="requirement" list="stdhl-req-list" value="${escapeHtml(l.id ?? "")}"
+        placeholder="Exigence" spellcheck="false"></td>
+      <td class="wrap">${escapeHtml(l.title ?? "")}</td>
+      <td><input type="text" class="mono" data-stdhl-field="test" list="stdhl-test-list" value="${escapeHtml(l.test ?? "")}"
+        placeholder="Test demandé (fiche SYS_)" spellcheck="false"></td>
+      <td class="actions"><button class="small icon ok" data-stdhl-save title="Enregistrer" aria-label="Enregistrer">✓</button>
+        <button class="small icon ko" data-stdhl-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
+    const viewRow = l => `<tr class="${l.deleted ? "req-deleted" : l.manual ? "req-manual" : ""}" data-stdhl-req="${escapeHtml(l.id)}"
+          data-stdhl-test="${escapeHtml(l.test)}" title="${l.deleted ? "supprimée à la main" : l.manual ? "ajoutée à la main" : ""}">
+        <td class="id">${traceLink(l.id)}</td><td class="wrap">${escapeHtml(l.title)}</td><td>${escapeHtml(l.test)}</td>
+        <td class="actions">${l.deleted ? `<button class="small" data-stdhl-action="restore" title="Rétablir la ligne">Rétablir</button>` : `<button class="small" data-stdhl-edit title="Modifier" aria-label="Modifier la ligne ${escapeHtml(l.id)}">✎</button>
+             <button class="small" data-stdhl-action="delete" title="Supprimer la ligne (gardée barrée, non vérifiée)"
+               aria-label="Supprimer la ligne ${escapeHtml(l.id)}">✕</button>`}</td></tr>`;
+    $("#stdhl-table").innerHTML = doc ? `<thead><tr><th>Exigence</th><th>Titre (base des exigences)</th><th>Test demandé</th><th></th></tr></thead>` + `<tbody>${stdhlEdit?.key === null ? editRow({}) : ""}${shown.map(l => stdhlEdit?.key === key(l) ? editRow(l) : viewRow(l)).join("") || `<tr><td colspan="4" class="empty">${all.length ? "Aucune ligne pour ce filtre." : "Aucune exigence de la base dans ce STDHL."}</td></tr>`}</tbody>` : "";
+    $("#stdhl-issues").innerHTML = doc?.issues.length ? `<h3>Anomalies de ce document (${doc.issues.length})</h3>` + doc.issues.map(e => `<div class="doc">${escapeHtml(e)}</div>`).join("") : "";
+}
+
+// Modifications à la main des lignes du STDHL ouvert : ✎ met la ligne en saisie, ✓ l'enregistre, ✕ annule ; ✕ sur une
+// ligne la supprime (gardée barrée), « Rétablir » annule la suppression ; « Ajouter une exigence » ajoute une ligne.
+let stdhlEdit = null;   // { doc, key: "exigence|test" } de la ligne modifiée ; key null : nouvelle ligne
+async function saveStdhlChange(body) {
+    const doc = state.stdhl.find(d => d.name === stdhlTab);
+    try {
+        await request("api/stdhl/edit", jsonOptions("POST", {file_id: doc.id, ...body}));
+        $("#stdhl-status").textContent = "";
+        stdhlEdit = null;
+        await refresh();
+    } catch (err) {
+        $("#stdhl-status").textContent = err.message;
+    }
+}
+
+$("#stdhl-add").addEventListener("click", () => {
+    stdhlEdit = {doc: stdhlTab, key: null};
+    $("#stdhl-status").textContent = "";
+    renderStdhl();
+    document.querySelector('#stdhl-table input[data-stdhl-field="requirement"]')?.focus();
+});
+$("#stdhl-table").addEventListener("click", e => {
+    const tr = e.target.closest("tr[data-stdhl-req]");
+    if (!tr) return;
+    const old = {requirement: tr.dataset.stdhlReq, test: tr.dataset.stdhlTest};
+    const value = f => tr.querySelector(`[data-stdhl-field="${f}"]`)?.value.trim() ?? "";
+    const act = e.target.closest("[data-stdhl-action]");
+    if (act) return saveStdhlChange({action: act.dataset.stdhlAction, ...old});
+    if (e.target.closest("[data-stdhl-edit]")) {
+        stdhlEdit = {doc: stdhlTab, key: `${old.requirement}|${old.test}`};
+        $("#stdhl-status").textContent = "";
+        renderStdhl();
+        showEditedRow(`#stdhl-table tr[data-stdhl-req="${CSS.escape(old.requirement)}"][data-stdhl-test="${CSS.escape(old.test)}"]`);
+    } else if (e.target.closest("[data-stdhl-cancel]")) {
+        stdhlEdit = null;
+        $("#stdhl-status").textContent = "";
+        renderStdhl();
+    } else if (e.target.closest("[data-stdhl-save]")) {
+        if (stdhlEdit?.key === null) saveStdhlChange({
+            action: "add", requirement: value("requirement"), test: value("test")
+        }); else saveStdhlChange({
+            action: "update", ...old, new_requirement: value("requirement"), new_test: value("test")
+        });
+    }
+});
+$("#stdhl-table").addEventListener("keydown", e => {
+    if (!e.target.matches("input[data-stdhl-field]")) return;
+    if (e.key === "Enter") e.target.closest("tr").querySelector("[data-stdhl-save]").click();
+    if (e.key === "Escape") e.target.closest("tr").querySelector("[data-stdhl-cancel]").click();
+});
+
+const FICHES_TAB_KEY = "nexus-v-fiches-tab";
+let fichesTab = (() => {
+    try {
+        return localStorage.getItem(FICHES_TAB_KEY);
+    } catch {
+        return null;
+    }
+})();
+
+// Dessine la page Fiches d'Essai : un onglet par fichier, avec ses tests, test cases et exigences.
+function renderFiches() {
+    const docs = state.xmls.filter(d => inSelection(d.releases));
+    $("#fiches-count").textContent = docs.length || "";
+    document.querySelector('.nav-item[data-tab="fiches"]').title = "Fiches d'Essai" + (docs.length ? ` : ${plural(docs.length, "fichier")}` : "");
+    const byId = new Map(state.requirements.map(r => [r.id, r]));
+    const label = r => (r || "NOT_RUN").replace("_", " ");
+    const cls = r => label(r).toLowerCase().replace(" ", "-");
+    const tag = r => `<span class="tag ${cls(r)}">${label(r)}</span>`;
+    // Un onglet par test (structure donnée par le serveur), avec chaque fichier qui le contient.
+    const tests = new Map();
+    for (const d of docs) {
+        for (const t of d.tests) {
+            if (!tests.has(t.test)) tests.set(t.test, []);
+            tests.get(t.test).push({doc: d, t});
+        }
+    }
+    const testResult = parts => {
+        const results = parts.map(p => p.t.result);
+        return results.includes("FAILED") ? "FAILED" : results.includes("PASSED") ? "PASSED" : "NOT_RUN";
+    };
+    const tabs = [...tests.keys()].sort(byName).map(name => ({
+        key: name, label: name, parts: tests.get(name), result: testResult(tests.get(name))
+    }));
+    if (!tabs.some(t => t.key === fichesTab)) fichesTab = tabs[0]?.key ?? null;
+    const wanted = fold($("#fiches-list-search").value).split(" ").filter(Boolean);
+    $("#fiches-tabs").innerHTML = tabs.filter(t => t.key === fichesTab || wanted.every(w => fold(t.label).includes(w))).map(t => {
+        const n = t.parts.reduce((k, p) => k + p.t.cases.length, 0);
+        const title = `${t.label} : ${label(t.result)}, ${plural(n, "test case")}`;
+        return `<button class="fe-item ${t.key === fichesTab ? "active" : ""}" role="tab"
+       aria-selected="${t.key === fichesTab}" data-fiches-tab="${escapeHtml(t.key)}" title="${escapeHtml(title)}"><span
+       class="fe-dot ${cls(t.result)}"></span><span class="label">${escapeHtml(t.label)}</span><span class="n">${n}</span></button>`;
+    }).join("") || `<span class="hint" style="padding: 6px 10px">aucun test trouvé</span>`;
+    const tab = tabs.find(t => t.key === fichesTab);
+    if (!tab) {
+        searched([], "fiches", () => []);
+        $("#fiches-hint").textContent = "Aucune Fiche d'Essai : en charger depuis la page Vérification (après les Exigences).";
+        $("#fiches-table").innerHTML = "";
+        return;
+    }
+    const reqs = ids => ids.map(i => `<div class="id">${traceLink(i, byId.get(i)?.title ?? "exigence inconnue", byId.has(i))}</div>`).join("");
+    // Le test : ses test cases, fichier par fichier, filtrés sur le test case, le résultat, les exigences et leurs titres.
+    const lines = tab.parts.flatMap(p => p.t.cases.map(c => ({p, c})));
+    const shown = searched(lines, "fiches", ({c}) => [c.test_case, label(c.result), ...c.requirements, ...c.requirements.map(i => byId.get(i)?.title ?? "")]);
+    const several = tab.parts.length > 1;
+    $("#fiches-hint").innerHTML = `${escapeHtml(tab.label)} ${tag(tab.result)} — ${plural(lines.length, "test case")}, ` + `${plural(new Set(lines.flatMap(l => l.c.requirements)).size, "exigence")} — ` + escapeHtml(tab.parts.map(p => `${p.doc.name} (${p.doc.platform || "plateforme inconnue"})`).join(", ")) + `. <span title="FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon">Le résultat du test vient de ceux de ses test cases.</span>` + escapeHtml(selectionNote(docs.length, state.xmls.length, "fichier"));
+    const result = (c, p) => `<select class="tag ${cls(c.result)}" data-fiche-result data-file="${p.doc.id}"
+      data-test="${escapeHtml(p.t.test)}" data-case="${escapeHtml(c.test_case)}" aria-label="Résultat de ${escapeHtml(c.test_case)}">${["PASSED", "FAILED", "NOT RUN"].map(v => `<option ${v === label(c.result) ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+    $("#fiches-table").innerHTML = `<thead><tr><th>Test case</th><th>Résultat</th><th>Exigences</th></tr></thead><tbody>${tab.parts.map(p => {
+        const rows = shown.filter(l => l.p === p);
+        if (!rows.length) return "";
+        return (several ? `<tr class="fe-test"><td colspan="3"><strong>${escapeHtml(p.doc.name)}</strong>
+          <span class="hint">${escapeHtml(p.doc.platform || "plateforme inconnue")}</span> ${tag(p.t.result)}</td></tr>` : "") + rows.map(({c}) => `<tr><td class="wrap">${escapeHtml(c.test_case)}</td><td>${result(c, p)}</td>
+            <td>${reqs(c.requirements)}</td></tr>`).join("");
+    }).join("")}</tbody>`;
+}
+
+// Lignes de la page `key` (stdhl, fiches) qui contiennent chaque mot de son champ de recherche (casse et accents
+// ignorés), et l'état de sa barre de recherche : montrée quand la page a des lignes, compte et bouton d'effacement
+// pendant une recherche.
+function searched(lines, key, fields) {
+    const words = fold($(`#${key}-search`).value).split(" ").filter(Boolean);
+    const kept = words.length ? lines.filter(l => {
+        const text = fold(fields(l).join(" "));
+        return words.every(w => text.includes(w));
+    }) : lines;
+    $(`#${key}-filters`).hidden = !lines.length && !words.length;
+    $(`#${key}-filter-clear`).hidden = !words.length;
+    $(`#${key}-filter-count`).textContent = words.length ? `${plural(kept.length, "ligne affichée", "lignes affichées")} sur ${lines.length}` : "";
+    return kept;
+}
+
+for (const [key, render] of [["stdhl", () => renderStdhl()], ["fiches", () => renderFiches()]]) {
+    $(`#${key}-search`).addEventListener("input", render);
+    $(`#${key}-filter-clear`).addEventListener("click", () => {
+        $(`#${key}-search`).value = "";
+        render();
+    });
+}
+
+// Résultat d'une ligne changé à la main : enregistré tout de suite, puis tout est relu (statistiques comprises).
+$("#fiches-table").addEventListener("change", async e => {
+    const field = e.target.closest("[data-fiche-result]");
+    if (!field) return;
+    const {file, test} = field.dataset;
+    try {
+        await store.setFicheResult({
+            file_id: Number(file), test, test_case: field.dataset.case, result: field.value.replace(" ", "_")
+        });
+        await refresh();
+    } catch (err) {
+        showMessage("Résultat non enregistré : " + (err.message || err));
+        renderFiches();
+    }
+});
+
+$("#fiches-list-search").addEventListener("input", () => renderFiches());
+$("#fiches-tabs").addEventListener("click", e => {
+    const tab = e.target.closest("[data-fiches-tab]");
+    if (!tab) return;
+    fichesTab = tab.dataset.fichesTab;
+    try {
+        localStorage.setItem(FICHES_TAB_KEY, fichesTab);
+    } catch { /* stockage indisponible */
+    }
+    renderFiches();
+});
+
+$("#stdhl-tabs").addEventListener("click", e => {
+    const tab = e.target.closest("[data-stdhl-tab]");
+    if (!tab) return;
+    stdhlTab = tab.dataset.stdhlTab;
+    try {
+        localStorage.setItem(STDHL_TAB_KEY, stdhlTab);
+    } catch { /* stockage indisponible */
+    }
+    renderStdhl();
+});
+
+// Page de gestion des fichiers : un onglet par type de fichier, le dernier ouvert étant mémorisé.
+const FILES_TAB_KEY = "nexus-v-files-tab";
+let filesSelected = new Set(), filesShown = [], filesConfirm = false;
+let filesTab = (() => {
+    try {
+        return localStorage.getItem(FILES_TAB_KEY);
+    } catch {
+        return null;
+    }
+})();
+if (!(filesTab in SLOT_NAMES)) filesTab = "requirements";
+
+// ==================================================================================================================
+// 14. PAGE FICHIERS : liste par type, sélection, suppression
+// ==================================================================================================================
+// Dessine la page Gestion des fichiers pour le type de fichier en cours.
+function renderFiles() {
+    const $filesTabHint = $("#files-tab-hint");
+    $("#files-count").textContent = state.records.length || "";
+    $("#files-tabs").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) => `<button class="subtab ${slot === filesTab ? "active" : ""}" role="tab" aria-selected="${slot === filesTab}" data-files-tab="${slot}">` + `${escapeHtml(name)}<span class="n">(${state.records.filter(r => r.slot === slot).length})</span></button>`).join("");
+    const all = state.records.filter(r => r.slot === filesTab);
+    // Les plans, STDHL et fiches s'appliquent à des releases : seuls ceux de la sélection sont montrés.
+    const records = all.filter(r => !ATTACHED.has(r.slot) || inSelection(r.releases)).sort((a, b) => b.id - a.id);
+    filesSelected = new Set(records.map(r => r.id).filter(id => filesSelected.has(id)));   // seulement ce qui est montré
+    filesShown = records.map(r => r.id);
+    $("#files-table").innerHTML = `<thead><tr><th><input type="checkbox" id="files-all" title="Tout sélectionner" aria-label="Tout sélectionner"></th><th>N°</th><th>Fichier</th><th>Tome</th>` + `${filesTab === "stdhl" || filesTab === "xml" ? "<th>Format</th>" : ""}<th>Rapport</th><th></th></tr></thead>` + `<tbody>${records.map(r => `<tr>
+        <td><input type="checkbox" data-file-select="${r.id}" ${filesSelected.has(r.id) ? "checked" : ""}
+                   aria-label="Sélectionner ${escapeHtml(r.name)}"></td>
+        <td>${r.id}</td>
+        <td>${escapeHtml(r.name)}<div class="hint">${escapeHtml(r.stored_name)}</div></td>
+        <td>${escapeHtml(r.tome ?? (filesTab === "requirements" || filesTab === "plan" ? "" : "tous"))}</td>
+        ${filesTab === "stdhl" || filesTab === "xml" ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
+        <td>${r.report ? `<button class="small" data-report="${r.id}">Ouvrir</button>` : "—"}</td>
+        <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucun fichier de ce type chargé.</td></tr>`}</tbody>`;
+    drawFilesSelection();
+}
+
+// Sélection de fichiers à supprimer en une fois : nombre choisi, exigences qui partent avec eux, confirmation.
+function drawFilesSelection() {
+    const n = filesSelected.size;
+    if (!n) filesConfirm = false;
+    // Avec les fichiers de leur groupe (fichiers d'exigences d'un même tome), supprimés ensemble.
+    const grouped = new Set([...filesSelected].flatMap(fileGroup));
+    const extra = grouped.size - n;
+    $("#files-toolbar").hidden = !n;
+    const all = $("#files-all");
+    all.checked = n > 0 && n === filesShown.length;
+    all.indeterminate = n > 0 && n < filesShown.length;
+    const linked = Object.values(state.reqDb?.tomes ?? {})
+        .flatMap(t => t.requirements).filter(r => grouped.has(r.file_id)).length;
+    const files = plural(n, "fichier sélectionné", "fichiers sélectionnés");
+    const more = extra ? `, avec ${plural(extra, "autre fichier")} du même tome (premier import ou complément)` : "";
+    $("#files-selection").textContent = filesConfirm ? `Supprimer ${plural(grouped.size, "fichier")}${linked ? ` et ${plural(linked, "exigence")} de la base` : ""} ?` : files + more + (linked ? ` (${plural(linked, "exigence liée", "exigences liées")})` : "");
+    $("#files-delete").hidden = filesConfirm;
+    $("#files-delete-ok").hidden = $("#files-delete-cancel").hidden = !filesConfirm;
+}
+
+$("#files-delete").addEventListener("click", () => {
+    filesConfirm = true;
+    drawFilesSelection();
+});
+$("#files-delete-cancel").addEventListener("click", () => {
+    filesConfirm = false;
+    drawFilesSelection();
+});
+$("#files-delete-ok").addEventListener("click", async () => {
+    try {
+        await store.removeMany([...filesSelected]);
+        filesSelected = new Set();
+        filesConfirm = false;
+        await refresh();
+    } catch (e) {
+        showMessage("Suppression impossible : " + (e.message || e));
+    }
+});
+$("#files-table").addEventListener("change", e => {
+    if (e.target.id === "files-all") {
+        filesSelected = new Set(e.target.checked ? filesShown : []);
+        for (const box of document.querySelectorAll("[data-file-select]")) box.checked = e.target.checked;
+    } else if (e.target.dataset.fileSelect) {
+        const id = Number(e.target.dataset.fileSelect);
+        if (e.target.checked) filesSelected.add(id); else filesSelected.delete(id);
+    } else return;
+    filesConfirm = false;
+    drawFilesSelection();
+});
+
+$("#files-tabs").addEventListener("click", e => {
+    const tab = e.target.closest("[data-files-tab]");
+    if (!tab) return;
+    filesTab = tab.dataset.filesTab;
+    filesSelected = new Set();
+    try {
+        localStorage.setItem(FILES_TAB_KEY, filesTab);
+    } catch { /* stockage indisponible */
+    }
+    renderFiles();
+});
+
+// ==================================================================================================================
+// 15. PAGE TABLES DE LA BASE : un onglet par table, lignes modifiables
+// ==================================================================================================================
+// Tables de la base : un onglet par table ; le serveur lit et modifie les lignes (NexusDatabase).
+const DB_TAB_KEY = "nexus-v-db-tab";
+let dbTab = (() => {
+    try {
+        return localStorage.getItem(DB_TAB_KEY);
+    } catch {
+        return null;
+    }
+})();
+let dbList = [], dbData = null;
+let dbEdit = null;      // ligne en cours de modification : son rowid, ou « new »
+let dbConfirm = null;   // ligne dont la suppression est en cours de confirmation
+let dbQuery = "";
+
+const dbCell = v => v === null || v === undefined ? "" : String(v);
+
+// Lit la liste des tables et la table en cours, puis les dessine.
+async function renderTables() {
+    try {
+        dbList = await store.getTables();
+        if (!dbList.some(t => t.name === dbTab)) dbTab = dbList[0]?.name ?? null;
+        dbData = dbTab ? await store.getTable(dbTab) : null;
+    } catch (e) {
+        dbList = [];
+        dbData = null;
+        $("#db-status").textContent = "Tables indisponibles : " + (e.message || e);
+    }
+    drawTable();
+}
+
+// Dessine les onglets et les lignes de la table en cours d'après ce qui est déjà lu.
+function drawTable() {
+    const $dbHint = $("#db-hint");
+    const $dbTable = $("#db-table");
+    // Trois rangées d'onglets : fichiers et contenu des documents, listes de la configuration (list_*), les autres
+    // tables.
+    const tab = t => `<button class="subtab ${t.name === dbTab ? "active" : ""}" role="tab" aria-selected="${t.name === dbTab}" data-db-tab="${escapeHtml(t.name)}">` + `${escapeHtml(t.name)}<span class="n">(${t.rows})</span></button>`;
+    $("#db-tabs").innerHTML = [1, 2].map(g => dbList.filter(t => (t.group ?? 2) === g))
+        .filter(row => row.length).map(row => `<div class="subtabs db-tab-row">${row.map(tab).join("")}</div>`).join("");
+    if (!dbData) {
+        $dbTable.innerHTML = "";
+        $dbHint.textContent = "";
+        return;
+    }
+    const {columns, rows} = dbData;
+    const query = dbQuery.trim().toUpperCase();
+    const shown = rows.filter(r => r.rowid === dbEdit || !query || columns.some(c => dbCell(r.values[c.name]).toUpperCase().includes(query)));
+    $dbHint.textContent = `${plural(shown.length, "ligne")}${shown.length < rows.length ? ` sur ${rows.length}` : ""}.`;
+    const editRow = r => `<tr class="req-manual" data-rowid="${r?.rowid ?? "new"}">${columns.map(c => {
+        const value = dbCell(r?.values[c.name]);
+        // Les nombres courts ont un champ étroit ; un champ texte est aussi large que sa plus longue ligne, entre 110 et
+        // 320 px.
+        const longest = Math.max(...value.split("\n").map(line => line.length));
+        const num = /INT|REAL|NUM/i.test(c.type) ? ` class="num"` : ` style="min-width: ${Math.min(Math.max(longest * 8 + 24, 110), 320)}px"`;
+        return `<td><textarea${num} rows="${Math.min(value.split("\n").length, 5)}" data-db-field="${escapeHtml(c.name)}" spellcheck="false">${escapeHtml(value)}</textarea></td>`;
+    }).join("")}<td class="actions"><button class="small icon ok" data-db-save title="Enregistrer" aria-label="Enregistrer">✓</button>
+      <button class="small icon ko" data-db-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
+    const viewRow = r => `<tr data-rowid="${r.rowid}">${columns.map(c => {
+        const value = dbCell(r.values[c.name]);
+        return `<td title="${escapeHtml(value)}">${escapeHtml(value.replaceAll("\n", " · "))}</td>`;
+    }).join("")}<td class="actions">${dbConfirm === r.rowid ? `<button class="small icon ok" data-db-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+         <button class="small icon ko" data-db-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-db-edit title="Modifier">✎</button>
+         <button class="small" data-db-delete title="Supprimer">✕</button>`}</td></tr>`;
+    $dbTable.innerHTML = `<thead><tr>${columns.map(c => `<th>${escapeHtml(c.name)}<small>${escapeHtml(c.type.toLowerCase())}${c.key ? ", clé" : ""}</small></th>`).join("")}<th></th></tr></thead>` + `<tbody>${dbEdit === "new" ? editRow(null) : ""}${shown.map(r => r.rowid === dbEdit ? editRow(r) : viewRow(r)).join("")}</tbody>`;
+}
+
+// Après une modification : cette table, puis tout ce qui montre les données de la base.
+async function afterTableChange() {
+    dbEdit = dbConfirm = null;
+    $("#db-status").textContent = "";
+    await renderTables();
+    state.config = await store.getConfig();
+    state.draft = toDraft(state.config);
+    renderConfig();
+    await refresh();
+}
+
+// Envoie la ligne en cours de modification : seulement les valeurs changées, ou chaque valeur d'une nouvelle ligne.
+async function saveTableRow(tr) {
+    const original = dbData.rows.find(r => r.rowid === dbEdit);
+    const values = {};
+    for (const field of tr.querySelectorAll("[data-db-field]")) {
+        const name = field.dataset.dbField;
+        if (!original || field.value !== dbCell(original.values[name])) values[name] = field.value;
+    }
+    if (original) await store.saveRow(dbTab, dbEdit, values); else await store.addRow(dbTab, values);
+}
+
+const $dbStatus = $("#db-status");
+$("[data-panel=tables]").addEventListener("click", async e => {
+    const target = e.target;
+    const tr = target.closest("tr");
+    const rowid = Number(tr?.dataset.rowid);
+    try {
+        if (target.dataset.dbTab) {
+            dbTab = target.dataset.dbTab;
+            dbEdit = dbConfirm = null;
+            dbQuery = $("#db-search").value = "";
+            $dbStatus.textContent = "";
+            try {
+                localStorage.setItem(DB_TAB_KEY, dbTab);
+            } catch { /* stockage indisponible */
+            }
+            await renderTables();
+        } else if (target.id === "db-add") {
+            dbEdit = "new";
+            dbConfirm = null;
+            drawTable();
+        } else if (target.matches("[data-db-edit]")) {
+            dbEdit = rowid;
+            dbConfirm = null;
+            drawTable();
+        } else if (target.matches("[data-db-delete]")) {
+            dbConfirm = rowid;
+            dbEdit = null;
+            drawTable();
+        } else if (target.matches("[data-db-cancel]")) {
+            dbEdit = dbConfirm = null;
+            $dbStatus.textContent = "";
+            drawTable();
+        } else if (target.matches("[data-db-save]")) {
+            await saveTableRow(tr);
+            await afterTableChange();
+        } else if (target.matches("[data-db-delete-ok]")) {
+            await store.removeRow(dbTab, rowid);
+            await afterTableChange();
+        }
+    } catch (err) {
+        $dbStatus.textContent = err.message || err;
+    }
+});
+$("#db-search").addEventListener("input", e => {
+    dbQuery = e.target.value;
+    drawTable();
+});
+
+// ==================================================================================================================
+// 16. CHARGEMENT DES FICHIERS ET RAFRAÎCHISSEMENT : refresh(), loadFiles(), rapports
+// ==================================================================================================================
+// Recharge tout depuis le serveur et lance la vérification.
+async function refresh() {
+    // Recharge tout ce que montrent les pages, dans cet ordre : fichiers, contenus des documents, exigences ; puis chaque
+    // page est redessinée et la vérification se lance.
+    try {
+        state.records = await store.list();
+    } catch (e) {
+        showMessage("Liste des fichiers indisponible : " + (e.message || e));
+    }
+    lockRelease();   // la release ne change que tant qu'aucun fichier n'est chargé
+    applyMoc();      // de même pour le MOC utilisé, dès qu'une exigence est chargée
+    if (state.draft) renderProcess();
+    try {
+        [state.plansDb, state.stdhlDb, state.fichesDb, state.lastReports] = // Les contenus et le dernier rapport de chaque boîte sont demandés en même temps.
+            await Promise.all([store.getPlans(), store.getStdhl(), store.getFiches(), store.getLastReports()]);
+    } catch (e) {
+        showMessage("Base indisponible : " + (e.message || e));
+    }
+
+    try {
+        state.reqDb = await store.getRequirements();
+    } catch (e) {
+        showMessage("Base des exigences indisponible : " + (e.message || e));
+    }
+    // Faits techniques : avant les exigences, dont la page montre les faits de chacune.
+    try {
+        state.faitsDb = await store.getFaits();
+    } catch (e) {
+        showMessage("Faits techniques indisponibles : " + (e.message || e));
+    }
+    renderFaits();
+    // Les exigences supprimées à la main restent dans la base (barrées) mais ne sont pas vérifiées.
+    state.requirements = Object.entries(state.reqDb.tomes)
+        .flatMap(([tome, t]) => t.requirements.filter(r => !r.deleted).map(r => ({...r, tome})));
+    renderTomes();
+    // Plans : contenu et lignes vérifiées donnés par le serveur ; tome et releases sont ceux choisis au chargement.
+    state.plans = Object.values(state.plansDb.plans).map(p => ({
+        id: p.file_id, name: p.name, tome: p.tome, releases: p.releases, rows: p.rows
+    }));
+    renderStats();
+    // STDHL et fiches : contenu donné par le serveur.
+    state.stdhl = Object.values(state.stdhlDb.stdhl).map(d => ({
+        id: d.file_id, name: d.name, tome: d.tome, releases: d.releases, rows: d.rows, issues: d.issues
+    }));
+    renderStdhl();
+    // Fiches d'essai : fichiers XML, chacun de la plateforme choisie à son import.
+    state.xmls = Object.values(state.fichesDb.fiches)
+        .map(x => ({
+            id: x.file_id,
+            name: x.name,
+            releases: x.releases,
+            platform: x.platform ?? "",
+            tome: x.tome,
+            ids: x.ids,
+            rows: x.rows ?? [],
+            tests: x.tests ?? [],
+            source: x.source
+        }));
+    renderFiches();
+
+    renderCards();
+    renderFiles();
+    await check();
+}
+
+// Charge les fichiers déposés sur une boîte : analyse, demande du rattachement, puis enregistrement de chacun.
+async function loadFiles(slot, files) {
+    const $itemsDialog = $("#items-dialog");
+    const card = document.querySelector(`.drop[data-slot="${CARD_OF[slot] ?? slot}"]`);
+    card.querySelector(".name").textContent = "Lecture…";
+    const errors = [];
+    // Plans, STDHL et fiches appartiennent à un tome : les exigences doivent être importées d'abord.
+    if (ATTACHED.has(slot) && !Object.keys(state.reqDb.tomes).length) {
+        state.errors[slot] = "importer d'abord les exigences";
+        return refresh();
+    }
+    let platformChoice = null;   // plateforme du fichier de fiches précédent, proposée à nouveau pour le suivant
+    const release = state.config.release;   // tout fichier est chargé dans la release de la base
+    // Plans : un tome concerné par plusieurs plans de la même sélection les fait tous refuser, comme dans la
+    // vérification avant import (le serveur donne le tome de chaque plan : celui des exigences qu'il cite).
+    const refusedPlans = new Set();
+    if (slot === "plan" && files.length > 1) {
+        const byTome = {};
+        for (const f of files) {
+            let tome = "";
+            try {
+                tome = (await store.analyseFile(slot, f, await f.arrayBuffer())).tome_name || "";
+            } catch { /* illisible : refusé plus bas, à son chargement */
+            }
+            if (tome) (byTome[tome] ??= []).push(f);
+        }
+        for (const [tome, same] of Object.entries(byTome)) {
+            if (same.length < 2) continue;
+            same.forEach(f => refusedPlans.add(f));
+            errors.push(`tome ${tome} concerné par ${same.length} plans (${same.map(f => f.name).join(", ")}) : aucun n'est ` + "chargé, n'en choisir qu'un");
+        }
+    }
+    for (const file of files) {
+        if (refusedPlans.has(file)) continue;
+        try {
+            const buffer = await file.arrayBuffer();
+            if (slot === "requirements") {
+                // Le serveur lit le fichier : les feuilles d'abord, puis les exigences de la feuille choisie pour le tome
+                // choisi.
+                // Étapes d'un import d'exigences, chacune une fenêtre que l'utilisateur peut annuler : feuille et tome, numéros
+                // répétés, conflits avec la base, puis les différences à approuver. Après chaque choix, le
+                // serveur analyse à nouveau le fichier avec tous les choix faits jusque-là (`choices`), pour que la fenêtre
+                // suivante montre le résultat.
+                const first = await store.analyseRequirements(buffer, {name: file.name});
+                const extra = await chooseImport(file.name, first.sheets);
+                if (!extra) {
+                    errors.push(`${file.name} — import annulé`);
+                    continue;
+                }
+                const params = {sheet: extra.sheet ?? "", tome: extra.tome, mode: extra.mode};
+                // Seules les exigences de la release de la base sont importées (le serveur les filtre).
+                let analysis = await store.analyseRequirements(buffer, params);
+                if (!analysis.count && !analysis.outside?.length) {
+                    errors.push(`${file.name} — aucune exigence trouvée dans la feuille « ${analysis.sheet} » : fichier non importé`);
+                    continue;
+                }
+                // Lignes sans la release de la base : rejetées par le serveur, rien à choisir.
+                const choices = {};
+                if (!analysis.count) {
+                    errors.push(`${file.name} — aucune exigence de la release ${state.config.release} à importer : fichier non importé`);
+                    continue;
+                }
+                // Les lignes d'un numéro répété dans le fichier d'abord, puis les conflits avec la base.
+                let picked = await chooseConflicts(file.name, analysis, params.mode);
+                if (picked?.row) {
+                    choices.row = picked.row;
+                    analysis = await store.analyseRequirements(buffer, params, choices);
+                    picked = await chooseConflicts(file.name, analysis, params.mode);
+                }
+                if (!picked) {
+                    errors.push(`${file.name} — import annulé`);
+                    continue;
+                }
+                Object.assign(choices, picked);
+                if (Object.keys(choices).length) analysis = await store.analyseRequirements(buffer, params, choices);
+                if (!await approveImport(file.name, extra, analysis)) {
+                    errors.push(`${file.name} — import annulé`);
+                    continue;
+                }
+                // L'import lui-même, avec chaque choix : le serveur le refuse si quelque chose n'est pas encore réglé.
+                const summary = await store.importRequirementsFile(file, buffer, params, choices);
+                state.config = await store.getConfig();   // un nouveau tome a pu rejoindre la configuration
+                state.draft = toDraft(state.config);
+                renderConfig();
+                setLastLoad(slot, `${summary.mode === "complement" && !summary.created ? "complément" : "import"} ${summary.tome}`, summary.report ? `api/files/${summary.file_id}/rapport` : null, false, file.name);
+                continue;
+            }
+            // Étapes d'un chargement de plan, STDHL ou fiches : une lecture pour refuser un fichier illisible avant de rien
+            // demander ; pour des fiches, la plateforme d'où elles viennent (le seul choix : le tome se déduit des
+            // exigences, la release est celle de la base) ; les plateformes inconnues d'un plan, les lignes à régler, et le
+            // chargement.
+            const analysis = await store.analyseFile(slot, file, buffer);
+            const fichesFile = slot === "xml";   // un fichier de fiches d'essai : sa plateforme est demandée
+            if (fichesFile) {
+                platformChoice = await choosePlatform(file.name, platformChoice, slot);
+                if (!platformChoice) continue;   // annulé : la boîte garde son dernier chargement
+            }
+            // Plan : les délégations inconnues de la configuration sont d'abord proposées à l'ajout ; celles non ajoutées
+            // sont ensuite réglées avec les autres lignes (une autre plateforme, ou la ligne ignorée).
+            if (slot === "plan" && analysis.unknown_platforms?.length) {
+                openItemsDialog("platforms", file.name, analysis.unknown_platforms);
+                while ($itemsDialog.open) await new Promise(r => $itemsDialog.addEventListener("close", r, {once: true}));
+            }
+            // Fichier de plan ou de fiches : les lignes à régler, corrigées avec les valeurs attendues, ou ignorées.
+            const settle = slot === "plan" || fichesFile ? (await store.analyseFile(slot, file, buffer, {releases: release})).to_confirm ?? [] : [];
+            const decisions = settle.length ? await confirmPlanRows(file.name, settle, slot) : null;
+            if (settle.length && !decisions) continue;   // annulé
+            // Chargé avec les décisions (et la plateforme des fiches) ; un message par fichier dit ce qui a été enregistré,
+            // ignoré ou mérite une vérification.
+            const result = await store.loadFile(slot, file, buffer, {
+                releases: release,
+                platform: fichesFile ? platformChoice : "", ...(decisions ? {decisions: JSON.stringify(decisions)} : {})
+            });
+            setLastLoad(slot, `${slot === "plan" ? "vérifié" : "import"} ${result.tome || "tous les tomes"}`, result.report ? `api/files/${result.file_id}/rapport` : null, false, file.name);
+        } catch (e) {
+            // Rejeté par le serveur : la boîte le dit, avec le rapport de rejet de ce type de fichier ; une autre erreur
+            // (serveur injoignable) reste un message.
+            if (e.status === 400) {
+                setLastLoad(slot, slot === "plan" ? "plan rejeté" : "import rejeté", `api/rejects/${REJECT_KIND[slot]}`, true, file.name);
+                await showReject(file.name, `api/rejects/${REJECT_KIND[slot]}`);   // le rapport, sans avoir à cliquer
+            } else errors.push(`${file.name} — ${e.message || e}`);
+        }
+    }
+    // Messages des fichiers de cette boîte (refus, annulations, avertissements), montrés dessous après le
+    // rafraîchissement.
+    state.errors[slot] = errors.join(" ; ");
+    await refresh();
+}
+
+// Montre le rapport du rejet d'un fichier, aussitôt, dans une fenêtre de la page ; attend qu'elle soit fermée (le
+// rejet suivant remplace ce rapport).
+async function showReject(fileName, url) {
+    $("#reject-title").textContent = `Import rejeté : ${fileName}`;
+    $("#reject-frame").src = `${url}?t=${Date.now()}`;   // jamais la version gardée en cache d'un rejet précédent
+    $("#reject-dialog").showModal();
+    await new Promise(r => $("#reject-dialog").addEventListener("close", r, {once: true}));
+}
+
+$("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
+
+// Ouvre le rapport de l'import d'un fichier dans une nouvelle fenêtre.
+function openReport(id) {
+    window.open(`api/files/${id}/rapport`, "_blank", "noopener");
+}
+
+// ==================================================================================================================
+// 17. FENÊTRE DES NOUVEAUX RÉFÉRENTIELS : plateformes et autres valeurs inconnues à ajouter
+// ==================================================================================================================
+// Fenêtre montrée après le chargement de plans : liste les plateformes qu'ils nomment ; les inconnues que
+// l'utilisateur coche sont ajoutées à la configuration, les autres restent signalées comme erreurs.
+const ITEM_KINDS = {
+    platforms: {
+        title: "Plateformes",
+        withDescription: false,
+        help: "Cocher les plateformes de délégation inconnues à ajouter à la configuration de NEXUS-V (une couleur leur est tirée au hasard). Pour celles laissées décochées, les lignes seront à régler ensuite : autre plateforme ou ligne ignorée.",
+        isKnown: name => isPlatform(name),
+        describe: () => "",
+        add: async added => {
+            state.config = await store.saveConfig({
+                ...state.config, platforms: [...state.config.platforms, ...Object.keys(added)]
+            });
+            // Le formulaire de configuration suit : noms et couleurs (tirées par le serveur pour les nouvelles plateformes).
+            state.draft.platforms = state.config.platforms.map(n => [n, n]);
+            state.draft.platformLabels = state.config.platforms.map(n => state.config.platform_labels?.[n] ?? "");
+            state.draft.colors.platforms = state.config.platforms.map(n => state.config.colors?.platforms?.[n] ?? "");
+            await refresh();   // les lignes de plan sont revérifiées par le serveur
+        },
+    },
+};
+let itemsKind = null;
+const dialogQueue = [];   // une deuxième fenêtre attend la fermeture de la première
+
+// Propose d'ajouter à la configuration les releases ou plateformes qu'un fichier nomme et qu'elle ne connaît pas.
+function openItemsDialog(kind, fileLabel, items) {
+    const $itemsAdd = $("#items-add");
+    const $itemsDialog = $("#items-dialog");
+    const k = ITEM_KINDS[kind];
+    // Montrée seulement quand le fichier nomme des releases / plateformes que la configuration ne connaît pas encore.
+    if (!items.some(i => !k.isKnown(i))) return;
+    if ($itemsDialog.open) {
+        dialogQueue.push([kind, fileLabel, items]);
+        return;
+    }
+    itemsKind = kind;
+    items = [...new Set(items)].sort((a, b) => a.localeCompare(b, "fr", {numeric: true}));
+    const unknown = items.filter(i => !k.isKnown(i));
+    $("#items-title").textContent = `${k.title} de ${fileLabel}`;
+    $("#items-summary").textContent = unknown.length ? `${plural(items.length, "plateforme trouvée", "plateformes trouvées")}, dont ${plural(unknown.length, "inconnue")} de la configuration.` : `${plural(items.length, "plateforme trouvée", "plateformes trouvées")}, déjà ${items.length > 1 ? "connues" : "connue"} de la configuration.`;
+    $("#items-help").textContent = k.help;
+    $("#items-list").innerHTML = items.map(i => k.isKnown(i) ? `<label class="release-row"><input type="checkbox" checked disabled><strong>${escapeHtml(i)}</strong>
+         <span class="hint">${escapeHtml(k.describe(i))}</span><span class="tag known">connue</span></label>` : `<label class="release-row"><input type="checkbox" data-new-item="${escapeHtml(i)}"><strong>${escapeHtml(i)}</strong>
+         ${k.withDescription ? `<input type="text" data-item-description="${escapeHtml(i)}" placeholder="Description (facultative)">` : `<span class="hint"></span>`}
+         <span class="tag new">nouvelle</span></label>`).join("");
+    $itemsAdd.textContent = `Ajouter les ${k.title.toLowerCase()} cochées`;
+    $itemsAdd.hidden = !unknown.length;
+    $("#items-status").textContent = "";
+    $itemsDialog.showModal();
+}
+
+const $itemsStatus = $("#items-status");
+$("#items-add").addEventListener("click", async () => {
+    const added = {};
+    for (const box of document.querySelectorAll("[data-new-item]:checked")) {
+        const name = box.dataset.newItem;
+        added[name] = document.querySelector(`[data-item-description="${CSS.escape(name)}"]`)?.value.trim() ?? "";
+    }
+    if (!Object.keys(added).length) {
+        $itemsStatus.textContent = "Rien n'est coché.";
+        return;
+    }
+    try {
+        await ITEM_KINDS[itemsKind].add(added);   // se termine par refresh(), qui relance la vérification
+        renderConfig();
+        $("#items-dialog").close();
+    } catch (e) {
+        $itemsStatus.textContent = "Non ajoutées : " + (e.message || e);
+    }
+});
+$("#items-close").addEventListener("click", () => $("#items-dialog").close());
+$("#items-dialog").addEventListener("close", () => {
+    if (dialogQueue.length) openItemsDialog(...dialogQueue.shift());
+});
+// Saisir une description coche l'élément.
+$("#items-list").addEventListener("input", e => {
+    const name = e.target.dataset.itemDescription;
+    if (name) document.querySelector(`[data-new-item="${CSS.escape(name)}"]`).checked = e.target.value.trim() !== "";
+});
+
+// ==================================================================================================================
+// 18. SUPPRESSION D'UN FICHIER : et dépôt d'un fichier sur une boîte
+// ==================================================================================================================
+// Supprime un fichier après confirmation, en nommant les exigences qui partent avec lui.
+// Fichiers supprimés ensemble (comme le fait le serveur) : un fichier d'exigences part avec les autres fichiers
+// d'exigences de son tome, le premier import et ses compléments.
+function fileGroup(id) {
+    const record = state.records.find(r => r.id === id);
+    if (!record || record.slot !== "requirements" || !record.tome) return [id];
+    return state.records.filter(r => r.slot === "requirements" && (r.tome ?? "").toLowerCase() === record.tome.toLowerCase())
+        .map(r => r.id);
+}
+
+async function deleteFile(id) {
+    const record = state.records.find(r => r.id === id);
+    const group = new Set(fileGroup(id));
+    const others = state.records.filter(r => group.has(r.id) && r.id !== id);
+    // Exigences importées de ces fichiers, par tome : elles sont supprimées avec eux.
+    const linked = Object.entries(state.reqDb?.tomes ?? {})
+        .map(([tome, t]) => [tome, t.requirements.filter(r => group.has(r.file_id)).length]).filter(([, n]) => n);
+    const total = linked.reduce((sum, [, n]) => sum + n, 0);
+    const with_ = others.length ? `\n\nLes autres fichiers du tome « ${record.tome} » (premier import et compléments) sont supprimés avec lui :\n` + others.map(r => `  • ${r.stored_name}`).join("\n") : "";
+    const question = total ? `« ${record.stored_name} » est relié à la base des exigences :\n` + linked.map(([tome, n]) => `  • tome « ${tome} » : ${plural(n, "exigence")}`).join("\n") + with_ + `\n\nSupprimer ${others.length ? "ces fichiers" : "le fichier"} ET ${total > 1 ? `ces ${total} exigences` : "cette exigence"} de la base ?` : `Supprimer « ${record.stored_name} » ?${with_}`;
+    if (!confirm(question)) return;
+    await store.remove(id);
+    await refresh();
+}
+
+for (const card of document.querySelectorAll(".drop")) {
+    const slot = card.dataset.slot;
+    const input = card.querySelector("input");
+    // L'icône de l'étape, sous le type de fichier ; les rapports s'ouvrent par les chevrons des tomes.
+    card.querySelector(".step").insertAdjacentHTML("beforeend", stepIcon(SLOT_STEP[slot]));
+    const take = files => [...files].slice(0, MULTI_SLOTS.has(slot) ? undefined : 1);
+    // Un clic sur la boîte choisit des fichiers, sauf sur son lien « rapport ».
+    card.addEventListener("click", e => {
+        if (!e.target.closest("[data-open]")) input.click();
+    });
+    const load = files => loadFiles(slot, files);
+    input.addEventListener("change", () => {
+        if (input.files.length) load(take(input.files));
+        input.value = "";
+    });
+    card.addEventListener("dragover", e => {
+        e.preventDefault();
+        card.classList.add("over");
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("over"));
+    card.addEventListener("drop", e => {
+        e.preventDefault();
+        card.classList.remove("over");
+        if (e.dataTransfer.files.length) load(take(e.dataTransfer.files));
+    });
+}
+
+$("#files-table").addEventListener("click", e => {
+    if (e.target.dataset.delete) deleteFile(Number(e.target.dataset.delete)).catch(err => showMessage(err.message));
+    if (e.target.dataset.report) openReport(e.target.dataset.report);
+});
+
+// ==================================================================================================================
+// 19. PAGE CONFIGURATION : brouillon, onglets, enregistrement, dossier des fichiers
+// ==================================================================================================================
+// Onglet Configuration : modifie un brouillon, enregistré avec le bouton « Enregistrer ».
+// Les listes du brouillon sont des tableaux ([nom] ou [code, libellé]) pour que les lignes gardent leur ordre pendant
+// la modification.
+// Variables à une seule valeur modifiées avec un champ [data-var], et leur type.
+const SCALAR_VARS = {
+    release: "str",
+    slogan: "str",
+    requirements_folder: "str",
+    plan_folder: "str",
+    stdhl_folder: "str",
+    fiches_folder: "str",
+    requirement_regex: "str",
+    release_separator_regex: "str",
+    code_separator_regex: "str",
+    fiche_regex: "str",
+    test_tag: "str",
+    test_case_tag: "str",
+    step_tag: "str",
+    title_property: "str",
+    requirement_property: "str",
+    result_property: "str",
+    server_port: "int",
+    chart_max_parts: "int",
+    chart_max_parts_platforms: "int",
+    open_browser: "bool",
+    system_platform: "str",
+    stdhl2_test_regex: "str",
+    stdhl2_requirements_label: "str",
+    stdhl2_test_case_regex: "str",
+    plan_validation_to_qualify: "str",
+    plan_validation_qualified: "str",
+    plan_validation_out_of_scope: "str",
+    process_plan: "bool",
+    process_stdhl: "bool",
+    use_moc: "bool",
+    skip_non_delegated_req: "bool",
+    stdhl2_skip_gaps: "bool",
+    stdhl_skip_unknown: "bool",
+    stdhl_skip_other_platform: "bool",
+    show_platform_chart: "bool",
+    show_iadt_chart: "bool",
+    show_moc_chart: "bool",
+    show_coverage_chart: "bool",
+    show_results_chart: "bool",
+    show_system_results_chart: "bool",
+    qualified_color: "str",
+    out_of_scope_color: "str",
+    show_qualified: "bool",
+    show_out_of_scope: "bool",
+    evolution_months: "int",
+    evolution_show_stdhl: "bool",
+    evolution_show_fiches: "bool",
+    evolution_show_tests: "bool",
+    evolution_show_test_cases: "bool",
+    evolution_show_results: "bool"
+};
+
+// Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
+// lit dans les colonnes, et leur libellé, viennent du serveur (fieldsOf) : ces colonnes sont obligatoires (texte
+// modifiable, non retirable). Les autres comptent pour valider le tableau (« check ») ou non (« ignore »), et peuvent
+// être ajoutées ou retirées.
+// Champs lus dans les colonnes d'un réglage d'en-têtes, avec leur libellé (données par le serveur).
+const fieldsOf = name => state.config?.header_fields?.[name] ?? {};
+const HEADER_SETTINGS = {
+    headers_requirements: {
+        title: "Fichier d'Exigences (Excel, ligne 1)",
+        hint: "Les colonnes sont repérées par leur en-tête, dans n'importe quel ordre.",
+    }, headers_plan: {
+        title: "Tableaux des Plans d'acceptation (Word)",
+        hint: "Un tableau est reconnu par son en-tête, dans n'importe quel ordre. S'il lui manque une colonne attendue, le tableau est ignoré sans bloquer la lecture du plan.",
+    }, headers_stdhl: {
+        title: "Tableaux des STDHL (Word)", hint: "Un tableau est reconnu par son en-tête, dans n'importe quel ordre.",
+    },
+};
+
+// Copie modifiable de la configuration.
+// Couleur de chaque ligne du référentiel, dans leur ordre : {type: [couleur]}.
+const draftColors = config => Object.fromEntries(["platforms", "tomes", "iadt", "mocs"].map(kind => {
+    const values = config[kind] ?? [];
+    return [kind, (Array.isArray(values) ? values : Object.keys(values)).map(n => config.colors?.[kind]?.[n] ?? "")];
+}));
+
+function toDraft(config) {
+    // Chaque ligne d'un référentiel garde son nom enregistré, en dernier : changer le nom renomme la valeur.
+    const rows = values => Object.entries(values ?? {}).map(([code, label]) => [code, label, code]);
+    return {
+        platforms: config.platforms.map(n => [n, n]),
+        colors: draftColors(config),
+        tomes: (config.tomes ?? []).map(n => [n, n]),
+        tomeDescriptions: (config.tomes ?? []).map(n => config.tome_descriptions?.[n] ?? ""),
+        iadt: rows(config.iadt),
+        platformLabels: (config.platforms ?? []).map(n => config.platform_labels?.[n] ?? ""),
+        mocs: rows(config.mocs),
+        vars: Object.fromEntries(Object.keys(SCALAR_VARS).map(name => [name, config[name]])),
+        headers: Object.fromEntries(Object.keys(HEADER_SETTINGS).map(name => [name, Object.entries(config[name])])),
+        rules: Object.entries(config.iadt_moc_rules ?? {}).map(([iadt, mocs]) => [iadt, [...mocs]]), // Courbes masquées de la page Évolution (noms de tome, TOTAL_SERIES pour l'ensemble des tomes).
+        hiddenTomes: [...(config.evolution_hidden_tomes ?? [])]
+    };
+}
+
+// Variables simples du brouillon, converties dans leur type.
+function scalarsFromDraft(vars) {
+    const result = {};
+    for (const [name, type] of Object.entries(SCALAR_VARS)) {
+        const value = vars[name];
+        if (type === "int") {
+            const n = Number(value);
+            if (!Number.isInteger(n)) throw new Error(`${name} doit être un nombre entier`);
+            result[name] = n;
+        } else if (type === "bool") result[name] = !!value; else result[name] = String(value ?? "").trim();
+    }
+    try {
+        new RegExp(result.requirement_regex);
+    } catch (e) {
+        throw new Error("expression régulière invalide : " + e.message);
+    }
+    return result;
+}
+
+// Noms d'une liste à une colonne du brouillon, sans blancs ni doublons.
+function names(list, what) {
+    const result = list.map(([n]) => n.trim()).filter(Boolean);
+    const duplicate = result.find((n, i) => result.findIndex(m => fold(m) === fold(n)) !== i);
+    if (duplicate) throw new Error(`${what} en double : ${duplicate}`);
+    return result;
+}
+
+// Configuration à enregistrer, d'après le brouillon. Lève une erreur sur une valeur vide ou en double.
+function fromDraft(draft) {
+    const platforms = names(draft.platforms, "plateforme");
+    const codes = (list, what) => {
+        const result = {};
+        for (const [code, label] of list) {
+            const c = code.trim().toUpperCase();
+            if (!c) continue;
+            if (c in result) throw new Error(`code ${what} en double : ${c}`);
+            result[c] = label.trim();
+        }
+        return result;
+    };
+    const headers = {};
+    for (const [name, setting] of Object.entries(HEADER_SETTINGS)) {
+        headers[name] = {};
+        for (const [text, field] of draft.headers[name]) {
+            const t = text.trim();
+            if (!t) throw new Error(`en-tête vide : ${setting.title}${field in fieldsOf(name) ? ` — ${fieldsOf(name)[field]}` : ""}`);
+            if (Object.keys(headers[name]).some(x => fold(x) === fold(t))) throw new Error(`en-tête en double : ${setting.title} — ${t}`);
+            headers[name][t] = field;
+        }
+    }
+    // Lignes dont le nom a changé : une seule mise à jour sur le serveur, au lieu d'un retrait et d'un ajout.
+    const changed = (list, clean = s => s) => Object.fromEntries(list
+        .map(row => [row.at(-1), clean(row[0].trim())]).filter(([saved, name]) => name && name !== saved));
+    const upper = s => s.toUpperCase();
+    const renames = {
+        platforms: changed(draft.platforms.filter(r => r.length === 2)),
+        tomes: changed(draft.tomes.filter(r => r.length === 2)),
+        iadt: changed(draft.iadt.filter(r => r.length === 3), upper),
+        mocs: changed(draft.mocs.filter(r => r.length === 3), upper)
+    };
+    const rules = {};
+    for (const [iadt, mocs] of draft.rules) {
+        if (!iadt) throw new Error("règle IADT / MOC : choisir l'IADT");
+        if (iadt in rules) throw new Error(`règle IADT / MOC en double : ${iadt}`);
+        if (!mocs.length) throw new Error(`règle de l'IADT ${iadt} : cocher au moins un MOC`);
+        rules[iadt] = mocs;
+    }
+    // Couleur de chaque valeur du référentiel, par son nom (code en majuscules) une fois enregistrée.
+    const colors = Object.fromEntries(["platforms", "tomes", "iadt", "mocs"].map(kind => [kind, Object.fromEntries(draft[kind].map((row, i) => [kind === "iadt" || kind === "mocs" ? row[0].trim().toUpperCase() : row[0].trim(), draft.colors[kind][i]]).filter(([name, color]) => name && color))]));
+    // Description de chaque tome, par son nom une fois enregistrée.
+    const tome_descriptions = Object.fromEntries(draft.tomes.map((row, i) => [row[0].trim(), draft.tomeDescriptions[i] ?? ""])
+        .filter(([name]) => name));
+    // Libellés des plateformes, par nom (le nouveau nom d'une plateforme renommée : le serveur renomme d'abord).
+    const platform_labels = Object.fromEntries(draft.platforms.map((row, i) => [row[0].trim(), draft.platformLabels[i] ?? ""])
+        .filter(([name]) => name));
+    return {
+        platforms,
+        colors,
+        tome_descriptions,
+        platform_labels,
+        tomes: names(draft.tomes, "tome"),
+        renames,
+        iadt: codes(draft.iadt, "IADT"),
+        mocs: codes(draft.mocs, "MOC"),
+        iadt_moc_rules: rules,
+        evolution_hidden_tomes: draft.hiddenTomes, ...scalarsFromDraft(draft.vars), ...headers
+    };
+}
+
+// Dessine les listes et les champs de la page Configuration d'après le brouillon.
+// Étapes du processus : [réglage qui la retient (null : toujours là), nom, code de l'étape (son icône)].
+const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], [null, "Fiches d'essai", "FE"]];
+
+function renderProcess() {
+    const d = state.draft;
+    const lock = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    $("#cfg-process").innerHTML = PROCESS_STEPS.map(([key, name, code], i) => {
+        const on = !key || !!d.vars[key];
+        // Étape obligatoire (Exigences, Fiches d'essai) : cadenas ; étape au choix : interrupteur, retenue ou non.
+        const title = !key ? "Étape obligatoire : toujours dans le processus" : on ? "Retenu : cliquer pour ne plus le retenir" : "Non retenu : cliquer pour le retenir";
+        const box = key ? `<button type="button" class="step-box ${on ? "on" : ""}" data-process="${key}" title="${escapeHtml(title)}"
+           aria-pressed="${on}"><span class="step-text"><b>${escapeHtml(name)}</b><small><span class="switch"></span>${on ? "retenu" : "non retenu"}</small></span>${stepIcon(code)}</button>` : `<div class="step-box on fixed" title="${escapeHtml(title)}"><span class="step-text"><b>${escapeHtml(name)}</b>
+           <small>${lock}obligatoire</small></span>${stepIcon(code)}</div>`;
+        return (i ? `<span class="arrow" aria-hidden="true">→</span>` : "") + box;
+    }).join("");
+}
+
+$("#cfg-process").addEventListener("click", e => {
+    const box = e.target.closest("[data-process]");
+    if (!box || box.disabled) return;
+    state.draft.vars[box.dataset.process] = !state.draft.vars[box.dataset.process];
+    renderProcess();
+    setConfigStatus("Modifications non enregistrées.");
+});
+
+function renderConfig() {
+    const d = state.draft;
+    renderProcess();
+    applyMoc();
+    const remove = (list, i) => `<button class="small" data-remove="${list}:${i}" title="Supprimer">✕</button>`;
+    // Règles IADT / MOC : l'IADT choisi dans la liste des codes IADT, les MOC attendus cochés parmi les codes MOC.
+    const iadtCodes = d.iadt.map(r => r[0].trim().toUpperCase()).filter(Boolean);
+    const mocCodes = d.mocs.map(r => r[0].trim().toUpperCase()).filter(Boolean);
+    $("#cfg-rules").innerHTML = d.rules.map(([iadt, mocs], i) => `<div class="cfg-row rule">
+      <select data-rule-iadt="${i}" aria-label="IADT">${[...new Set(["", ...iadtCodes, iadt])].map(c => `<option value="${escapeHtml(c)}" ${c === iadt ? "selected" : ""}>${c ? escapeHtml(c) : "IADT…"}</option>`).join("")}</select>
+      <div class="rule-mocs"><span class="hint">MOC attendu :</span>${[...new Set([...mocCodes, ...mocs])].map(m => `<label class="check"><input type="checkbox" data-rule-moc="${i}:${escapeHtml(m)}" ${mocs.includes(m) ? "checked" : ""}> ${escapeHtml(m)}</label>`).join("")}</div>
+      <button class="small" data-rule-remove="${i}" title="Supprimer la règle">✕</button></div>`).join("") || `<p class="hint">Aucune règle : les lignes des plans ne sont pas contrôlées.</p>`;
+    $("#cfg-platforms").innerHTML = d.platforms.map(([name], i) => `<div class="cfg-row platform-row"><input type="text" data-edit="platforms:${i}:0" value="${escapeHtml(name)}" placeholder="Nom de la plateforme">
+       <input type="text" data-platform-label="${i}" value="${escapeHtml(d.platformLabels[i] ?? "")}" placeholder="Libellé">
+       <input type="color" data-color="platforms:${i}" value="${escapeHtml(d.colors.platforms[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("platforms", i)}</div>`).join("");
+    $("#cfg-tomes").innerHTML = d.tomes.map(([name], i) => `<div class="cfg-row tome-row"><input type="text" data-edit="tomes:${i}:0" value="${escapeHtml(name)}" placeholder="Nom du tome">
+       <input type="text" data-tome-description="${i}" value="${escapeHtml(d.tomeDescriptions[i] ?? "")}" placeholder="Description : contenu du tome">
+       <input type="color" data-color="tomes:${i}" value="${escapeHtml(d.colors.tomes[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("tomes", i)}</div>`).join("");
+    $("#cfg-iadt").innerHTML = d.iadt.map(([code, label], i) => `<div class="cfg-row two colored"><input type="text" data-edit="iadt:${i}:0" value="${escapeHtml(code)}" placeholder="Code">
+       <input type="text" data-edit="iadt:${i}:1" value="${escapeHtml(label)}" placeholder="Libellé">
+       <input type="color" data-color="iadt:${i}" value="${escapeHtml(d.colors.iadt[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("iadt", i)}</div>`).join("");
+    $("#cfg-mocs").innerHTML = d.mocs.map(([code, description], i) => `<div class="cfg-row two colored"><input type="text" data-edit="mocs:${i}:0" value="${escapeHtml(code)}" placeholder="Code">
+       <textarea rows="1" data-edit="mocs:${i}:1" placeholder="Description">${escapeHtml(description)}</textarea>
+       <input type="color" data-color="mocs:${i}" value="${escapeHtml(d.colors.mocs[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("mocs", i)}</div>`).join("");
+    lockRelease();
+    // Chaque type de fichier montre ses propres en-têtes de tableaux, dans son onglet.
+    for (const [name, setting] of Object.entries(HEADER_SETTINGS)) document.querySelector(`[data-headers="${name}"]`).innerHTML = `
+    <p class="hint">${escapeHtml(setting.title)} : ${escapeHtml(setting.hint)}</p>
+    <div class="cfg-list">${d.headers[name].map(([text, field], i) => `
+      <div class="cfg-row two${field === "moc" ? " moc-col" : ""}">
+        <input type="text" data-header="${name}:${i}" value="${escapeHtml(text)}" placeholder="Texte de l'en-tête">
+        ${field in fieldsOf(name) ? `<span class="hint">colonne lue : ${escapeHtml(fieldsOf(name)[field])} (obligatoire)</span>` : `<label class="check"><input type="checkbox" data-header-check="${name}:${i}" ${field !== "ignore" ? "checked" : ""}>
+               prise en compte pour valider le tableau</label>
+             <button class="small" data-header-remove="${name}:${i}" title="Retirer cette colonne">✕</button>`}
+      </div>`).join("")}</div>
+    <button class="small" data-header-add="${name}">Ajouter une colonne</button>`;
+    // La plateforme de niveau système : non définie, ou l'une des plateformes auxquelles les exigences importées sont
+    // déléguées.
+    $("#cfg-system-platform").innerHTML = `<option value="">— non définie —</option>` + sortedNames(state.config.system_platforms ?? [])
+        .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+    // Courbes de la page Évolution : l'ensemble des tomes, puis chaque tome ; cochée, la courbe est montrée.
+    $("#cfg-evolution-tomes").innerHTML = [[TOTAL_SERIES, TOTAL_NAME], ...d.tomes.map(([n]) => [n.trim(), n.trim()]).filter(([n]) => n)]
+        .map(([key, name]) => `<label class="check"><input type="checkbox" data-evo-tome="${escapeHtml(key)}" ${d.hiddenTomes.includes(key) ? "" : "checked"}> ${escapeHtml(name)}</label>`).join("");
+    for (const field of document.querySelectorAll("[data-var]")) {
+        const value = d.vars[field.dataset.var];
+        if (field.type === "checkbox") field.checked = !!value; else field.value = value ?? "";
+    }
+}
+
+// Montre l'état de la configuration à côté de ses boutons.
+function setConfigStatus(text, kind = "") {
+    const $cfgStatus = $("#cfg-status");
+    $cfgStatus.textContent = text;
+    $cfgStatus.className = `cfg-status ${kind}`;
+}
+
+$("[data-panel=config]").addEventListener("input", e => {
+    const target = e.target;
+    if (target.dataset.ruleIadt) {
+        state.draft.rules[Number(target.dataset.ruleIadt)][0] = target.value;
+    } else if (target.dataset.ruleMoc) {
+        const [i, moc] = [target.dataset.ruleMoc.slice(0, target.dataset.ruleMoc.indexOf(":")), target.dataset.ruleMoc.slice(target.dataset.ruleMoc.indexOf(":") + 1)];
+        const mocs = state.draft.rules[Number(i)][1];
+        if (target.checked && !mocs.includes(moc)) mocs.push(moc);
+        if (!target.checked) mocs.splice(mocs.indexOf(moc), 1);
+    } else if (target.dataset.platformLabel) {
+        state.draft.platformLabels[Number(target.dataset.platformLabel)] = target.value;
+    } else if (target.dataset.tomeDescription) {
+        state.draft.tomeDescriptions[Number(target.dataset.tomeDescription)] = target.value;
+    } else if (target.dataset.color) {
+        const [kind, i] = target.dataset.color.split(":");
+        state.draft.colors[kind][Number(i)] = target.value;
+    } else if (target.dataset.edit) {
+        const [list, i, k] = target.dataset.edit.split(":");
+        state.draft[list][Number(i)][Number(k)] = target.value;
+    } else if (target.dataset.evoTome) {
+        const hidden = state.draft.hiddenTomes, key = target.dataset.evoTome;
+        if (target.checked) hidden.splice(hidden.indexOf(key), 1); else if (!hidden.includes(key)) hidden.push(key);
+    } else if (target.dataset.var) {
+        state.draft.vars[target.dataset.var] = target.type === "checkbox" ? target.checked : target.value;
+    } else if (target.dataset.header) {
+        const [name, i] = target.dataset.header.split(":");
+        state.draft.headers[name][Number(i)][0] = target.value;
+    } else if (target.dataset.headerCheck) {
+        const [name, i] = target.dataset.headerCheck.split(":");
+        state.draft.headers[name][Number(i)][1] = target.checked ? "check" : "ignore";
+    } else return;
+    setConfigStatus("Modifications non enregistrées.");
+});
+$("[data-panel=config]").addEventListener("click", e => {
+    const {add, remove, headerAdd, headerRemove, ruleRemove} = e.target.dataset;
+    if (e.target.matches("[data-rule-add]")) state.draft.rules.push(["", []]); else if (ruleRemove) state.draft.rules.splice(Number(ruleRemove), 1); else if (headerAdd) state.draft.headers[headerAdd].push(["", "check"]);   // colonne vérifiée pour valider le tableau
+    else if (headerRemove) {
+        const [name, i] = headerRemove.split(":");
+        state.draft.headers[name].splice(Number(i), 1);
+    } else if (add) {
+        state.draft[add].push(add === "platforms" || add === "tomes" ? [""] : ["", ""]);
+        // Une couleur tirée au hasard par le serveur (ni rouge, ni vert, ni gris), loin de celles de la liste.
+        if (add === "tomes") state.draft.tomeDescriptions.push("");
+        if (add === "platforms") state.draft.platformLabels.push("");
+        const draft = state.draft, list = draft.colors[add], at = list.push("") - 1;
+        store.drawColor(list.filter(Boolean)).then(({color}) => {
+            if (state.draft === draft && list[at] === "") {
+                list[at] = color;
+                renderConfig();
+            }
+        }).catch(() => {
+        });
+    } else if (remove) {
+        const [list, i] = remove.split(":");
+        state.draft[list].splice(Number(i), 1);
+        state.draft.colors[list].splice(Number(i), 1);   // la couleur suit sa ligne
+        if (list === "tomes") state.draft.tomeDescriptions.splice(Number(i), 1);   // et la description
+        if (list === "platforms") state.draft.platformLabels.splice(Number(i), 1);   // et le libellé
+        if (list === "platforms") {   // la marque aussi
+            const d = state.draft;
+        }
+    } else return;
+    renderConfig();
+    setConfigStatus("Modifications non enregistrées.");
+});
+$("#cfg-save").addEventListener("click", async () => {
+    try {
+        state.config = await store.saveConfig(fromDraft(state.draft));
+        state.draft = toDraft(state.config);
+        renderConfig();
+        setConfigStatus("Configuration enregistrée.", "ok");
+        $("#slogan").textContent = state.config.slogan;
+        renderReleasePicker();   // la release de la base, dans l'en-tête
+        await refresh();   // les lignes de plan sont revérifiées par le serveur par rapport à la nouvelle configuration
+    } catch (e) {
+        setConfigStatus("Non enregistrée : " + (e.message || e), "ko");
+    }
+});
+$("#cfg-cancel").addEventListener("click", () => {
+    state.draft = toDraft(state.config);
+    renderConfig();
+    setConfigStatus("");
+});
+
+// Un onglet par sujet de configuration, le dernier ouvert étant mémorisé.
+const CONFIG_TAB_KEY = "nexus-v-config-tab";
+
+// Montre un onglet de la page Configuration et le mémorise.
+function showConfigTab(name) {
+    if (!document.querySelector(`[data-config-pane="${name}"]`)) name = "general";
+    for (const tab of document.querySelectorAll("[data-config-tab]")) {
+        tab.classList.toggle("active", tab.dataset.configTab === name);
+        tab.setAttribute("aria-selected", tab.dataset.configTab === name);
+    }
+    for (const pane of document.querySelectorAll("[data-config-pane]")) pane.hidden = pane.dataset.configPane !== name;
+    try {
+        localStorage.setItem(CONFIG_TAB_KEY, name);
+    } catch { /* stockage indisponible */
+    }
+}
+
+// Dossier des fichiers : montré partout où il est cité, changé depuis l'onglet « Stockage ».
+function renderStorage(info) {
+    $("#files-dir").textContent = info.files_dir;
+    $("#database-path").textContent = info.database;
+    $("#config-path").textContent = info.config;
+    $("#base-version").textContent = info.version ?? "—";   // version du schéma de la base
+    const sqlPath = $("#sql-path");   // le chemin de la base, s'il est cité dans la page
+    if (sqlPath) sqlPath.textContent = info.sql ?? "nexus-v.db";
+    $("#storage-path").value = info.files_dir;
+}
+
+// Montre l'état d'un changement de dossier des fichiers.
+function setStorageStatus(text, kind = "") {
+    const $storageStatus = $("#storage-status");
+    $storageStatus.textContent = text;
+    $storageStatus.className = `cfg-status ${kind}`;
+}
+
+$("#storage-browse").addEventListener("click", async () => {
+    setStorageStatus("Choisir le dossier dans la fenêtre Windows qui vient de s'ouvrir…");
+    try {
+        const {path} = await request("api/storage/choose", {method: "POST"}).then(r => r.json());
+        if (path) $("#storage-path").value = path;
+        setStorageStatus(path ? "" : "Aucun dossier choisi.");
+    } catch (e) {
+        setStorageStatus(e.message || String(e), "ko");
+    }
+});
+
+const $storageCopy = $("#storage-copy");
+$("#storage-apply").addEventListener("click", async () => {
+    try {
+        const info = await request("api/storage", jsonOptions("POST", {
+            path: $("#storage-path").value, copy: $storageCopy.checked
+        }))
+            .then(r => r.json());
+        renderStorage(info);
+        // Tout vient maintenant du nouveau dossier : les fichiers, leur liste et la configuration.
+        state.errors = {};
+        state.config = await store.getConfig();
+        state.draft = toDraft(state.config);
+        renderConfig();
+        applyConfigDefaults();
+        await refresh();
+        $storageCopy.checked = false;
+        setStorageStatus("Dossier de stockage changé.", "ok");
+    } catch (e) {
+        setStorageStatus("Non changé : " + (e.message || e), "ko");
+    }
+});
+
+for (const tab of document.querySelectorAll("[data-config-tab]")) {
+    tab.addEventListener("click", () => showConfigTab(tab.dataset.configTab));
+}
+showConfigTab((() => {
+    try {
+        return localStorage.getItem(CONFIG_TAB_KEY);
+    } catch {
+        return null;
+    }
+})());
+
+// ==================================================================================================================
+// 20. NAVIGATION ENTRE LES PAGES : menu de gauche, recherche, exports
+// ==================================================================================================================
+for (const item of document.querySelectorAll(".nav-item")) {
+    item.addEventListener("click", () => {
+        for (const other of document.querySelectorAll(".nav-item")) {
+            other.classList.toggle("active", other === item);
+            if (other === item) other.setAttribute("aria-current", "page"); else other.removeAttribute("aria-current");
+        }
+        document.querySelectorAll("[data-panel]").forEach(p => {
+            p.hidden = p.dataset.panel !== item.dataset.tab;
+        });
+        if (item.dataset.tab === "tables") renderTables();
+        if (item.dataset.tab === "journal") loadJournal();
+        if (item.dataset.tab === "evolution") loadReleves();
+    });
+}
+$("#search").addEventListener("input", () => state.result && showResults());
+$("#lost-filter").addEventListener("change", e => {
+    state.lostStage = e.target.value;
+    if (state.result) showResults();
+});
+$("#export").addEventListener("click", exportReport);
+$("#save-releve").addEventListener("click", saveReleve);
+// Le serveur écrit le classeur des exigences, une feuille par plateforme ; le navigateur l'enregistre.
+$("#req-export").addEventListener("click", () => location.assign("api/requirements/export"));
+const $storeWarning = $("#store-warning");
+$("#backup-sql").addEventListener("click", () => location.assign("api/backup"));
+
+// ==================================================================================================================
+// 21. PAGE ÉVOLUTION : relevés, tuiles, courbes, barres des résultats
+// ==================================================================================================================
+// Évolution : relevés des statistiques de la plateforme de niveau système, enregistrés depuis la page d'accueil et
+// montrés dans le temps
+let releves = [];                 // du plus ancien au plus récent, tels que donnés par le serveur
+// Courbes masquées (nom de tome, ou TOTAL_SERIES), d'après la configuration (evolution_hidden_tomes) : lues à chaque
+// dessin de la page.
+let hiddenSeries = new Set();
+const TOTAL_SERIES = "*", TOTAL_NAME = "Ensemble des tomes";   // « * » : nom de la courbe dans config.json
+// Couleurs des tomes sans couleur dans le référentiel (tome retiré depuis le relevé, par exemple).
+const SERIES_COLORS = ["#2a6fdb", "#e07b00", "#1d9a52", "#c0392b", "#7d3cc8", "#0f9aa8", "#b7860b", "#d63384", "#4b5563", "#6b8e23"];
+const frDate = d => d.split("-").reverse().join("/");
+const pctOf = (n, d) => d ? 100 * n / d : null;
+const pctText = v => `${v.toFixed(1).replace(".", ",")} %`;
+
+// Résultats des tests d'un relevé, de bas en haut du graphique : colonne de releves_tomes, libellé, couleur (celles de
+// l'onglet Couverture des statistiques).
+const RESULT_PARTS = [["passed", "PASSED", "var(--ok)"], ["partial", "PARTIALLY PASSED", "var(--partial)"], ["failed", "FAILED", "var(--not-covered)"], ["not_run", "NOT RUN", "var(--muted)"], ["not_covered", "Non couverte", "var(--state-fiches)"]];
+// Parts dessinées dans les barres : la part non couverte ne l'est pas ; le vide au-dessus de la barre, jusqu'à 100 %,
+// montre les exigences qu'aucune fiche ne cite encore (leur nombre reste dans le survol).
+const BAR_PARTS = RESULT_PARTS.filter(([key]) => key !== "not_covered");
+// Résultats d'un relevé, sommés sur les tomes choisis (null : tous les tomes) : {passed, …, total}, ou null quand le
+// relevé n'a pas de résultats (enregistré avant qu'ils soient relevés) ou aucun de ces tomes.
+function releveResults(r, tomes) {
+    const rows = r.tomes.filter(t => !tomes || tomes.has(t.tome));
+    if (!rows.length || rows.some(t => t.passed == null)) return null;
+    const sums = Object.fromEntries(RESULT_PARTS.map(([key]) => [key, rows.reduce((n, t) => n + t[key], 0)]));
+    sums.total = RESULT_PARTS.reduce((n, [key]) => n + sums[key], 0);
+    return sums.total ? sums : null;
+}
+
+// Barres verticales empilées des résultats des tests : pour chaque relevé, un groupe d'une barre par courbe choisie
+// (l'ensemble des tomes, puis chaque tome coché), en % des exigences à qualifier : PASSED en bas, puis PARTIALLY
+// PASSED, FAILED et NOT RUN (BAR_PARTS) : la barre monte jusqu'à la part couverte par les fiches, le reste jusqu'à
+// 100 % est la part non couverte. Un trait sous chaque barre porte la couleur de son tome dans
+// la légende. groups : [{date, bars: [{name, color, values}]}], values comme releveResults (null : pas de barre) ; le
+// survol d'une barre donne ses chiffres.
+function resultsChart(groups) {
+    const n = Math.max(1, ...groups.map(g => g.bars.length));
+    const W = 1100, H = 280, L = 46, R = 16, T = 12, B = 36;
+    const y = v => T + (1 - v / 100) * (H - T - B);
+    const slot = (W - L - R) / groups.length;               // largeur d'un groupe
+    const bw = Math.max(1.5, Math.min(40, slot * 0.82 / n));  // largeur d'une barre
+    let svg = "";
+    for (let v = 0; v <= 100; v += 25) {
+        svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v} %</text>`;
+    }
+    // Dates sous les groupes, espacées d'au moins 90 px ; la dernière toujours (à la place de la précédente si trop près).
+    const labelled = [];
+    groups.forEach((g, i) => {
+        const cx = L + slot * (i + 0.5),
+            prev = labelled.length ? L + slot * (labelled[labelled.length - 1] + 0.5) : -Infinity;
+        if (cx - prev >= 90) labelled.push(i); else if (i === groups.length - 1) labelled[labelled.length - 1] = i;
+    });
+    for (const i of labelled) {
+        svg += `<text x="${(L + slot * (i + 0.5)).toFixed(1)}" y="${H - 6}" text-anchor="middle">${frDate(groups[i].date)}</text>`;
+    }
+    groups.forEach(({date, bars}, i) => {
+        const cx = L + slot * (i + 0.5), start = cx - bw * bars.length / 2;
+        bars.forEach(({name, color, values: v}, j) => {
+            if (!v) return;
+            const left = start + j * bw;
+            const tip = `${frDate(date)} · ${name} — ${plural(v.total, "exigence")} à qualifier\n` + RESULT_PARTS.map(([key, label]) => `${label} : ${v[key]} (${pctText(100 * v[key] / v.total)})`).join("\n");
+            let low = 0;
+            svg += `<g class="bar"><title>${escapeHtml(tip)}</title>` + BAR_PARTS.map(([key, , c]) => {
+                const high = low + 100 * v[key] / v.total;
+                const rect = `<rect x="${left.toFixed(1)}" y="${y(high).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, y(low) - y(high)).toFixed(1)}" style="fill: ${c}"/>`;
+                low = high;
+                return rect;
+            }).join("") + `<rect class="tome-mark" x="${left.toFixed(1)}" y="${(y(0) + 2).toFixed(1)}" width="${bw.toFixed(1)}" height="4" style="fill: ${color}"/></g>`;
+        });
+    });
+    return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img">${svg}</svg>`;
+}
+
+// Enregistre le relevé du jour (bouton de la page d'accueil) ; le serveur le calcule sur toute la base.
+async function saveReleve() {
+    const $status = $("#releve-status");
+    $status.className = "cfg-status";
+    $status.textContent = "Enregistrement…";
+    try {
+        const {releve, replaced} = await store.saveReleve();
+        $status.className = "cfg-status ok";
+        $status.textContent = `Statistiques de ${releve.platform} enregistrées pour le ${frDate(releve.date)}` + (replaced ? " (relevé du jour remplacé)." : ".");
+    } catch (e) {
+        $status.className = "cfg-status ko";
+        $status.textContent = e.message || String(e);
+    }
+}
+
+async function loadReleves() {
+    const $msg = $("#evolution-msg");
+    try {
+        releves = (await store.getReleves()).releves ?? [];
+        // Couverture par les fiches de la page : les exigences citées par une fiche de la plateforme, celles à qui il
+        // manque un test demandé (PARTIALLY PASSED) comprises, soit les exigences à qualifier moins les non couvertes ;
+        // un relevé sans résultats garde sa couverture stricte (fiches : tous les tests demandés trouvés).
+        for (const r of releves) for (const t of r.tomes) t.covered = t.not_covered == null ? t.fiches : t.expected - t.not_covered;
+        $msg.hidden = true;
+    } catch (e) {
+        releves = [];
+        $msg.textContent = "Relevés indisponibles : " + (e.message || e);
+        $msg.hidden = false;
+    }
+    renderEvolution();
+}
+
+// Totaux d'un relevé, tous tomes : exigences, à qualifier, citées par un STDHL, couvertes par les fiches (strictement,
+// puis test manquant compris : covered, voir loadReleves).
+const releveTotals = r => r.tomes.reduce((t, x) => ({
+    requirements: t.requirements + x.requirements,
+    expected: t.expected + x.expected,
+    stdhl: t.stdhl + x.stdhl,
+    fiches: t.fiches + x.fiches,
+    covered: t.covered + x.covered
+}), {requirements: 0, expected: 0, stdhl: 0, fiches: 0, covered: 0});
+
+// Un pas de graduation lisible (1, 2 ou 5 × 10ⁿ), au moins 1 : les nombres comptés sont entiers.
+function niceStep(raw) {
+    const power = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
+    const f = raw / power;
+    return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * power);
+}
+
+// Courbes dans le temps, en SVG : l'axe horizontal suit les dates (un relevé espacé de trois mois est loin du
+// précédent), l'axe vertical va de 0 à 100 % ou au plus grand nombre. series : [{key, name, color, total, points:
+// [{v, tip} ou null par relevé]}] ; une valeur absente coupe la courbe. Chaque point a son info-bulle.
+function lineChart(dates, series, {percent = false, width = 640} = {}) {
+    const W = width, H = 250, L = 46, R = 16, T = 12, B = 30;
+    const times = dates.map(d => Date.parse(d + "T00:00:00"));
+    const t0 = Math.min(...times), t1 = Math.max(...times);
+    const x = t => t1 === t0 ? (L + W - R) / 2 : L + (t - t0) / (t1 - t0) * (W - L - R);
+    const shown = series.filter(s => !hiddenSeries.has(s.key));
+    const values = shown.flatMap(s => s.points.filter(Boolean).map(p => p.v));
+    let max = 100, step = 25;
+    if (!percent) {
+        step = niceStep(Math.max(...values, 1) / 4);
+        max = Math.max(step, Math.ceil(Math.max(...values, 1) / step) * step);
+    }
+    const y = v => T + (1 - v / max) * (H - T - B);
+    let svg = "";
+    for (let v = 0; v <= max + 1e-9; v += step) {
+        svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>` + `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${percent ? `${v} %` : v}</text>`;
+    }
+    // Dates de l'axe : la première, la dernière, et entre elles celles qui ne chevauchent pas leur voisine.
+    const GAP = 100;   // en unités du dessin : une date centrée ne touche pas la dernière, alignée à droite
+    const labelled = [];
+    dates.forEach((d, i) => {
+        const at = x(times[i]);
+        if (!labelled.length || at - x(times[labelled[labelled.length - 1]]) >= GAP) labelled.push(i); else if (i === dates.length - 1 && labelled.length > 1) labelled[labelled.length - 1] = i;
+    });
+    for (const i of labelled) {
+        const anchor = dates.length === 1 ? "middle" : i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle";
+        svg += `<text x="${x(times[i])}" y="${H - 8}" text-anchor="${anchor}">${frDate(dates[i])}</text>`;
+    }
+    // L'ensemble des tomes en dernier : par-dessus les autres courbes.
+    for (const s of [...shown].sort((a, b) => !!a.total - !!b.total)) {
+        let d = "", pen = "M";
+        s.points.forEach((p, i) => {
+            if (!p) {
+                pen = "M";
+                return;
+            }
+            d += `${pen}${x(times[i]).toFixed(1)},${y(p.v).toFixed(1)} `;
+            pen = "L";
+        });
+        svg += `<path class="serie${s.total ? " total" : ""}" d="${d}" style="stroke: ${escapeHtml(s.color)}"/>`;
+        s.points.forEach((p, i) => {
+            if (p) svg += `<circle cx="${x(times[i])}" cy="${y(p.v)}" r="${s.total ? 5 : 3.5}" style="fill: ${escapeHtml(s.color)}"><title>${escapeHtml(`${s.name} — ${frDate(dates[i])} : ${p.tip}`)}</title></circle>`;
+        });
+    }
+    return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img">${svg}</svg>`;
+}
+
+// Page Évolution : tuiles du dernier relevé (avec l'écart au précédent), courbes de couverture par tome, courbes des
+// fiches d'essai (tests) et des test cases, puis la liste des relevés.
+function renderEvolution() {
+    const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
+    hiddenSeries = new Set(config.evolution_hidden_tomes ?? []);
+    // Le titre nomme la plateforme suivie : celle de niveau système, sinon celle du dernier relevé.
+    const followed = config.system_platform || releves[releves.length - 1]?.platform || "";
+    $("#evolution-title").textContent = `Évolution de la couverture${followed ? ` · plateforme ${followed}` : ""}`;
+    // Réglages de la page, d'après la configuration.
+    $("#evolution-toolbar").hidden = !releves.length;
+    $("#evolution-months").value = String(config.evolution_months ?? 0);
+    for (const box of document.querySelectorAll("[data-evo-show]")) box.checked = config[box.dataset.evoShow] !== false;
+    if (!releves.length) {
+        $body.hidden = true;
+        $hint.textContent = "Aucun relevé : enregistrer les statistiques depuis la page d'accueil (bouton « Enregistrer les statistiques »).";
+        return;
+    }
+    // Période montrée : les relevés des N derniers mois, comptés depuis aujourd'hui (0 : tous).
+    const months = Number(config.evolution_months) || 0;
+    const since = new Date();
+    since.setMonth(since.getMonth() - months);
+    const from = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
+    const releves_ = months ? releves.filter(r => r.date >= from) : releves;
+    if (!releves_.length) {
+        $body.hidden = true;
+        $hint.textContent = `Aucun relevé sur la période choisie : le dernier date du ${frDate(releves[releves.length - 1].date)}.`;
+        return;
+    }
+    return renderEvolutionOf(releves_, releves.length);
+}
+
+// La page Évolution pour les relevés de la période choisie (`total` : tous les relevés de la base).
+function renderEvolutionOf(releves, total) {
+    const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
+    $body.hidden = false;
+    const last = releves[releves.length - 1], previous = releves[releves.length - 2];
+    const platforms = [...new Set(releves.map(r => r.platform))];
+    $hint.textContent = `${plural(releves.length, "relevé")}${releves.length < total ? ` sur ${total}` : ""} de la plateforme ${platforms.join(", ")}, du ${frDate(releves[0].date)} au ${frDate(last.date)}. `;
+    const dates = releves.map(r => r.date);
+    const withStdhl = releves.some(r => r.stdhl);
+
+    // Tuiles : le dernier relevé, et l'écart au précédent.
+    const now = releveTotals(last), before = previous && releveTotals(previous);
+    const delta = (a, b, points) => {
+        if (b == null || a == null) return "";
+        const diff = a - b;
+        const text = points ? `${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1).replace(".", ",")} pt` : `${diff >= 0 ? "+" : "−"}${Math.abs(diff)}`;
+        return `<span class="delta ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${text} depuis le ${frDate(previous.date)}</span>`;
+    };
+    const tile = (label, value, extra = "") => `<div class="tile"><div class="lbl">${label}</div><div class="val">${value}</div>${extra}</div>`;
+    const tiles = [tile(`Exigences de ${escapeHtml(last.platform)}`, now.requirements, `<span class="delta">dont ${now.expected} à qualifier</span>${delta(now.requirements, before?.requirements)}`), withStdhl && tile("Couverture STDHL", pctOf(now.stdhl, now.expected) == null ? "—" : pctText(pctOf(now.stdhl, now.expected)), delta(pctOf(now.stdhl, now.expected), before && pctOf(before.stdhl, before.expected), true)), tile("Couverture fiches", pctOf(now.covered, now.expected) == null ? "—" : pctText(pctOf(now.covered, now.expected)), delta(pctOf(now.covered, now.expected), before && pctOf(before.covered, before.expected), true)), (() => {   // part des exigences à qualifier dont tous les tests sont passés (relevés avec résultats)
+        const now_ = releveResults(last, null), before_ = previous && releveResults(previous, null);
+        if (!now_) return null;
+        return tile("Tests PASSED", pctText(100 * now_.passed / now_.total), `<span class="delta">${now_.passed} exigences sur ${now_.total}</span>` + delta(100 * now_.passed / now_.total, before_ ? 100 * before_.passed / before_.total : null, true));
+    })(), tile("Fiches d'essai (tests)", last.tests, delta(last.tests, previous?.tests)), tile("Test cases", last.test_cases, delta(last.test_cases, previous?.test_cases)),].filter(Boolean);
+    $("#evolution-tiles").style.gridTemplateColumns = `repeat(${tiles.length}, 1fr)`;
+    $("#evolution-tiles").innerHTML = tiles.join("");
+
+    // Courbes par tome : les tomes du dernier relevé d'abord, dans son ordre, puis ceux des relevés plus anciens.
+    const tomes = [...new Set([...last.tomes, ...releves.flatMap(r => r.tomes)].map(t => t.tome))];
+    const known = Object.fromEntries((state.reqDb?.distribution ?? []).map(d => [d.tome, d.color]));
+    const colorOf = (tome, i) => known[tome] || SERIES_COLORS[i % SERIES_COLORS.length];
+    const tomeSeries = kind => [{
+        key: TOTAL_SERIES, name: TOTAL_NAME, color: "var(--text)", total: true, points: releves.map(r => {
+            const t = releveTotals(r), v = pctOf(t[kind], t.expected);
+            return v == null || (kind === "stdhl" && !r.stdhl) ? null : {
+                v, tip: `${pctText(v)} (${t[kind]} / ${plural(t.expected, "exigence")} à qualifier)`
+            };
+        })
+    }, ...tomes.map((tome, i) => ({
+        key: tome, name: `Tome ${tome}`, color: colorOf(tome, i), points: releves.map(r => {
+            const t = r.tomes.find(x => x.tome === tome), v = t && pctOf(t[kind], t.expected);
+            return v == null || (kind === "stdhl" && !r.stdhl) ? null : {
+                v, tip: `${pctText(v)} (${t[kind]} / ${plural(t.expected, "exigence")} à qualifier)`
+            };
+        })
+    })),];
+    $("#evolution-keys").innerHTML = [{
+        key: TOTAL_SERIES,
+        name: TOTAL_NAME,
+        color: "var(--text)"
+    }, ...tomes.map((tome, i) => ({key: tome, name: tome, color: colorOf(tome, i)}))]
+        .map(s => `<span data-series="${escapeHtml(s.key)}" class="${hiddenSeries.has(s.key) ? "off" : ""}" title="Montrer ou masquer cette courbe"><i style="background: ${escapeHtml(s.color)}"></i>${escapeHtml(s.name)}</span>`).join("");
+    // Graphiques montrés (configuration) ; la couverture STDHL seulement si le STDHL a été retenu un jour. Deux
+    // colonnes par rangée : un graphique seul garde la même taille ; une rangée vide est masquée.
+    const shown = {
+        evolution_show_results: config.evolution_show_results !== false,
+        evolution_show_stdhl: withStdhl && config.evolution_show_stdhl !== false,
+        evolution_show_fiches: config.evolution_show_fiches !== false,
+        evolution_show_tests: config.evolution_show_tests !== false,
+        evolution_show_test_cases: config.evolution_show_test_cases !== false
+    };
+    for (const box of document.querySelectorAll("[data-evo-box]")) box.hidden = !shown[box.dataset.evoBox];
+    for (const grid of document.querySelectorAll("#evolution-body .evo-grid")) {
+        const n = [...grid.children].filter(c => !c.hidden).length;
+        grid.hidden = !n;
+        grid.style.gridTemplateColumns = "repeat(2, minmax(0, 1fr))";   // .wide : sur les deux colonnes
+    }
+    $("#evolution-keys").hidden = !shown.evolution_show_stdhl && !shown.evolution_show_fiches && !shown.evolution_show_results;
+    if (shown.evolution_show_stdhl) $("#evolution-stdhl").innerHTML = lineChart(dates, tomeSeries("stdhl"), {percent: true});
+    if (shown.evolution_show_fiches) $("#evolution-fiches").innerHTML = lineChart(dates, tomeSeries("covered"), {percent: true});
+
+    // Fiches d'essai (une fiche est un test) et test cases : une courbe chacun, à sa propre échelle. Le nombre de
+    // fichiers XML (champ fiches du relevé) n'est pas montré.
+    const count = (field, name) => lineChart(dates, [{
+        key: `count:${field}`,
+        name,
+        color: "var(--brand-dark)",
+        points: releves.map(r => ({v: r[field], tip: String(r[field])}))
+    }]);
+    if (shown.evolution_show_tests) $("#evolution-count-tests").innerHTML = count("tests", "Fiches d'essai (tests)");
+    if (shown.evolution_show_test_cases) $("#evolution-count-cases").innerHTML = count("test_cases", "Test cases");
+
+    // Résultats des tests des relevés de la période : pour chacun, une barre par courbe montrée dans la légende des
+    // courbes par tome (l'ensemble des tomes, puis chaque tome coché), dans l'ordre de la légende.
+    if (shown.evolution_show_results) {
+        const picked = [{key: TOTAL_SERIES, name: TOTAL_NAME, color: "var(--text)"}, ...tomes.map((tome, i) => ({
+            key: tome, name: `tome ${tome}`, color: colorOf(tome, i)
+        }))].filter(c => !hiddenSeries.has(c.key));
+        const groups = releves.map(r => ({
+            date: r.date, bars: picked.map(c => ({
+                name: c.name, color: c.color, values: releveResults(r, c.key === TOTAL_SERIES ? null : new Set([c.key]))
+            }))
+        }));
+        $("#evolution-results-scope").textContent = picked.length ? `· ${picked.length === 1 ? picked[0].name : plural(picked.length, "barre") + " par relevé"}` : "";
+        $("#evolution-results").innerHTML = groups.some(g => g.bars.some(b => b.values)) ? resultsChart(groups) : `<p class="hint">${picked.length ? "Aucun relevé de la période n'a les résultats des tests : enregistrer un nouveau relevé." : "Aucune courbe n'est montrée : en cocher une dans la légende."}</p>`;
+        $("#evolution-result-keys").innerHTML = BAR_PARTS.map(([, label, color]) => `<span><i style="background: ${color}"></i>${escapeHtml(label)}</span>`).join("");
+    }
+
+    // Les relevés, le plus récent d'abord.
+    const cell = v => `<td class="num">${v}</td>`;
+    $("#evolution-table").innerHTML = `<thead><tr><th>Date</th><th>Heure</th><th>Release</th><th>Plateforme</th>
+      <th class="num">Exigences</th><th class="num">À qualifier</th>${withStdhl ? `<th class="num">Couverture STDHL</th>` : ""}
+      <th class="num">Couverture fiches</th><th class="num">PASSED</th><th class="num">Fiches d'essai (tests)</th><th class="num">Test cases</th><th></th></tr></thead>
+    <tbody>${[...releves].reverse().map(r => {
+        const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), f = pctOf(t.covered, t.expected);
+        return `<tr><td>${frDate(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.release)}</td><td>${escapeHtml(r.platform)}</td>
+        ${cell(t.requirements)}${cell(t.expected)}${withStdhl ? cell(r.stdhl && s != null ? pctText(s) : "—") : ""}
+        ${cell(f == null ? "—" : pctText(f))}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${cell(r.tests)}${cell(r.test_cases)}
+        <td><button class="small danger" data-releve-delete="${r.id}" data-date="${escapeHtml(r.date)}">Supprimer</button></td></tr>`;
+    }).join("")}</tbody>`;
+}
+
+// Choix d'affichage de la page Évolution : enregistrés aussitôt dans config.json (partie « evolution »), puis repris
+// dans le brouillon de la page Configuration pour qu'un enregistrement de celle-ci ne les écrase pas.
+// Les choix sont appliqués aussitôt (un second clic rapide part du premier), puis enregistrés l'un après l'autre ;
+// seule la réponse du dernier enregistrement remplace la configuration.
+let evolutionSaves = Promise.resolve(), evolutionSeq = 0;
+
+function saveEvolution(values) {
+    state.config = {...state.config, ...values};
+    if (state.draft) {
+        for (const name of Object.keys(values)) {
+            if (name === "evolution_hidden_tomes") state.draft.hiddenTomes = [...values[name]]; else state.draft.vars[name] = values[name];
+        }
+        renderConfig();   // l'onglet Évolution de la Configuration montre aussitôt le nouveau choix
+    }
+    renderEvolution();
+    const seq = ++evolutionSeq, $status = $("#evolution-status");
+    evolutionSaves = evolutionSaves.then(async () => {
+        try {
+            const saved = await store.saveConfig(values);
+            if (seq !== evolutionSeq) return;
+            state.config = saved;
+            $status.textContent = "";
+        } catch (e) {
+            $status.className = "cfg-status ko";
+            $status.textContent = "Choix non enregistré : " + (e.message || e);
+        }
+    });
+    return evolutionSaves;
+}
+
+// Légende des courbes : un clic montre ou masque la courbe d'un tome, dans les deux graphiques de couverture.
+$("#evolution-keys").addEventListener("click", e => {
+    const key = e.target.closest("[data-series]")?.dataset.series;
+    if (key == null) return;
+    const hidden = new Set(state.config?.evolution_hidden_tomes ?? []);
+    if (hidden.has(key)) hidden.delete(key); else hidden.add(key);
+    saveEvolution({evolution_hidden_tomes: [...hidden]});
+});
+$("#evolution-months").addEventListener("change", e => saveEvolution({evolution_months: Number(e.target.value)}));
+$("#evolution-toolbar").addEventListener("change", e => {
+    const name = e.target.dataset.evoShow;
+    if (name) saveEvolution({[name]: e.target.checked});
+});
+$("#evolution-table").addEventListener("click", async e => {
+    const button = e.target.closest("[data-releve-delete]");
+    if (!button) return;
+    if (!confirm(`Supprimer le relevé du ${frDate(button.dataset.date)} ? Il ne pourra pas être retrouvé.`)) return;
+    try {
+        await store.removeReleve(button.dataset.releveDelete);
+    } catch (err) {
+        $("#evolution-msg").textContent = "Suppression refusée : " + (err.message || err);
+        $("#evolution-msg").hidden = false;
+    }
+    await loadReleves();
+});
+
+// Journal des actions : lu sur le serveur à l'ouverture de la page (et par Actualiser), puis filtré ici.
+let journalEntries = [];
+
+// ==================================================================================================================
+// 22. PAGE JOURNAL : entrées filtrées
+// ==================================================================================================================
+async function loadJournal() {
+    try {
+        const data = await store.getJournal();
+        journalEntries = data.entries;
+        $("#journal-path").textContent = data.path;
+        const categories = [...new Set(journalEntries.map(x => x.category))].sort(byName);
+        const chosen = $("#journal-category").value;
+        $("#journal-category").innerHTML = `<option value="">Toutes les catégories</option>` + categories.map(c => `<option ${c === chosen ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+        renderJournal(data.truncated);
+    } catch (e) {
+        $("#journal-table").innerHTML = `<tbody><tr><td class="cfg-status ko">Journal indisponible : ${escapeHtml(e.message || String(e))}</td></tr></tbody>`;
+    }
+}
+
+function renderJournal(truncated = false) {
+    const words = fold($("#journal-search").value).split(" ").filter(Boolean);
+    const category = $("#journal-category").value, level = $("#journal-level").value;
+    const shown = journalEntries.filter(x => (!category || x.category === category) && (!level || x.level === level) && words.every(w => fold(`${x.date} ${x.category} ${x.message}`).includes(w)));
+    $("#journal-count").textContent = `${plural(shown.length, "entrée")}${shown.length < journalEntries.length ? ` sur ${journalEntries.length}` : ""}${truncated ? " (les plus récentes)" : ""}`;
+    $("#journal-table").innerHTML = shown.length ? `<thead><tr><th>Date</th><th>Niveau</th><th>Catégorie</th><th>Action</th></tr></thead><tbody>${shown.map(x => `<tr><td class="when">${escapeHtml(x.date)}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
+         <td class="cat">${escapeHtml(x.category)}</td><td class="jmsg">${escapeHtml(x.message)}</td></tr>`).join("")}</tbody>` : `<tbody><tr><td class="hint">${journalEntries.length ? "Aucune entrée ne correspond au filtre." : "Le journal est vide."}</td></tr></tbody>`;
+}
+
+$("#journal-search").addEventListener("input", () => renderJournal());
+$("#journal-category").addEventListener("change", () => renderJournal());
+$("#journal-level").addEventListener("change", () => renderJournal());
+$("#journal-refresh").addEventListener("click", loadJournal);
+
+// ==================================================================================================================
+// 23. TRAÇABILITÉ D'UNE EXIGENCE : fenêtre et traits entre les colonnes
+// ==================================================================================================================
+// Traçabilité d'une exigence (calculée par le serveur) : trois colonnes de boîtes, puis les traits entre elles,
+// d'après leur position une fois dessinées.
+async function openTrace(reqId) {
+    let t;
+    try {
+        t = await store.getTrace(reqId);
+    } catch (e) {
+        // L'erreur dans la fenêtre elle-même : la zone de messages est sur la page Vérification, invisible d'ici.
+        $("#trace-title").textContent = `Traçabilité de ${reqId}`;
+        $("#trace-body").innerHTML = `<p class="cfg-status ko">Traçabilité indisponible : ${escapeHtml(e.message || String(e))}
+      — si le serveur vient d'être mis à jour, le redémarrer, puis recharger la page (Ctrl+F5).</p>`;
+        traceLinks = [];
+        $("#trace-dialog").showModal();
+        return;
+    }
+    const r = t.requirement;
+    const result = v => v ? `<span class="tag ${v.toLowerCase().replace("_", "-")}">${v.replace("_", " ")}</span>` : "";
+    const status = s => `<div>${escapeHtml(s.stage)} : <span class="tag ${{
+        ok: "passed", ko: "failed", test: "failed", err: "failed", stale: "failed"
+    }[s.status] ?? "not-run"}">${escapeHtml(s.label)}</span></div>`;
+    // Qualifiée ou hors scope (fait technique compris) : plus attendue dans les STDHL ni les fiches. Sa boîte est orange,
+    // et un test demandé absent des fiches est orange (non attendu) au lieu de rouge.
+    const ended = ["qualified", "out_of_scope"].includes(r.validation);
+    const reqBox = `<div class="tr-node req ${ended ? "ended" : ""}" data-node="req"><div class="mono">${escapeHtml(r.id)}</div>
+      <div>${escapeHtml(r.title ?? "")}</div>
+      <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}${state.config.use_moc === false ? "" : `, ${escapeHtml(r.moc || "MOC —")}`},
+        délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb?.validation_states?.[r.validation] ?? r.validation ?? "")}</div>
+      <div style="margin-top: 4px">${t.statuses.filter(s => s.stage !== "Plan d'acceptation").map(status).join("")}</div></div>`;
+    const stdhlBox = s => `<div class="tr-node ${s.found ? "" : ended ? "ended" : "missing"}" data-node="${s.key}">
+      <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>
+      ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}${ended ? " — non attendu, exigence " + (r.validation === "qualified" ? "qualifiée" : "hors scope") : ""}</div>`}</div>`;
+    const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"} ${String(c.result ?? "").toUpperCase() === "FAILED" ? "failed" : ""}" data-node="${c.key}"
+      title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
+      <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
+      ${c.test_case ? `<div>${escapeHtml(c.test_case)} ${result(c.result)}</div>` : ""}
+      <div class="hint">${escapeHtml(c.platform || "plateforme inconnue")} — ${escapeHtml(c.file)}</div></div>`;
+    // Le plan d'acceptation qui la cite (traçabilité gardée à son chargement) et ses lignes dans le document.
+    const planBox = p => `<div class="tr-node ${p.stale ? "missing" : ""}" data-node="${p.key}"
+      title="${p.stale ? "les exigences du tome ont changé depuis son chargement : plan à recharger" : ""}">
+      <div class="mono">${escapeHtml(p.document)}</div><div class="hint">${escapeHtml(p.places)}</div>
+      ${p.stale ? `<div class="hint">plan à recharger</div>` : ""}</div>`;
+    // Un fait technique tient lieu de test : une exigence à qualifier qui en a un est hors scope (qualifiée, elle le
+    // reste). Ses boîtes vont dans la colonne des tests, reliées à l'exigence à laquelle il est associé.
+    const ftBox = (f, k) => `<div class="tr-node ft" data-node="ft${k}" title="${escapeHtml(f.title)}">
+      <div class="mono">${escapeHtml(f.number)} <span class="tag ft-tag">FT</span></div>
+      <div>${escapeHtml(f.title)}</div></div>`;
+    const links = [...t.links, ...t.faits.map((f, k) => ["req", `ft${k}`])];
+    const column = (title, boxes, empty) => `<div class="tr-col"><h3>${title}</h3>${boxes || `<div class="tr-empty">${empty}</div>`}</div>`;
+    const columns = [column("Exigence", reqBox)];
+    if (t.use_plan) columns.push(column("Plan d'acceptation", (t.plans ?? []).map(planBox).join(""), "aucun plan ne la cite"));
+    if (t.use_stdhl) columns.push(column("STDHL", t.stdhl.map(stdhlBox).join(""), "aucun STDHL ne la cite"));
+    columns.push(column(t.faits.length ? "Test cases (fiches) et faits techniques" : "Test cases (fiches)", t.cases.map(caseBox).join("") + t.faits.map(ftBox).join(""), "aucune fiche ne la cite"));
+    $("#trace-title").textContent = `Traçabilité de ${r.id}`;
+    $("#trace-body").innerHTML = `<div class="tr-grid" style="grid-template-columns: repeat(${columns.length}, minmax(220px, 1fr))">
+      <svg class="tr-links" aria-hidden="true"></svg>${columns.join("")}</div>`;
+    $("#trace-dialog").showModal();
+    drawTraceLinks(links);
+}
+
+// Un trait par lien, du bord droit d'une boîte au bord gauche de l'autre.
+let traceLinks = [];
+
+function drawTraceLinks(links) {
+    traceLinks = links;
+    const grid = $("#trace-body .tr-grid");
+    if (!grid) return;
+    const origin = grid.getBoundingClientRect();
+    const box = key => grid.querySelector(`[data-node="${key}"]`)?.getBoundingClientRect();
+    grid.querySelector(".tr-links").innerHTML = links.map(([from, to]) => {
+        const a = box(from), b = box(to);
+        if (!a || !b) return "";
+        const x1 = a.right - origin.left, y1 = a.top + a.height / 2 - origin.top;
+        const x2 = b.left - origin.left, y2 = b.top + b.height / 2 - origin.top;
+        const bend = Math.max(30, (x2 - x1) / 2);
+        return `<path d="M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}"/>`;
+    }).join("");
+}
+
+$("#trace-close").addEventListener("click", () => $("#trace-dialog").close());
+// Partout où un numéro d'exigence est un bouton data-req-trace (traceLink), un clic ouvre sa traçabilité, au-dessus
+// d'une éventuelle fenêtre déjà ouverte. Le numéro est la valeur de l'attribut, sinon celui de la ligne (data-req).
+document.addEventListener("click", e => {
+    const button = e.target.closest("[data-req-trace]");
+    if (!button) return;
+    const id = button.dataset.reqTrace || button.closest("tr[data-req]")?.dataset.req;
+    if (!id) return;
+    // Une erreur imprévue s'affiche dans la fenêtre, plutôt que rien.
+    openTrace(id).catch(err => {
+        $("#trace-body").innerHTML = `<p class="cfg-status ko">Schéma impossible à dessiner : ${escapeHtml(err.message || String(err))}</p>`;
+        if (!$("#trace-dialog").open) $("#trace-dialog").showModal();
+    });
+});
+// La fenêtre change de taille : les boîtes bougent, les traits sont redessinés.
+window.addEventListener("resize", () => {
+    if ($("#trace-dialog").open) drawTraceLinks(traceLinks);
+});
+
+// ==================================================================================================================
+// 24. SCHÉMA DES TABLES : boîtes et liens
+// ==================================================================================================================
+// Schéma des tables : les tables dans les colonnes et l'ordre donnés par le serveur, un trait de chaque colonne qui
+// cite une table vers la clé de celle-ci.
+function drawSchema(schema) {
+    const W = 250, GAP_X = 110, GAP_Y = 22, HEAD = 26, ROW = 18, PAD = 16;
+    const boxes = {}, tops = {};
+    for (const t of schema.tables) {
+        const y = tops[t.level] ?? PAD;
+        const h = HEAD + t.columns.length * ROW + 6;
+        boxes[t.name] = {...t, x: PAD + t.level * (W + GAP_X), y, h};
+        tops[t.level] = y + h + GAP_Y;
+    }
+    const width = PAD * 2 + (Math.max(0, ...schema.tables.map(t => t.level)) + 1) * (W + GAP_X) - GAP_X;
+    const height = Math.max(PAD, ...Object.values(tops)) + PAD - GAP_Y;
+    const rowY = (b, k) => b.y + HEAD + k * ROW + ROW / 2 + 1;
+    const links = [];
+    for (const b of Object.values(boxes)) {
+        b.columns.forEach((c, k) => {
+            const target = c.ref && boxes[c.ref.table];
+            if (!target) return;
+            const tk = Math.max(0, target.columns.findIndex(x => x.name === c.ref.column));
+            // De la colonne (bord gauche de sa table) à la colonne citée (bord droit de la table citée, à gauche) ; une table
+            // du même niveau ou plus à droite est rejointe par la droite.
+            const x1 = b.x, y1 = rowY(b, k);
+            const right = target.x + W <= b.x;
+            const x2 = right ? target.x + W : target.x + W, y2 = rowY(target, tk);
+            const bend = right ? Math.max(40, (x1 - x2) / 2) : 60;
+            const d = right ? `M${x1},${y1} C${x1 - bend},${y1} ${x2 + bend},${y2} ${x2},${y2}` : `M${b.x + W},${y1} C${b.x + W + bend},${y1} ${x2 + bend},${y2} ${x2},${y2}`;
+            links.push(`<path class="sch-link ${c.ref.cascade ? "cascade" : "plain"}" data-from="${escapeHtml(b.name)}"
+        data-to="${escapeHtml(target.name)}" d="${d}"><title>${escapeHtml(`${b.name}.${c.name} → ${target.name}.${c.ref.column}${c.ref.cascade ? " (cascade)" : ""}`)}</title></path>
+        <circle class="sch-link" data-from="${escapeHtml(b.name)}" data-to="${escapeHtml(target.name)}" cx="${x2}" cy="${y2}" r="3"/>`);
+        });
+    }
+    const box = b => `<g class="sch-table" data-table="${escapeHtml(b.name)}">
+      <rect class="sch-box" x="${b.x}" y="${b.y}" width="${W}" height="${b.h}" rx="6"/>
+      <rect class="sch-head" x="${b.x}" y="${b.y}" width="${W}" height="${HEAD}" rx="6"/>
+      <text class="sch-title" data-schema-open="${escapeHtml(b.name)}" x="${b.x + 10}" y="${b.y + 17}">${escapeHtml(b.name)}</text>
+      ${b.columns.map((c, k) => `<text x="${b.x + 10}" y="${rowY(b, k) + 4}"><tspan class="${c.key ? "sch-key" : "sch-col"}">${escapeHtml(c.name)}</tspan>
+        <tspan class="sch-type" dx="6">${escapeHtml(c.type.toLowerCase())}${c.required && !c.key ? " *" : ""}</tspan>${c.ref ? `<tspan class="sch-note" dx="6">→ ${escapeHtml(c.ref.table)}</tspan>` : ""}</text>`).join("")}
+    </g>`;
+    return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Schéma des tables de la base">
+    ${links.join("")}${Object.values(boxes).map(box).join("")}</svg>`;
+}
+
+$("#schema-open").addEventListener("click", async () => {
+    try {
+        $("#schema-body").innerHTML = drawSchema(await store.getSchema());
+        $("#schema-dialog").showModal();
+    } catch (e) {
+        $("#db-status").textContent = "Schéma indisponible : " + (e.message || e);
+    }
+});
+$("#schema-close").addEventListener("click", () => $("#schema-dialog").close());
+// Survol d'une table : ses liens (dans les deux sens) et les tables qu'ils relient.
+$("#schema-body").addEventListener("mouseover", e => {
+    const svg = $("#schema-body svg");
+    const name = e.target.closest(".sch-table")?.dataset.table;
+    if (!svg) return;
+    svg.classList.toggle("focus", !!name);
+    svg.querySelectorAll(".on").forEach(x => x.classList.remove("on"));
+    if (!name) return;
+    const linked = new Set([name]);
+    svg.querySelectorAll(".sch-link").forEach(l => {
+        if (l.dataset.from === name || l.dataset.to === name) {
+            l.classList.add("on");
+            linked.add(l.dataset.from);
+            linked.add(l.dataset.to);
+        }
+    });
+    svg.querySelectorAll(".sch-table").forEach(g => g.classList.toggle("on", linked.has(g.dataset.table)));
+});
+$("#schema-body").addEventListener("mouseleave", () => $("#schema-body svg")?.classList.remove("focus"));
+// Clic sur le nom d'une table : son contenu, dans la page.
+$("#schema-body").addEventListener("click", e => {
+    const name = e.target.closest("[data-schema-open]")?.dataset.schemaOpen;
+    if (!name) return;
+    $("#schema-dialog").close();
+    dbTab = name;
+    dbEdit = dbConfirm = null;
+    renderTables();
+});
+
+// ==================================================================================================================
+// 25. DÉMARRAGE : hauteur du bandeau, premier chargement
+// ==================================================================================================================
+// Hauteur du bandeau NEXUS-V (--brand-h) : le haut des pages à onglets (.page-head) se fixe juste en dessous. Mesurée
+// au démarrage et à chaque changement de taille (fenêtre plus étroite : le slogan passe à la ligne).
+const brandHeight = () => document.documentElement.style.setProperty("--brand-h", `${$(".brand").offsetHeight}px`);
+new ResizeObserver(brandHeight).observe($(".brand"));
+brandHeight();
+
+// La page a besoin du serveur : sans lui, elle ne fait que le dire.
+(async () => {
+    try {
+        state.config = await serverStore.getConfig();
+        // Montre où le serveur range réellement les fichiers.
+        const info = await request("api/info").then(r => r.json());
+        renderStorage(info);
+        if (info.requirements) $("#requirements-path").textContent = info.requirements;
+    } catch {
+        // Rien n'est utilisable sans le serveur : seul le message reste.
+        $storeWarning.hidden = false;
+        document.querySelector("main").replaceChildren(document.querySelector(".brand"), $storeWarning);
+        document.querySelector(".nav-item").parentElement.style.display = "none";
+        document.body.style.paddingLeft = "0";
+        document.querySelector(".release-picker").style.display = "none";
+        return;
+    }
+    state.draft = toDraft(state.config);
+    renderConfig();
+    applyConfigDefaults();
+    await refresh();
+})();

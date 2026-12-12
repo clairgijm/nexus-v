@@ -1,0 +1,2947 @@
+/* Feuille de style de la page NEXUS-V (Verification_coherence.html), rangée par fonctionnalité.
+   Une règle de même précision écrite plus bas l'emporte : à l'intérieur d'une section, l'ordre compte.
+
+   Sommaire
+    1. Thèmes et couleurs : variables du thème clair, puis du thème sombre (réglage du système ou choix forcé)
+    2. Base de la page : boîte, police, cadres des pages, titres
+    3. Bandeau NEXUS-V et choix de la release : logo, nom, slogan, release à droite
+    4. Barre latérale : icônes des pages et leurs compteurs
+    5. Onglets et haut des pages à onglets : onglets, haut de page fixe sous le bandeau
+    6. Messages : bandeaux, messages d'erreur, listes vides
+    7. Champs de saisie et interrupteurs : libellés, champs, cases à cocher en interrupteurs, aides
+    8. Boutons : action, annulation, suppression, boutons-icônes
+    9. Tableaux, étiquettes et barres d'outils : tableaux défilants, étiquettes de statut et de résultat
+   10. Accueil : chaîne des fichiers : boîtes de chargement, loupes de vérification, flèches
+   11. Accueil : avancement des tomes : pastilles et chevrons des étapes, légende, boutons sous les tomes
+   12. Accueil : statistiques : verdict, tuiles, camemberts et liste des exigences d'une part
+   13. Page Statistiques : barres alignées par tome et par plateforme, choix de la plateforme
+   14. Page Évolution : barre d'outils, tuiles, courbes, barres des résultats, tableau des relevés
+   15. Page Exigences par tome : lignes selon la validation, filtres, export
+   16. Plans d'acceptation : filtres et tableau d'un plan
+   17. Pages STDHL et Fiches d'essai : recherche, liste des tests, test choisi
+   18. Faits techniques : numéros des faits et leur choix
+   19. Tables de la base et schéma : édition des lignes, schéma des tables
+   20. Journal : une ligne par entrée, niveaux
+   21. Configuration : processus retenu, release et plateforme, camemberts de l'accueil, listes, règles, MOC
+   22. Fenêtres : releases, chargement, différences, conflits, rejet
+   23. Traçabilité d'une exigence : fenêtre, colonnes reliées, aide, icône loupe
+*/
+
+/* ================================================================================================================
+   1. THÈMES ET COULEURS
+   ================================================================================================================ */
+:root {
+    /* Les deux bleus du logo, utilisés pour le nom, le slogan et les icônes de la barre latérale. */
+    --brand-light: #10aed6;
+    --brand-dark: #0569a3;
+    /* État d'avancement d'un tome (pastilles sous les boîtes de l'accueil). */
+    --state-none: #8a93a3;
+    --state-requirements: #2563eb;
+    --state-plan: #7c3aed;
+    --state-stdhl: #c99a06;
+    --state-fiches: #ea7a17;
+    --state-done: #1d9a52;
+    --state-gray: #c3c8d1;
+    --state-reject: #e0251b;
+    /* Chevrons des étapes de traçabilité : les mêmes quatre couleurs pour toutes les étapes. */
+    --chev-todo: #c3c8d1;
+    --chev-doing: #e0a800;
+    --chev-done: #1d9a52;
+    --check-bg: #e3edfb; /* fond des loupes de vérification avant import */
+    /* Lignes de la page Exigences selon leur validation : hors scope en orange, déjà qualifiée en vert. */
+    --row-scope-bg: #fdebd6;
+    --row-qualified-bg: #ddf3e4;
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --surface-2: #eef0f4;
+    --border: #d8dce3;
+    --text: #1c2330;
+    --muted: #5e6878;
+    --accent: #1f5fbf;
+    --accent-text: #ffffff;
+    /* Fond bleu clair des étapes du processus (Configuration) : le bleu du titre NEXUS, éclairci. */
+    --step-bg: color-mix(in srgb, var(--brand-light) 24%, #ffffff);
+    --ok: #1d7a46;
+    --ok-bg: #e2f4ea;
+    --ko: #b42318;
+    --ko-bg: #fde8e6;
+    --not-covered: #e8211a;
+    --warn: #8a5a00;
+    --warn-bg: #fdf1d6;
+    --partial: #9fd36b;
+    --partial-bg: #edf8e1;
+    --partial-text: #3e7a17;
+    /* Catégories des camemberts, sans rouge, vert ni gris (réservés) ; orange et rose en dernier (proches des rouges) ;
+       réutilisées à tour de rôle au-delà de 16. Une plateforme a sa propre couleur (list_plateformes.color). */
+    --series-1: #2a78d6;
+    --series-2: #6250d6;
+    --series-3: #eda100;
+    --series-4: #0e8fa3;
+    --series-5: #9c5a2c;
+    --series-6: #b5179e;
+    --series-7: #4c5fd5;
+    --series-8: #d4a017;
+    --series-9: #1f3a93;
+    --series-10: #8e44ad;
+    --series-11: #00a3d9;
+    --series-12: #c06c00;
+    --series-13: #7b5ea7;
+    --series-14: #5d4037;
+    --series-15: #eb6834;
+    --series-16: #e87ba4;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #12151b;
+        --surface: #1b2029;
+        --surface-2: #242a35;
+        --border: #343c4a;
+        --text: #e6e9ef;
+        --muted: #9aa3b2;
+        --accent: #6ea4f5;
+        --accent-text: #0d1320;
+        --step-bg: color-mix(in srgb, var(--brand-light) 30%, #0d1320);
+        --ok: #5fd08f;
+        --ok-bg: #173826;
+        --ko: #ff8a7f;
+        --ko-bg: #4a1d1a;
+        --not-covered: #ff3b30;
+        --row-scope-bg: #45301a;
+        --row-qualified-bg: #183a26;
+        --check-bg: #182a44;
+        --warn: #f0c060;
+        --warn-bg: #3d3014;
+        --partial: #8cc95a;
+        --partial-bg: #26381a;
+        --partial-text: #a9e07a;
+        --series-1: #3987e5;
+        --series-2: #8c7ff0;
+        --series-3: #f2b630;
+        --series-4: #22aec4;
+        --series-5: #c27a47;
+        --series-6: #d64cbf;
+        --series-7: #7384ea;
+        --series-8: #e8b83a;
+        --series-9: #5b7fe0;
+        --series-10: #b06fd1;
+        --series-11: #33c2f0;
+        --series-12: #e08a26;
+        --series-13: #a08ad0;
+        --series-14: #a1887f;
+        --series-15: #f07b4a;
+        --series-16: #ef94b8;
+    }
+}
+
+:root[data-theme="dark"] {
+    --bg: #12151b;
+    --surface: #1b2029;
+    --surface-2: #242a35;
+    --border: #343c4a;
+    --text: #e6e9ef;
+    --muted: #9aa3b2;
+    --accent: #6ea4f5;
+    --accent-text: #0d1320;
+    --step-bg: color-mix(in srgb, var(--brand-light) 30%, #0d1320);
+    --ok: #5fd08f;
+    --ok-bg: #173826;
+    --ko: #ff8a7f;
+    --ko-bg: #4a1d1a;
+    --not-covered: #ff3b30;
+    --row-scope-bg: #45301a;
+    --row-qualified-bg: #183a26;
+    --check-bg: #182a44;
+    --warn: #f0c060;
+    --warn-bg: #3d3014;
+    --partial: #8cc95a;
+    --partial-bg: #26381a;
+    --partial-text: #a9e07a;
+    --series-1: #3987e5;
+    --series-2: #8c7ff0;
+    --series-3: #f2b630;
+    --series-4: #22aec4;
+    --series-5: #c27a47;
+    --series-6: #d64cbf;
+    --series-7: #7384ea;
+    --series-8: #e8b83a;
+    --series-9: #5b7fe0;
+    --series-10: #b06fd1;
+    --series-11: #33c2f0;
+    --series-12: #e08a26;
+    --series-13: #a08ad0;
+    --series-14: #a1887f;
+    --series-15: #f07b4a;
+    --series-16: #ef94b8;
+}
+
+/* ================================================================================================================
+   2. BASE DE LA PAGE
+   ================================================================================================================ */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* Pas de marge en haut : le bandeau (sticky, top 0) commence en haut de la fenêtre et ne bouge pas au défilement. */
+main {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 16px 64px;
+}
+
+h2 {
+    font-size: 1.05rem;
+    margin: 0 0 12px;
+}
+
+.sub {
+    color: var(--muted);
+    margin: 2px 0 0;
+}
+
+section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 18px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+/* ================================================================================================================
+   3. BANDEAU NEXUS-V ET CHOIX DE LA RELEASE
+   ================================================================================================================ */
+h1 {
+    font-size: 1.7rem;
+    margin: 0;
+    letter-spacing: .04em;
+    line-height: 1.2;
+}
+
+h1 .nexus {
+    color: var(--brand-light);
+}
+
+h1 .v {
+    color: var(--brand-dark);
+}
+
+.slogan {
+    font-style: italic;
+    color: var(--brand-light);
+    margin: 0;
+}
+
+/* Les espaces au-dessus et au-dessous du bandeau sont dans son padding (et non en marges) : le bandeau, puis le haut
+   d'une page à onglets juste dessous, sont fixes dès le départ. */
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 0;
+    padding: 32px 0 26px;
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    background: var(--bg);
+}
+
+.brand a {
+    display: flex;
+    flex: none;
+}
+
+.brand .logo {
+    width: 64px;
+    height: 64px;
+    flex: none;
+}
+
+/* Choix de la release, à droite de l'en-tête */
+.release-picker {
+    margin-left: auto;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.release-name {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--brand-dark);
+    color: #fff;
+    font-weight: 600;
+}
+
+.release-name.missing {
+    background: var(--ko);
+}
+
+.brand .title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 16px;
+}
+
+/* ================================================================================================================
+   4. BARRE LATÉRALE
+   ================================================================================================================ */
+/* Barre latérale des icônes */
+body {
+    padding-left: 60px;
+}
+
+.sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 60px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+}
+
+.nav-item {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    color: var(--brand-light);
+}
+
+.nav-item:hover {
+    background: var(--surface-2);
+}
+
+.nav-item.active {
+    background: color-mix(in srgb, var(--brand-light) 16%, transparent);
+}
+
+.nav-item.active::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--brand-light);
+}
+
+.nav-item svg {
+    width: 22px;
+    height: 22px;
+}
+
+.nav-item .count {
+    position: absolute;
+    top: 1px;
+    right: -2px;
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--brand-dark);
+    color: #ffffff;
+    font-size: .7rem;
+    font-weight: 700;
+    line-height: 18px;
+}
+
+.nav-item .count:empty {
+    display: none;
+}
+
+/* ================================================================================================================
+   5. ONGLETS ET HAUT DES PAGES À ONGLETS
+   ================================================================================================================ */
+/* Onglets dans une page */
+/* Onglets : haut arrondi, fond de la page, texte et bord gris ; celui sélectionné aux couleurs de la marque, texte
+   blanc. */
+.subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 4px;
+    border-bottom: 2px solid var(--brand-dark);
+    margin: 14px 0 10px;
+}
+
+.subtab {
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    background: var(--bg);
+    padding: 7px 14px;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.subtab:hover {
+    color: var(--text);
+    border-color: var(--brand-dark);
+}
+
+.subtab.active, .subtab.active:hover {
+    background: var(--brand-dark);
+    border-color: var(--brand-dark);
+    color: #fff;
+}
+
+.subtab .n {
+    font-weight: 400;
+    margin-left: 5px;
+}
+
+/* Haut d'une page à onglets (titre, texte, barre d'onglets) : fixé sous le bandeau NEXUS-V, il reste visible quand
+   la page défile ; on change d'onglet sans remonter. --brand-h : hauteur du bandeau, mesurée par la page. */
+/* top : le bas du bandeau, qui est aussi sa position de départ : il ne bouge pas. Il recouvre le haut du cadre de la
+   page (bord compris, marges de -19 px) et dessine lui-même ce bord et ses coins : rien de la page ne passe au-dessus
+   de lui en défilant. Les coins arrondis laissent voir ::before, au fond de la page, et non le texte qui défile. */
+.page-head {
+    position: sticky;
+    top: var(--brand-h, 135px);
+    z-index: 12;
+    background: var(--surface);
+    margin: -19px -19px 0;
+    padding: 18px 18px 1px;
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+}
+
+/* Coins : ::before peint le fond de la page sur la bande du haut, ::after par-dessus le haut arrondi du cadre ; le
+   texte du haut de page passe devant les deux. */
+.page-head::before, .page-head::after {
+    content: "";
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    top: -1px;
+    height: 14px;
+    z-index: -1;
+}
+
+.page-head::before {
+    background: var(--bg);
+}
+
+.page-head::after {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+}
+
+.page-head > :last-child {
+    margin-bottom: 9px;
+}
+
+/* Plans : chaque exigence du tome déclinée (ok) ou certaines manquantes (ko). */
+.subtab .decl {
+    margin-left: 6px;
+    font-weight: 700;
+}
+
+.subtab .decl.ok {
+    color: var(--ok);
+}
+
+.subtab .decl.ko {
+    color: var(--not-covered);
+}
+
+.subtab.active .decl {
+    color: #fff;
+}
+
+/* ================================================================================================================
+   6. MESSAGES
+   ================================================================================================================ */
+.banner {
+    background: var(--warn-bg);
+    color: var(--warn);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+}
+
+.empty {
+    color: var(--muted);
+    padding: 18px;
+    text-align: center;
+}
+
+.msg {
+    color: var(--ko);
+    margin-top: 10px;
+}
+
+/* ================================================================================================================
+   7. CHAMPS DE SAISIE ET INTERRUPTEURS
+   ================================================================================================================ */
+/* Réglages */
+.params {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.params .wide {
+    grid-column: 1 / -1;
+}
+
+label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: .85rem;
+    color: var(--muted);
+}
+
+input[type=text], input[type=number], select, textarea {
+    font: inherit;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 7px;
+    width: 100%;
+}
+
+textarea {
+    resize: vertical;
+    min-height: 15px;
+}
+
+input[type=text].mono {
+    font-family: Consolas, monospace;
+}
+
+/* Toutes les cases à cocher de l'application sont dessinées en interrupteurs, comme ceux du processus retenu : gris
+   décoché, bleu coché. Elles restent des cases (clavier, lecteurs d'écran, code inchangés). */
+input[type=checkbox] {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex: none;
+    display: inline-block;
+    width: 26px;
+    height: 14px;
+    margin: 0;
+    border-radius: 7px;
+    background: var(--muted);
+    vertical-align: -3px;
+    cursor: pointer;
+    transition: background .15s;
+}
+
+input[type=checkbox]::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left .15s;
+}
+
+input[type=checkbox]:checked {
+    background: var(--brand-dark);
+}
+
+input[type=checkbox]:checked::before {
+    left: 14px;
+}
+
+input[type=checkbox]:indeterminate {
+    background: var(--brand-light);
+}
+
+/* une partie sélectionnée */
+input[type=checkbox]:indeterminate::before {
+    left: 8px;
+}
+
+input[type=checkbox]:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+input[type=checkbox]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.hint {
+    font-size: .8rem;
+    color: var(--muted);
+}
+
+label.check {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 4px;
+    color: var(--text);
+}
+
+.cfg-status {
+    margin-left: 10px;
+}
+
+.cfg-status.ko {
+    color: var(--ko);
+}
+
+.cfg-status.ok {
+    color: var(--ok);
+}
+
+/* ================================================================================================================
+   8. BOUTONS
+   ================================================================================================================ */
+/* Boutons d'action : couleur de la marque, texte blanc (les icônes de navigation, les onglets et les filtres ont leur
+   propre style). */
+button {
+    font: inherit;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid var(--brand-dark);
+    background: var(--brand-dark);
+    color: #fff;
+}
+
+button.primary {
+    font-weight: 600;
+}
+
+button.small {
+    padding: 3px 10px;
+    font-size: .85rem;
+}
+
+button:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+/* Boutons d'annulation : couleur atténuée ; le fond de la page garde le texte lisible dans les deux thèmes. */
+#cfg-cancel, #diff-cancel, #plan-cancel, #import-cancel, #conflict-cancel, #files-delete-cancel {
+    background: var(--muted);
+    border-color: var(--muted);
+    color: var(--surface);
+}
+
+/* Suppression : couleur ko (croix des listes et des lignes, bouton de confirmation). */
+button.danger, button[data-req-delete], button[data-db-delete], button[data-remove], button[data-header-remove], button[data-rule-remove], button[data-plan-delete] {
+    background: var(--ko);
+    border-color: var(--ko);
+    color: var(--surface);
+}
+
+/* Boutons-icônes d'une ligne modifiée ou supprimée : coche verte pour valider, croix rouge pour annuler. */
+/* Chaque bouton-icône d'une ligne (modifier, supprimer, valider, annuler) a la même taille. */
+button.icon, button[data-req-edit], button[data-req-delete], button[data-db-edit], button[data-db-delete],
+button[data-plan-modify], button[data-plan-delete] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 28px;
+    padding: 0;
+    font-size: .95rem;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+button.icon {
+    font-weight: 700;
+}
+
+button.icon.ok {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: var(--surface);
+}
+
+button.icon.ko {
+    background: var(--ko);
+    border-color: var(--ko);
+    color: var(--surface);
+}
+
+/* ================================================================================================================
+   9. TABLEAUX, ÉTIQUETTES ET BARRES D'OUTILS
+   ================================================================================================================ */
+.tag {
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.tag.known {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.tag.new {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+/* Résultat d'un test case dans la page Fiches d'essai : PASSED, FAILED, NOT RUN. */
+.tag.passed {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+/* Exigence partiellement passée : un test demandé par le STDHL manque, les autres sont passés (vert clair). */
+.tag.partially-passed {
+    background: var(--partial-bg);
+    color: var(--partial-text);
+}
+
+.tag.failed {
+    background: var(--ko-bg);
+    color: var(--ko);
+}
+
+.tag.not-run {
+    background: var(--surface-2);
+    color: var(--muted);
+}
+
+select.tag {
+    border: 1px solid transparent;
+    cursor: pointer;
+    padding: 1px 4px;
+    font-family: inherit;
+}
+
+select.tag:hover, select.tag:focus {
+    border-color: var(--border);
+}
+
+select.tag option {
+    background: var(--surface);
+    color: var(--text);
+}
+
+td.id, div.id {
+    white-space: nowrap;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.toolbar .spacer {
+    flex: 1;
+}
+
+.toolbar input[type=text] {
+    width: 200px;
+}
+
+.tablewrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-height: 560px;
+    overflow-y: auto;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: .9rem;
+}
+
+th, td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+}
+
+th {
+    position: sticky;
+    top: 0;
+    background: var(--surface-2);
+    font-weight: 600;
+    z-index: 1;
+}
+
+td.id {
+    font-family: Consolas, monospace;
+}
+
+td.c {
+    text-align: center;
+}
+
+td.wrap {
+    white-space: normal;
+}
+
+td .hint {
+    white-space: normal;
+}
+
+.badge {
+    display: inline-block;
+    border-radius: 4px;
+    padding: 1px 8px;
+    font-size: .8rem;
+    font-weight: 600;
+}
+
+.badge.ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.badge.ko, .badge.err, .badge.test {
+    background: var(--ko-bg);
+    color: var(--ko);
+}
+
+.badge.nodoc {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.badge.wait, .badge.qualified, .badge.scope, .badge.other, .badge.none {
+    color: var(--muted);
+    border: 1px solid var(--border);
+}
+
+.lost {
+    color: var(--ko);
+    font-weight: 600;
+}
+
+/* ================================================================================================================
+   10. ACCUEIL : CHAÎNE DES FICHIERS
+   ================================================================================================================ */
+/* Chaîne des fichiers */
+.chain {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: 1fr;
+    gap: 14px;
+}
+
+/* La boîte Fiches d'Essai termine la chaîne : pas de flèche après elle. Elle prend les fiches XML de toutes les
+   plateformes. */
+.chain .drop[data-slot=xml]::after {
+    content: none;
+}
+
+.drop {
+    position: relative;
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    cursor: pointer;
+    background: var(--surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color .15s;
+}
+
+/* Ligne 1 : l'étape à gauche, le type de fichier à droite. */
+.drop .drop-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+/* Le plan d'acceptation n'est que vérifié (rien n'est importé) : sa boîte a le fond bleu des loupes. */
+.drop[data-slot=plan] {
+    background: var(--check-bg);
+}
+
+.drop[data-slot=plan] .drop-check {
+    border-right: none;
+}
+
+/* toute la boîte est la loupe : pas de séparation */
+.drop .kind .only-check {
+    display: block;
+    font-size: .72rem;
+    font-weight: 400;
+    color: var(--accent);
+}
+
+/* Une boîte garde sa part de la largeur, quel que soit son texte (coupé, entier au survol). */
+.chain .drop {
+    min-width: 0;
+}
+
+.drop:hover, .drop.over {
+    border-color: var(--accent);
+}
+
+.drop.loaded {
+    border-style: solid;
+    border-color: var(--ok);
+}
+
+.drop.error {
+    border-style: solid;
+    border-color: var(--ko);
+}
+
+.drop .step {
+    font-size: .75rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--muted);
+}
+
+.drop .kind {
+    font-weight: 600;
+}
+
+/* Ligne 2 : la dernière opération, sur une ligne (coupée au-delà) : les boîtes ne changent pas de taille. */
+.drop .name {
+    font-size: .85rem;
+    color: var(--muted);
+    line-height: 1.3;
+    min-height: 1.3em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Sous le type de fichier, l'icône de l'étape (la même que dans le menu et les chevrons des tomes). */
+.drop .step {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+}
+
+.drop .step svg {
+    width: 36px;
+    height: 36px;
+    color: var(--brand-dark);
+}
+
+.drop.rejected .name {
+    color: var(--ko);
+}
+
+/* Icône d'information à côté du titre d'une boîte : la page des règles et des vérifications de ce type de fichier. */
+.drop .kind-info {
+    margin-left: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    cursor: pointer;
+    vertical-align: -3px;
+    line-height: 0;
+}
+
+.drop .kind-info svg {
+    width: 17px;
+    height: 17px;
+}
+
+.drop .kind-info:hover {
+    filter: brightness(1.25);
+}
+
+/* Lien vers le rapport du dernier chargement d'une boîte (rejet compris : sans tome, aucun chevron ne l'ouvre). */
+.drop .drop-report {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    padding: 1px 8px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--accent);
+    font-size: .75rem;
+    cursor: pointer;
+}
+
+.drop .drop-report:hover {
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+.drop .drop-report.rejected {
+    border-color: var(--ko);
+    color: var(--ko);
+}
+
+.drop .drop-report.rejected:hover {
+    background: var(--ko);
+    color: #fff;
+}
+
+.drop.loaded .name {
+    color: var(--ok);
+}
+
+.drop.error .name {
+    color: var(--ko);
+}
+
+.drop input {
+    display: none;
+}
+
+/* Carte dont les fichiers peuvent être vérifiés avant import : le bouton de vérification prend son bord gauche. */
+.drop.has-check {
+    padding-left: 46px;
+}
+
+.drop-check {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 32px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-right: 1px solid var(--border);
+    border-radius: 8px 0 0 8px;
+    background: var(--check-bg);
+    color: var(--accent);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+}
+
+.drop-check:hover, .drop-check:focus-visible {
+    filter: brightness(.94);
+    color: var(--accent);
+}
+
+/* Plan d'acceptation : la boîte entière a le fond de la loupe ; foncer la loupe au survol la couperait en deux. */
+.drop[data-slot=plan] .drop-check:hover, .drop[data-slot=plan] .drop-check:focus-visible {
+    filter: none;
+}
+
+.drop-check svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Flèche entre deux boîtes : dessinée, pour être exactement centrée (un caractère de police ne l'est pas). */
+.drop:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    right: -13px;
+    top: 50%;
+    width: 12px;
+    height: 10px;
+    transform: translateY(-50%);
+    background: var(--muted);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M0 4.5h9L5.5 1l.7-.7L11 5l-4.8 4.7-.7-.7L9 5.5H0z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M0 4.5h9L5.5 1l.7-.7L11 5l-4.8 4.7-.7-.7L9 5.5H0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ================================================================================================================
+   11. ACCUEIL : AVANCEMENT DES TOMES
+   ================================================================================================================ */
+/* Avancement des tomes : une pastille par tome à la couleur de son état, avec une icône par étape franchie. */
+/* Tous les tomes sur une seule ligne, qui prend toute la largeur de la page : pour chacun, son nom, puis ses étapes
+   en chevrons (EX › PL › ST › FE), de la couleur de l'étape une fois franchie, grises sinon. */
+.tome-states {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.tome-state {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 4px 6px 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.tome-state .label {
+    font-size: .78rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chevrons {
+    display: flex;
+}
+
+.chev {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 20px;
+    margin: 0 0 0 -4px;
+    padding: 0 4px 0 9px;
+    border: none;
+    border-radius: 0;
+    --chev: var(--chev-todo);
+    background: var(--chev);
+    color: #fff;
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+    clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%, 7px 50%);
+}
+
+.chev:first-child {
+    margin-left: 0;
+}
+
+/* même forme que les autres, encoche comprise */
+.chev[data-open] {
+    cursor: pointer;
+}
+
+.chev svg {
+    width: 13px;
+    height: 13px;
+    flex: none;
+}
+
+.chev:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+/* étape non atteinte : pas de clic */
+.chev[data-open]:hover {
+    filter: brightness(1.12);
+}
+
+/* Légende du code couleur, sous les tomes. */
+.tome-states-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 6px;
+    font-size: .8rem;
+    color: var(--muted);
+}
+
+/* Légende des étapes à gauche, bouton d'export à droite, sur la même ligne. */
+.files-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.files-foot #export-bar {
+    margin-left: auto;
+    margin-top: 15px;
+}
+
+.tome-states-keys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.tome-states-keys b {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.tome-states-keys i {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+.files-foot #export-bar:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ================================================================================================================
+   12. ACCUEIL : STATISTIQUES
+   ================================================================================================================ */
+/* Résultats */
+.verdict {
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-weight: 600;
+    margin-bottom: 14px;
+}
+
+.verdict.ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.verdict.ko {
+    background: var(--ko-bg);
+    color: var(--ko);
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.tile {
+    background: var(--surface-2);
+    border-radius: 8px;
+    padding: 12px;
+}
+
+/* Tous les camemberts sur une ligne (le nombre de colonnes est fixé par la page) ; sur un écran étroit, ils passent à
+   la ligne. */
+.charts {
+    display: grid;
+    grid-template-columns: repeat(var(--chart-columns, 4), minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+    .charts {
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    }
+}
+
+.chart-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* camemberts empilés */
+.chart {
+    background: var(--surface-2);
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.chart h3 {
+    margin: 0 0 2px;
+    font-size: .95rem;
+}
+
+.charts .chart h3 {
+    text-align: center;
+}
+
+/* titres des camemberts de l'accueil, centrés dans leur cellule */
+/* Camembert en haut, légende dessous (en colonnes quand le camembert a beaucoup de parts). */
+.chart .body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: stretch;
+    margin-top: 8px;
+}
+
+.chart svg {
+    width: 150px;
+    height: 150px;
+    flex: none;
+    align-self: center;
+}
+
+.chart svg path, .chart svg circle {
+    stroke: none;
+}
+
+/* parts côte à côte, sans séparation */
+.chart svg path:hover, .chart svg circle:hover {
+    opacity: .8;
+}
+
+/* Une part (ou sa ligne de légende) liste ses exigences quand on clique dessus. */
+.chart [data-part] {
+    cursor: pointer;
+}
+
+.chart li[data-part]:hover span {
+    text-decoration: underline;
+}
+
+#part-dialog {
+    width: min(1400px, 96vw);
+    overflow: hidden;
+}
+
+#part-body {
+    margin: 10px 0;
+}
+
+#part-body .tablewrap {
+    max-height: 64vh;
+}
+
+#part-body td.wrap {
+    min-width: 320px;
+}
+
+.chart ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: .85rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    column-gap: 16px;
+}
+
+.chart li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.chart li i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex: none;
+}
+
+.chart li span {
+    flex: 1;
+}
+
+.chart li b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.chart li small {
+    color: var(--muted);
+    width: 3.2em;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Légende de plus de 6 parts (les plateformes, par exemple) : sur deux colonnes, plus serrée. */
+.chart ul.two-columns {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 10px;
+    font-size: .78rem;
+}
+
+.chart ul.two-columns li {
+    gap: 5px;
+    min-width: 0;
+}
+
+.chart ul.two-columns li span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chart ul.two-columns li small {
+    width: auto;
+}
+
+.tile .lbl {
+    font-size: .8rem;
+    color: var(--muted);
+    word-break: break-all;
+}
+
+.tile .val {
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.tile .val small {
+    font-size: .9rem;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.tile .val small.pct {
+    margin-left: 10px;
+    color: var(--text);
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.tile.ko .val {
+    color: var(--ko);
+}
+
+.verdict.wait {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.extras {
+    margin-top: 18px;
+}
+
+.extras h3 {
+    font-size: .95rem;
+    margin: 14px 0 8px;
+}
+
+.extras .doc {
+    margin-bottom: 8px;
+}
+
+.extras code {
+    display: inline-block;
+    background: var(--warn-bg);
+    color: var(--warn);
+    border-radius: 4px;
+    padding: 1px 6px;
+    margin: 2px 4px 2px 0;
+    font-size: .85rem;
+}
+
+/* ================================================================================================================
+   13. PAGE STATISTIQUES
+   ================================================================================================================ */
+/* Barre cumulée : un segment par tome, sa largeur la part des exigences (page Exigences). */
+/* Barres de la page Statistiques alignées : colonne du nom et colonne du total de largeur fixe. */
+.share, .deleg {
+    --stat-name: 110px;
+    --stat-total: 44px;
+}
+
+.share {
+    display: grid;
+    grid-template-columns: var(--stat-name) 1fr var(--stat-total);
+    gap: 0 10px;
+    margin: 4px 0 14px;
+}
+
+.share .bar {
+    display: flex;
+    height: 46px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface-2);
+}
+
+/* Chaque segment montre son tome et sa part, l'un sous l'autre (coupés quand le segment est trop étroit). */
+.share .bar span {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-width: 2px;
+    overflow: hidden;
+    cursor: pointer;
+    color: #fff;
+    line-height: 1.15;
+    font-size: .8rem;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+    white-space: nowrap;
+}
+
+.share .bar span small {
+    font-weight: 400;
+    font-size: .75rem;
+}
+
+.share .bar span + span {
+    border-left: 2px solid var(--surface);
+}
+
+.share .bar span.active {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+}
+
+/* Page Plans : part de chaque plateforme dans les délégations de chaque tome, une barre par tome. */
+.deleg {
+    display: grid;
+    grid-template-columns: var(--stat-name) 1fr var(--stat-total);
+    gap: 4px 10px;
+    align-items: center;
+    margin: 4px 0 14px;
+}
+
+.deleg .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.share > p, .deleg > p {
+    grid-column: 1 / -1;
+}
+
+/* message « aucune donnée » sur toute la largeur */
+.deleg .total, .share .total {
+    font-size: .8rem;
+    color: var(--muted);
+    text-align: right;
+    align-self: center;
+}
+
+.deleg [data-plan-tab], .deleg .bar span[data-part], .deleg .bar span[data-tome-tab] {
+    cursor: pointer;
+}
+
+.deleg .name {
+    font-size: .85rem;
+    font-weight: 600;
+}
+
+.deleg .name.active {
+    color: var(--brand-dark);
+    text-decoration: underline;
+}
+
+.deleg .bar {
+    display: flex;
+    height: 24px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--surface-2);
+}
+
+.deleg .bar span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2px;
+    overflow: hidden;
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+
+.deleg .keys {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 4px;
+    font-size: .8rem;
+}
+
+.deleg .keys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.deleg .keys i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+/* Onglet Couverture : le choix de la plateforme dans le titre. */
+.coverage-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.coverage-head select {
+    font: inherit;
+    font-weight: normal;
+    flex: none;
+    width: auto;
+    min-width: 180px;
+}
+
+/* ================================================================================================================
+   14. PAGE ÉVOLUTION
+   ================================================================================================================ */
+/* Page Évolution : courbes dans le temps, légende cliquable (une série masquée est grisée). */
+.evo-chart {
+    background: var(--surface-2);
+    border-radius: 8px;
+    padding: 12px;
+    min-width: 0;
+}
+
+.evo-chart h3 {
+    margin: 0;
+    font-size: .95rem;
+}
+
+.evo-chart.wide {
+    grid-column: 1 / -1;
+}
+
+.evo-chart-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.evo-chart-head select {
+    width: auto;
+}
+
+.line-chart .bar rect {
+    stroke: var(--surface-2);
+    stroke-width: .5;
+}
+
+.line-chart .bar:hover rect {
+    opacity: .8;
+}
+
+.evo-result-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 6px;
+    font-size: .85rem;
+}
+
+.evo-result-keys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.evo-result-keys i {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+.evo-grid {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.evo-toolbar:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 0 0 12px;
+}
+
+.evo-toolbar label.check {
+    margin: 0;
+}
+
+.evo-toolbar > label:first-child {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+}
+
+.evo-toolbar select {
+    width: auto;
+    margin-left: 6px;
+}
+
+.line-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: 6px;
+    overflow: visible;
+}
+
+.line-chart text {
+    font-size: 11px;
+    fill: var(--muted);
+}
+
+.line-chart .grid {
+    stroke: var(--border);
+    stroke-width: 1;
+}
+
+.line-chart .serie {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.line-chart .serie.total {
+    stroke-width: 3.5;
+}
+
+.line-chart circle {
+    stroke: var(--surface-2);
+    stroke-width: 1.5;
+}
+
+.line-chart circle:hover {
+    r: 6;
+}
+
+.evo-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0 0 10px;
+    font-size: .85rem;
+}
+
+.evo-keys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.evo-keys span i {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+.evo-keys span.off {
+    opacity: .4;
+    text-decoration: line-through;
+}
+
+.tile .delta {
+    display: block;
+    font-size: .78rem;
+    color: var(--muted);
+    margin-top: 2px;
+}
+
+.tile .delta.up {
+    color: var(--ok);
+}
+
+.tile .delta.down {
+    color: var(--ko);
+}
+
+#evolution-table td.num, #evolution-table th.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Les relevés tiennent dans la largeur de la page : en-têtes sur deux lignes au besoin, cellules resserrées. */
+#evolution-table th {
+    white-space: normal;
+    vertical-align: bottom;
+    line-height: 1.25;
+}
+
+#evolution-table th, #evolution-table td {
+    padding: 6px 8px;
+}
+
+/* ================================================================================================================
+   15. PAGE EXIGENCES PAR TOME
+   ================================================================================================================ */
+tr.req-manual td {
+    color: var(--accent);
+}
+
+/* ajoutée ou modifiée à la main */
+/* Validation : hors scope en rouge, déjà qualifiée en vert (texte et fond), quelles que soient les marques. */
+tr.req-scope td {
+    background: var(--row-scope-bg);
+    color: var(--ko);
+}
+
+tr.req-qualified td {
+    background: var(--row-qualified-bg);
+    color: var(--ok);
+}
+
+tr.req-deleted td:not(.actions) {
+    text-decoration: line-through;
+    color: var(--muted);
+}
+
+/* supprimée à la main */
+/* Une ligne supprimée dont l'exigence n'est plus dans aucun plan : dit une fois, sur la ligne. */
+tr.req-deleted td.actions .absent {
+    color: var(--not-covered);
+    font-size: .8rem;
+    margin-right: 6px;
+    white-space: nowrap;
+}
+
+#tome-table td.actions {
+    white-space: nowrap;
+    text-align: right;
+}
+
+#tome-table input[type=text] {
+    width: 100%;
+    min-width: 60px;
+}
+
+#tome-table .req-releases {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    min-width: 120px;
+}
+
+#tome-table .req-releases label.check {
+    margin: 2px 0;
+}
+
+.tome-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 6px 0 10px;
+}
+
+/* Filtre de la page Exigences : un large champ de recherche, la liste des états à sa largeur naturelle. */
+#req-filters {
+    flex-wrap: wrap;
+}
+
+#req-search {
+    flex: 1 1 320px;
+    max-width: 480px;
+    min-width: 220px;
+    width: auto;
+    padding: 6px 8px;
+}
+
+#req-state {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+#req-filters button, #req-filter-count {
+    white-space: nowrap;
+}
+
+/* Export Excel des exigences par plateforme : à droite de la barre de filtre. */
+#req-filters #req-export {
+    margin-left: auto;
+}
+
+tr.diff-added td {
+    color: var(--ok);
+}
+
+/* exigences ajoutées par l'import */
+tr.diff-removed td {
+    color: var(--ko);
+}
+
+/* exigences retirées du tome */
+
+/* ================================================================================================================
+   16. PLANS D'ACCEPTATION
+   ================================================================================================================ */
+#plan-filters {
+    flex-wrap: wrap;
+}
+
+#plan-search {
+    flex: 1 1 320px;
+    max-width: 480px;
+    min-width: 220px;
+    width: auto;
+    padding: 6px 8px;
+}
+
+#plan-state {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+#plan-filters button, #plan-filter-count {
+    white-space: nowrap;
+}
+
+#plan-table td.actions {
+    white-space: nowrap;
+    text-align: right;
+}
+
+#plan-add {
+    white-space: nowrap;
+}
+
+#plan-table select {
+    max-width: 100%;
+}
+
+/* ================================================================================================================
+   17. PAGES STDHL ET FICHES D'ESSAI
+   ================================================================================================================ */
+td.stdhl-wrong {
+    color: var(--ko);
+    font-weight: 600;
+}
+
+/* Fiches d'essai : une ligne par test, ses test cases en retrait en dessous. */
+#fiches-table tr.fe-test td {
+    background: var(--surface-2);
+    border-top: 2px solid var(--border);
+}
+
+/* Page Fiches d'essai : la liste des tests à gauche, le test choisi à droite. */
+.fe-layout {
+    display: grid;
+    grid-template-columns: minmax(220px, 300px) 1fr;
+    gap: 16px;
+    align-items: start;
+}
+
+.fe-side {
+    position: sticky;
+    top: calc(var(--brand-h, 96px) + 8px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.fe-side input {
+    width: 100%;
+    padding: 5px 8px;
+}
+
+.fe-list {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 220px);
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+}
+
+.fe-item {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    text-align: left;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    background: none;
+    padding: 6px 10px;
+    color: var(--text);
+    font-family: Consolas, monospace;
+    font-size: .82rem;
+    cursor: pointer;
+    border-radius: 0;
+}
+
+.fe-item:last-child {
+    border-bottom: none;
+}
+
+.fe-item:hover {
+    background: var(--surface-2);
+}
+
+.fe-item.active {
+    background: var(--brand-dark);
+    color: #fff;
+}
+
+.fe-item .label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fe-item .n {
+    color: inherit;
+    opacity: .7;
+    margin-left: 6px;
+}
+
+.fe-item.file {
+    font-family: inherit;
+    font-style: italic;
+}
+
+.fe-main {
+    min-width: 0;
+}
+
+@media (max-width: 800px) {
+    .fe-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .fe-side {
+        position: static;
+    }
+
+    .fe-list {
+        max-height: 240px;
+    }
+}
+
+/* Test de la liste : une pastille de la couleur de son résultat. */
+.fe-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.fe-dot.passed {
+    background: var(--ok);
+}
+
+.fe-dot.failed {
+    background: var(--ko);
+}
+
+.fe-dot.not-run {
+    background: var(--muted);
+}
+
+/* Recherche des pages STDHL et Fiches d'essai. */
+.search-bar {
+    flex-wrap: wrap;
+}
+
+.search-bar input[type=search] {
+    flex: 1 1 320px;
+    max-width: 480px;
+    min-width: 220px;
+    width: auto;
+    padding: 6px 8px;
+}
+
+.search-bar button, .search-bar .hint {
+    white-space: nowrap;
+}
+
+/* ================================================================================================================
+   18. FAITS TECHNIQUES
+   ================================================================================================================ */
+/* Faits techniques : leurs numéros dans une cellule, et leur choix quand une exigence est modifiée. */
+.ft-list {
+    font-family: Consolas, monospace;
+    font-size: .85rem;
+}
+
+/* Un fait technique par ligne, les uns sous les autres, puis le + (ou la liste pour en associer un). */
+.ft-chip {
+    display: flex;
+    width: fit-content;
+    align-items: center;
+    gap: 2px;
+    margin: 2px 0;
+    padding: 0 2px 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    white-space: nowrap;
+}
+
+.ft-chip button, .ft-add {
+    border: none;
+    background: none;
+    padding: 0 4px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: .8rem;
+}
+
+.ft-chip button:hover {
+    color: var(--ko);
+}
+
+.ft-add:hover {
+    color: var(--accent);
+}
+
+.ft-entry {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.ft-entry select {
+    max-width: 28em;
+}
+
+/* ================================================================================================================
+   19. TABLES DE LA BASE ET SCHÉMA
+   ================================================================================================================ */
+/* Schéma des tables : une boîte par table, ses colonnes, et un trait de chaque clé vers la table citée. */
+#schema-dialog {
+    width: min(1400px, 96vw);
+    max-height: 92vh;
+}
+
+#schema-body {
+    overflow: auto;
+    max-height: 72vh;
+    margin: 8px 0 12px;
+}
+
+#schema-body svg {
+    display: block;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+}
+
+.sch-box {
+    fill: var(--surface);
+    stroke: var(--border);
+}
+
+.sch-head {
+    fill: var(--surface-2);
+    stroke: var(--border);
+}
+
+.sch-title {
+    fill: var(--text);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.sch-col {
+    fill: var(--text);
+}
+
+.sch-type, .sch-note {
+    fill: var(--muted);
+}
+
+.sch-key {
+    fill: var(--accent);
+    font-weight: 700;
+}
+
+.sch-link {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.2;
+    opacity: .55;
+}
+
+.sch-link.cascade {
+    stroke-dasharray: none;
+}
+
+.sch-link.plain {
+    stroke-dasharray: 4 3;
+}
+
+.sch-dot {
+    fill: var(--muted);
+}
+
+#schema-body svg.focus .sch-link, #schema-body svg.focus .sch-table {
+    opacity: .18;
+}
+
+#schema-body svg.focus .on {
+    opacity: 1;
+}
+
+#schema-body svg.focus .sch-link.on {
+    stroke: var(--accent);
+    stroke-width: 2;
+}
+
+#db-search {
+    max-width: 320px;
+}
+
+#db-add {
+    white-space: nowrap;
+}
+
+.db-tab-row {
+    margin: 6px 0 0;
+}
+
+.db-tab-row:last-child {
+    margin-bottom: 10px;
+}
+
+#db-table td {
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#db-table td.actions {
+    max-width: none;
+    overflow: visible;
+}
+
+#db-table th small {
+    display: block;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+#db-table textarea {
+    width: 100%;
+    min-width: 110px;
+    font: inherit;
+    resize: vertical;
+}
+
+#db-table textarea.num {
+    min-width: 56px;
+}
+
+/* ids et liens vers d'autres tables : nombres courts */
+/* Colonne des boutons fixée à droite : Enregistrer reste accessible quand une ligne large défile de côté. */
+#db-table td.actions, #db-table th:last-child {
+    position: sticky;
+    right: 0;
+    background: var(--surface);
+    box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .3);
+}
+
+#db-table th:last-child {
+    background: var(--surface-2);
+    z-index: 2;
+}
+
+/* ================================================================================================================
+   20. JOURNAL
+   ================================================================================================================ */
+/* Journal des actions : une ligne par entrée, le message sur plusieurs lignes au besoin. */
+table.journal td {
+    vertical-align: top;
+}
+
+table.journal td.when {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+}
+
+table.journal td.jmsg {
+    white-space: pre-line;
+    color: var(--text);
+}
+
+#journal-search {
+    flex: 1 1 320px;
+    max-width: 520px;
+    padding: 6px 8px;
+}
+
+#journal-category, #journal-level {
+    width: auto;
+    flex: 0 0 auto;
+}
+
+table.journal .cat {
+    font-family: Consolas, monospace;
+    font-size: .8rem;
+}
+
+.lvl {
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.lvl.INFO {
+    background: var(--surface-2);
+    color: var(--muted);
+}
+
+.lvl.REFUS {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.lvl.ERREUR {
+    background: var(--ko-bg);
+    color: var(--ko);
+}
+
+/* ================================================================================================================
+   21. CONFIGURATION
+   ================================================================================================================ */
+.process .step-box svg {
+    width: 18px;
+    height: 18px;
+    color: var(--brand-dark);
+}
+
+/* Processus retenu (Configuration > Paramètres généraux) : les étapes en petites boîtes, vertes si retenues. */
+.process {
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+    margin: 6px 0 14px;
+}
+
+.process .step-box {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font: inherit;
+    text-align: left;
+}
+
+.process .step-box b {
+    font-size: .9rem;
+}
+
+/* Étape retenue : en bleu (la couleur de l'application), pour ne pas la confondre avec un état « OK ». */
+.process .step-box.on {
+    border-color: var(--brand-dark);
+    background: var(--brand-light);
+    color: var(--brand-dark);
+}
+
+.process .step-box.on svg {
+    color: var(--brand-dark);
+}
+
+.process .step-box:not(.on) svg {
+    color: var(--muted);
+}
+
+.process button.step-box {
+    cursor: pointer;
+}
+
+.process button.step-box:not(.on) {
+    border-style: dashed;
+}
+
+.process .step-box .step-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.process .step-box small {
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+/* Étape obligatoire : fond plein, cadenas, jamais cliquable. Étape au choix : un interrupteur. */
+.process .step-box.fixed {
+    border-color: var(--brand-dark);
+    background: var(--brand-light);
+    color: var(--brand-dark);
+}
+
+.process .step-box .lock {
+    width: 13px;
+    height: 13px;
+    vertical-align: -2px;
+    margin-right: 3px;
+}
+
+.process .switch {
+    position: relative;
+    display: inline-block;
+    width: 26px;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--muted);
+    margin-right: 5px;
+    vertical-align: -3px;
+    transition: background .15s;
+}
+
+.process .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left .15s;
+}
+
+.process .step-box.on .switch {
+    background: var(--brand-dark);
+}
+
+.process .step-box.on .switch::after {
+    left: 14px;
+}
+
+/* Paramètres généraux : la release et la plateforme de niveau système, mises en avant. */
+.cfg-key {
+    border: 2px solid var(--brand-dark);
+    border-radius: 10px;
+    padding: 4px 14px 10px;
+    margin: 10px 0 16px;
+    background: var(--surface-2);
+}
+
+.cfg-key h3 {
+    color: var(--brand-dark);
+}
+
+[data-config-pane="general"] h4 {
+    margin: 8px 0 4px;
+    font-size: .9rem;
+}
+
+.process .arrow {
+    align-self: center;
+    color: var(--muted);
+}
+
+/* Paramètres généraux : les camemberts de la page d'accueil, sur trois colonnes. */
+.home-charts {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    column-gap: 32px;
+}
+
+.home-charts label.check {
+    margin: 6px 0;
+}
+
+/* Éditeur de configuration */
+.cfg-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.cfg-row {
+    display: grid;
+    gap: 8px;
+    align-items: start;
+}
+
+.cfg-row.one {
+    grid-template-columns: 1fr auto;
+}
+
+.cfg-row.two {
+    grid-template-columns: 140px 1fr auto;
+}
+
+/* Balises et propriétés des fiches d'essai : des noms plus longs (VerifiedRequirements). */
+.cfg-list.xml-names .cfg-row.two {
+    grid-template-columns: 220px 1fr auto;
+}
+
+/* Nom, couleur, bouton de suppression (carré, à côté de la couleur). */
+.cfg-row.platform-row {
+    grid-template-columns: 220px 1fr 44px auto;
+    align-items: center;
+}
+
+.cfg-row.tome-row {
+    grid-template-columns: 180px 1fr 44px auto;
+    align-items: center;
+}
+
+.cfg-row.one.colored {
+    grid-template-columns: 1fr 44px auto;
+    align-items: center;
+}
+
+.cfg-row.two.colored {
+    grid-template-columns: 140px 1fr 44px auto;
+    align-items: center;
+}
+
+.cfg-row input[type=color] {
+    width: 40px;
+    height: 30px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+.cfg-actions {
+    margin: 18px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+
+[data-config-pane] h3 {
+    font-size: .95rem;
+    margin: 4px 0 6px;
+    color: var(--brand-dark);
+}
+
+/* titres des sujets */
+/* Trait (couleur de la marque) entre les sujets d'un onglet de configuration, pour la lisibilité (pas au-dessus du
+   premier). */
+[data-config-pane] h3:not(:first-child), [data-config-pane] .storage + h3 {
+    border-top: 1px solid var(--brand-dark);
+    padding-top: 14px;
+    margin-top: 18px;
+}
+
+.storage {
+    padding-bottom: 2px;
+}
+
+/* le trait du dessous est celui du titre du sujet suivant */
+.storage-row {
+    display: flex;
+    gap: 8px;
+}
+
+.cfg-row.rule {
+    grid-template-columns: 110px 1fr auto;
+    align-items: center;
+}
+
+.rule-mocs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 14px;
+}
+
+.rule-mocs label.check {
+    margin: 0;
+}
+
+.storage-row input {
+    font-family: Consolas, monospace;
+}
+
+/* MOC non utilisé (Paramètres généraux) : tout ce qui le concerne est masqué. */
+body.no-moc .moc-col {
+    display: none !important;
+}
+
+.evo-cfg-tomes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+}
+
+.evo-cfg-tomes label.check {
+    margin: 0;
+}
+
+/* ================================================================================================================
+   22. FENÊTRES
+   ================================================================================================================ */
+/* Fenêtre des releases */
+dialog {
+    width: 620px;
+    max-height: 80vh;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+dialog::backdrop {
+    background: rgb(0 0 0 / .45);
+}
+
+#items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.release-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    color: var(--text);
+    font-size: .9rem;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--surface-2);
+}
+
+.release-row strong {
+    min-width: 90px;
+    font-family: Consolas, monospace;
+}
+
+.release-row .hint, .release-row input[type=text] {
+    flex: 1;
+}
+
+.release-row input[type=text] {
+    padding: 4px 8px;
+}
+
+/* Plateformes du chargement de fiches : sur deux colonnes au-delà de 5. */
+#plan-platforms {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+}
+
+#plan-platforms.two-columns {
+    grid-template-columns: 1fr 1fr;
+}
+
+.plan-file-name {
+    font-family: Consolas, monospace;
+    font-weight: 600;
+    word-break: break-all;
+}
+
+.dialog-actions {
+    margin: 0;
+}
+
+#diff-dialog, #conflict-dialog {
+    width: 980px;
+}
+
+/* Import d'exigences : les tomes sur deux colonnes (le nouveau tome, en dessous, sur toute la largeur). */
+#import-tomes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+/* Rapport de rejet, montré dès qu'un chargement est rejeté. */
+#reject-dialog {
+    width: min(1100px, 94vw);
+}
+
+#reject-frame {
+    width: 100%;
+    height: 70vh;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    margin: 8px 0 12px;
+}
+
+#conflict-body {
+    max-height: 58vh;
+    overflow-y: auto;
+    margin: 10px 0;
+}
+
+#conflict-body h3 {
+    margin: 14px 0 6px;
+}
+
+#conflict-body .tablewrap {
+    max-height: none;
+}
+
+#diff-body {
+    max-height: 58vh;
+    overflow-y: auto;
+    margin: 10px 0;
+}
+
+#diff-body h3 {
+    margin: 14px 0 6px;
+}
+
+#diff-body .tablewrap {
+    max-height: none;
+}
+
+#diff-body .banner {
+    margin: 4px 0 8px;
+}
+
+.diff-old {
+    color: var(--ko);
+    text-decoration: line-through;
+}
+
+.diff-new {
+    color: var(--ok);
+}
+
+#conflict-body .plan-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+#conflict-body .plan-choice label.check {
+    margin: 0;
+}
+
+#conflict-body .plan-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0 0 4px 22px;
+}
+
+/* ================================================================================================================
+   23. TRAÇABILITÉ D'UNE EXIGENCE
+   ================================================================================================================ */
+/* Traçabilité d'une exigence : trois colonnes (exigence, STDHL, test cases) et des traits entre leurs boîtes. */
+#trace-dialog {
+    width: min(1300px, 96vw);
+    max-height: 92vh;
+}
+
+#trace-body {
+    overflow: auto;
+    max-height: 74vh;
+    margin: 8px 0 12px;
+}
+
+.tr-grid {
+    position: relative;
+    display: grid;
+    gap: 70px;
+    align-items: start;
+    padding: 6px 4px;
+    min-width: 760px;
+}
+
+.tr-links {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+}
+
+.tr-links path {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.5;
+    opacity: .6;
+}
+
+.tr-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+    z-index: 1;
+}
+
+.tr-col h3 {
+    margin: 0 0 2px;
+    font-size: .8rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--muted);
+}
+
+.tr-node {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    padding: 8px 10px;
+    font-size: .82rem;
+    line-height: 1.4;
+}
+
+.tr-node .mono {
+    font-family: Consolas, monospace;
+    font-weight: 700;
+}
+
+.tr-node.req {
+    border-color: var(--accent);
+    border-width: 2px;
+}
+
+.tr-node.missing {
+    border-color: var(--ko);
+    background: var(--ko-bg);
+}
+
+/* Test case FAILED : la case en rouge, comme une étape manquante. */
+.tr-node.failed {
+    border-color: var(--ko);
+    background: var(--ko-bg);
+}
+
+.tr-node.other {
+    opacity: .7;
+    border-style: dashed;
+}
+
+/* Fait technique (à la place d'un test), exigence qualifiée ou hors scope : seul le bord est orange ; l'étiquette FT
+   aussi. */
+.tr-node.ft, .tr-node.ended {
+    border-color: #c2620a;
+}
+
+/* Titre de la fenêtre de traçabilité et sa bulle d'aide (survol ou focus de l'icône). */
+.trace-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.trace-info {
+    position: relative;
+    display: inline-flex;
+    color: var(--accent);
+    cursor: help;
+    border-radius: 50%;
+}
+
+.trace-info svg {
+    width: 18px;
+    height: 18px;
+}
+
+.trace-help {
+    display: none;
+    position: absolute;
+    top: 26px;
+    left: -8px;
+    z-index: 5;
+    width: min(520px, 80vw);
+    padding: 10px 12px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
+    font-size: .85rem;
+    line-height: 1.45;
+    font-weight: normal;
+    cursor: default;
+}
+
+.trace-help > * {
+    display: block;
+}
+
+.trace-help > * + * {
+    margin-top: 5px;
+}
+
+.trace-info:hover .trace-help, .trace-info:focus .trace-help, .trace-info:focus-within .trace-help {
+    display: block;
+}
+
+.trace-help .k-ko {
+    color: var(--ko);
+}
+
+.trace-help .k-ft {
+    color: #c2620a;
+}
+
+.tag.ft-tag {
+    background: #c2620a;
+    color: #fff;
+}
+
+.tr-node .hint {
+    font-size: .76rem;
+}
+
+.tr-empty {
+    color: var(--muted);
+    font-size: .82rem;
+    font-style: italic;
+}
+
+/* Icône de traçabilité à côté d'un numéro d'exigence (traceLink). */
+.req-trace {
+    border: none;
+    background: none;
+    padding: 1px;
+    margin-left: 4px;
+    color: var(--muted);
+    cursor: pointer;
+    vertical-align: -3px;
+    line-height: 0;
+    border-radius: 4px;
+}
+
+.req-trace svg {
+    width: 15px;
+    height: 15px;
+}
+
+.req-trace:hover, .req-trace:focus-visible {
+    color: var(--accent);
+    background: var(--accent-bg, rgba(5, 105, 163, .1));
+}
