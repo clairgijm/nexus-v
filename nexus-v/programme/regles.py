@@ -114,7 +114,7 @@ la qualification de cette façon :
     else:
         out.append(f"""<li><strong>IADT</strong> : obligatoire, les valeurs sont celles de la configuration
   (IADT : {e(", ".join(iadt)) or "aucun"}). Une valeur nulle est rejetée. Le MOC n'est pas utilisé (Configuration &gt;
-  Paramètres généraux) : la colonne MOC n'est ni recherchée ni lue.</li>""")
+  Général) : la colonne MOC n'est ni recherchée ni lue.</li>""")
     out.append(f"""<li><strong>Délégation</strong> : obligatoire, une seule plateforme. Une plateforme absente de la configuration
   (aujourd'hui : {e(", ".join(platforms)) or "aucune"}) est ajoutée à l'import, et signalée. Les exigences déléguées à
   la plateforme de niveau système ({e(get("system_platform") or "non réglée")}) sont celles que les STDHL doivent
@@ -219,7 +219,7 @@ def plans_rules_html(config) -> str:
   ses lignes dans le document).</li>
 <li><strong>Un plan est associé à un tome.</strong> Le tome est déduit des exigences de la base que le plan cite.</li>
 <li>Avant de charger un plan : la release de la base est réglée, le plan d'acceptation est retenu dans le processus
-  (Configuration &gt; Paramètres généraux) et les exigences de son tome sont importées.</li>
+  (Configuration &gt; Général) et les exigences de son tome sont importées.</li>
 </ul>
 
 <h2>Les tableaux</h2>
@@ -319,7 +319,7 @@ def stdhl_rules_html(config) -> str:
     checked = [t for t, f in every.items() if f == "check"]
     ignored = [t for t, f in every.items() if f == "ignore"]
     system = get("system_platform") or ""
-    system_text = e(system) if system else "(non réglée : Configuration &gt; Paramètres généraux)"
+    system_text = e(system) if system else "(non réglée : Configuration &gt; Général)"
     skip_gaps = bool(get("stdhl2_skip_gaps"))
     gaps_level = "Information" if skip_gaps else "Bloquant"
     # Options (les deux formats) : exigence inconnue et exigence d'une autre plateforme seulement signalées, et non
@@ -340,7 +340,7 @@ def stdhl_rules_html(config) -> str:
 <li>Un STDHL spécifie les exigences de la <strong>plateforme de niveau système</strong> ({system_text}) : pour chaque
   exigence citée, NEXUS-V mémorise le test demandé.</li>
 <li>Avant de charger un STDHL : la release de la base et la plateforme de niveau système sont réglées, le STDHL est
-  retenu dans le processus (Configuration &gt; Paramètres généraux) et les exigences sont importées. Sans plateforme de
+  retenu dans le processus (Configuration &gt; Général) et les exigences sont importées. Sans plateforme de
   niveau système, le STDHL est refusé.</li>
 </ul>
 
@@ -409,7 +409,7 @@ def stdhl_rules_html(config) -> str:
         ("Bloquant", "Fichier illisible, ou format 1 ou 2 non trouvé.",
          "Vérifier les en-têtes des tableaux, ou les réglages du format 2 (Configuration > STDHL)."),
         ("Bloquant", "Plateforme de niveau système non réglée (vérification et chargement refusés).",
-         "La choisir dans Configuration > Paramètres généraux."),
+         "La choisir dans Configuration > Général."),
         ("Information" if skip_unknown else "Bloquant",
          "Exigences inconnues de la base"
          + (", non importées (réglage « Ignorer les exigences inconnues » coché)." if skip_unknown else "."),
@@ -453,7 +453,7 @@ def fiches_rules_html(config) -> str:
     badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
     get = config.get
     system = get("system_platform") or ""
-    system_text = e(system) if system else "(non réglée : Configuration &gt; Paramètres généraux)"
+    system_text = e(system) if system else "(non réglée : Configuration &gt; Général)"
     with_stdhl = bool(get("process_stdhl"))
     skip_delegated = bool(get("skip_non_delegated_req"))
     ticked = lambda on: "coché" if on else "décoché"

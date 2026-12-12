@@ -606,7 +606,7 @@ class Verification:
             labels = configured + sorted({r[field] for r in rows if r[field]} - set(configured), key=by_name)
             return [(label, [r for r in rows if r[field] == label]) for label in labels]
 
-        # Chaque camembert peut être masqué (Configuration > Paramètres généraux, show_*_chart) : (réglage, camembert),
+        # Chaque camembert peut être masqué (Configuration > Général, show_*_chart) : (réglage, camembert),
         # ceux masqués retirés à la fin.
         charts = []
         if rows:

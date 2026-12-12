@@ -148,6 +148,15 @@
             <path d="M15 12h-5"/>
         </svg>
     </button>
+    <!-- À propos : en bas de la barre, ouvre une fenêtre (ce n'est pas une page). -->
+    <button class="nav-about" id="about-open" title="À propos de NEXUS-V" aria-label="À propos de NEXUS-V">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M12 16v-4"/>
+            <path d="M12 8h.01"/>
+        </svg>
+    </button>
 </nav>
 <main>
 
@@ -165,7 +174,7 @@
         </div>
         <div class="release-picker">
             <span class="release-name" id="release-name"
-                  title="Release de la base : elle se change dans Configuration &gt; Paramètres généraux, quand aucun fichier n'est chargé"></span>
+                  title="Release de la base : elle se change dans Configuration &gt; Général, quand aucun fichier n'est chargé"></span>
         </div>
     </header>
 
@@ -641,8 +650,7 @@
                     dans <code id="config-path">config.json</code>.
                     Les modifications de tous les onglets sont enregistrées ensemble.</p>
                 <div class="subtabs" role="tablist">
-                    <button class="subtab active" role="tab" aria-selected="true" data-config-tab="general">Paramètres
-                        généraux
+                    <button class="subtab active" role="tab" aria-selected="true" data-config-tab="general">Général
                     </button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="platforms">Plateformes
                     </button>
@@ -743,7 +751,7 @@
                 <h3>Sous-dossier des fichiers</h3>
                 <div class="params">
                     <label class="wide">Nom du sous-dossier des fichiers d'Exigences, dans le dossier des fichiers
-                        importés (onglet Paramètres généraux).
+                        importés (onglet Général).
                         Un changement renomme le sous-dossier à l'enregistrement.
                         <input type="text" data-var="requirements_folder" spellcheck="false"></label>
                 </div>
@@ -794,7 +802,7 @@
                 <h3>Sous-dossier des fichiers</h3>
                 <div class="params">
                     <label class="wide">Nom du sous-dossier des Plans d'acceptation, dans le dossier des fichiers
-                        importés (onglet Paramètres généraux).
+                        importés (onglet Général).
                         Un changement renomme le sous-dossier à l'enregistrement.
                         <input type="text" data-var="plan_folder" spellcheck="false"></label>
                 </div>
@@ -830,7 +838,7 @@
                 <h3>Sous-dossier des fichiers</h3>
                 <div class="params">
                     <label class="wide">Nom du sous-dossier des STDHL, dans le dossier des fichiers importés (onglet
-                        Paramètres généraux).
+                        Général).
                         Un changement renomme le sous-dossier à l'enregistrement.
                         <input type="text" data-var="stdhl_folder" spellcheck="false"></label>
                 </div>
@@ -885,7 +893,7 @@
                 <h3>Sous-dossier des fichiers</h3>
                 <div class="params">
                     <label class="wide">Nom du sous-dossier des Fiches d'Essai, dans le dossier des fichiers importés
-                        (onglet Paramètres généraux).
+                        (onglet Général).
                         Un changement renomme le sous-dossier à l'enregistrement.
                         <input type="text" data-var="fiches_folder" spellcheck="false"></label>
                 </div>
@@ -999,8 +1007,34 @@
 
 <!-- Pied de page : l'avatar de Simone & Marcel Software, dans un cercle, en bas à droite. -->
 <footer class="company">
-    <img src="SMS-avatar-dark.png" alt="Simone &amp; Marcel Software" title="Simone &amp; Marcel Software">
+    <button class="company-about" id="about-avatar" title="À propos de NEXUS-V" aria-label="À propos de NEXUS-V">
+        <img src="SMS-avatar-dark.png" alt="Simone &amp; Marcel Software">
+    </button>
 </footer>
+
+<!-- ==============================================================================================================
+     FENÊTRE : À PROPOS (versions de NEXUS-V, de la base, de Python et des paquets ; bouton Copier)
+     ============================================================================================================== -->
+<dialog id="about-dialog" aria-labelledby="about-title">
+    <div class="about-head">
+        <img src="logo-nexus-v.png" alt="" class="about-logo">
+        <div>
+            <h2 id="about-title"><span class="nexus">NEXUS</span><span class="v">-V</span></h2>
+            <p class="slogan">Le fil d’Ariane de la traçabilité, de la spécification à l'essai</p>
+        </div>
+    </div>
+    <pre id="about-text" class="about-text">Chargement…</pre>
+    <!-- Signature : le logo carré sans texte à gauche, le copyright à droite. -->
+    <div class="about-company">
+        <img src="SMS-logo-carre-sans-texte.png" alt="Simone &amp; Marcel Software">
+        <p class="hint">Copyright © 2026 Simone &amp; Marcel Software.<br>Tous droits réservés.</p>
+    </div>
+    <div class="toolbar dialog-actions">
+        <button id="about-copy">Copier</button>
+        <span class="cfg-status" id="about-status"></span>
+        <button class="primary" id="about-close">Fermer</button>
+    </div>
+</dialog>
 
 <!-- ==============================================================================================================
      14. FENÊTRES : NOUVEAUX RÉFÉRENTIELS À AJOUTER (PLATEFORMES…)
@@ -1120,7 +1154,7 @@
     <h2 id="check-title"></h2>
     <div id="check-platforms" hidden>
         <p class="hint">Plateforme d'où vient chaque fichier : les règles du STDHL ne s'appliquent qu'aux fiches de la
-            plateforme de niveau système (Configuration &gt; Paramètres généraux).</p>
+            plateforme de niveau système (Configuration &gt; Général).</p>
         <table class="data">
             <thead>
             <tr>
@@ -1171,7 +1205,7 @@
     <div id="plan-platform-part">
         <h3>Plateforme d'où vient le fichier <span class="plan-file-name" id="plan-platform-file"></span></h3>
         <p class="hint">Choisir la plateforme d'où vient le fichier. Les règles du STDHL ne s'appliquent qu'aux fiches
-            de la plateforme de niveau système (Configuration &gt; Paramètres généraux) ; une exigence non déléguée à la
+            de la plateforme de niveau système (Configuration &gt; Général) ; une exigence non déléguée à la
             plateforme du fichier est chargée sans son résultat.</p>
         <div id="plan-platforms"></div>
     </div>

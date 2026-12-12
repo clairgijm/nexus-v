@@ -15,3 +15,6 @@ nexus-v/fichiers-references/*
 nexus-v/fichiers-references/base/*
 !nexus-v/fichiers-references/base/config.json
 !nexus-v/fichiers-references/base/nexus-v-schema.sql
+
+# Commit du code déployé, écrit au déploiement par programme/ecrire_commit.py
+nexus-v/programme/commit.txt

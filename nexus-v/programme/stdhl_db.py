@@ -316,7 +316,7 @@ class StdhlDatabase:
         # Sans plateforme de niveau système réglée, le STDHL n'est pas chargé.
         system = (config.get("system_platform") if config is not None else "") or ""
         if config is not None and not system:
-            raise ValueError("plateforme de niveau système non réglée (Configuration > Paramètres généraux) : "
+            raise ValueError("plateforme de niveau système non réglée (Configuration > Général) : "
                              "fichier non chargé")
         elsewhere = []
         if system:

@@ -2300,6 +2300,46 @@ async function showReject(fileName, url) {
 
 $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
 
+/**
+ * Fenêtre À propos : les versions données par le serveur (base, Python, SQLite, système, paquets) et le navigateur,
+ * en texte simple pour être copiées telles quelles dans un message.
+ */
+async function openAbout() {
+    $("#about-status").textContent = "";
+    $("#about-text").textContent = "Chargement…";
+    $("#about-dialog").showModal();
+    try {
+        const a = await request("api/about").then(r => r.json());
+        const width = 22;
+        const line = (label, value) => `${label.padEnd(width)}${value}`;
+        $("#about-text").textContent = [
+            line("Base NEXUS-V", `version ${a.base_version}`),
+            line("Commit du code", a.commit),
+            line("Python", a.python),
+            line("SQLite", a.sqlite),
+            line("Système", a.system),
+            line("Navigateur", navigator.userAgent),
+            "",
+            "Paquets Python :",
+            ...a.packages.map(p => line(`  ${p.name}`, p.version)),
+        ].join("\n");
+    } catch (e) {
+        $("#about-text").textContent = `Versions indisponibles : ${e.message || e}`;
+    }
+}
+
+$("#about-open").addEventListener("click", () => void openAbout());
+$("#about-avatar").addEventListener("click", () => void openAbout());
+$("#about-close").addEventListener("click", () => $("#about-dialog").close());
+$("#about-copy").addEventListener("click", async () => {
+    try {
+        await navigator.clipboard.writeText($("#about-text").textContent);
+        $("#about-status").textContent = "Copié.";
+    } catch {
+        $("#about-status").textContent = "Copie impossible : sélectionner le texte et le copier.";
+    }
+});
+
 // Ouvre le rapport de l'import d'un fichier dans une nouvelle fenêtre.
 function openReport(id) {
     window.open(`api/files/${id}/rapport`, "_blank", "noopener");

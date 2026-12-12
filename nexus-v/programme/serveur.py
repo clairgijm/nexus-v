@@ -21,12 +21,15 @@ L'aide de la ligne de commande (HELP) donne l'usage.
 import argparse
 import html
 import json
+import platform
 import re
 import shutil
+import sqlite3
 import sys
 import time
 import webbrowser
 from http import HTTPStatus
+from importlib import metadata
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Optional
@@ -79,7 +82,7 @@ FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validati
 SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "xml": "fiches d'essai"}
 # Refus d'un STDHL (vérification ou chargement) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM = ("un STDHL spécifie les exigences de la plateforme de niveau système : la régler d'abord "
-                      "(Configuration > Paramètres généraux)")
+                      "(Configuration > Général)")
 
 # Variables globales, toutes créées par open_storage avant le démarrage du serveur (déclarées ici avec leur type).
 base_dir: Path                        # dossier des fichiers de NEXUS-V (--base pour les tests)
@@ -150,6 +153,64 @@ def storage_info():
             "version": sql.version,
             "requirements": str(requirements.path), "plans": str(plans.path), "sql": str(sql.path),
             "base": str(base_dir)}
+
+
+# Paquets Python installés dont NEXUS-V se sert (openpyxl lit et écrit les classeurs Excel ; et_xmlfile est sa
+# dépendance), montrés avec leur version dans la fenêtre À propos.
+PACKAGES = ("openpyxl", "et_xmlfile")
+
+
+# Commit du code déployé : une copie déployée n'est pas sous git, le déploiement écrit donc le hash dans ce fichier
+# (par exemple : git rev-parse HEAD > programme/commit.txt).
+COMMIT_FILE = ROOT / "commit.txt"
+
+
+def code_commit() -> str:
+    """Commit du code : celui de commit.txt (copie déployée), sinon branche et hash lus dans le dossier .git le plus
+    proche au-dessus de programme/ (sans lancer git), sinon « inconnu »."""
+    try:
+        written = COMMIT_FILE.read_text(encoding="utf-8").strip()
+        if written:
+            return written
+    except OSError:
+        pass
+    for folder in (ROOT, *ROOT.parents):
+        git = folder / ".git"
+        if not git.is_dir():
+            continue
+        try:
+            head = (git / "HEAD").read_text(encoding="utf-8").strip()
+            if not head.startswith("ref: "):
+                return f"{head} (HEAD détachée)"
+            ref = head[len("ref: "):]
+            branch = ref.rsplit("/", 1)[-1]
+            if (git / ref).is_file():
+                return f"{(git / ref).read_text(encoding='utf-8').strip()} (branche {branch})"
+            # Référence rangée dans packed-refs : une ligne « hash référence ».
+            for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
+                parts = line.split()
+                if len(parts) == 2 and parts[1] == ref:
+                    return f"{parts[0]} (branche {branch})"
+        except OSError:
+            pass
+        return "inconnu"
+    return "inconnu"
+
+
+def about_info():
+    """Versions pour la fenêtre À propos : base, Python, SQLite, système et paquets utilisés."""
+    packages = []
+    for name in PACKAGES:
+        try:
+            packages.append({"name": name, "version": metadata.version(name)})
+        except metadata.PackageNotFoundError:
+            packages.append({"name": name, "version": "non installé"})
+    return {"base_version": sql.version,
+            "commit": code_commit(),
+            "python": f"{platform.python_version()} ({platform.python_implementation()}, {platform.architecture()[0]})",
+            "sqlite": sqlite3.sqlite_version,
+            "system": f"{platform.system()} {platform.release()} ({platform.version()}, {platform.machine()})",
+            "packages": packages}
 
 
 def check_storage(path):
@@ -389,6 +450,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/info":
             self.send_json(storage_info())
             return
+        elif path == "/api/about":
+            self.send_json(about_info())
+            return
         elif path == "/api/rules/requirements":
             # Les règles d'un fichier d'exigences et les vérifications faites, d'après la configuration en cours.
             self.send_body(requirements_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
@@ -463,7 +527,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 if not platform:
                     raise ValueError("régler d'abord la plateforme de niveau système "
-                                     "(Configuration > Paramètres généraux)")
+                                     "(Configuration > Général)")
                 result = verification.run([])
                 if not result.get("rows"):
                     raise ValueError("aucune exigence vérifiée : rien à enregistrer")
@@ -606,7 +670,7 @@ class Handler(SimpleHTTPRequestHandler):
         if url.path.startswith("/api/") and url.path.endswith(("/analyse", "/import", "/load")) \
                 and not configuration.get("release"):
             self.send_text_error(HTTPStatus.BAD_REQUEST, "définir d'abord la release dans la configuration "
-                                                         "(Paramètres généraux)")
+                                                         "(Configuration > Général)")
             return
         if url.path in ("/api/requirements/analyse", "/api/requirements/import"):
             # Fichier d'exigences envoyé tel quel (corps) ; sa lecture et l'import sont faits par RequirementsDatabase.
@@ -683,7 +747,7 @@ class Handler(SimpleHTTPRequestHandler):
                 step = {"plans": ("process_plan", "le plan d'acceptation"), "stdhl": ("process_stdhl", "le STDHL")}.get(m[1])
                 if step and not configuration.get(step[0]):
                     raise ValueError(f"{step[1]} n'est pas retenu dans le processus de la release "
-                                     "(Configuration > Paramètres généraux)")
+                                     "(Configuration > Général)")
                 # Un STDHL spécifie les exigences de la plateforme de niveau système : sans elle, il n'est pas chargé.
                 if base is stdhl and not configuration.get("system_platform"):
                     raise ValueError(NO_SYSTEM_PLATFORM)
@@ -736,7 +800,7 @@ class Handler(SimpleHTTPRequestHandler):
             # réponse porte le rapport HTML écrit par FileCheck.
             if not configuration.get("release"):
                 self.send_text_error(HTTPStatus.BAD_REQUEST, "définir d'abord la release dans la configuration "
-                                                             "(Paramètres généraux)")
+                                                             "(Configuration > Général)")
                 return
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:

@@ -237,7 +237,7 @@ def write_settings(folder, settings, forced=None):
 
 
 # Réglages écrits dans config.json par la migration 1.3 -> 1.4 : chaque camembert de la page d'accueil peut être
-# masqué (Configuration > Paramètres généraux) ; une base migrée les montre tous. show_moc_chart existait déjà (réglé
+# masqué (Configuration > Général) ; une base migrée les montre tous. show_moc_chart existait déjà (réglé
 # jusque-là dans Configuration > MOC) : sa valeur est gardée.
 SETTINGS_1_4 = {
     "general": {"show_platform_chart": True, "show_iadt_chart": True, "show_moc_chart": True,

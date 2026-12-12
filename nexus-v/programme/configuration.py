@@ -37,7 +37,7 @@ Variables :
   out_of_scope_color              les camemberts (réglées dans Configuration > Exigences)
   show_qualified,                 parts des exigences qualifiées et hors scope montrées dans tous les affichages
   show_out_of_scope               (statistiques, camemberts ; réglées dans Configuration > Exigences)
-  show_*_chart                    camemberts montrés sur la page d'accueil (Configuration > Paramètres généraux) :
+  show_*_chart                    camemberts montrés sur la page d'accueil (Configuration > Général) :
     show_platform_chart           « Exigences par plateforme »
     show_iadt_chart               « Exigences par IADT »
     show_moc_chart                « Exigences par MOC » (seulement quand le MOC est utilisé, use_moc)
@@ -83,10 +83,10 @@ Variables :
   result_property                 propriété du résultat d'une étape (PASSED, FAILED)
                                   (pour fiche_regex : groupe 1 s'il y en a un, sinon toute la
                                   correspondance)
-  use_moc                         MOC utilisé (paramètres généraux) : non, la colonne MOC n'est ni recherchée ni
+  use_moc                         MOC utilisé (onglet Général) : non, la colonne MOC n'est ni recherchée ni
                                   lue (exigences, plans) et le MOC n'est ni contrôlé ni montré ; se décoche à tout
                                   moment, ne se coche que tant qu'aucune exigence n'est chargée
-  process_plan, process_stdhl     processus retenu pour la release (paramètres généraux) : étapes Plan
+  process_plan, process_stdhl     processus retenu pour la release (onglet Général) : étapes Plan
                                   d'acceptation et STDHL vérifiées ou non ; quand le STDHL entre dans le processus
                                   ou en sort, les fiches enregistrées sont relues (avec ou sans ses règles)
   skip_non_delegated_req          une exigence déléguée à une autre plateforme que celle d'un fichier de fiches :
@@ -140,7 +140,7 @@ DEFAULT_CONFIG = {
     # (Configuration > Exigences).
     "show_qualified": True,
     "show_out_of_scope": True,
-    # Camemberts montrés sur la page d'accueil (Configuration > Paramètres généraux).
+    # Camemberts montrés sur la page d'accueil (Configuration > Général).
     "show_platform_chart": True,
     "show_iadt_chart": True,
     "show_moc_chart": True,

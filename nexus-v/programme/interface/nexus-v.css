@@ -239,11 +239,11 @@ h1 {
     line-height: 1.2;
 }
 
-h1 .nexus {
+h1 .nexus, #about-title .nexus {
     color: var(--brand-light);
 }
 
-h1 .v {
+h1 .v, #about-title .v {
     color: var(--brand-dark);
 }
 
@@ -286,6 +286,15 @@ h1 .v {
     padding: 0 16px 16px;
     display: flex;
     justify-content: flex-end;
+}
+
+/* L'avatar ouvre la fenêtre À propos : un bouton sans fond ni bordure autour de l'image. */
+.company-about {
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: 50%;
+    cursor: pointer;
 }
 
 /* L'avatar sombre (texte clair, fond transparent) sur un cercle sombre, dans les deux thèmes. */
@@ -2305,7 +2314,7 @@ table.journal .cat {
     color: var(--brand-dark);
 }
 
-/* Processus retenu (Configuration > Paramètres généraux) : les étapes en petites boîtes, vertes si retenues. */
+/* Processus retenu (Configuration > Général) : les étapes en petites boîtes, vertes si retenues. */
 .process {
     display: flex;
     gap: 10px;
@@ -2413,7 +2422,7 @@ table.journal .cat {
     left: 14px;
 }
 
-/* Paramètres généraux : la release et la plateforme de niveau système, mises en avant. */
+/* Onglet Général : la release et la plateforme de niveau système, mises en avant. */
 .cfg-key {
     border: 2px solid var(--brand-dark);
     border-radius: 10px;
@@ -2436,7 +2445,7 @@ table.journal .cat {
     color: var(--muted);
 }
 
-/* Paramètres généraux : les camemberts de la page d'accueil, sur trois colonnes. */
+/* Onglet Général : les camemberts de la page d'accueil, sur trois colonnes. */
 .home-charts {
     display: grid;
     grid-template-columns: repeat(3, max-content);
@@ -2545,7 +2554,7 @@ table.journal .cat {
     font-family: Consolas, monospace;
 }
 
-/* MOC non utilisé (Paramètres généraux) : tout ce qui le concerne est masqué. */
+/* MOC non utilisé (onglet Général) : tout ce qui le concerne est masqué. */
 body.no-moc .moc-col {
     display: none !important;
 }
@@ -2576,6 +2585,97 @@ dialog {
 
 dialog::backdrop {
     background: rgb(0 0 0 / .45);
+}
+
+/* Bouton À propos, tout en bas de la barre latérale. */
+.nav-about {
+    margin-top: auto;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.nav-about:hover {
+    color: var(--brand-dark);
+    background: var(--surface-2);
+}
+
+.nav-about svg {
+    width: 22px;
+    height: 22px;
+}
+
+/* Fenêtre À propos : en-tête au logo de NEXUS-V, versions en texte à copier, logo de Simone & Marcel Software. */
+.about-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 12px;
+}
+
+.about-head .slogan {
+    margin: 2px 0 0;
+}
+
+.about-logo {
+    width: 56px;
+    height: 56px;
+}
+
+#about-title {
+    margin: 0;
+    font-size: 1.6rem;
+}
+
+.about-text {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    max-height: 40vh;
+    overflow: auto;
+    border-radius: 6px;
+    background: var(--surface-2);
+    font: .85rem/1.5 Consolas, monospace;
+    white-space: pre-wrap;
+}
+
+/* Signature : le logo carré sans texte à gauche, le copyright à droite (le même logo dans les deux thèmes). */
+.about-company {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.about-company img {
+    width: 56px;
+    height: 56px;
+    flex: none;
+}
+
+.about-company .hint {
+    margin: 0;
+}
+
+#about-dialog {
+    width: 760px;
+}
+
+#about-dialog .dialog-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#about-close {
+    margin-left: auto;
 }
 
 #items-list {
