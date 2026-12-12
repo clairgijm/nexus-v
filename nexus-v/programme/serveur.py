@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """NEXUS-V — serveur local de la page.
 
 Sert la page et son API JSON. Lancé par nexus-v.py, à la racine de NEXUS-V ; ce module est dans le sous-dossier

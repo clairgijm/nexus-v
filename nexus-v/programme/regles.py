@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Pages d'aide de NEXUS-V : les règles qu'un fichier doit respecter et les vérifications faites à sa vérification
 avant import et à son import, d'après la configuration en cours (en-têtes, format des numéros, release, règles IADT /
 MOC, référentiels). La page les ouvre par l'icône d'information de la boîte du fichier.

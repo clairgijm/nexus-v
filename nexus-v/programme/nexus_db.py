@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Base SQL de NEXUS-V : un fichier SQLite, nexus-v.db, dans le dossier base de NEXUS-V.
 
 Les lectures et les écritures vont directement dans ce fichier ; une transaction validée y est enregistrée. dump()

@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Vérification de la traçabilité de NEXUS-V : toute la chaîne, des exigences aux fiches d'essai, et son rapport.
 
 Pour chaque exigence, run() donne un statut à chaque étape (plan d'acceptation, STDHL, fiches), l'étape où elle est

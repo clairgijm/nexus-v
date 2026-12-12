@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Plans d'acceptation de NEXUS-V : vérifiés par rapport aux exigences, sans contenu enregistré (table files).
 
 La référence de chaque exigence (IADT, MOC, délégation, validation) est le fichier d'exigences. Un plan d'acceptation

@@ -1,3 +1,10 @@
+--   /\_/\       /\___/\    -----------------------------------------------
+--  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+--   > ^ <       >  ^  <    -----------------------------------------------
+--  /     \     /       \
+-- (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+-- (__d_b__)   (___d_b___)  All rights reserved.
+
 -- Définition des tables de la base NEXUS-V (nexus-v.db), lue au démarrage par nexus_db.py.
 -- La version ne change que lorsqu'une migration est décidée ; une base d'une autre version est refusée.
 -- version : 1.4

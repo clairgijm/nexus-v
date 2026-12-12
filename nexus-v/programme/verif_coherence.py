@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """NEXUS-V — vérification de la traçabilité en ligne de commande, avec les mêmes classes que le serveur
 (verification.py) : exigences (Excel) -> plan d'acceptation (Word) -> STDHL (Word) -> fiches d'essai (XML).
 

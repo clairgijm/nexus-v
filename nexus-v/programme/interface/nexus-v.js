@@ -1,3 +1,12 @@
+/*
+ *   /\_/\       /\___/\    -----------------------------------------------
+ *  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+ *   > ^ <       >  ^  <    -----------------------------------------------
+ *  /     \     /       \
+ * (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+ * (__d_b__)   (___d_b___)  All rights reserved.
+ */
+
 // Code de la page NEXUS-V (Verification_coherence.html) : chargement des fichiers, vérification, statistiques,
 // évolution, configuration et tables de la base, par l'API du serveur (serveur.py). Script classique, chargé en
 // fin de page : les éléments de la page existent déjà quand il s'exécute.

@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Fichiers chargés dans la page, dans la base SQL (table files). Chaque fichier appartient à la release de la base.
 
 Chaque fichier chargé est copié dans le dossier des fichiers sous le nom « <n°>_<nom du fichier> », le numéro

@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Journal de NEXUS-V : chaque action qui modifie quelque chose, dans nexus-v.log, à côté de la base (nexus-v.db).
 
 Une entrée par action : « date | niveau | catégorie | message », le message éventuellement sur plusieurs lignes (les

@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """NEXUS-V — vérification de fichiers avant leur import, sans les importer.
 
 Plusieurs fichiers d'une étape (classeurs d'exigences, plans d'acceptation, STDHL, fiches d'essai) sont lus avec les

@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Fiches d'essai de NEXUS-V, dans la base SQL (tables files, fe_tests et fiches_essai).
 
 Les fiches XML de toutes les plateformes vont dans la table fiches_essai. Chaque fichier garde la plateforme d'où

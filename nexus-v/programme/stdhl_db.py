@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """STDHL de NEXUS-V, dans la base SQL (tables files, stdhl_exi et fe_tests).
 
 Quand un STDHL est chargé, son contenu utile (lu dans le document Word) est enregistré ici. Il est repéré par le

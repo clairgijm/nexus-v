@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Faits techniques de NEXUS-V : saisis à la main (un numéro et un titre), jamais importés, et associés aux exigences.
 
 Tables (nexus-v-schema.sql) : faits_techniques (id, number, title) et exi_ft, la jointure (requirement_id → requirements,
