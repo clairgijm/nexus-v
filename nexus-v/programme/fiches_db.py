@@ -32,7 +32,7 @@ Pour la page (to_dict) :
                        "ids": [ID], "rows": [{"test_id", "test", "test_case", "requirements": [ID]}, ...]}}}
 """
 import re
-import xml.etree.ElementTree as ET
+from xml.etree import ElementTree
 from typing import Any
 
 from configuration import DEFAULT_CONFIG, plural
@@ -81,8 +81,8 @@ class FichesDatabase:
         title, verified, run_result = (get(n).strip().lower() for n in
                                        ("title_property", "requirement_property", "result_property"))
         try:
-            root = ET.fromstring(content)
-        except ET.ParseError as e:
+            root = ElementTree.fromstring(content)
+        except ElementTree.ParseError as e:
             raise ValueError(f"XML mal formé : {e}") from None
 
         def children(parent, tag):
@@ -118,7 +118,7 @@ class FichesDatabase:
                 "format": FORMATS["campaign"]}
 
     @classmethod
-    def _readable(cls, content, config=None) -> dict[str, Any]:
+    def readable(cls, content, config=None) -> dict[str, Any]:
         """Contenu d'un fichier chargeable : ValueError quand aucun numéro d'exigence n'a été trouvé."""
         data = cls.read_xml(content, config)
         if not data["ids"]:
@@ -126,11 +126,13 @@ class FichesDatabase:
                              "Configuration > Fiches d'Essai) : fichier non chargé")
         return data
 
+    # Signature commune aux bases de fichiers (plans, STDHL, fiches) : releases et tome ne servent pas ici.
+
     def analyse(self, content, config=None, releases=(), tome=None):
         """Ce que ferait le chargement d'un fichier de fiches : le nombre de numéros d'exigence et les numéros à
         ignorer (absents des exigences du `tome`, de toute la base sans tome). Refusé (ValueError) quand il est mal
         formé ou sans aucun numéro."""
-        data = self._readable(content, config)
+        data = self.readable(content, config)
         found = self.screen(data, tome or None, config)
         return {"ids": len(data["ids"]), "format": data["format"], "to_confirm": [],
                 **{k: v for k, v in found.items() if k != "rows"}}
@@ -269,13 +271,14 @@ class FichesDatabase:
                        "WHERE x.file_id = ? AND q.req_id = ? AND t.name = ? AND COALESCE(c.test_case, '') = ?)",
                        [(result, file_id, req, test, case) for req, test, case, result in kept])
 
+    # Signature commune aux bases de fichiers : tome et decisions ne servent pas pour des fiches.
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None, platform=""):
         """Charge un fichier de fiches (XML) de la `platform` choisie. Il n'est rattaché à aucun tome (`tome` est
         ignoré) : il vaut pour toutes les exigences qu'il cite. Le fichier est enregistré, puis son contenu (le fichier
         est retiré en cas d'échec) ; un fichier de même nom est remplacé."""
         files.check_requirements(requirements)
         tome = None   # rattaché à aucun tome : ce sont ses exigences qui le relient aux tomes
-        data = self._readable(content, config)
+        data = self.readable(content, config)
         # Les règles de l'import (voir screen) : refusé pour une exigence dans aucun STDHL.
         # La plateforme d'où vient le fichier : obligatoire, une plateforme de la configuration.
         if not platform:
@@ -334,7 +337,7 @@ class FichesDatabase:
         for record in files.list(slot="xml"):
             if record["id"] not in known or again:
                 try:
-                    data = self._readable(files.content(record["id"]) or b"", config)
+                    data = self.readable(files.content(record["id"]) or b"", config)
                 except ValueError:
                     continue
                 # Relu : les mêmes règles (une exigence citée par aucun STDHL reste chargée).

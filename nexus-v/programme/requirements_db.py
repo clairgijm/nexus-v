@@ -44,7 +44,6 @@ Pour la page, les exigences sont données par tome (to_dict) :
                                           "file_id", "manual", "deleted"}, ...]}}}
 """
 import io
-import json
 import re
 import time
 
@@ -466,7 +465,7 @@ class RequirementsDatabase:
                 chosen = next((v for v in versions if v["row"] == rows.get(req_id)), None)
                 requirements.append(chosen or versions[0])
                 if len(versions) > 1:
-                    repeated.append({"id": req_id, "chosen": chosen["row"] if chosen else None,
+                    repeated.append({"id": req_id, "chosen": (chosen or {}).get("row"),
                                      "rows": [{f: v[f] for f in ("row", "title", "releases")} for v in versions]})
             return {"sheets": names, "sheet": name, "requirements": requirements, "releases": list(releases),
                     "rejected_numbers": list(dict.fromkeys(rejected)),
@@ -541,6 +540,7 @@ class RequirementsDatabase:
                   for key, rs in sorted(outside.items(), key=lambda g: (g[0] == "", g[0]))]
         return kept, groups
 
+    # config : même signature que les autres analyses ; il ne sert pas ici.
     def diff(self, tome, requirements, mode, config=None):
         """Différences entre les exigences d'un tome de la base et celles d'un fichier (voir diff_of)."""
         current = self.get(tome)
@@ -575,6 +575,7 @@ class RequirementsDatabase:
         removed = [r for i, r in old.items() if i not in fresh] if mode == "replace" else []
         return {"added": added, "updated": updated, "removed": removed}
 
+    # mode : les doublons sont les mêmes quel que soit le mode (voir la description).
     def conflicts(self, requirements, tome, mode, existing=None) -> dict[str, Any]:
         """Les exigences du fichier déjà dans un autre tome de la base : {"duplicates" : [...]}, quel que soit le mode.
         Un fichier d'exigences ne porte qu'un tome : chacune refuse le fichier (refuse_other_tomes). Une exigence déjà
@@ -600,14 +601,14 @@ class RequirementsDatabase:
         d'exigences ne porte qu'un tome."""
         duplicates = found["duplicates"]
         if duplicates:
-            others = sorted({d["existing"]["tome"] for d in duplicates})
+            others: list[str] = sorted({d["existing"]["tome"] for d in duplicates})
             shown = ", ".join(d["id"] for d in duplicates)
             raise ValueError(f"{plural(len(duplicates), 'exigence')} déjà dans un autre tome de la base que {tome} "
                              f"({', '.join(others)}) : {shown} — un fichier d'exigences ne porte qu'un tome : fichier "
                              "non importé")
 
     @staticmethod
-    def _resolve(requirements, found, choices, strict):
+    def resolve(requirements, found, strict):
         """Les exigences à importer, avec la ligne choisie pour un numéro répété dans le fichier ({"row" : {numéro:
         ligne du fichier}}, appliquée à la lecture par read_excel). Avec `strict`, ValueError quand une ligne reste à
         choisir."""
@@ -644,7 +645,7 @@ class RequirementsDatabase:
         if tome:
             self.refuse_other_tomes(found, tome)
         found["repeated"] = data["repeated"]
-        resolved = self._resolve(reqs, found, choices, False)
+        resolved = self.resolve(reqs, found, False)
         current = self.get(tome) if tome else None
         return {**data, **found, "count": len(reqs),
                 "tome_exists": current is not None,
@@ -664,7 +665,7 @@ class RequirementsDatabase:
         new_platforms = self.check_reference(selected, config)
         found = {**self.conflicts(selected, tome, mode), "repeated": data["repeated"]}
         self.refuse_other_tomes(found, tome)
-        reqs = self._resolve(selected, found, choices, True)
+        reqs = self.resolve(selected, found, True)
         if not reqs:
             raise ValueError("aucune exigence à importer" + (f" dans la feuille « {data['sheet']} »" if sheet else ""))
         # Le tome avant l'import : ses fichiers deviennent inutiles après un remplacement.
@@ -779,19 +780,20 @@ class RequirementsDatabase:
                                        "WHERE tome_id = ? AND req_id = ?", (tome_id, old_id))
                 if not found:
                     raise ValueError(f"exigence introuvable dans le tome « {tome} » : {old_id}")
-                existing = found[0]
+                row = found[0]
+                existing = row
                 if action == "delete":
                     with self.sql.transaction() as db:
                         # Une exigence ajoutée à la main disparaît ; une exigence venue d'un fichier est seulement
                         # marquée supprimée, et peut être rétablie.
-                        if existing["manual"] == "added":
-                            db.execute("DELETE FROM requirements WHERE id = ?", (existing["id"],))
+                        if row["manual"] == "added":
+                            db.execute("DELETE FROM requirements WHERE id = ?", (row["id"],))
                         else:
-                            db.execute("UPDATE requirements SET deleted = 1 WHERE id = ?", (existing["id"],))
+                            db.execute("UPDATE requirements SET deleted = 1 WHERE id = ?", (row["id"],))
                     return None
                 if action == "restore":
                     with self.sql.transaction() as db:
-                        db.execute("UPDATE requirements SET deleted = 0 WHERE id = ?", (existing["id"],))
+                        db.execute("UPDATE requirements SET deleted = 0 WHERE id = ?", (row["id"],))
                     return None
             if existing and existing["deleted"]:
                 raise ValueError(f"l'exigence {old_id} est supprimée : la rétablir avant de la modifier")

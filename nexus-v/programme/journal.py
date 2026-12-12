@@ -42,8 +42,9 @@ def open_journal(folder):
     for handler in list(_logger.handlers):
         _logger.removeHandler(handler)
         handler.close()
-    _path = Path(folder) / LOG_NAME
-    handler = logging.handlers.RotatingFileHandler(_path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
+    path = Path(folder) / LOG_NAME
+    _path = path
+    handler = logging.handlers.RotatingFileHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)-6s | %(category)-8s | %(message)s",
                                            datefmt="%Y-%m-%d %H:%M:%S"))
     _logger.addHandler(handler)
@@ -79,7 +80,7 @@ def erreur(category, message):
 # ------------------------------------------------------------------ textes des différences
 def text_of(value) -> str:
     """Une valeur en texte : liste jointe par des virgules, dictionnaire « clé : valeur », vide « (vide) »."""
-    if value is None or value == "" or value == [] or value == {}:
+    if value is None or value == "" or (isinstance(value, (list, dict)) and not value):
         return "(vide)"
     if isinstance(value, bool):
         return "oui" if value else "non"

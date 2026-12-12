@@ -24,7 +24,7 @@
 //    9. Page Exigences par tome : tableau et filtres
 //   10. Page Faits techniques : liste, ajout, modification
 //   11. Page Statistiques : barres par tome et par plateforme, onglet Couverture
-//   12. Exigences : modifications à la main : ajout, modification, suppression, faits liés
+//   12. Exigences : modifications à la main : ajout, modification, suppression, fait technique
 //   13. Pages STDHL et Fiches d'essai : tableaux, recherche, résultats modifiés
 //   14. Page Fichiers : liste par type, sélection, suppression
 //   15. Page Tables de la base : un onglet par table, lignes modifiables
@@ -66,10 +66,113 @@ const selectionNote = (shown, total, noun) => selectedReleases.size && shown < t
 // Forme comparable d'un libellé : sans accents, en minuscules, espaces simples.
 const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
+// Forme des réponses du serveur (JSDoc) : les champs lus par la page, pour l'éditeur et le contrôle du code.
+/**
+ * @typedef {Object} PieChart  Camembert de la vérification (verification.py, _chart).
+ * @property {string} title
+ * @property {string} hint
+ * @property {Array<*>} parts  {label, count, percent, neutral, ids, color}
+ * @property {string} [column]  les camemberts de même colonne (IADT et MOC) sont empilés
+ * @property {string} [platform]  plateforme d'un camembert par plateforme (platform_tome_charts)
+ */
+/**
+ * @typedef {Object} VerificationResult  Réponse de api/verification (verification.py).
+ * @property {string[]} names  étapes de la vérification
+ * @property {Array<*>} rows
+ * @property {{kind: string, text: string}} verdict
+ * @property {Array<*>} tiles
+ * @property {PieChart[]} chats
+ * @property {Array<*>} defects
+ * @property {Array<*>} lost
+ * @property {Object<string, string>} status_labels  libellé de chaque statut
+ * @property {PieChart[]} platform_tome_charts
+ */
+/**
+ * @typedef {Object} RequirementsBase  Réponse de api/requirements (requirements_db.py).
+ * @property {Object<string, *>} tomes
+ * @property {Object<string, string>} [validation_states]  libellé de chaque état de validation
+ * @property {Array<*>} [distribution]  part de chaque tome : {tome, color, …}
+ * @property {Array<*>} [delegation_shares]
+ * @property {Array<*>} [platform_shares]
+ * @property {Array<*>} [iadt_shares]
+ * @property {Array<*>} [tome_iadt_shares]
+ */
+/**
+ * @typedef {Object} NexusConfig  Réponse de api/config (configuration.py) : réglages de config.json, plus :
+ * @property {string[]} [system_platforms]  plateformes possibles comme plateforme de niveau système
+ * @property {Object<string, *>} [header_fields]  champs connus des en-têtes de tableaux
+ */
+/**
+ * @typedef {Object} FileAnalysis  Réponse d'une analyse de fichier (api/…/analyse).
+ * @property {string[]} [sheets]  feuilles d'un classeur
+ * @property {string} [tome_name]
+ * @property {Array<*>} [to_confirm]
+ * @property {boolean} [tome_exists]
+ * @property {number} [count]
+ * @property {Array<*>} [repeated]
+ * @property {?{added: Array<*>, updated: Array<*>, removed: Array<*>}} [diff]
+ */
+/**
+ * @typedef {Object} JournalEntry  Ligne de api/journal (journal.py).
+ * @property {string} date
+ * @property {string} category
+ * @property {string} level
+ * @property {string} message
+ */
+/**
+ * @typedef {Object} JournalAnswer  Réponse de api/journal (journal.py).
+ * @property {JournalEntry[]} entries  du plus récent au plus ancien
+ * @property {string} path  chemin du fichier nexus-v.log
+ * @property {boolean} truncated  vrai quand seules les entrées les plus récentes sont données
+ */
+/**
+ * @typedef {Object} ReleveTome  Chiffres d'un tome dans un relevé (releves_db.py) ; résultats à null pour un relevé
+ * enregistré avant qu'ils soient relevés.
+ * @property {string} tome
+ * @property {number} requirements
+ * @property {number} expected
+ * @property {number} stdhl
+ * @property {number} fiches
+ * @property {?number} passed
+ * @property {?number} partial
+ * @property {?number} failed
+ * @property {?number} not_run
+ * @property {?number} not_covered
+ * @property {number} [covered]  calculé par la page (loadReleves)
+ */
+/**
+ * @typedef {Object} Releve  Relevé des statistiques de la plateforme de niveau système (releves_db.py).
+ * @property {number} id
+ * @property {string} date
+ * @property {string} time
+ * @property {string} release
+ * @property {string} platform
+ * @property {boolean} stdhl
+ * @property {number} fiches
+ * @property {number} tests
+ * @property {number} test_cases
+ * @property {ReleveTome[]} tomes
+ */
+/** @typedef {{releves: Releve[]}} RelevesAnswer  Réponse de api/releves (releves_db.py). */
+/**
+ * @typedef {Object} ConfigDraft  Configuration en cours de modification (toDraft) ; une ligne de référentiel finit par
+ * son nom enregistré.
+ * @property {Array<Array<*>>} platforms  lignes : nom, nom enregistré
+ * @property {Object<string, string[]>} colors  couleur de chaque ligne, par référentiel
+ * @property {Array<Array<*>>} tomes  lignes : nom, nom enregistré
+ * @property {string[]} tomeDescriptions
+ * @property {Array<string[]>} iadt  lignes : code, libellé, code enregistré
+ * @property {string[]} platformLabels
+ * @property {Array<string[]>} mocs  lignes : code, description, code enregistré
+ * @property {Object<string, *>} vars  réglages simples (SCALAR_VARS)
+ * @property {Object<string, Array<*>>} headers  en-têtes de tableaux (HEADER_SETTINGS)
+ * @property {Array<*>} rules  règles : IADT, liste des MOC attendus
+ * @property {string[]} hiddenTomes  courbes masquées de la page Évolution
+ */
 const state = {
     records: [],         // fichiers connus du magasin, voir la section du magasin
-    cache: {},           // id d'enregistrement -> données extraites, ou { error }
-    errors: {},          // emplacement -> erreur du dernier envoi
+    cache: {},           // id d'enregistrement → données extraites, ou { error }
+    errors: {},          // emplacement → erreur du dernier envoi
     reqDb: {tomes: {}},   // exigences enregistrées par tome (voir requirements_db.py)
     plansDb: {plans: {}},   // contenu des plans d'acceptation, par n° de fichier (voir plans_db.py)
     lostStage: "",           // page d'accueil : étape où les exigences montrées sont perdues ("" = toutes)
@@ -81,14 +184,14 @@ const state = {
     stdhl: [],           // documents STDHL utilisés : { name, tome, rows, issues }
     xml: null,           // Fiches d'Essai utilisées : { name, text }
     config: {},          // lue sur le serveur au démarrage de la page
-    draft: null,         // configuration en cours de modification dans l'onglet Configuration
-    result: null,
+    lastReports: {},     // dernier rapport de chaque boîte de l'accueil, donné par le serveur
+    draft: /** @type {?ConfigDraft} */ (null),   // configuration en cours de modification dans l'onglet Configuration
+    result: /** @type {?VerificationResult} */ (null),
 };
 const $ = s => document.querySelector(s);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"]/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
 }[c]));
-const unique = values => [...new Set(values.filter(Boolean))];
 
 // Préférences gardées d'une session à l'autre
 // v3 : les versions précédentes gardaient l'expression régulière par défaut elle-même, ce qui masquait les changements
@@ -160,7 +263,8 @@ const serverStore = {
     drawColor: taken => request(`api/platform-color?taken=${encodeURIComponent(taken.join(","))}`).then(r => r.json()),
     saveConfig: config => request("api/config", jsonOptions("PUT", config)).then(r => r.json()),
     getRequirements: () => request("api/requirements").then(r => r.json()),
-    getPlans: () => request("api/plans").then(r => r.json()), // Fichier de plan, STDHL ou fiches envoyé tel quel : le serveur le lit, le vérifie et l'enregistre (analyse, puis
+    getPlans: () => request("api/plans").then(r => r.json()),
+    // Fichier de plan, STDHL ou fiches envoyés tel quel : le serveur le lit, le vérifie et l'enregistre (analyse, puis
     // load_file de PlansDatabase, StdhlDatabase ou FichesDatabase).
     analyseFile: (slot, file, buffer, params = {}) => request(`api/${ATTACHED_API[slot]}/analyse?${new URLSearchParams({name: file.name, ...params})}`, {
         method: "POST",
@@ -181,11 +285,13 @@ const serverStore = {
     getStdhl: () => request("api/stdhl").then(r => r.json()),
     getFiches: () => request("api/fiches").then(r => r.json()),
     getLastReports: () => request("api/reports/last").then(r => r.json()),
-    getJournal: () => request("api/journal").then(r => r.json()), // Relevés des statistiques de la plateforme de niveau système (page Évolution) : la liste, le relevé du jour, une
+    getJournal: () => request("api/journal").then(r => r.json()),
+    // Relevés des statistiques de la plateforme de niveau système (page Évolution) : la liste, le relevé du jour, une
     // suppression.
     getReleves: () => request("api/releves").then(r => r.json()),
     saveReleve: () => request("api/releves", {method: "POST"}).then(r => r.json()),
-    removeReleve: id => request(`api/releves/${id}`, {method: "DELETE"}), // Fichier d'exigences envoyé tel quel : le serveur le lit (RequirementsDatabase.analyse / import_file).
+    removeReleve: id => request(`api/releves/${id}`, {method: "DELETE"}),
+    // Fichier d'exigences envoyé tel quel : le serveur le lit (RequirementsDatabase.analyse / import_file).
     analyseRequirements: (buffer, params, choices) => {
         const {body, size} = withChoices(buffer, choices);
         return request(`api/requirements/analyse?${new URLSearchParams({
@@ -199,7 +305,8 @@ const serverStore = {
             name: file.name, ...params, choices_size: size
         })}`, {method: "POST", body}).then(r => r.json());
     },
-    editRequirement: body => request("api/requirements/edit", jsonOptions("POST", body)).then(r => r.json()), // Faits techniques : la liste (avec leurs exigences), et une saisie (ajout, modification, suppression).
+    editRequirement: body => request("api/requirements/edit", jsonOptions("POST", body)).then(r => r.json()),
+    // Faits techniques : la liste (avec leurs exigences), et une saisie (ajout, modification, suppression).
     getFaits: () => request("api/faits").then(r => r.json()),
     editFait: body => request("api/faits/edit", jsonOptions("POST", body)).then(r => r.json()),
     setFicheResult: body => request("api/fiches/result", jsonOptions("POST", body)).then(r => r.json()),
@@ -254,13 +361,15 @@ const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte d
 // Icône de chaque étape dans son chevron : celle de sa page dans le menu ; le plan d'acceptation n'a plus de page.
 const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>';
 const STEP_TABS = {EX: "requirements", ST: "stdhl", FE: "fiches"};
-const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", xml: "FE"};   // boîte de l'accueil -> étape
+// Couleur d'un chevron selon l'état de l'étape (variables du thème, écrites en entier).
+const CHEV_COLORS = {todo: "var(--chev-todo)", doing: "var(--chev-doing)", done: "var(--chev-done)"};
+const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", xml: "FE"};   // boîte de l'accueil → étape
 const stepIcon = code => code === "PL" ? PLAN_ICON : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
 
 function renderTomeStates(states) {
     const steps = TOME_STEPS.filter(([, , , , key]) => !key || state.config?.[key]);
     // Légende : trois couleurs, les mêmes pour toutes les étapes (un rejet s'ouvre par le bouton Rapport de sa boîte).
-    $("#tome-states-keys").innerHTML = states.length ? "<b>Étapes de traçabilité :</b>" + [["todo", "à faire"], ["doing", "incomplet"], ["done", "terminé"]].map(([c, text]) => `<span><i style="background: var(--chev-${c})"></i>${escapeHtml(text)}</span>`).join("") : "";
+    $("#tome-states-keys").innerHTML = states.length ? "<b>Étapes de traçabilité :</b>" + [["todo", "à faire"], ["doing", "incomplet"], ["done", "terminé"]].map(([c, text]) => `<span><i style="background: ${CHEV_COLORS[c]}"></i>${escapeHtml(text)}</span>`).join("") : "";
     // Dernier fichier d'une étape qui s'applique au tome (son tome, ou aucun pour un STDHL ou des fiches) et qui a un
     // rapport.
     const reportOf = (slot, tome) => state.records
@@ -271,14 +380,14 @@ function renderTomeStates(states) {
                                                                                               has_requirements: loaded,
                                                                                               done: validated
                                                                                           }) => {
-        const chevrons = steps.map(([code, step, slot, name, , kinds]) => {
+        const chevrons = steps.map(([code, step, slot, name]) => {
             // Validé (vert) : toutes les exigences attendues du tome ont franchi l'étape ; les exigences, dès qu'il en a.
             const done = step === "requirements" ? loaded : validated.includes(step);
             // En cours (jaune) : l'étape n'est pas validée, mais un fichier de l'étape s'applique déjà au tome.
             const file = loaded ? reportOf(slot, tome) : null;
             const status = done ? "done" : file ? "doing" : "todo";
             const title = `${name} : ${done ? (file ? `terminé — rapport de ${file.name}` : "terminé") : file ? `incomplet — rapport de ${file.name}` : "à faire"}`;
-            return `<button type="button" class="chev" style="--chev: var(--chev-${status})"
+            return `<button type="button" class="chev" style="--chev: ${CHEV_COLORS[status]}"
         ${status === "todo" ? "disabled" : file ? `data-open="api/files/${file.id}/rapport"` : ""}
         title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${stepIcon(code)}</button>`;
         }).join("");
@@ -312,9 +421,9 @@ function visibleParts(parts) {
 
 // Camembert donné par le serveur ; une catégorie garde sa couleur quand un filtre en retire d'autres (emplacements
 // donnés une fois, dans l'ordre d'apparition), et les parts « rien trouvé » sont grises.
-const SERIES = 16;   // couleurs de série des camemberts (--series-1 à --series-16)
+const SERIES = 16;   // couleurs de série des camemberts (—series-1 à —series-16)
 function pieChart({title, hint, parts: all}, at) {
-    // Qualifiées et hors scope masquées selon la configuration ; une part garde son rang (at) dans le camembert du
+    // Qualifiées et hors scope masqués selon la configuration ; une part garde son rang (at) dans le camembert du
     // serveur, pour la liste de ses exigences.
     const parts = visibleParts(all);
     // `at` : « liste:index » du camembert dans le résultat, pour la liste des exigences d'une part cliquée.
@@ -352,7 +461,7 @@ function pieChart({title, hint, parts: all}, at) {
 // serveur.
 function showResults() {
     const $verdict = $("#verdict");
-    const {names, rows, verdict, tiles, charts, defects, lost, status_labels: labels} = state.result;
+    const {names, rows, verdict, tiles, charts, lost, status_labels: labels} = state.result;
     $("#results").hidden = $("#export-bar").hidden = false;
     $verdict.className = "verdict " + verdict.kind;
     $verdict.textContent = verdict.text;
@@ -369,7 +478,7 @@ function showResults() {
         if (same) same.pies.push(pie); else columns.push({name: c.column, pies: [pie]});
     });
     $("#charts").innerHTML = columns.map(col => col.pies.length > 1 ? `<div class="chart-column">${col.pies.join("")}</div>` : col.pies[0]).join("");
-    $("#charts").style.setProperty("--chart-columns", columns.length || 1);   // tous sur une ligne
+    $("#charts").style.setProperty("--chart-columns", String(columns.length || 1));   // tous sur une ligne
     // Page Statistiques : couverture et état des tests de chaque plateforme, en barres.
     renderStats();
 
@@ -467,6 +576,7 @@ const CHECKS = {
     stdhl: {accept: ".docx,.docm", what: "STDHL"},
     fiches: {accept: ".xml", what: "de fiches d'essai"}
 };
+/** @type {?{summary: {text: string}, file_name: string, html: string}} */
 let checkReport = null;   // dernière réponse du serveur : {summary, file_name, html}
 
 // ==================================================================================================================
@@ -624,7 +734,7 @@ function chooseImport(fileName, sheetNames) {
         const dialog = $("#import-dialog");
         $("#import-file").textContent = fileName;
         $("#import-sheet-part").hidden = sheetNames.length < 2;
-        $("#import-sheets").innerHTML = sheetNames.map((n, i) => `<label class="release-row">
+        $("#import-sheets").innerHTML = sheetNames.map(n => `<label class="release-row">
         <input type="radio" name="import-sheet" value="${escapeHtml(n)}"><strong>${escapeHtml(n)}</strong></label>`).join("");
         const tomes = sortedNames(state.config.tomes ?? []);
         // Le tome est choisi par l'utilisateur, jamais deviné d'après le nom du fichier : aucun tome coché, le champ du
@@ -732,6 +842,11 @@ const DIFF_FIELDS = {
 // Fenêtre d'approbation de l'import, montrée avant d'enregistrer un fichier d'exigences dans un tome qui a déjà des
 // exigences : les différences (ajoutées en vert, modifiées, retirées en rouge). Résout en true si l'utilisateur
 // approuve (ou pour un nouveau tome).
+/**
+ * @param {string} fileName
+ * @param {{tome: string, mode: string}} choice
+ * @param {FileAnalysis} analysis
+ */
 function approveImport(fileName, {tome, mode}, analysis) {
     const $diffBody = $("#diff-body");
     if (!analysis.tome_exists) return Promise.resolve(true);
@@ -978,7 +1093,7 @@ function renderCards() {
         // Le détail est dans les autres pages.
         const last = prefs.lastLoad?.[slot];
         const {
-            text = "", report = null, rejected = false, file = ""
+            text = "", rejected = false, file = ""
         } = typeof last === "object" && last ? last : {text: last ?? ""};
         card.classList.toggle("rejected", !error && rejected);
         if (rejected) card.classList.remove("loaded");   // un rejet s'affiche en rouge, pas en vert
@@ -1181,12 +1296,12 @@ $("#faits-table").addEventListener("click", e => {
     } else if (e.target.matches("[data-fait-delete]")) {
         faitConfirm = id;
         renderFaits();
-    } else if (e.target.matches("[data-fait-delete-ok]")) saveFait({
+    } else if (e.target.matches("[data-fait-delete-ok]")) void saveFait({
         action: "delete",
         id
     }); else if (e.target.matches("[data-fait-save]")) {
         const value = f => row.querySelector(`[data-field=${f}]`).value;
-        saveFait({action: id === null ? "add" : "update", id, number: value("number"), title: value("title")});
+        void saveFait({action: id === null ? "add" : "update", id, number: value("number"), title: value("title")});
     }
 });
 // Entrée enregistre, Échap annule, dans la ligne en cours de modification.
@@ -1281,6 +1396,10 @@ $("#coverage-platform").addEventListener("change", e => {
 // Barres cumulées d'une vue de la page Statistiques, une ligne par élément [{name, total, parts: [{label, count,
 // percent, color}]}] : nom, barre, total, puis la légende. `row` et `segment` donnent les attributs d'une barre et
 // d'une part (clic), `label` le libellé d'une part dans la légende et l'info-bulle. Vide sans élément.
+/**
+ * @param {Object[]} rows
+ * @param {{row?: function(Object): string, segment?: function(Object): string, label?: function(Object): string}} [options]
+ */
 function shareBars(rows, {row = () => "", segment = () => "", label = p => p.label} = {}) {
     // Qualifiées et hors scope masquées selon la configuration : le total et les pourcentages sur les parts montrées.
     rows = rows.map(s => {
@@ -1320,7 +1439,7 @@ const STATS_TAB_KEY = "nexus-v-stats-tab";
 function showStatsTab(tab) {
     for (const b of document.querySelectorAll("[data-stats-tab]")) {
         b.classList.toggle("active", b.dataset.statsTab === tab);
-        b.setAttribute("aria-selected", b.dataset.statsTab === tab);
+        b.setAttribute("aria-selected", String(b.dataset.statsTab === tab));
     }
     for (const p of document.querySelectorAll("[data-stats-panel]")) p.hidden = p.dataset.statsPanel !== tab;
     try {
@@ -1445,7 +1564,7 @@ $("#tome-table").addEventListener("click", e => {
         return;
     }
     if (e.target.matches("[data-ft-remove]")) {
-        linkFait(id, e.target.dataset.ftRemove, "remove");
+        void linkFait(id, e.target.dataset.ftRemove, "remove");
         return;
     }
     if (e.target.matches("[data-req-edit]")) {
@@ -1461,15 +1580,15 @@ $("#tome-table").addEventListener("click", e => {
     } else if (e.target.matches("[data-req-delete]")) {
         reqConfirm = id;
         renderTomes();
-    } else if (e.target.matches("[data-req-delete-ok]")) saveRequirementChange({
+    } else if (e.target.matches("[data-req-delete-ok]")) void saveRequirementChange({
         action: "delete",
         id
-    }); else if (e.target.matches("[data-req-restore]")) saveRequirementChange({
+    }); else if (e.target.matches("[data-req-restore]")) void saveRequirementChange({
         action: "restore",
         id
     }); else if (e.target.matches("[data-req-save]")) {
         const value = f => row.querySelector(`[data-field=${f}]`).value;
-        saveRequirementChange({
+        void saveRequirementChange({
             action: reqEdit.id === null ? "add" : "update", id: reqEdit.id, requirement: {
                 id: value("id"),
                 title: value("title"),
@@ -1486,7 +1605,7 @@ $("#tome-table").addEventListener("click", e => {
 // Un fait choisi dans la liste « associer un fait » est associé aussitôt.
 $("#tome-table").addEventListener("change", e => {
     if (!e.target.matches("[data-ft-input]") || !e.target.value) return;
-    linkFait(e.target.closest("tr[data-req]").dataset.req, e.target.value, "add");
+    void linkFait(e.target.closest("tr[data-req]").dataset.req, e.target.value, "add");
 });
 $("#tome-table").addEventListener("keydown", e => {
     // Liste « associer un fait » : Échap la ferme.
@@ -1595,9 +1714,9 @@ $("#stdhl-table").addEventListener("click", e => {
         $("#stdhl-status").textContent = "";
         renderStdhl();
     } else if (e.target.closest("[data-stdhl-save]")) {
-        if (stdhlEdit?.key === null) saveStdhlChange({
+        if (stdhlEdit?.key === null) void saveStdhlChange({
             action: "add", requirement: value("requirement"), test: value("test")
-        }); else saveStdhlChange({
+        }); else void saveStdhlChange({
             action: "update", ...old, new_requirement: value("requirement"), new_test: value("test")
         });
     }
@@ -1753,7 +1872,6 @@ if (!(filesTab in SLOT_NAMES)) filesTab = "requirements";
 // ==================================================================================================================
 // Dessine la page Gestion des fichiers pour le type de fichier en cours.
 function renderFiles() {
-    const $filesTabHint = $("#files-tab-hint");
     $("#files-count").textContent = state.records.length || "";
     $("#files-tabs").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) => `<button class="subtab ${slot === filesTab ? "active" : ""}" role="tab" aria-selected="${slot === filesTab}" data-files-tab="${slot}">` + `${escapeHtml(name)}<span class="n">(${state.records.filter(r => r.slot === slot).length})</span></button>`).join("");
     const all = state.records.filter(r => r.slot === filesTab);
@@ -2310,7 +2428,7 @@ for (const card of document.querySelectorAll(".drop")) {
     });
     const load = files => loadFiles(slot, files);
     input.addEventListener("change", () => {
-        if (input.files.length) load(take(input.files));
+        if (input.files.length) void load(take(input.files));
         input.value = "";
     });
     card.addEventListener("dragover", e => {
@@ -2321,7 +2439,7 @@ for (const card of document.querySelectorAll(".drop")) {
     card.addEventListener("drop", e => {
         e.preventDefault();
         card.classList.remove("over");
-        if (e.dataTransfer.files.length) load(take(e.dataTransfer.files));
+        if (e.dataTransfer.files.length) void load(take(e.dataTransfer.files));
     });
 }
 
@@ -2415,6 +2533,7 @@ const draftColors = config => Object.fromEntries(["platforms", "tomes", "iadt", 
     return [kind, (Array.isArray(values) ? values : Object.keys(values)).map(n => config.colors?.[kind]?.[n] ?? "")];
 }));
 
+/** @returns {ConfigDraft} */
 function toDraft(config) {
     // Chaque ligne d'un référentiel garde son nom enregistré, en dernier : changer le nom renomme la valeur.
     const rows = values => Object.entries(values ?? {}).map(([code, label]) => [code, label, code]);
@@ -2428,7 +2547,8 @@ function toDraft(config) {
         mocs: rows(config.mocs),
         vars: Object.fromEntries(Object.keys(SCALAR_VARS).map(name => [name, config[name]])),
         headers: Object.fromEntries(Object.keys(HEADER_SETTINGS).map(name => [name, Object.entries(config[name])])),
-        rules: Object.entries(config.iadt_moc_rules ?? {}).map(([iadt, mocs]) => [iadt, [...mocs]]), // Courbes masquées de la page Évolution (noms de tome, TOTAL_SERIES pour l'ensemble des tomes).
+        rules: Object.entries(config.iadt_moc_rules ?? {}).map(([iadt, mocs]) => [iadt, [...mocs]]),
+        // Courbes masquées de la page Évolution (noms de tome, TOTAL_SERIES pour l'ensemble des tomes).
         hiddenTomes: [...(config.evolution_hidden_tomes ?? [])]
     };
 }
@@ -2527,7 +2647,7 @@ function fromDraft(draft) {
 const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], [null, "Fiches d'essai", "FE"]];
 
 function renderProcess() {
-    const d = state.draft;
+    const d = /** @type {ConfigDraft} */ (state.draft);
     const lock = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
     $("#cfg-process").innerHTML = PROCESS_STEPS.map(([key, name, code], i) => {
         const on = !key || !!d.vars[key];
@@ -2549,7 +2669,7 @@ $("#cfg-process").addEventListener("click", e => {
 });
 
 function renderConfig() {
-    const d = state.draft;
+    const d = /** @type {ConfigDraft} */ (state.draft);
     renderProcess();
     applyMoc();
     const remove = (list, i) => `<button class="small" data-remove="${list}:${i}" title="Supprimer">✕</button>`;
@@ -2560,12 +2680,16 @@ function renderConfig() {
       <select data-rule-iadt="${i}" aria-label="IADT">${[...new Set(["", ...iadtCodes, iadt])].map(c => `<option value="${escapeHtml(c)}" ${c === iadt ? "selected" : ""}>${c ? escapeHtml(c) : "IADT…"}</option>`).join("")}</select>
       <div class="rule-mocs"><span class="hint">MOC attendu :</span>${[...new Set([...mocCodes, ...mocs])].map(m => `<label class="check"><input type="checkbox" data-rule-moc="${i}:${escapeHtml(m)}" ${mocs.includes(m) ? "checked" : ""}> ${escapeHtml(m)}</label>`).join("")}</div>
       <button class="small" data-rule-remove="${i}" title="Supprimer la règle">✕</button></div>`).join("") || `<p class="hint">Aucune règle : les lignes des plans ne sont pas contrôlées.</p>`;
-    $("#cfg-platforms").innerHTML = d.platforms.map(([name], i) => `<div class="cfg-row platform-row"><input type="text" data-edit="platforms:${i}:0" value="${escapeHtml(name)}" placeholder="Nom de la plateforme">
+    /** @type {string[]} */
+    const platformRows = d.platforms.map(([name], i) => `<div class="cfg-row platform-row"><input type="text" data-edit="platforms:${i}:0" value="${escapeHtml(name)}" placeholder="Nom de la plateforme">
        <input type="text" data-platform-label="${i}" value="${escapeHtml(d.platformLabels[i] ?? "")}" placeholder="Libellé">
-       <input type="color" data-color="platforms:${i}" value="${escapeHtml(d.colors.platforms[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("platforms", i)}</div>`).join("");
-    $("#cfg-tomes").innerHTML = d.tomes.map(([name], i) => `<div class="cfg-row tome-row"><input type="text" data-edit="tomes:${i}:0" value="${escapeHtml(name)}" placeholder="Nom du tome">
+       <input type="color" data-color="platforms:${i}" value="${escapeHtml(d.colors.platforms[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("platforms", i)}</div>`);
+    $("#cfg-platforms").innerHTML = platformRows.join("");
+    /** @type {string[]} */
+    const tomeRows = d.tomes.map(([name], i) => `<div class="cfg-row tome-row"><input type="text" data-edit="tomes:${i}:0" value="${escapeHtml(name)}" placeholder="Nom du tome">
        <input type="text" data-tome-description="${i}" value="${escapeHtml(d.tomeDescriptions[i] ?? "")}" placeholder="Description : contenu du tome">
-       <input type="color" data-color="tomes:${i}" value="${escapeHtml(d.colors.tomes[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("tomes", i)}</div>`).join("");
+       <input type="color" data-color="tomes:${i}" value="${escapeHtml(d.colors.tomes[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("tomes", i)}</div>`);
+    $("#cfg-tomes").innerHTML = tomeRows.join("");
     $("#cfg-iadt").innerHTML = d.iadt.map(([code, label], i) => `<div class="cfg-row two colored"><input type="text" data-edit="iadt:${i}:0" value="${escapeHtml(code)}" placeholder="Code">
        <input type="text" data-edit="iadt:${i}:1" value="${escapeHtml(label)}" placeholder="Libellé">
        <input type="color" data-color="iadt:${i}" value="${escapeHtml(d.colors.iadt[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("iadt", i)}</div>`).join("");
@@ -2662,9 +2786,6 @@ $("[data-panel=config]").addEventListener("click", e => {
         state.draft.colors[list].splice(Number(i), 1);   // la couleur suit sa ligne
         if (list === "tomes") state.draft.tomeDescriptions.splice(Number(i), 1);   // et la description
         if (list === "platforms") state.draft.platformLabels.splice(Number(i), 1);   // et le libellé
-        if (list === "platforms") {   // la marque aussi
-            const d = state.draft;
-        }
     } else return;
     renderConfig();
     setConfigStatus("Modifications non enregistrées.");
@@ -2696,7 +2817,7 @@ function showConfigTab(name) {
     if (!document.querySelector(`[data-config-pane="${name}"]`)) name = "general";
     for (const tab of document.querySelectorAll("[data-config-tab]")) {
         tab.classList.toggle("active", tab.dataset.configTab === name);
-        tab.setAttribute("aria-selected", tab.dataset.configTab === name);
+        tab.setAttribute("aria-selected", String(tab.dataset.configTab === name));
     }
     for (const pane of document.querySelectorAll("[data-config-pane]")) pane.hidden = pane.dataset.configPane !== name;
     try {
@@ -2779,9 +2900,9 @@ for (const item of document.querySelectorAll(".nav-item")) {
         document.querySelectorAll("[data-panel]").forEach(p => {
             p.hidden = p.dataset.panel !== item.dataset.tab;
         });
-        if (item.dataset.tab === "tables") renderTables();
-        if (item.dataset.tab === "journal") loadJournal();
-        if (item.dataset.tab === "evolution") loadReleves();
+        if (item.dataset.tab === "tables") void renderTables();
+        if (item.dataset.tab === "journal") void loadJournal();
+        if (item.dataset.tab === "evolution") void loadReleves();
     });
 }
 $("#search").addEventListener("input", () => state.result && showResults());
@@ -3171,6 +3292,7 @@ $("#evolution-table").addEventListener("click", async e => {
 });
 
 // Journal des actions : lu sur le serveur à l'ouverture de la page (et par Actualiser), puis filtré ici.
+/** @type {JournalEntry[]} */
 let journalEntries = [];
 
 // ==================================================================================================================
@@ -3178,6 +3300,7 @@ let journalEntries = [];
 // ==================================================================================================================
 async function loadJournal() {
     try {
+        /** @type {JournalAnswer} */
         const data = await store.getJournal();
         journalEntries = data.entries;
         $("#journal-path").textContent = data.path;
@@ -3233,7 +3356,7 @@ async function openTrace(reqId) {
     const reqBox = `<div class="tr-node req ${ended ? "ended" : ""}" data-node="req"><div class="mono">${escapeHtml(r.id)}</div>
       <div>${escapeHtml(r.title ?? "")}</div>
       <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}${state.config.use_moc === false ? "" : `, ${escapeHtml(r.moc || "MOC —")}`},
-        délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb?.validation_states?.[r.validation] ?? r.validation ?? "")}</div>
+        délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb.validation_states?.[r.validation] ?? r.validation ?? "")}</div>
       <div style="margin-top: 4px">${t.statuses.filter(s => s.stage !== "Plan d'acceptation").map(status).join("")}</div></div>`;
     const stdhlBox = s => `<div class="tr-node ${s.found ? "" : ended ? "ended" : "missing"}" data-node="${s.key}">
       <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>
@@ -3385,7 +3508,7 @@ $("#schema-body").addEventListener("click", e => {
     $("#schema-dialog").close();
     dbTab = name;
     dbEdit = dbConfirm = null;
-    renderTables();
+    void renderTables();
 });
 
 // ==================================================================================================================

@@ -96,6 +96,15 @@ def by_name(text):
     return [int(p) if i % 2 else p for i, p in enumerate(re.split(r"(\d+)", fold(text)))]
 
 
+def result_parts(reqs):
+    """Parts d'exigences à qualifier selon le résultat de leurs fiches : PASSED, PARTIALLY PASSED, FAILED, puis NOT RUN
+    (aucun test exécuté, ou aucune fiche ne les couvre)."""
+    return [(PASSED, [r for r in reqs if r.get("fiche_result") == PASSED]),
+            (PARTIAL, [r for r in reqs if r.get("fiche_result") == PARTIAL]),
+            (FAILED, [r for r in reqs if r.get("fiche_result") == FAILED]),
+            (NOT_RUN, [r for r in reqs if r.get("fiche_result") not in (PASSED, PARTIAL, FAILED)])]
+
+
 def percent(part, total):
     """Pourcentage entier, une moitié étant arrondie au-dessus."""
     return (200 * part + total) // (2 * total) if total else 0
@@ -167,7 +176,7 @@ class Verification:
                 "status_labels": STATUS_LABELS, "defects": sum(1 for r in rows if r["lost_at"]),
                 "lost": [[name, sum(1 for r in rows if r["lost_at"] == name)] for name in stages],
                 "verdict": self._verdict(rows, waiting, releases), "tiles": self._tiles(rows, waiting, releases),
-                "charts": self._charts(rows, plans, fiches), "tome_charts": self._tome_charts(rows, fiches),
+                "charts": self._charts(rows, fiches), "tome_charts": self._tome_charts(rows, fiches),
                 "platform_charts": self._platform_charts(rows, fiches),
                 "result_charts": self._result_charts(rows, fiches),
                 "result_tome_charts": self._result_tome_charts(rows, fiches),
@@ -329,8 +338,8 @@ class Verification:
                          if s not in (OK, PENDING, *NOT_EXPECTED, OTHER)), "")
             # Résultat des tests de l'exigence, par plateforme qui la couvre : FAILED si l'un a échoué, PASSED si tous
             # sont passés, NOT RUN sinon (les fichiers Excel des autres plateformes n'ont pas de résultat).
-            def result_of(values):
-                return FAILED if "FAILED" in values else PASSED if values and all(v == "PASSED" for v in values) \
+            def result_of(outcomes):
+                return FAILED if "FAILED" in outcomes else PASSED if outcomes and all(v == "PASSED" for v in outcomes) \
                     else NOT_RUN
             results = {p: result_of([c.get("result") for x in sheets if x["platform"] == p for c in x["rows"]
                                      if req_id in c["requirements"]]) for p in ([] if ended else covering)}
@@ -439,16 +448,20 @@ class Verification:
                            **({"color": self._reserved_color(label) or colors[label]} if label in RESERVED or label in colors
                               else {})} for label, ids in shown]}
 
+    def _expected_platforms(self, rows):
+        """Les exigences à qualifier (les qualifiées et les hors scope, covered_by None, ne sont attendues dans aucune
+        fiche) et les plateformes de leur délégation : celles de la configuration d'abord, dans son ordre, puis les
+        autres."""
+        expected = [r for r in rows if r["covered_by"] is not None]
+        known = list(self.config.get("platforms"))
+        return expected, known + sorted({p for r in expected for p in r["delegated_to"]} - set(known), key=by_name)
+
     def _platform_charts(self, rows, fiches):
         """Un camembert par plateforme à laquelle des exigences sont déléguées : couvertes par ses
         fiches ou non (page Fiches d'Essai). Les exigences qualifiées ou hors scope ne comptent pas."""
         if not fiches:
             return []
-        # Les exigences qualifiées ou hors scope (covered_by None) ne sont attendues dans aucune fiche.
-        expected = [r for r in rows if r["covered_by"] is not None]
-        known = list(self.config.get("platforms"))
-        # Les plateformes de la configuration d'abord, dans son ordre, puis toute autre plateforme de délégation.
-        platforms = known + sorted({p for r in expected for p in r["delegated_to"]} - set(known), key=by_name)
+        expected, platforms = self._expected_platforms(rows)
         charts = []
         for platform in platforms:
             delegated = [r for r in expected if platform in r["delegated_to"]]
@@ -517,11 +530,7 @@ class Verification:
                 chart = self._chart(
                     f"Tome {tome}", f"Exigences du tome {tome} : état des tests de celles à qualifier, puis les "
                                     "qualifiées et les hors scope.",
-                    [(PASSED, [r for r in expected if r.get("fiche_result") == PASSED]),
-                     (PARTIAL, [r for r in expected if r.get("fiche_result") == PARTIAL]),
-                     (FAILED, [r for r in expected if r.get("fiche_result") == FAILED]),
-                     (NOT_RUN, [r for r in expected if r.get("fiche_result") not in (PASSED, PARTIAL, FAILED)])]
-                    + self._ended_parts(own))
+                    result_parts(expected) + self._ended_parts(own))
                 # Toujours dans le même ordre : les barres des tomes se comparent.
                 chart["parts"].sort(key=lambda part: order.index(part["label"]))
                 charts.append(chart)
@@ -566,9 +575,7 @@ class Verification:
         même celles dont aucune fiche n'est encore chargée."""
         if not fiches:
             return []
-        expected = [r for r in rows if r["covered_by"] is not None]   # à qualifier
-        known = list(self.config.get("platforms"))
-        platforms = known + sorted({p for r in expected for p in r["delegated_to"]} - set(known), key=by_name)
+        expected, platforms = self._expected_platforms(rows)
         order = (PASSED, PARTIAL, FAILED, NOT_RUN)
         charts = []
         for platform in platforms:
@@ -588,15 +595,15 @@ class Verification:
             charts.append({**chart, "platform": platform})
         return charts
 
-    def _charts(self, rows, plans, fiches):
+    def _charts(self, rows, fiches):
         """Exigences par plateforme, par IADT et par MOC (leur référence, dans les exigences), puis leur couverture.
         Une exigence a une valeur de chaque : elle compte dans une part. Ordre des parts : de la plus grande à la
         plus petite (voir _chart)."""
 
-        def split(field, known):
+        def split(field, configured):
             """Parts par valeur d'un champ de la référence : les valeurs de la configuration, puis les autres
             rencontrées."""
-            labels = known + sorted({r[field] for r in rows if r[field]} - set(known), key=by_name)
+            labels = configured + sorted({r[field] for r in rows if r[field]} - set(configured), key=by_name)
             return [(label, [r for r in rows if r[field] == label]) for label in labels]
 
         # Chaque camembert peut être masqué (Configuration > Paramètres généraux, show_*_chart) : (réglage, camembert),
@@ -644,10 +651,7 @@ class Verification:
                 "Exigences à qualifier, toutes plateformes : PASSED si tous leurs tests sont passés, PARTIALLY PASSED "
                 "s'il manque un test demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT "
                 "RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre.",
-                [(PASSED, [r for r in tested if r.get("fiche_result") == PASSED]),
-                 (PARTIAL, [r for r in tested if r.get("fiche_result") == PARTIAL]),
-                 (FAILED, [r for r in tested if r.get("fiche_result") == FAILED]),
-                 (NOT_RUN, [r for r in tested if r.get("fiche_result") not in (PASSED, PARTIAL, FAILED)])])))
+                result_parts(tested))))
             # Résultats de la plateforme de niveau système seule, comme la page Évolution et l'onglet Couverture des
             # statistiques : le résultat par ses fiches (results_by), et Non couverte quand aucune ne cite l'exigence.
             system = self.config.get("system_platform")

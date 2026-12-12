@@ -395,7 +395,7 @@ def method_platform(text):
     return m[1] if m else None
 
 
-def type_name(value):
+def type_name(value) -> str:
     """Nom du type d'une valeur (bool est testé avant int : True est aussi un int)."""
     for t, name in ((bool, "bool"), (int, "int"), (float, "float"), (str, "str"), (list, "list"), (dict, "dict")):
         if isinstance(value, t):
@@ -692,7 +692,7 @@ class Configuration:
         # fois chacun, noms de dossier et de balise valides, expressions régulières compilables, plages de nombres.
         if name in ("platforms", "tomes"):
             keys = [fold(n) for n in value]
-            duplicates = sorted({n for n in value if keys.count(fold(n)) > 1})
+            duplicates: list[str] = sorted({n for n in value if keys.count(fold(n)) > 1})
             if duplicates:
                 raise ValueError(f"{'plateformes' if name == 'platforms' else 'tomes'} en double : {', '.join(duplicates)}")
         elif name in ("iadt", "mocs"):
@@ -721,7 +721,7 @@ class Configuration:
                 if count != 1:
                     raise ValueError(f"{name} : la colonne « {field} » doit apparaître une fois ({plural(count, 'trouvée')})")
             keys = [fold(t) for t in value]
-            duplicates = sorted({t for t in value if keys.count(fold(t)) > 1})
+            duplicates: list[str] = sorted({t for t in value if keys.count(fold(t)) > 1})
             if duplicates:
                 raise ValueError(f"{name} : {'en-têtes' if len(duplicates) > 1 else 'en-tête'} en double : {', '.join(duplicates)}")
         elif name in FOLDER_VARIABLES:

@@ -77,11 +77,11 @@ def random_platform_color(taken=()):
     """Une couleur tirée au hasard pour une plateforme : saturée, de luminosité moyenne, hors des teintes rouge et
     verte, et aussi loin que possible des couleurs déjà prises."""
     # Teinte (0-360°) d'une couleur #rrggbb, et distance entre deux teintes sur le cercle chromatique.
-    def hue_of(color):
+    def hue_of(color) -> float:
         r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
         return colorsys.rgb_to_hls(r, g, b)[0] * 360
 
-    def gap(h1, h2):
+    def gap(h1, h2) -> float:
         return min(abs(h1 - h2), 360 - abs(h1 - h2))
 
     used = [hue_of(c) for c in taken if re.fullmatch(r"#[0-9a-fA-F]{6}", c or "")]
@@ -202,33 +202,14 @@ def migrate_1_2(db, schema, folder):
     retiré…) ; les réglages de SETTINGS_1_3 sont écrits dans leur partie quand ils manquent ; la partie « fiches »
     reçoit les noms de FICHES_1_3. Renvoie la nouvelle version."""
     clean_config(folder)
-    path = Path(folder) / CONFIG_NAME
-    if path.is_file():
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            changed = False
-            for name, settings in SETTINGS_1_3.items():
-                part = data.setdefault(name, {})
-                if isinstance(part, dict):
-                    for key, value in settings.items():
-                        if key not in part:
-                            part[key] = value
-                            changed = True
-            part = data.setdefault("fiches", {})
-            if isinstance(part, dict) and any(part.get(n) != v for n, v in FICHES_1_3.items()):
-                part.update(FICHES_1_3)
-                changed = True
-            if changed:
-                # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
-                tmp = path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-                os.replace(tmp, path)
+    write_settings(folder, SETTINGS_1_3, {"fiches": FICHES_1_3})
     return "1.3"
 
 
-def write_settings(folder, settings):
+def write_settings(folder, settings, forced=None):
     """Écrit dans le config.json du dossier de la base les réglages de `settings` ({partie: {réglage: valeur}}) qui y
-    manquent ; un réglage déjà présent est laissé tel quel, et rien n'est écrit quand il ne manque rien."""
+    manquent ; un réglage déjà présent est laissé tel quel. Les réglages de `forced` (même forme) sont écrits quelle
+    que soit leur valeur. Rien n'est écrit quand rien ne change."""
     path = Path(folder) / CONFIG_NAME
     if not path.is_file():
         return
@@ -243,6 +224,11 @@ def write_settings(folder, settings):
                 if key not in part:
                     part[key] = value
                     changed = True
+    for name, values in (forced or {}).items():
+        part = data.setdefault(name, {})
+        if isinstance(part, dict) and any(part.get(n) != v for n, v in values.items()):
+            part.update(values)
+            changed = True
     if changed:
         # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
         tmp = path.with_suffix(".tmp")
@@ -328,7 +314,7 @@ class NexusDatabase:
             version = version[0] if version else None
             self.migrations = []   # [(version, version suivante)] faites à l'ouverture, pour le journal
             while version in MIGRATIONS and version != self.version:
-                previous, version = version, MIGRATIONS[version](self.db, schema, self.path.parent)
+                previous, version = version, MIGRATIONS[str(version)](self.db, schema, self.path.parent)
                 self.migrations.append((previous, version))
             if version is None:   # une base neuve, peut-être à côté d'un ancien config.json
                 clean_config(self.path.parent)
@@ -572,14 +558,14 @@ class NexusDatabase:
             tables[t] = [{"name": c["name"], "type": c["type"].upper(), "key": bool(c["pk"]),
                           "required": bool(c["notnull"]), "ref": refs.get(c["name"])}
                          for c in self.query(f"PRAGMA table_info({t})")]
-        cited = lambda t: [c["ref"]["table"] for c in tables[t] if c["ref"] and c["ref"]["table"] in tables]
-        level = {}
+        cited = lambda name: [c["ref"]["table"] for c in tables[name] if c["ref"] and c["ref"]["table"] in tables]
+        level: dict[str, int] = {}
 
-        def level_of(t, seen=()):
-            if t not in level:
-                parents = [p for p in cited(t) if p != t and p not in seen]
-                level[t] = 1 + max((level_of(p, seen + (t,)) for p in parents), default=-1)
-            return level[t]
+        def level_of(name, seen=()) -> int:
+            if name not in level:
+                parents = [p for p in cited(name) if p != name and p not in seen]
+                level[name] = 1 + max((level_of(p, seen + (name,)) for p in parents), default=-1)
+            return level[name]
 
         for t in tables:
             level_of(t)
@@ -587,9 +573,10 @@ class NexusDatabase:
         position, ordered = {}, []
         for lvl in range(max(level.values(), default=0) + 1):
             names = [t for t in self.tables if level[t] == lvl]
-            mean = lambda t: (sum(position[p] for p in cited(t)) / len(cited(t))) if cited(t) else 0
+            mean = lambda name: (sum(position[p] for p in cited(name)) / len(cited(name))) if cited(name) else 0
             # Niveau 0 : les tables citées d'abord, dans l'ordre du schéma ; ensuite, la moyenne des tables citées.
-            names.sort(key=lambda t: (not cited(t) and t not in used, mean(t) if lvl else self.tables.index(t)))
+            names.sort(key=lambda name: (not cited(name) and name not in used,
+                                         mean(name) if lvl else self.tables.index(name)))
             for k, t in enumerate(names):
                 position[t] = k
                 ordered.append({"name": t, "level": lvl, "columns": tables[t]})
@@ -597,7 +584,7 @@ class NexusDatabase:
 
     def table(self, table):
         """Contenu d'une table : {name, columns, rows: [{rowid, values: {colonne: valeur}}]}."""
-        columns = self._columns(table)
+        columns: list[dict[str, Any]] = self._columns(table)
         # rowid repère une ligne même dans une table dont la clé n'est pas un nombre (meta).
         rows = self.query(f"SELECT rowid AS rowid_, * FROM {table} ORDER BY rowid")
         return {"name": table, "columns": columns,

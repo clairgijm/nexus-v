@@ -36,7 +36,7 @@ from configuration import DEFAULT_CONFIG, fold, header_column, header_text, matc
 from file_database import FileDatabase, WordDocument
 
 
-def found(match: re.Match) -> str:
+def found(match: Any) -> str:
     """Texte reconnu par une expression réglée : son groupe 1 s'il en a un, sinon toute la correspondance."""
     return (match[1] if match.re.groups else match[0]).strip()
 
@@ -178,6 +178,7 @@ class StdhlDatabase:
                 "test_cases": list(dict.fromkeys((t["name"], c["name"]) for t in tests for c in t["cases"]))}
 
     @classmethod
+    # Même signature que read_docx : file_name ne sert pas pour ce format.
     def read_text_format(cls, content, file_name, config=None):
         """Lit un STDHL de format 2 (sans tableau STDHL) : ses tests, tels qu'ils sont écrits (voir read_single). Un
         test est un titre « <nom> : <titre> » (stdhl2_test_regex ; une ligne qui commence par un numéro d'exigence
@@ -290,6 +291,7 @@ class StdhlDatabase:
         db.execute("UPDATE files SET issues = ?, format = ? WHERE id = ?",
                    ("\n".join(issues), data.get("format", ""), file_id))
 
+    # Signature commune aux bases de fichiers : un STDHL n'est rattaché à aucun tome.
     def load_file(self, files, requirements, content, name, tome, releases, config=None):
         """Charge un STDHL. Il n'est rattaché à aucun tome (`tome` est ignoré) : il vaut pour toutes les exigences
         qu'il cite. Le fichier est enregistré, puis son contenu (le fichier est retiré en cas d'échec) ; un fichier
@@ -377,7 +379,7 @@ class StdhlDatabase:
                 # Avec stdhl_skip_other_platform, une exigence déléguée à une autre plateforme reste non importée à la
                 # relecture (sa délégation a pu changer depuis le chargement).
                 system = (config.get("system_platform") if config is not None else "") or ""
-                if system and config.get("stdhl_skip_other_platform"):
+                if system and config is not None and config.get("stdhl_skip_other_platform"):
                     delegation = {r["req_id"]: r["platform"] or "" for r in self.sql.query(
                         "SELECT q.req_id, l.name AS platform FROM requirements q "
                         "LEFT JOIN list_plateformes l ON l.id = q.delegation_id")}

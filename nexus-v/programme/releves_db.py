@@ -78,7 +78,7 @@ class RelevesDatabase:
             if fold(r.get("delegation") or "") == fold(platform):
                 by_tome.setdefault(r["tome"], []).append(r)
         order = [t for t in tomes_order if t in by_tome] + sorted(t for t in by_tome if t not in tomes_order)
-        ok_at = lambda r, stage: stage in at and r["statuses"][at[stage]] == OK
+        ok_at = lambda req, stage: stage in at and req["statuses"][at[stage]] == OK
         tomes = []
         for tome in order:
             rows = by_tome[tome]

@@ -24,10 +24,10 @@ standard.
 """
 import io
 import re
-import xml.etree.ElementTree as ET
+from xml.etree import ElementTree
 import zipfile
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from configuration import DEFAULT_CONFIG, fold, plural
 
@@ -40,6 +40,8 @@ COLUMNS = "id, source, name, stored_name"
 
 
 # Lecture d'un document Word (.docx), avec la seule bibliothèque standard.
+# Espace de noms XML de Word : un identifiant, jamais ouvert comme une adresse.
+# noinspection HttpUrlsUsage
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 W = f"{{{W_NS}}}"
 
@@ -59,8 +61,8 @@ class WordDocument:
         """Ouvre un .docx à partir de ses octets. ValueError quand ce n'est pas un document Word lisible."""
         try:
             self._zip = zipfile.ZipFile(io.BytesIO(content))
-            self.body = ET.fromstring(self._zip.read("word/document.xml"))
-        except (zipfile.BadZipFile, KeyError, ET.ParseError) as e:
+            self.body = ElementTree.fromstring(self._zip.read("word/document.xml"))
+        except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as e:
             raise ValueError(f"document Word illisible (format .docx attendu) : {e}") from None
 
     @staticmethod
@@ -146,7 +148,7 @@ class WordDocument:
         paragraphs = []
         for part in self._zip.namelist():
             if self.TEXT_PARTS.fullmatch(part):
-                root = ET.fromstring(self._zip.read(part))
+                root = ElementTree.fromstring(self._zip.read(part))
                 paragraphs.extend(self.paragraph_text(p) for p in root.iter(f"{W}p"))
         return "\n".join(paragraphs)
 
@@ -281,7 +283,7 @@ class FileDatabase:
                     pass
         return gone
 
-    def list(self, slot=None) -> list[dict[str, Any]]:
+    def list(self, slot=None) -> List[dict[str, Any]]:
         """Enregistrements, éventuellement ceux d'un seul slot."""
         conditions, params = [], []
         if slot is not None:

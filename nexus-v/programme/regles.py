@@ -13,7 +13,6 @@ Les textes décrivent ce que font requirements_db.py (lecture, référence, impo
 import) : une règle changée dans ces modules se change aussi ici.
 """
 import html
-from datetime import datetime
 
 from configuration import headers_in_use, uses_moc
 from requirements_db import QUALIFIED
@@ -48,9 +47,9 @@ FIELDS = {"id": "numéro de l'exigence", "title": "titre", "releases": "releases
 
 def requirements_rules_html(config) -> str:
     """La page des règles et des vérifications d'un fichier d'exigences, d'après la configuration `config`."""
-    e = lambda text: html.escape(str(text))
-    code = lambda text: f"<code>{e(text)}</code>"
-    badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
+    e = lambda value: html.escape(str(value))
+    code = lambda value: f"<code>{e(value)}</code>"
+    badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
     get = config.get
     release = get("release") or "(non réglée)"
     moc = uses_moc(config)   # sans MOC utilisé, ni colonne MOC, ni règle IADT / MOC
@@ -81,9 +80,9 @@ contient le texte attendu, sans tenir compte des majuscules ni des accents. Chaq
 une autre colonne est ignorée. Les textes se règlent dans Configuration &gt; Exigences.</p>
 <table><thead><tr><th>En-tête attendu</th><th>Contenu</th></tr></thead><tbody>"""]
     for field, label in FIELDS.items():
-        texts = by_field.get(field)
+        texts = by_field.get(field) or []
         if texts:
-            out.append(f"<tr><td>{' ou '.join(code(t) for t in texts)}</td><td>{e(label)}</td></tr>")
+            out.append(f"<tr><td>{' ou '.join(map(code, texts))}</td><td>{e(label)}</td></tr>")
     out.append(f"""</tbody></table>
 
 <h2>Chaque ligne</h2>
@@ -194,9 +193,9 @@ PLAN_FIELDS = {"exigence": "numéros des exigences (le titre n'est pas lu ; une 
 def plans_rules_html(config) -> str:
     """La page des règles et des vérifications d'un plan d'acceptation, d'après la configuration `config`. Elle décrit
     ce que font plans_db.py (lecture, comparaison, chargement) et file_check.check_plans (vérification avant import)."""
-    e = lambda text: html.escape(str(text))
-    code = lambda text: f"<code>{e(text)}</code>"
-    badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
+    e = lambda value: html.escape(str(value))
+    code = lambda value: f"<code>{e(value)}</code>"
+    badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
     get = config.get
     moc = uses_moc(config)   # sans MOC utilisé, la colonne MOC n'est ni recherchée ni comparée
     every = get("headers_plan") or {}
@@ -229,9 +228,9 @@ Les colonnes sont trouvées dans n'importe quel ordre, sans tenir compte des maj
 règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel il manque une colonne attendue est refusé.</p>
 <table><thead><tr><th>En-tête attendu</th><th>Contenu</th></tr></thead><tbody>"""]
     for field, label in PLAN_FIELDS.items():
-        texts = by_field.get(field)
+        texts = by_field.get(field) or []
         if texts:
-            out.append(f"<tr><td>{' ou '.join(code(t) for t in texts)}</td><td>{e(label)}</td></tr>")
+            out.append(f"<tr><td>{' ou '.join(map(code, texts))}</td><td>{e(label)}</td></tr>")
     out += [f"<tr><td>{code(t)}</td><td>colonne attendue, non lue</td></tr>" for t in checked]
     out.append("</tbody></table>")
     if ignored:
@@ -311,9 +310,9 @@ chargement.</p>
 def stdhl_rules_html(config) -> str:
     """La page des règles et des vérifications d'un STDHL, d'après la configuration `config`. Elle décrit ce que font
     stdhl_db.py (lecture des formats 1 et 2, chargement) et file_check.check_stdhl (vérification avant import)."""
-    e = lambda text: html.escape(str(text))
-    code = lambda text: f"<code>{e(text)}</code>"
-    badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
+    e = lambda value: html.escape(str(value))
+    code = lambda value: f"<code>{e(value)}</code>"
+    badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
     get = config.get
     every = get("headers_stdhl") or {}
     requirements_header = [t for t, f in every.items() if f == "requirements"]
@@ -449,9 +448,9 @@ def fiches_rules_html(config) -> str:
     """La page des règles et des vérifications d'un fichier de fiches d'essai, d'après la configuration `config`. Elle
     décrit ce que font fiches_db.py (lecture de l'export de l'outil de campagne, règles de l'import, chargement)
     et file_check.check_fiches (vérification avant import)."""
-    e = lambda text: html.escape(str(text))
-    code = lambda text: f"<code>{e(text)}</code>"
-    badge = lambda label: f'<span class="badge {BADGES[label]}">{e(label)}</span>'
+    e = lambda value: html.escape(str(value))
+    code = lambda value: f"<code>{e(value)}</code>"
+    badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
     get = config.get
     system = get("system_platform") or ""
     system_text = e(system) if system else "(non réglée : Configuration &gt; Paramètres généraux)"

@@ -13,7 +13,7 @@ qui réécrit ses exigences, les garde (requirements_db : keep_facts).
 
 Pour la page (to_dict), les exigences sont données par leur numéro :
 
-    {"faits": [{"id", "number", "title", "requirements": [numéro]}], "by_requirement": {numéro: [id de fait]}}
+    {"faits" : [{"id", "number", "title", "requirements" : [numéro]}], "by_requirement" : {numéro : [id de fait]}}
 """
 from typing import Any
 
@@ -102,16 +102,16 @@ class FaitsTechniquesDatabase:
         number = str(number or "").strip()
         with self.sql.lock:
             requirement_id = self.requirement(req_id)
-            fact = next((f for f in self.sql.query("SELECT id, number FROM faits_techniques")
-                         if fold(f["number"]) == fold(number)), None)
-            if fact is None:
+            fact_id = next((f["id"] for f in self.sql.query("SELECT id, number FROM faits_techniques")
+                            if fold(f["number"]) == fold(number)), None)
+            if fact_id is None:
                 raise ValueError(f"fait technique inconnu : « {number} » (le créer d'abord dans la page Faits techniques)")
             with self.sql.transaction() as db:
                 if action == "add":
                     db.execute("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id) VALUES (?, ?)",
-                               (requirement_id, fact["id"]))
+                               (requirement_id, fact_id))
                 else:
-                    db.execute("DELETE FROM exi_ft WHERE requirement_id = ? AND fait_id = ?", (requirement_id, fact["id"]))
+                    db.execute("DELETE FROM exi_ft WHERE requirement_id = ? AND fait_id = ?", (requirement_id, fact_id))
 
     def checked(self, fact_ids):
         """Les id de `fact_ids`, sans doublon, après contrôle : ValueError pour un id qui n'est pas un fait technique.

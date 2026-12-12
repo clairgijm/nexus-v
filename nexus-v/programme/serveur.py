@@ -338,7 +338,6 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/fiches":
             self.send_json(fiches.to_dict())
             return
-            return
         elif path in ("/api/verification", "/api/verification/report"):
             selected = []   # une release pour la base : tout est vérifié
             if path == "/api/verification":
@@ -851,7 +850,7 @@ class Handler(SimpleHTTPRequestHandler):
         if report:
             # Le rapport détaille les problèmes : le bandeau ne fait que les compter (le motif complet reste quand le
             # rapport ne trouve aucun problème bloquant).
-            blocking = result.get("summary", {}).get("blocking", 0)
+            blocking = (result or {}).get("summary", {}).get("blocking", 0)
             if blocking:
                 reason = (f'<p class="reject"><strong>Chargement rejeté</strong> : '
                           f'{plural(blocking, "problème bloquant", "problèmes bloquants")}, '
@@ -899,13 +898,13 @@ class Handler(SimpleHTTPRequestHandler):
         # Sans plus aucune exigence, les derniers rejets n'ont plus d'objet.
         database.prune_reports(requirements.tomes())
         gone = removed["requirements_removed"]
-        journal.info("FICHIER", "supprimé : " + ", ".join(f"{r.get('name')} ({SLOT_LABELS.get(r.get('slot'), r.get('slot'))})"
+        journal.info("FICHIER", "supprimé : " + ", ".join(f"{r.get('name')} ({SLOT_LABELS.get(r.get('slot') or '', r.get('slot'))})"
                                                           for r in records)
                      + (" ; exigences retirées : " + ", ".join(f"{t} ({n})" for t, n in gone.items()) if gone else ""))
         return removed
 
     @staticmethod
-    def journal_requirement(tome, action, old_id, old, req):
+    def journal_requirement(tome, action: str, old_id, old, req):
         """Trace d'une exigence modifiée à la main : ajout (ses champs), modification (avant → après), suppression,
         rétablissement."""
         fields = lambda r: {"numéro": r.get("id"), "titre": r.get("title"), "releases": r.get("releases"),

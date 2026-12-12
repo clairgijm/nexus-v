@@ -62,6 +62,7 @@ class PlansDatabase:
     # Accès
     # ------------------------------------------------------------------ #
 
+    # Signature commune avec FileCheck (simulation d'import) : config et with_deleted ne servent pas ici.
     def plans(self, tome=None, file_id=None, config=None, with_deleted=False) -> list[dict[str, Any]]:
         """Plans chargés, éventuellement ceux d'un tome ou d'un fichier : [{file_id, name, tome, releases, stale}] ;
         `stale` : les exigences du tome ont changé depuis le chargement (plan à recharger)."""
@@ -95,6 +96,7 @@ class PlansDatabase:
         found = self.plans(file_id=file_id)
         return found[0] if found else None
 
+    # Signature commune aux bases de fichiers : config ne sert pas pour les plans.
     def to_dict(self, config=None) -> dict[str, Any]:
         """Les plans par numéro de fichier, pour la page."""
         return {"plans": {str(p["file_id"]): p for p in self.plans()}}
@@ -310,7 +312,7 @@ class PlansDatabase:
         for e in entries:
             if e["requirement"] in tome_of:
                 counts[tome_of[e["requirement"]]] = counts.get(tome_of[e["requirement"]], 0) + 1
-        return max(counts, key=counts.get) if counts else None
+        return max(counts, key=lambda t: counts[t]) if counts else None
 
     def base_tomes(self):
         """{numéro: tome} des exigences de la base (celles supprimées à la main laissées de côté)."""
@@ -326,6 +328,7 @@ class PlansDatabase:
             return ""
         return self.cited_tome(entries, self.base_tomes()) or ""
 
+    # Signature commune aux bases de fichiers : tome, releases et name ne servent pas pour un plan.
     def analyse(self, content, config=None, tome=None, releases=(), name=None):
         """Ce que ferait le chargement d'un fichier de plan : le nombre d'exigences lues, les plateformes nommées, les
         tableaux sautés, son tome (celui des exigences qu'il cite, voir cited_tome ; `tome` n'est pas utilisé) et les
@@ -388,6 +391,7 @@ class PlansDatabase:
         return (f"{plural(len(diffs), 'différence')} avec les exigences du tome (voir le rapport) : "
                 + " ; ".join(texts))
 
+    # Signature commune aux bases de fichiers : le tome d'un plan est celui de ses exigences ; decisions ne sert pas.
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None):
         """Charge un plan d'acceptation. Son tome est celui des exigences qu'il cite (voir cited_tome ; `tome` n'est
         pas utilisé : le tome ne se choisit qu'à l'import des exigences). Il est comparé à toutes les exigences de ce
