@@ -15,9 +15,11 @@ comparés. Rien n'est écrit : la base est seulement lue, et l'effet sur la couv
 la Verification sur les exigences, plans et STDHL de la base avec, en mémoire, le contenu des fichiers vérifiés.
 Le résultat est un rapport HTML autonome.
 """
+import base64
 import html
 from typing import Any, Optional
 from datetime import datetime
+from pathlib import Path
 
 from configuration import fold, plural, uses_moc
 from file_database import FileDatabase
@@ -36,6 +38,21 @@ VERDICTS = {BLOCKING: "Refusé à l'import", SETTLE: "Chargeable, avec des choix
             REJECTED: "Chargeable, avec des lignes rejetées", CHECK: "Chargeable, à vérifier", INFO: "Chargeable"}
 STEP_TITLES = {"requirements": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai"}
 FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "fiches": "fiches"}
+# Logo de Simone & Marcel Software en bas à droite du rapport : une version réduite, mise dans la page en base64 pour
+# que le rapport reste autonome (enregistré dans rapport/, ouvert depuis la page).
+COMPANY_LOGO = Path(__file__).resolve().parent / "interface" / "SMS-logo-horizontal-rapport.png"
+
+
+def company_logo_html() -> str:
+    """Le pied du rapport avec le logo, ou rien si l'image manque."""
+    try:
+        data = base64.b64encode(COMPANY_LOGO.read_bytes()).decode("ascii")
+    except OSError:
+        return ""
+    return (f'<footer class="company"><img src="data:image/png;base64,{data}" '
+            f'alt="Simone &amp; Marcel Software"></footer>')
+
+
 MODE_LABELS = {"replace": "Si le fichier écrase la base (import en remplacement)",
                "complement": "Si le fichier modifie la base (import en complément)"}
 MODE_SHORT = {"replace": "écrase la base", "complement": "modifie la base"}
@@ -1014,6 +1031,7 @@ td.old {{ color: var(--ko); text-decoration: line-through; }} td.new {{ color: v
 tr.changed td {{ font-weight: 600; }} td.up {{ background: #d7f0df; }} td.down {{ background: #fde0c2; }} .facts {{ color: var(--muted); margin: 0 0 6px; }}
 .hint {{ color: var(--muted); font-size: .9em; }}
 table.outcome th {{ width: 30%; }} table.outcome td {{ word-break: break-word; }}
+.company {{ display: flex; justify-content: flex-end; margin: 24px 0 0; }} .company img {{ height: 48px; }}
 @media print {{ body {{ margin: 0; max-width: none; }} h2 {{ break-after: avoid; }} tr {{ break-inside: avoid; }} }}
 </style></head><body>
 <h1>{e(title)}</h1>
@@ -1095,6 +1113,7 @@ rien n'a été importé</p>"""]
                 if found:
                     out.append(self._problem_table(found, e, badge))
             out.append(self._diff_html(r, e))
+        out.append(company_logo_html())
         out.append("</body></html>")
         return "\n".join(out)
 

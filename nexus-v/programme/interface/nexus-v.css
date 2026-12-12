@@ -278,6 +278,24 @@ h1 .v {
     flex: none;
 }
 
+/* Pied de page : l'avatar de Simone & Marcel Software, aligné à droite du contenu, juste sous la dernière
+   carte (la marge négative reprend le padding du bas de main). */
+.company {
+    max-width: 1240px;
+    margin: -64px auto 0;
+    padding: 0 16px 16px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+/* L'avatar sombre (texte clair, fond transparent) sur un cercle sombre, dans les deux thèmes. */
+.company img {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #242a35;
+}
+
 /* Choix de la release, à droite de l'en-tête */
 .release-picker {
     margin-left: auto;
@@ -946,7 +964,7 @@ td .hint {
 
 .drop .step svg {
     width: 36px;
-    height: 36px;
+    height: 48px;
     color: var(--brand-dark);
 }
 
