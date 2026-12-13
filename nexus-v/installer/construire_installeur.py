@@ -40,6 +40,7 @@ Ne demande que la bibliothèque standard (Python 3.9 ou plus récent) et git.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import logging
 import os
@@ -274,6 +275,18 @@ def release_note(version: str, code: str, yes: bool, with_git: bool = True) -> P
     return note
 
 
+def fingerprints(stage: Path) -> dict:
+    """Les empreintes (md5) des fichiers Python livrés (nexus-v.py, programme/) et des documents (documentation/),
+    par chemin relatif au dossier de NEXUS-V : l'installeur les garde sur le poste (programme/livraison.json) et
+    s'en sert à la livraison suivante pour signaler les fichiers modifiés sur place."""
+    out = {}
+    for folder, prefix, python_only in ((stage / "nexus-v", "", True), (stage / "documentation", "documentation/", False)):
+        for path in sorted(folder.rglob("*")):
+            if path.is_file() and (path.suffix == ".py" or not python_only):
+                out[prefix + path.relative_to(folder).as_posix()] = hashlib.md5(path.read_bytes()).hexdigest()
+    return out
+
+
 def record_delivery(version: str, code: str, date: str):
     """Note cette livraison dans derniere-livraison.json ; la précédente y est gardée (pour une nouvelle livraison de
     la même version)."""
@@ -349,8 +362,11 @@ def main():
         shutil.copytree(TESTS, stage / "base-test", ignore=IGNORED)
         tests = sum(1 for p in (stage / "base-test").rglob("*") if p.is_file())
         log.info(f"  {tests} fichiers d'exemple")
+        prints = fingerprints(stage)
+        log.info(f"  empreintes : {len(prints)} fichiers Python et documents (comparées à la livraison suivante)")
         (stage / "livraison.json").write_text(json.dumps({"version": version, "commit": code, "date": date,
-                                                          "files": files, "docs": docs, "tests": tests},
+                                                          "files": files, "docs": docs, "tests": tests,
+                                                          "empreintes": prints},
                                                          ensure_ascii=False, indent=2), encoding="utf-8")
         OUT.mkdir(exist_ok=True)
         log.info(f"Écriture de l'archive : {target}")

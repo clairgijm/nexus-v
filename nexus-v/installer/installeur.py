@@ -35,6 +35,9 @@ Déroulé d'une mise à jour, sans rien toucher tant qu'une étape échoue :
   5. migration de la vraie base, notée dans nexus-v.log ;
   6. nettoyage : l'ancien programme et l'ancien nexus-v-schema.sql du dossier base (le schéma est maintenant livré
      dans programme) sont retirés ; ils restent dans la sauvegarde.
+Avant l'installation, les fichiers Python et les documents sont comparés : ceux modifiés sur le poste depuis la
+livraison précédente (son empreinte, programme/livraison.json) sont signalés, ils vont être écrasés ; les fichiers en
+trop (sur le poste, pas dans la livraison) sont proposés à la suppression, chacun coché par défaut (décocher pour le garder).
 Un échec aux étapes 4 ou 5 remet automatiquement la sauvegarde. Une nouvelle installation (dossier sans nexus-v.py)
 suit le même déroulé, sans sauvegarde : la base et config.json sont créés par le programme.
 
@@ -494,6 +497,70 @@ def file_hash(path: Path) -> Optional[str]:
     return hashlib.md5(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
+FINGERPRINT = "livraison.json"   # dans programme/ : le livraison.json de la dernière livraison installée
+
+
+def delivered_prints(new: dict) -> dict:
+    """Les empreintes des fichiers Python et des documents livrés : celles de livraison.json ; à défaut (livraison
+    plus ancienne, lancement hors archive), calculées sur les fichiers livrés."""
+    if isinstance(new.get("empreintes"), dict):
+        return new["empreintes"]
+    import hashlib
+    out = {}
+    if zipfile.is_zipfile(ARCHIVE):
+        with zipfile.ZipFile(ARCHIVE) as z:
+            for info in z.infolist():
+                name = info.filename
+                key = name[len(PAYLOAD):] if name.startswith(PAYLOAD) else name if name.startswith(DOCS + "/") else None
+                if key and not info.is_dir() and tracked(key):
+                    out[key] = hashlib.md5(z.read(info)).hexdigest()
+    else:
+        for folder, prefix in ((ARCHIVE / PAYLOAD, ""), (ARCHIVE / DOCS, DOCS + "/")):
+            for path in folder.rglob("*") if folder.is_dir() else []:
+                key = prefix + path.relative_to(folder).as_posix()
+                if path.is_file() and tracked(key):
+                    out[key] = hashlib.md5(path.read_bytes()).hexdigest()
+    return out
+
+
+def tracked(key: str) -> bool:
+    """Les fichiers suivis par empreinte : Python (nexus-v.py, programme/) et documents (documentation/)."""
+    return (key.startswith(DOCS + "/") or key.endswith(".py")) and "__pycache__" not in key.split("/")
+
+
+def local_prints(target: Path, docs: bool) -> dict:
+    """Les empreintes des fichiers suivis présents dans `target` (documentation seulement avec `docs`)."""
+    out = {}
+    folders = [(target / "programme", "programme/")] + ([(target / DOCS, DOCS + "/")] if docs else [])
+    for folder, prefix in folders:
+        for path in folder.rglob("*") if folder.is_dir() else []:
+            key = prefix + path.relative_to(folder).as_posix()
+            if path.is_file() and tracked(key):
+                out[key] = file_hash(path)
+    if (target / "nexus-v.py").is_file():
+        out["nexus-v.py"] = file_hash(target / "nexus-v.py")
+    return out
+
+
+def file_review(target: Path, new: dict, docs: bool) -> dict:
+    """Comparaison avant installation, pour les fichiers Python et les documents :
+    modified : fichiers modifiés sur le poste depuis la livraison précédente (son empreinte, programme/livraison.json),
+               qui vont être écrasés par la nouvelle livraison ;
+    extra    : fichiers en trop, présents sur le poste mais pas dans la nouvelle livraison (à supprimer, au choix) ;
+    previous : False quand le poste n'a pas d'empreinte (installé avant qu'elles existent) : modified est alors vide."""
+    try:
+        previous = json.loads((target / "programme" / FINGERPRINT).read_text(encoding="utf-8")).get("empreintes")
+    except (OSError, ValueError, AttributeError):
+        previous = None
+    delivered = {k: v for k, v in delivered_prints(new).items() if docs or not k.startswith(DOCS + "/")}
+    here = local_prints(target, docs)
+    modified = sorted(k for k, h in (previous or {}).items()
+                      if k in delivered and k in here and here[k] != h)
+    # Sans liste des fichiers livrés, rien n'est proposé à la suppression.
+    extra = sorted(k for k in here if k not in delivered) if delivered else []
+    return {"modified": modified, "extra": extra, "previous": isinstance(previous, dict)}
+
+
 def settings_of(path: Path) -> dict[str, object]:
     """Les réglages d'un config.json, à plat : {« partie.réglage »: valeur}."""
     try:
@@ -538,9 +605,13 @@ class Installer:
     ("step", n, état) avec état « en cours », « fait », « sans objet » ou « échec » ; ("log", texte)."""
 
     def __init__(self, target: Path, report: Callable[..., None], references=False, tests=False, docs=True,
-                 pause=0.0):
-        """pause : secondes d'attente après chaque message (la fenêtre : 1 s, pour qu'on ait le temps de les lire)."""
+                 pause=0.0, keep=()):
+        """pause : secondes d'attente après chaque message (la fenêtre : 1 s, pour qu'on ait le temps de les lire) ;
+        keep : les fichiers en trop (file_review, « extra ») que l'utilisateur garde ; les autres sont supprimés."""
         self.target, self.report, self.references, self.tests, self.docs = target, report, references, tests, docs
+        self.keep = set(keep)
+        self.review: dict = {"modified": [], "extra": [], "previous": False}
+        self.removed: list = []
         self.pause = pause
         self.tests_installed = self.docs_installed = 0
         self.stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
@@ -591,6 +662,22 @@ class Installer:
                                    ("base neuve" if essai["created"] else "aucune migration nécessaire"))
                      + f", intégrité ok, {essai['rows']} lignes")
             self.report("step", step, "fait")
+            self.review = file_review(t, self.new, self.docs)
+            if self.review["modified"]:
+                self.log("modifiés sur le poste depuis la livraison précédente, " + ("seraient écrasés : " if dry else
+                         "écrasés : ") + ", ".join(self.review["modified"]))
+            elif update and not self.review["previous"]:
+                self.log("pas d'empreinte de la livraison précédente : les fichiers modifiés sur le poste ne peuvent "
+                         "pas être repérés cette fois-ci (ils le seront à la prochaine livraison)")
+            extra = self.review["extra"]
+            if extra:
+                gone = [k for k in extra if k not in self.keep]
+                kept = [k for k in extra if k in self.keep]
+                if gone:
+                    self.log("en trop (sur le poste, pas dans la livraison), " + ("seraient supprimés : " if dry else "supprimés : ")
+                             + ", ".join(gone))
+                if kept:
+                    self.log("en trop, gardés : " + ", ".join(kept))
             if dry:
                 for n in range(2, len(STEPS)):
                     self.report("step", n, "sans objet")
@@ -616,6 +703,15 @@ class Installer:
                                        "l'utilise (éditeur, explorateur, NEXUS-V), puis recommencer") from None
             touched = True
             extract_payload(t)
+            # Les fichiers Python en trop que l'utilisateur garde reviennent de l'ancien programme ; les autres
+            # disparaissent avec lui (ils restent dans la sauvegarde).
+            for key in sorted(self.keep & set(self.review["extra"])):
+                if key.startswith("programme/") and (old_prog / key[len("programme/"):]).is_file():
+                    (t / key).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(old_prog / key[len("programme/"):], t / key)
+            # L'empreinte de cette livraison, pour repérer à la prochaine les fichiers modifiés sur le poste.
+            (t / "programme" / FINGERPRINT).write_text(json.dumps(self.new, ensure_ascii=False, indent=2),
+                                                       encoding="utf-8")
             self.log(f"programme installé : {self.new.get('commit')}")
             self.report("step", step, "fait")
             # 4. Migration de la vraie base (ou création d'une base neuve)
@@ -637,6 +733,16 @@ class Installer:
             if self.docs:
                 self.docs_installed = extract_folder(t, DOCS, replace=False)
                 self.log(f"documentation installée dans {DOCS} : {self.docs_installed} fichiers")
+            for key in self.review["extra"]:
+                if key in self.keep:
+                    continue
+                if key.startswith(DOCS + "/") or key == "nexus-v.py":
+                    try:
+                        (t / key).unlink()
+                    except OSError as e:
+                        self.log(f"{key} n'a pas pu être supprimé ({e})")
+                        continue
+                self.removed.append(key)
             if self.tests:
                 self.tests_installed = extract_folder(t, TESTS, replace=True)
                 self.log(f"fichiers d'exemple installés dans {TESTS} : {self.tests_installed}")
@@ -678,6 +784,14 @@ class Installer:
         launcher = file_hash(t / "nexus-v.py")
         lines.append("nexus-v.py : " + ("créé" if launcher_before is None else
                                         "modifié" if launcher != launcher_before else "inchangé"))
+        if self.review["modified"]:
+            lines.append("modifiés sur le poste depuis la livraison précédente, écrasés : "
+                         + ", ".join(self.review["modified"]))
+        if self.removed:
+            lines.append("en trop (sur le poste, pas dans la livraison), supprimés : " + ", ".join(self.removed))
+        kept = sorted(self.keep & set(self.review["extra"]))
+        if kept:
+            lines.append("en trop, gardés à la demande : " + ", ".join(kept))
         db = f"{BASE_FOLDER.as_posix()}/{DATABASE_NAME}"
         if self.docs_installed:
             lines.append(f"{DOCS}/ : {self.docs_installed} fichiers de documentation installés")
@@ -861,12 +975,13 @@ def console_logger() -> logging.Logger:
     return made
 
 
-def ask(question: str) -> bool:
-    """Question o/n du mode texte, alignée sous les messages ; non sans réponse possible."""
+def ask(question: str, default=False) -> bool:
+    """Question o/n du mode texte, alignée sous les messages ; réponse vide : `default` ; non sans réponse possible."""
     try:
-        return input(f"{' ' * 7} | {question} (o/n) ").strip().lower() in ("o", "oui")
+        answer = input(f"{' ' * 7} | {question} ({'O/n' if default else 'o/n'}) ").strip().lower()
     except EOFError:
         return False
+    return default if not answer else answer in ("o", "oui")
 
 
 def console(args) -> int:
@@ -908,13 +1023,27 @@ def console(args) -> int:
     if blocking:
         log.error("Un contrôle bloque l'installation : rien n'a été changé.")
         return 1
+    keep = set()
+    if installed(target)["exists"]:
+        review = file_review(target, new, not args.sans_documentation)
+        if review["modified"]:
+            log.warning("Fichiers modifiés sur le poste depuis la livraison précédente ; ils vont être écrasés : "
+                        + ", ".join(review["modified"]))
+        elif not review["previous"]:
+            log.info("Pas d'empreinte de la livraison précédente : les fichiers modifiés sur le poste seront repérés "
+                     "à la prochaine livraison.")
+        if review["extra"]:
+            log.warning("Fichiers en trop (sur le poste, pas dans la livraison), à supprimer : " + ", ".join(review["extra"]))
+            if not args.oui:   # une confirmation par fichier ; Entrée : supprimé (coché par défaut)
+                keep = {k for k in review["extra"] if not ask(f"Supprimer {k} ?", default=True)}
     what = ("Tester sans installer" if args.essai else
             "Mettre à jour" if installed(target)["exists"] else "Installer")
     if not args.oui and not ask(f"{what} NEXUS-V dans {target} ?"):
         log.warning("Abandon : rien n'a été changé.")
         return 1
     try:
-        done = Installer(target, report, args.references, args.exemples, not args.sans_documentation).run(dry=args.essai)
+        done = Installer(target, report, args.references, args.exemples, not args.sans_documentation,
+                         keep=keep).run(dry=args.essai)
     except RuntimeError as e:
         log.error(f"ÉCHEC : {e}")
         return 1
@@ -1004,6 +1133,7 @@ def window(args):
     tests = tk.BooleanVar(value=False)        # installer aussi les fichiers d'exemple
     docs = tk.BooleanVar(value=True)          # installer la documentation
     trial = tk.BooleanVar(value=False)        # essai sans installer, choisi sur la page d'accueil
+    removal: dict = {}                         # fichiers en trop : {chemin: BooleanVar}, cochée = à supprimer
 
     target = tk.StringVar(value=str(Path(args.dossier).resolve() if args.dossier else default_target()))
     events: "queue.Queue" = queue.Queue()
@@ -1216,12 +1346,48 @@ def window(args):
         ttk.Label(body, text="Options : " + (", ".join(chosen) if chosen else "aucune")
                   + " (à changer sur la page d'accueil)", style="Sub.TLabel", wraplength=720).pack(anchor="w",
                                                                                               pady=(10, 0))
+        files_box(t, update)
         button("Quitter", root.destroy, side="left")
         button("< Précédent", check_page, side="left")
         if trial.get():
             button("Lancer l'essai", lambda: progress_page(dry=True), accent=True)
         else:
             button("Mettre à jour" if update else "Installer", progress_page, accent=True)
+
+    def files_box(t, update):
+        """Sous le résumé d'une mise à jour : les fichiers modifiés sur le poste (écrasés) et les fichiers en trop
+        (sur le poste, pas dans la livraison), chacun avec sa case, cochée (supprimé) par défaut ; décocher pour garder."""
+        removal.clear()
+        if not update:
+            return
+        review = file_review(t, new, docs.get())
+        if review["modified"]:
+            ttk.Label(body, text="Modifiés sur le poste depuis la livraison précédente, ces fichiers vont être "
+                                 "écrasés : " + ", ".join(review["modified"]), foreground=orange, wraplength=720,
+                      justify="left").pack(anchor="w", pady=(10, 0))
+        elif not review["previous"]:
+            ttk.Label(body, text="Pas d'empreinte de la livraison précédente : les fichiers modifiés sur le poste "
+                                 "seront repérés à la prochaine livraison.", style="Sub.TLabel", wraplength=720
+                      ).pack(anchor="w", pady=(10, 0))
+        if not review["extra"]:
+            return
+        ttk.Label(body, text="Fichiers en trop (sur le poste, pas dans la livraison) : ils seront supprimés ; "
+                             "décocher ceux à garder :",
+                  foreground=orange, wraplength=720).pack(anchor="w", pady=(10, 2))
+        frame = ttk.Frame(body)
+        frame.pack(fill="both", expand=True)
+        canvas = tk.Canvas(frame, height=min(24 * len(review["extra"]), 150), highlightthickness=0)
+        inner = ttk.Frame(canvas)
+        canvas.create_window((0, 0), window=inner, anchor="nw")
+        if len(review["extra"]) > 6:
+            bar = ttk.Scrollbar(frame, orient="vertical", command=canvas.yview)
+            canvas.configure(yscrollcommand=bar.set)
+            bar.pack(side="right", fill="y")
+            inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.pack(side="left", fill="both", expand=True)
+        for key in review["extra"]:
+            removal[key] = tk.BooleanVar(value=True)
+            ttk.Checkbutton(inner, text=key, variable=removal[key]).pack(anchor="w")
 
     # ---- 4. Avancement
     def progress_page(dry=False):
@@ -1256,8 +1422,9 @@ def window(args):
 
         def work():
             try:
+                keep = {k for k, v in removal.items() if not v.get()}
                 events.put(("done", Installer(t, lambda *a: events.put(a), references.get(), tests.get(), docs.get(),
-                                                pause=1.0).run(dry=dry)))
+                                                pause=1.0, keep=keep).run(dry=dry)))
             except RuntimeError as e:
                 events.put(("failed", str(e)))
             except Exception as e:   # noqa : tout est rendu à la fenêtre
