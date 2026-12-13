@@ -3217,15 +3217,16 @@ async function loadReleves() {
     renderEvolution();
 }
 
-// Totaux d'un relevé, tous tomes : exigences, à qualifier, citées par un STDHL, couvertes par les fiches (strictement,
-// puis test manquant compris : covered, voir loadReleves).
+// Totaux d'un relevé, tous tomes : exigences, à qualifier, citées par un STDHL, couvertes par les fiches Robot,
+// couvertes par les fiches d'essai (strictement, puis test manquant compris : covered, voir loadReleves).
 const releveTotals = r => r.tomes.reduce((t, x) => ({
     requirements: t.requirements + x.requirements,
     expected: t.expected + x.expected,
     stdhl: t.stdhl + x.stdhl,
+    robot: t.robot + (x.robot ?? 0),
     fiches: t.fiches + x.fiches,
     covered: t.covered + x.covered
-}), {requirements: 0, expected: 0, stdhl: 0, fiches: 0, covered: 0});
+}), {requirements: 0, expected: 0, stdhl: 0, robot: 0, fiches: 0, covered: 0});
 
 // Un pas de graduation lisible (1, 2 ou 5 × 10ⁿ), au moins 1 : les nombres comptés sont entiers.
 function niceStep(raw) {
@@ -3324,6 +3325,9 @@ function renderEvolutionOf(releves, total) {
     $hint.textContent = `${plural(releves.length, "relevé")}${releves.length < total ? ` sur ${total}` : ""} de la plateforme ${platforms.join(", ")}, du ${frDate(releves[0].date)} au ${frDate(last.date)}. `;
     const dates = releves.map(r => r.date);
     const withStdhl = releves.some(r => r.stdhl);
+    // La couverture par les fiches Robot remplace celle par les fiches d'essai : seulement les relevés faits avec
+    // l'étape Robot retenue (r.robot) en ont une.
+    const withRobot = releves.some(r => r.robot);
 
     // Tuiles : le dernier relevé, et l'écart au précédent.
     const now = releveTotals(last), before = previous && releveTotals(previous);
@@ -3334,11 +3338,11 @@ function renderEvolutionOf(releves, total) {
         return `<span class="delta ${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${text} depuis le ${frDate(previous.date)}</span>`;
     };
     const tile = (label, value, extra = "") => `<div class="tile"><div class="lbl">${label}</div><div class="val">${value}</div>${extra}</div>`;
-    const tiles = [tile(`Exigences de ${escapeHtml(last.platform)}`, now.requirements, `<span class="delta">dont ${now.expected} à qualifier</span>${delta(now.requirements, before?.requirements)}`), withStdhl && tile("Couverture STDHL", pctOf(now.stdhl, now.expected) == null ? "—" : pctText(pctOf(now.stdhl, now.expected)), delta(pctOf(now.stdhl, now.expected), before && pctOf(before.stdhl, before.expected), true)), tile("Couverture fiches", pctOf(now.covered, now.expected) == null ? "—" : pctText(pctOf(now.covered, now.expected)), delta(pctOf(now.covered, now.expected), before && pctOf(before.covered, before.expected), true)), (() => {   // part des exigences à qualifier dont tous les tests sont passés (relevés avec résultats)
+    const tiles = [tile(`Exigences de ${escapeHtml(last.platform)}`, now.requirements, `<span class="delta">dont ${now.expected} à qualifier</span>${delta(now.requirements, before?.requirements)}`), withStdhl && tile("Couverture STDHL", pctOf(now.stdhl, now.expected) == null ? "—" : pctText(pctOf(now.stdhl, now.expected)), delta(pctOf(now.stdhl, now.expected), before && pctOf(before.stdhl, before.expected), true)), withRobot && tile("Couverture Robot", !last.robot || pctOf(now.robot, now.expected) == null ? "—" : pctText(pctOf(now.robot, now.expected)), last.robot && previous?.robot ? delta(pctOf(now.robot, now.expected), pctOf(before.robot, before.expected), true) : ""), (() => {   // part des exigences à qualifier dont tous les tests sont passés (relevés avec résultats)
         const now_ = releveResults(last, null), before_ = previous && releveResults(previous, null);
         if (!now_) return null;
         return tile("Tests PASSED", pctText(100 * now_.passed / now_.total), `<span class="delta">${now_.passed} exigences sur ${now_.total}</span>` + delta(100 * now_.passed / now_.total, before_ ? 100 * before_.passed / before_.total : null, true));
-    })(), tile("Fiches d'essai (tests)", last.tests, delta(last.tests, previous?.tests)), tile("Test cases", last.test_cases, delta(last.test_cases, previous?.test_cases)),].filter(Boolean);
+    })(), tile("Fiches Robot (tests)", last.tests, delta(last.tests, previous?.tests)), tile("Test cases", last.test_cases, delta(last.test_cases, previous?.test_cases)),].filter(Boolean);
     $("#evolution-tiles").style.gridTemplateColumns = `repeat(${tiles.length}, 1fr)`;
     $("#evolution-tiles").innerHTML = tiles.join("");
 
@@ -3349,14 +3353,14 @@ function renderEvolutionOf(releves, total) {
     const tomeSeries = kind => [{
         key: TOTAL_SERIES, name: TOTAL_NAME, color: "var(--text)", total: true, points: releves.map(r => {
             const t = releveTotals(r), v = pctOf(t[kind], t.expected);
-            return v == null || (kind === "stdhl" && !r.stdhl) ? null : {
+            return v == null || !r[kind] ? null : {
                 v, tip: `${pctText(v)} (${t[kind]} / ${plural(t.expected, "exigence")} à qualifier)`
             };
         })
     }, ...tomes.map((tome, i) => ({
         key: tome, name: `Tome ${tome}`, color: colorOf(tome, i), points: releves.map(r => {
             const t = r.tomes.find(x => x.tome === tome), v = t && pctOf(t[kind], t.expected);
-            return v == null || (kind === "stdhl" && !r.stdhl) ? null : {
+            return v == null || !r[kind] ? null : {
                 v, tip: `${pctText(v)} (${t[kind]} / ${plural(t.expected, "exigence")} à qualifier)`
             };
         })
@@ -3372,7 +3376,7 @@ function renderEvolutionOf(releves, total) {
     const shown = {
         evolution_show_results: config.evolution_show_results !== false,
         evolution_show_stdhl: withStdhl && config.evolution_show_stdhl !== false,
-        evolution_show_fiches: config.evolution_show_fiches !== false,
+        evolution_show_fiches: withRobot && config.evolution_show_fiches !== false,   // couverture Robot
         evolution_show_tests: config.evolution_show_tests !== false,
         evolution_show_test_cases: config.evolution_show_test_cases !== false
     };
@@ -3384,17 +3388,18 @@ function renderEvolutionOf(releves, total) {
     }
     $("#evolution-keys").hidden = !shown.evolution_show_stdhl && !shown.evolution_show_fiches && !shown.evolution_show_results;
     if (shown.evolution_show_stdhl) $("#evolution-stdhl").innerHTML = lineChart(dates, tomeSeries("stdhl"), {percent: true});
-    if (shown.evolution_show_fiches) $("#evolution-fiches").innerHTML = lineChart(dates, tomeSeries("covered"), {percent: true});
+    if (shown.evolution_show_fiches) $("#evolution-fiches").innerHTML = lineChart(dates, tomeSeries("robot"), {percent: true});
 
-    // Fiches d'essai (une fiche est un test) et test cases : une courbe chacun, à sa propre échelle. Le nombre de
-    // fichiers XML (champ fiches du relevé) n'est pas montré.
+    // Fiches Robot (une fiche est un test) et leurs test cases, la référence de la couverture (les relevés plus
+    // anciens comptaient ceux des fiches d'essai) : une courbe chacun, à sa propre échelle. Le nombre de fichiers XML
+    // (champ fiches du relevé) n'est pas montré ; les résultats des tests restent ceux des fiches d'essai.
     const count = (field, name) => lineChart(dates, [{
         key: `count:${field}`,
         name,
         color: "var(--brand-dark)",
         points: releves.map(r => ({v: r[field], tip: String(r[field])}))
     }]);
-    if (shown.evolution_show_tests) $("#evolution-count-tests").innerHTML = count("tests", "Fiches d'essai (tests)");
+    if (shown.evolution_show_tests) $("#evolution-count-tests").innerHTML = count("tests", "Fiches Robot (tests)");
     if (shown.evolution_show_test_cases) $("#evolution-count-cases").innerHTML = count("test_cases", "Test cases");
 
     // Résultats des tests des relevés de la période : pour chacun, une barre par courbe montrée dans la légende des
@@ -3417,12 +3422,12 @@ function renderEvolutionOf(releves, total) {
     const cell = v => `<td class="num">${v}</td>`;
     $("#evolution-table").innerHTML = `<thead><tr><th>Date</th><th>Heure</th><th>Release</th><th>Plateforme</th>
       <th class="num">Exigences</th><th class="num">À qualifier</th>${withStdhl ? `<th class="num">Couverture STDHL</th>` : ""}
-      <th class="num">Couverture fiches</th><th class="num">PASSED</th><th class="num">Fiches d'essai (tests)</th><th class="num">Test cases</th><th></th></tr></thead>
+      ${withRobot ? `<th class="num">Couverture Robot</th>` : ""}<th class="num">PASSED</th><th class="num">Fiches Robot (tests)</th><th class="num">Test cases</th><th></th></tr></thead>
     <tbody>${[...releves].reverse().map(r => {
-        const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), f = pctOf(t.covered, t.expected);
+        const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), b = pctOf(t.robot, t.expected);
         return `<tr><td>${frDate(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.release)}</td><td>${escapeHtml(r.platform)}</td>
         ${cell(t.requirements)}${cell(t.expected)}${withStdhl ? cell(r.stdhl && s != null ? pctText(s) : "—") : ""}
-        ${cell(f == null ? "—" : pctText(f))}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${cell(r.tests)}${cell(r.test_cases)}
+        ${withRobot ? cell(r.robot && b != null ? pctText(b) : "—") : ""}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${cell(r.tests)}${cell(r.test_cases)}
         <td><button class="small danger" data-releve-delete="${r.id}" data-date="${escapeHtml(r.date)}">Supprimer</button></td></tr>`;
     }).join("")}</tbody>`;
 }

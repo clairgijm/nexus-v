@@ -9,11 +9,16 @@
 dans le temps (page Évolution).
 
 Un relevé est enregistré par le bouton « Enregistrer les statistiques » de la page d'accueil, d'après la vérification
-de toute la base (Verification.run) et les fiches d'essai chargées. Il y en a un par jour au plus : un nouveau relevé
-du même jour remplace le précédent.
+de toute la base (Verification.run), les fiches Robot et les fiches d'essai chargées. Il y en a un par jour au plus : un
+nouveau relevé du même jour remplace le précédent.
 
-Tables (programme/nexus-v-schema.sql) : releves (date, heure, release, plateforme, STDHL retenu, nombre de fichiers XML de fiches
-(gardé, non montré), de fiches d'essai — une fiche est un test — et de test cases de la plateforme) et releves_tomes (une ligne par tome : exigences déléguées à la plateforme,
+Les fiches Robot sont la référence de la couverture : les nombres de tests (une fiche Robot est un test) et de test
+cases sont ceux des fiches Robot de la plateforme, les fiches d'essai XML (les mêmes tests, exécutés) ne donnant que
+les résultats PASSED, FAILED...
+
+Tables (programme/nexus-v-schema.sql) : releves (date, heure, release, plateforme, STDHL et Robot retenus, nombre de
+fichiers XML de fiches (gardé, non montré), de tests et de test cases des fiches Robot de la plateforme ; pour un
+relevé enregistré avant, ceux des fiches d'essai) et releves_tomes (une ligne par tome : exigences déléguées à la plateforme,
 dont à qualifier, citées par un STDHL, couvertes par les fiches, puis le résultat de leurs tests par les fiches de la
 plateforme, comme l'onglet Couverture des statistiques : PASSED, PARTIALLY PASSED, FAILED, NOT RUN, non couverte ;
 en cascade).
@@ -25,6 +30,7 @@ Pour la page (to_dict), les relevés du plus ancien au plus récent :
                              "passed", "partial", "failed", "not_run", "not_covered"}]}]}
     (résultats à None pour un relevé enregistré avant qu'ils soient relevés)
 """
+import re
 import time
 from typing import Any
 
@@ -67,11 +73,11 @@ class RelevesDatabase:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def measure(result, fiches, platform, tomes_order=()):
-        """Les chiffres d'un relevé d'après le résultat de Verification.run (`result`, toute la base) et les fichiers de
-        fiches (FichesDatabase.documents) : {stdhl, fiches, tests, test_cases, tomes: [...]} pour la plateforme
-        `platform`. Les tomes suivent `tomes_order` (le référentiel), puis les autres par nom ; un tome sans exigence
-        déléguée à la plateforme n'a pas de ligne."""
+    def measure(result, fiches, robots, platform, tomes_order=()):
+        """Les chiffres d'un relevé d'après le résultat de Verification.run (`result`, toute la base), les fichiers de
+        fiches (FichesDatabase.documents) et les fiches Robot (RobotDatabase.documents) : {stdhl, robot, fiches, tests,
+        test_cases, tomes: [...]} pour la plateforme `platform`. Les tomes suivent `tomes_order` (le référentiel),
+        puis les autres par nom ; un tome sans exigence déléguée à la plateforme n'a pas de ligne."""
         names = result.get("names") or []
         at = {name: k for k, name in enumerate(names)}
         by_tome = {}
@@ -91,12 +97,18 @@ class RelevesDatabase:
                           "robot": sum(1 for r in expected if ok_at(r, STAGE_ROBOT)),
                           "fiches": sum(1 for r in expected if ok_at(r, STAGE_FICHES)),
                           **{column: results.count(state) for state, column in RESULT_COLUMNS.items()}})
-        # Fichiers de fiches de la plateforme ; un test est compté une fois par nom, un test case une fois par test.
+        # Fichiers XML de fiches de la plateforme (leur nombre est gardé, non montré).
         own = [x for x in fiches if fold(x.get("platform") or "") == fold(platform)]
-        tests = {c["test"] for x in own for c in x["rows"]}
-        cases = {(c["test"], c["test_case"]) for x in own for c in x["rows"] if c["test_case"]}
-        return {"stdhl": STAGE_STDHL in at, "robot": STAGE_ROBOT in at, "fiches": len(own), "tests": len(tests), "test_cases": len(cases),
-                "tomes": tomes}
+        # Tests et test cases : ceux des fiches Robot de la plateforme, la référence de la couverture ; un test est
+        # compté une fois par nom, avec les test cases de sa fiche (la dernière chargée s'il y en a plusieurs) ; le
+        # nombre de test cases d'une fiche est enregistré en texte (« 11 test cases »).
+        cases = {}
+        for x in robots:
+            if fold(x.get("platform") or "") == fold(platform) and x.get("test"):
+                number = re.match(r"\s*(\d+)", str(x.get("cases") or ""))
+                cases[x["test"]] = int(number.group(1)) if number else 0
+        return {"stdhl": STAGE_STDHL in at, "robot": STAGE_ROBOT in at, "fiches": len(own), "tests": len(cases),
+                "test_cases": sum(cases.values()), "tomes": tomes}
 
     def save(self, figures, platform, release="", when=None):
         """Enregistre un relevé (chiffres de measure) à la date de `when` (time.struct_time, maintenant par défaut),

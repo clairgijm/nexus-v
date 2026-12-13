@@ -563,7 +563,8 @@ class Handler(SimpleHTTPRequestHandler):
                 result = verification.run([])
                 if not result.get("rows"):
                     raise ValueError("aucune exigence vérifiée : rien à enregistrer")
-                figures = releves.measure(result, fiches.documents(), platform, configuration.get("tomes"))
+                figures = releves.measure(result, fiches.documents(), robot.documents(), platform,
+                                                configuration.get("tomes"))
                 if not figures["tomes"]:
                     raise ValueError(f"aucune exigence déléguée à la plateforme {platform} : rien à enregistrer")
                 releve_id, replaced = releves.save(figures, platform, configuration.get("release"))
