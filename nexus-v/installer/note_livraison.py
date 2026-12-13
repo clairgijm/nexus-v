@@ -114,6 +114,15 @@ def parse(text: str) -> dict:
 # Fenêtre de rédaction
 # --------------------------------------------------------------------------- #
 
+def bring_to_front(root):
+    """Met la fenêtre au premier plan à son ouverture : lancée depuis une console ou PyCharm, Windows la laisserait
+    derrière la fenêtre active. Elle est « toujours au-dessus » un court instant, puis redevient normale."""
+    root.lift()
+    root.attributes("-topmost", True)
+    root.after(600, lambda: root.attributes("-topmost", False))
+    root.after(50, root.focus_force)
+
+
 def editor_window(info: dict, parts: dict, found: list) -> "tuple[dict, bool] | None":
     """La fenêtre de rédaction ; renvoie (parties, joindre les commits), ou None si elle est fermée sans enregistrer."""
     import tkinter as tk
@@ -257,6 +266,7 @@ def editor_window(info: dict, parts: dict, found: list) -> "tuple[dict, bool] | 
     boxes["Résumé"].focus_set()
     if os.environ.get("NOTE_ESSAI_CAPTURE"):   # essai automatique : fermeture après la capture d'écran
         root.after(int(os.environ["NOTE_ESSAI_CAPTURE"]), root.destroy)
+    bring_to_front(root)
     root.mainloop()
     return (result["parts"], result["commits"]) if result else None
 
@@ -360,6 +370,7 @@ def review_window(info: dict, text: str) -> "tuple[str, str]":
     view.focus_set()
     if os.environ.get("NOTE_ESSAI_CAPTURE"):   # essai automatique : fermeture après la capture d'écran
         root.after(int(os.environ["NOTE_ESSAI_CAPTURE"]), root.destroy)
+    bring_to_front(root)
     root.mainloop()
     return answer["choice"]
 

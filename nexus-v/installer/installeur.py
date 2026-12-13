@@ -42,6 +42,7 @@ Compatible Python 3.9 et bibliothèque standard seulement : le poste n'a que son
 """
 import argparse
 import base64
+import concurrent.futures
 import datetime
 import importlib
 import json
@@ -264,20 +265,23 @@ def running_servers(target: Path) -> list:
             ports.append(port)
     except (OSError, ValueError, AttributeError):
         pass
-    found = []
-    for port in ports:
+    def probe_port(port):
         with socket.socket() as s:
             s.settimeout(0.05)
             if s.connect_ex(("127.0.0.1", port)) != 0:
-                continue
+                return None
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/info", timeout=2) as r:
                 info = json.loads(r.read().decode("utf-8"))
             if isinstance(info, dict) and "base" in info:
-                found.append((port, info.get("base") or ""))
+                return port, info.get("base") or ""
         except (OSError, ValueError):
-            continue
-    return found
+            pass
+        return None
+
+    # Les ports sont essayés en parallèle : un par un, la centaine de ports prend plusieurs secondes.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as pool:
+        return [hit for hit in pool.map(probe_port, ports) if hit is not None]
 
 
 def same_path(a, b) -> bool:
@@ -894,6 +898,15 @@ def console(args) -> int:
 # Fenêtre (tkinter)
 # --------------------------------------------------------------------------- #
 
+def bring_to_front(root):
+    """Met la fenêtre au premier plan à son ouverture : lancée depuis une console ou PyCharm, Windows la laisserait
+    derrière la fenêtre active. Elle est « toujours au-dessus » un court instant, puis redevient normale."""
+    root.lift()
+    root.attributes("-topmost", True)
+    root.after(600, lambda: root.attributes("-topmost", False))
+    root.after(50, root.focus_force)
+
+
 def window(args):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -1062,18 +1075,42 @@ def window(args):
         ttk.Label(body, text="Contrôles", style="H.TLabel").pack(anchor="w")
         ttk.Label(body, text="Rien n'est modifié pendant les contrôles.", style="Sub.TLabel").pack(anchor="w",
                                                                                                   pady=(2, 10))
+        # Les contrôles tournent à part (quelques secondes : versions, place, NEXUS-V en marche…) ; la page le dit.
+        waiting = ttk.Label(body, text="Contrôles en cours…")
+        waiting.pack(anchor="w")
+        bar = ttk.Progressbar(body, mode="indeterminate")
+        bar.pack(fill="x", pady=(6, 0))
+        bar.start(12)
         grid = ttk.Frame(body)
         grid.pack(fill="x")
-        found = checks(Path(target.get()))
-        for k, (label, state, detail) in enumerate(found):
-            mark(grid, k, state, label, detail)
-        blocking = any(s == "bloquant" for _, s, _ in found)
-        if blocking:
-            ttk.Label(body, text="Un contrôle bloque l'installation : le corriger, puis relancer les contrôles.",
-                      foreground=red).pack(anchor="w", pady=(14, 0))
         button("< Précédent", home, side="left")
-        button("Suivant >", summary_page, accent=True, state="disabled" if blocking else "normal")
-        button("Relancer les contrôles", check_page)
+        go = button("Suivant >", summary_page, accent=True, state="disabled")
+        again = button("Relancer les contrôles", check_page, state="disabled")
+        results: "queue.Queue" = queue.Queue()
+        t = Path(target.get())
+        threading.Thread(target=lambda: results.put(checks(t)), daemon=True).start()
+
+        def show():
+            try:
+                found = results.get_nowait()
+            except queue.Empty:
+                root.after(100, show)
+                return
+            if not grid.winfo_exists():   # page quittée entre-temps
+                return
+            bar.stop()
+            bar.destroy()
+            waiting.destroy()
+            for k, (label, state, detail) in enumerate(found):
+                mark(grid, k, state, label, detail)
+            blocking = any(s == "bloquant" for _, s, _ in found)
+            if blocking:
+                ttk.Label(body, text="Un contrôle bloque l'installation : le corriger, puis relancer les contrôles.",
+                          foreground=red).pack(anchor="w", pady=(14, 0))
+            go.configure(state="disabled" if blocking else "normal")
+            again.configure(state="normal")
+
+        show()
 
     # ---- 3. Résumé
     def summary_page():
@@ -1291,6 +1328,7 @@ def window(args):
         button("Remettre cette sauvegarde", do, accent=True, state="normal" if found else "disabled")
 
     home()
+    bring_to_front(root)
     root.mainloop()
 
 

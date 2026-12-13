@@ -313,7 +313,7 @@ def main():
     date = datetime.date.today().isoformat()
     check_creation_file()
     if args.sans_git:
-        text = f"non vérifié (construit sans git le {date})"
+        text = f"essai non livrable du {datetime.date.today():%d/%m/%Y}"   # pas de commit connu sans git
         log.warning("--sans-git : ni contrôle des commits ni commit.txt ; le fichier produit est NON LIVRABLE")
     else:
         check_committed()
