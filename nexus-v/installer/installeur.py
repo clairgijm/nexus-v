@@ -503,8 +503,11 @@ class Installer:
     """Fait l'installation ou la mise à jour de `target`, en rendant compte par `report(kind, *args)` :
     ("step", n, état) avec état « en cours », « fait », « sans objet » ou « échec » ; ("log", texte)."""
 
-    def __init__(self, target: Path, report: Callable[..., None], references=False, tests=False, docs=True):
+    def __init__(self, target: Path, report: Callable[..., None], references=False, tests=False, docs=True,
+                 pause=0.0):
+        """pause : secondes d'attente après chaque message (la fenêtre : 1 s, pour qu'on ait le temps de les lire)."""
         self.target, self.report, self.references, self.tests, self.docs = target, report, references, tests, docs
+        self.pause = pause
         self.tests_installed = self.docs_installed = 0
         self.stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
         self.new = delivery()
@@ -514,6 +517,8 @@ class Installer:
 
     def log(self, text):
         self.report("log", text)
+        if self.pause:
+            time.sleep(self.pause)
 
     def run(self, dry=False) -> dict:
         """Le déroulé complet ; renvoie un compte rendu. RuntimeError en cas d'échec (la sauvegarde a été remise
@@ -879,7 +884,7 @@ def console(args) -> int:
         log.error(f"ÉCHEC : {e}")
         return 1
     if done["dry"]:
-        log.info("Essai réussi : la mise à jour passera. Rien n'a été modifié.")
+        log.info("Essai réussi : la mise à jour se fera correctement. Rien n'a été modifié.")
     else:
         log.info("Terminé." + (f" Sauvegarde : {done['backup']}" if done["backup"] else ""))
     return 0
@@ -900,8 +905,8 @@ def window(args):
     new = delivery()
     root = tk.Tk()
     root.title("NEXUS-V — installation et mise à jour")
-    root.geometry("780x560")
-    root.minsize(700, 500)
+    root.geometry("820x680")
+    root.minsize(760, 620)
     style = ttk.Style(root)
     if "vista" in style.theme_names():
         style.theme_use("vista")
@@ -951,6 +956,7 @@ def window(args):
     references = tk.BooleanVar(value=False)   # sauvegarder aussi les fichiers de références
     tests = tk.BooleanVar(value=False)        # installer aussi les fichiers d'exemple
     docs = tk.BooleanVar(value=True)          # installer la documentation
+    trial = tk.BooleanVar(value=False)        # essai sans installer, choisi sur la page d'accueil
 
     target = tk.StringVar(value=str(Path(args.dossier).resolve() if args.dossier else default_target()))
     events: "queue.Queue" = queue.Queue()
@@ -992,8 +998,10 @@ def window(args):
                 describe()
 
         ttk.Button(row, text="Parcourir…", command=browse).pack(side="left", padx=(8, 0))
-        state_box = ttk.Frame(body, padding=(0, 16))
+        state_box = ttk.Frame(body, padding=(0, 16, 0, 8))
         state_box.pack(fill="x")
+        options_box = ttk.Frame(body)
+        options_box.pack(fill="x")
 
         def describe(*_):
             for w in state_box.winfo_children():
@@ -1012,14 +1020,40 @@ def window(args):
                 ttk.Label(state_box, text=a, style="H.TLabel").grid(row=k, column=0, sticky="w", padx=(0, 16),
                                                                      pady=2)
                 ttk.Label(state_box, text=b, wraplength=520).grid(row=k, column=1, sticky="w")
+            # Options de l'installation (elles valent aussi pour l'essai).
+            for w in options_box.winfo_children():
+                w.destroy()
+            ttk.Label(options_box, text="Options", style="H.TLabel").pack(anchor="w")
+            ttk.Checkbutton(options_box, variable=docs,
+                            text=f"Installer la documentation (manuel, architecture, présentation) dans le dossier "
+                                 f"{DOCS}" + (" (ses fichiers seront remplacés)" if (t / DOCS).exists() else "")
+                            ).pack(anchor="w", pady=(4, 0))
+            count = new.get("tests")
+            ttk.Checkbutton(options_box, variable=tests,
+                            text=f"Installer aussi les fichiers d'exemple{f' ({count} fichiers)' if count else ''} "
+                                 f"dans le dossier {TESTS}" + (" (il sera remplacé)" if (t / TESTS).exists() else "")
+                            ).pack(anchor="w", pady=(4, 0))
+            if s["exists"]:
+                size = references_size(t)
+                ttk.Checkbutton(options_box, variable=references,
+                                text=f"Sauvegarder aussi les fichiers de références (exigences, plans, STDHL, "
+                                     f"fiches…) : {max(1, round(size / 2 ** 20)) if size else 0} Mo"
+                                ).pack(anchor="w", pady=(4, 0))
+            else:
+                references.set(False)
             back.configure(state="normal" if s["backups"] else "disabled")
-            go.configure(text="Suivant >")
 
         entry.bind("<FocusOut>", describe)
         entry.bind("<Return>", describe)
         button("Fermer", root.destroy, side="left")
         back = button("Revenir à une sauvegarde…", restore_page, side="left")
-        go = button("Suivant >", check_page, accent=True)
+
+        def start(dry):
+            trial.set(dry)
+            check_page()
+
+        button("Suivant >", lambda: start(False), accent=True)
+        button("Tester sans installer", lambda: start(True))
         describe()
 
     # ---- 2. Contrôles
@@ -1052,7 +1086,7 @@ def window(args):
                  f"Base : version {s['db_version'] or 'absente'}  →  {new.get('version')}", "",
                  "Étapes :",
                  f"  1. sauvegarde dans un fichier zip du dossier {BACKUPS} : programme, config.json, base et, si "
-                 "c'est coché ci-dessous, les fichiers de références ;",
+                 "l'option est choisie, les fichiers de références ;",
                  "  2. essai de la migration sur une copie de la base (rien n'est changé s'il échoue) ;",
                  "  3. installation du nouveau programme ;",
                  "  4. migration de la base, notée dans le journal nexus-v.log ;",
@@ -1065,25 +1099,23 @@ def window(args):
                  "Les fichiers à importer (exigences, plans, STDHL, fiches) se chargent ensuite depuis la page de "
                  "NEXUS-V."])
         ttk.Label(body, text="\n".join(text), justify="left", wraplength=720).pack(anchor="w", pady=(8, 0))
-        if update:
-            refs = references_dir(t)
-            size = references_size(t)
-            ttk.Checkbutton(body, variable=references,
-                            text=f"Sauvegarder aussi les fichiers de références (exigences, plans, STDHL, fiches…) : "
-                                 f"{max(1, round(size / 2 ** 20)) if size else 0} Mo, dossier {refs}").pack(
-                anchor="w", pady=(12, 0))
-        ttk.Checkbutton(body, variable=docs,
-                        text=f"Installer la documentation (manuel, architecture, présentation) dans le dossier "
-                             f"{DOCS}" + (" (ses fichiers seront remplacés)" if (t / DOCS).exists() else "")).pack(
-            anchor="w", pady=(12 if not update else 4, 0))
-        count = new.get("tests")
-        ttk.Checkbutton(body, variable=tests,
-                        text=f"Installer aussi les fichiers d'exemple{f' ({count} fichiers)' if count else ''} dans le "
-                             f"dossier {TESTS}" + (" (il sera remplacé)" if (t / TESTS).exists() else "")).pack(
-            anchor="w", pady=(4, 0))
+        chosen = ([f"documentation (dossier {DOCS})"] if docs.get() else []) \
+            + ([f"fichiers d'exemple (dossier {TESTS})"] if tests.get() else []) \
+            + (["sauvegarde des fichiers de références"] if update and references.get() else [])
+        ttk.Label(body, text="Options : " + (", ".join(chosen) if chosen else "aucune")
+                  + " (à changer sur la page d'accueil)", style="Sub.TLabel", wraplength=720).pack(anchor="w",
+                                                                                              pady=(10, 0))
+        if trial.get():
+            ttk.Label(body, text="Essai : tout est fait sur des copies, rien n'est modifié dans le dossier.",
+                      foreground=blue).pack(anchor="w", pady=(10, 0))
         button("< Précédent", check_page, side="left")
-        button("Mettre à jour" if update else "Installer", progress_page, accent=True)
-        button("Tester sans installer", lambda: progress_page(dry=True))
+        act = "Mettre à jour" if update else "Installer"
+        if trial.get():
+            button("Lancer l'essai", lambda: progress_page(dry=True), accent=True)
+            button(act, progress_page)
+        else:
+            button(act, progress_page, accent=True)
+            button("Tester sans installer", lambda: progress_page(dry=True))
 
     # ---- 4. Avancement
     def progress_page(dry=False):
@@ -1091,23 +1123,33 @@ def window(args):
         t = Path(target.get())
         ttk.Label(body, text="Essai en cours (rien n'est modifié)…" if dry else "Installation en cours…",
                   style="H.TLabel").pack(anchor="w")
-        grid = ttk.Frame(body, padding=(0, 10))
+        # Ce qui se fait en ce moment, toujours visible : le dernier message de l'installeur.
+        current = ttk.Label(body, text="Démarrage…", style="Sub.TLabel", wraplength=740, justify="left")
+        current.pack(anchor="w", pady=(2, 0))
+        bar = ttk.Progressbar(body, mode="indeterminate")
+        bar.pack(fill="x", pady=(6, 4))
+        bar.start(12)
+        grid = ttk.Frame(body, padding=(0, 4))
         grid.pack(fill="x")
-        rows = []
+        rows, times = [], []
         for k, name in enumerate(STEPS):
-            icon = tk.Label(grid, text=icons["attente"][0], fg=icons["attente"][1], font=("Segoe UI", 12, "bold"))
+            icon = tk.Label(grid, text=icons["attente"][0], fg=icons["attente"][1], font=("Segoe UI", 11, "bold"))
             icon.grid(row=k, column=0, sticky="w", padx=(0, 8))
             ttk.Label(grid, text=name).grid(row=k, column=1, sticky="w")
+            elapsed = ttk.Label(grid, text="", style="Sub.TLabel")
+            elapsed.grid(row=k, column=2, sticky="w", padx=(12, 0))
             rows.append(icon)
-        bar = ttk.Progressbar(body, mode="indeterminate")
-        bar.pack(fill="x", pady=(4, 8))
-        bar.start(12)
-        log = tk.Text(body, height=8, font=("Consolas", 9), relief="flat", background="#f6f8fa", wrap="word")
-        log.pack(fill="both", expand=True)
+            times.append(elapsed)
+        # L'étape en cours (-1 : aucune) et son départ, pour le temps écoulé.
+        running: dict[str, int] = {"step": -1}
+        started: dict[str, float] = {"at": 0.0}
+        log = tk.Text(body, height=6, font=("Consolas", 9), relief="flat", background="#f6f8fa", wrap="word")
+        log.pack(fill="both", expand=True, pady=(6, 0))
 
         def work():
             try:
-                events.put(("done", Installer(t, lambda *a: events.put(a), references.get(), tests.get(), docs.get()).run(dry=dry)))
+                events.put(("done", Installer(t, lambda *a: events.put(a), references.get(), tests.get(), docs.get(),
+                                                pause=1.0).run(dry=dry)))
             except RuntimeError as e:
                 events.put(("failed", str(e)))
             except Exception as e:   # noqa : tout est rendu à la fenêtre
@@ -1120,15 +1162,26 @@ def window(args):
                     if ev[0] == "step":
                         symbol, color = icons[ev[2]]
                         rows[ev[1]].configure(text=symbol, fg=color)
+                        if ev[2] == "en cours":
+                            running["step"] = ev[1]
+                            started["at"] = time.monotonic()
+                            current.configure(text=f"{STEPS[ev[1]]}…")
+                        elif running["step"] == ev[1]:
+                            took = time.monotonic() - started["at"]
+                            times[ev[1]].configure(text=f"{took:.0f} s" if took >= 1 else "")
+                            running["step"] = -1
                     elif ev[0] == "log":
                         log.insert("end", ev[1] + "\n")
                         log.see("end")
+                        current.configure(text=ev[1])
                     else:
                         bar.stop()
                         end_page(ev[0] == "done", ev[1], log.get("1.0", "end").strip())
                         return
             except queue.Empty:
                 pass
+            if running["step"] >= 0:   # l'étape en cours montre qu'elle avance
+                times[running["step"]].configure(text=f"en cours depuis {time.monotonic() - started['at']:.0f} s")
             root.after(100, poll)
 
         threading.Thread(target=work, daemon=True).start()
