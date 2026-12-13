@@ -169,11 +169,14 @@ PACKAGES = ("openpyxl", "et_xmlfile")
 # Commit du code déployé : une copie déployée n'est pas sous git ; le constructeur de l'installeur
 # (installer/construire_installeur.py) écrit donc le hash dans ce fichier.
 COMMIT_FILE = ROOT / "commit.txt"
+# Note de livraison de la version installée, approuvée et mise dans le programme par le constructeur de l'installeur ;
+# montrée par la fenêtre À propos (absente d'une copie de développement).
+RELEASE_NOTE = ROOT / "note-de-livraison.txt"
 
 
 def code_commit() -> str:
-    """Commit du code : celui de commit.txt (copie déployée), sinon branche et hash lus dans le dossier .git le plus
-    proche au-dessus de programme/ (sans lancer git), sinon « inconnu »."""
+    """Commit du code : celui de commit.txt (copie déployée), sinon branche et hash (7 premiers caractères) lus dans
+    le dossier .git le plus proche au-dessus de programme/ (sans lancer git), sinon « inconnu »."""
     try:
         written = COMMIT_FILE.read_text(encoding="utf-8").strip()
         if written:
@@ -187,16 +190,16 @@ def code_commit() -> str:
         try:
             head = (git / "HEAD").read_text(encoding="utf-8").strip()
             if not head.startswith("ref: "):
-                return f"{head} (HEAD détachée)"
+                return f"{head[:7]} (HEAD détachée)"
             ref = head[len("ref: "):]
             branch = ref.rsplit("/", 1)[-1]
             if (git / ref).is_file():
-                return f"{(git / ref).read_text(encoding='utf-8').strip()} (branche {branch})"
+                return f"{(git / ref).read_text(encoding='utf-8').strip()[:7]} (branche {branch})"
             # Référence rangée dans packed-refs : une ligne « hash référence ».
             for line in (git / "packed-refs").read_text(encoding="utf-8").splitlines():
                 parts = line.split()
                 if len(parts) == 2 and parts[1] == ref:
-                    return f"{parts[0]} (branche {branch})"
+                    return f"{parts[0][:7]} (branche {branch})"
         except OSError:
             pass
         return "inconnu"
@@ -204,7 +207,8 @@ def code_commit() -> str:
 
 
 def about_info():
-    """Versions pour la fenêtre À propos : base, Python, SQLite, système et paquets utilisés."""
+    """Versions pour la fenêtre À propos : base, Python, SQLite, système et paquets utilisés ; release_note dit si la
+    note de livraison est là (api/release-note)."""
     packages = []
     for name in PACKAGES:
         try:
@@ -218,7 +222,8 @@ def about_info():
             "sqlite": sqlite3.sqlite_version,
             "system": f"{system_info.system()} {system_info.release()} ({system_info.version()}, "
                       f"{system_info.machine()})",
-            "packages": packages}
+            "packages": packages,
+            "release_note": RELEASE_NOTE.is_file()}
 
 
 def check_storage(path):
@@ -463,6 +468,12 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/about":
             self.send_json(about_info())
+            return
+        elif path == "/api/release-note":
+            try:
+                self.send_body(RELEASE_NOTE.read_bytes(), "text/plain; charset=utf-8")
+            except OSError:
+                self.send_text_error(HTTPStatus.NOT_FOUND, "aucune note de livraison pour cette version")
             return
         elif path == "/api/rules/requirements":
             # Les règles d'un fichier d'exigences et les vérifications faites, d'après la configuration en cours.

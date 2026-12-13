@@ -2374,6 +2374,7 @@ $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
  */
 async function openAbout() {
     $("#about-status").textContent = "";
+    $("#about-note").hidden = true;
     $("#about-text").textContent = "Chargement…";
     $("#about-dialog").showModal();
     try {
@@ -2391,11 +2392,65 @@ async function openAbout() {
             "Paquets Python :",
             ...a.packages.map(p => line(`  ${p.name}`, p.version)),
         ].join("\n");
+        $("#about-note").hidden = !a.release_note;
     } catch (e) {
         $("#about-text").textContent = `Versions indisponibles : ${e.message || e}`;
     }
 }
 
+/**
+ * Note de livraison (fichier texte du programme) mise en forme : titre souligné de « = », parties soulignées de
+ * « - », lignes « Nom : valeur » de l'en-tête, puces « - », et la liste des commits en police fixe.
+ */
+function releaseNoteHtml(text) {
+    const lines = text.split(/\r?\n/);
+    const out = [];
+    let list = null;
+    let commits = false;
+    const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    for (let k = 0; k < lines.length; k++) {
+        const line = lines[k];
+        const under = (lines[k + 1] || "").trim();
+        if (line.trim() && /^=+$/.test(under)) {
+            close(); out.push(`<h3 class="note-title">${escapeHtml(line)}</h3>`); k++; continue;
+        }
+        if (line.trim() && /^-{3,}$/.test(under)) {
+            close();
+            commits = line.startsWith("Commits depuis");
+            out.push(`<h4>${escapeHtml(line)}</h4>`); k++; continue;
+        }
+        if (!line.trim()) { close(); continue; }
+        if (commits) {
+            if (list !== "pre") { close(); out.push('<pre class="note-commits">'); list = "pre"; }
+            out.push(escapeHtml(line) + "\n");
+        } else if (line.startsWith("- ")) {
+            if (list !== "ul") { close(); out.push("<ul>"); list = "ul"; }
+            out.push(`<li>${escapeHtml(line.slice(2))}</li>`);
+        } else if (line.startsWith("Approuvée le ")) {
+            close(); out.push(`<p class="note-approved">✔ ${escapeHtml(line)}</p>`);
+        } else if (/^[^:]{3,30} : /.test(line)) {
+            close(); out.push(`<p class="note-meta">${escapeHtml(line)}</p>`);
+        } else {
+            close(); out.push(`<p>${escapeHtml(line)}</p>`);
+        }
+    }
+    close();
+    return out.join("");
+}
+
+async function openReleaseNote() {
+    $("#note-text").textContent = "Chargement…";
+    $("#note-dialog").showModal();
+    try {
+        const text = await request("api/release-note").then(r => r.text());
+        $("#note-text").innerHTML = releaseNoteHtml(text);
+    } catch (e) {
+        $("#note-text").textContent = `Note de livraison indisponible : ${e.message || e}`;
+    }
+}
+
+$("#about-note").addEventListener("click", () => void openReleaseNote());
+$("#note-close").addEventListener("click", () => $("#note-dialog").close());
 $("#about-open").addEventListener("click", () => void openAbout());
 $("#about-avatar").addEventListener("click", () => void openAbout());
 $("#about-close").addEventListener("click", () => $("#about-dialog").close());

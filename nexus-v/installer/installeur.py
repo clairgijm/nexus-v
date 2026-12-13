@@ -18,6 +18,10 @@ sans tkinter, ou avec --console, le même déroulé se fait en mode texte. Optio
     --dossier DOSSIER    le dossier de NEXUS-V (celui de nexus-v.py) ;
     --oui                mode texte : ne pas demander de confirmation ;
     --references         mode texte : sauvegarder aussi les fichiers de références importés ;
+    --sans-documentation mode texte : ne pas installer la documentation (installée par défaut dans le dossier
+                         documentation : manuel, architecture, présentation ; ces fichiers sont remplacés) ;
+    --exemples      mode texte : installer aussi les fichiers d'exemple (dossier base-test du dossier de NEXUS-V,
+                         remplacé s'il existe) ;
     --essai              tester sans installer : contrôles, sauvegarde et migration sur des copies, rien n'est modifié
                          (bouton « Tester sans installer » dans la fenêtre) ;
     --revenir [NOM]      remettre une sauvegarde (la plus récente sans NOM) au lieu d'installer.
@@ -41,6 +45,7 @@ import base64
 import datetime
 import importlib
 import json
+import logging
 import os
 import queue
 import re
@@ -50,6 +55,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 import urllib.request
 import zipfile
@@ -60,6 +66,8 @@ import migrations   # à côté de ce fichier, dans l'archive comme dans install
 
 ARCHIVE = Path(__file__).resolve().parent   # le .pyz (ou le dossier de ce fichier, lancé hors archive)
 PAYLOAD = "nexus-v/"                         # le programme livré, dans l'archive
+DOCS = "documentation"                       # la documentation, dans l'archive et dans le dossier de NEXUS-V
+TESTS = "base-test"                          # les fichiers d'exemple, dans l'archive et dans le dossier de NEXUS-V
 BASE_FOLDER = Path("fichiers-references") / "base"
 DATABASE_NAME, CONFIG_NAME, SCHEMA_NAME, LOG_NAME = "nexus-v.db", "config.json", "nexus-v-schema.sql", "nexus-v.log"
 BACKUPS = "sauvegardes"
@@ -96,6 +104,29 @@ def extract_payload(target: Path):
                     shutil.copyfileobj(src, dst)
     else:
         shutil.copytree(ARCHIVE / PAYLOAD, target, dirs_exist_ok=True)
+
+
+def extract_folder(target: Path, name: str, replace: bool) -> int:
+    """Installe un dossier livré (documentation, base-test) dans target/<name> ; replace : le dossier est d'abord
+    retiré, sinon seuls les fichiers livrés sont remplacés. Renvoie le nombre de fichiers installés."""
+    folder = target / name
+    if replace and folder.exists():
+        shutil.rmtree(folder)
+    count = 0
+    if zipfile.is_zipfile(ARCHIVE):
+        with zipfile.ZipFile(ARCHIVE) as z:
+            for info in z.infolist():
+                if not info.filename.startswith(name + "/") or info.is_dir():
+                    continue
+                path = target / info.filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(path, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                count += 1
+    elif (ARCHIVE / name).is_dir():
+        shutil.copytree(ARCHIVE / name, folder, dirs_exist_ok=True)
+        count = sum(1 for p in (ARCHIVE / name).rglob("*") if p.is_file())
+    return count
 
 
 # --------------------------------------------------------------------------- #
@@ -189,6 +220,7 @@ def installed(target: Path) -> dict:
         pass
     try:
         commit = (prog / "commit.txt").read_text(encoding="utf-8").strip().splitlines()[0]
+        commit = re.sub(r"^([0-9a-f]{7})[0-9a-f]{33}\b", r"\1", commit)   # hash complet d'un ancien commit.txt
     except (OSError, IndexError):
         commit = None
     return {"exists": (target / "nexus-v.py").is_file() or prog.is_dir(), "program_version": version,
@@ -269,17 +301,18 @@ def checks(target: Path) -> list:
         excel = importlib.import_module("openpyxl")
         out.append(("openpyxl", "ok", getattr(excel, "__version__", "présent")))
     except ImportError:
-        out.append(("openpyxl", "bloquant", "absent de ce Python : NEXUS-V lit et écrit les classeurs Excel avec "
-                                            "lui (py -m pip install openpyxl)"))
+        out.append(("openpyxl", "bloquant", f"absent de {sys.executable} : lancer l'installeur avec le Python qui "
+                                            "fait tourner NEXUS-V, ou installer openpyxl dans celui-ci "
+                                            f"(\"{sys.executable}\" -m pip install openpyxl)"))
     # Le dossier doit pouvoir être écrit.
     probe = target if target.is_dir() else target.parent
     try:
         probe.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryFile(dir=probe):
             pass
-        out.append(("Dossier", "ok", f"{target} : accessible en écriture"))
+        out.append(("Dossier", "ok", "accessible en écriture"))
     except OSError as e:
-        out.append(("Dossier", "bloquant", f"{target} : impossible d'y écrire ({e})"))
+        out.append(("Dossier", "bloquant", f"impossible d'y écrire ({e})"))
     # NEXUS-V doit être arrêté : un serveur ouvert sur cette base l'empêcherait d'être sauvegardée et migrée.
     base = base_dir(target)
     servers = running_servers(target)
@@ -452,9 +485,9 @@ def settings_of(path: Path) -> dict[str, object]:
 
 def touched_files(before: dict, after: dict, label: str) -> list:
     """Les lignes du journal pour un dossier comparé avant et après (tree_hashes)."""
-    added = sorted(set(after) - set(before))
-    removed = sorted(set(before) - set(after))
-    changed = sorted(k for k in set(before) & set(after) if before[k] != after[k])
+    added: list[str] = sorted(str(k) for k in set(after) - set(before))
+    removed: list[str] = sorted(str(k) for k in set(before) - set(after))
+    changed: list[str] = sorted(str(k) for k in set(before) & set(after) if before[k] != after[k])
     lines = []
     for what, names in (("ajoutés", added), ("modifiés", changed), ("retirés", removed)):
         if names:
@@ -470,8 +503,9 @@ class Installer:
     """Fait l'installation ou la mise à jour de `target`, en rendant compte par `report(kind, *args)` :
     ("step", n, état) avec état « en cours », « fait », « sans objet » ou « échec » ; ("log", texte)."""
 
-    def __init__(self, target: Path, report: Callable[..., None], references=False):
-        self.target, self.report, self.references = target, report, references
+    def __init__(self, target: Path, report: Callable[..., None], references=False, tests=False, docs=True):
+        self.target, self.report, self.references, self.tests, self.docs = target, report, references, tests, docs
+        self.tests_installed = self.docs_installed = 0
         self.stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
         self.new = delivery()
         self.before = installed(target)
@@ -504,6 +538,7 @@ class Installer:
             # 2. Essai de la migration sur une copie
             step = 1
             self.report("step", step, "en cours")
+            self.log("essai : copie du programme livré et de la base…")
             extract_payload(tmp / "nexus-v")
             trial = tmp / "base"
             trial.mkdir()
@@ -511,6 +546,7 @@ class Installer:
                 copy_database(base / DATABASE_NAME, trial / DATABASE_NAME)
             if (base / CONFIG_NAME).is_file():
                 shutil.copy2(base / CONFIG_NAME, trial / CONFIG_NAME)
+            self.log("essai : migration de la copie, puis ouverture par le programme livré…")
             essai = migrate(tmp / "nexus-v" / "programme", trial)
             self.log("essai : " + (", ".join(f"{a} → {b}" for a, b in essai["migrations"]) or
                                    ("base neuve" if essai["created"] else "aucune migration nécessaire"))
@@ -519,6 +555,10 @@ class Installer:
             if dry:
                 for n in range(2, len(STEPS)):
                     self.report("step", n, "sans objet")
+                if self.docs:
+                    self.log(f"documentation : {self.new.get('docs') or 0} fichiers seraient installés dans {DOCS}")
+                if self.tests:
+                    self.log(f"fichiers d'exemple : {self.new.get('tests') or 0} seraient installés dans {TESTS}")
                 self.log("essai terminé : rien n'a été modifié dans " + str(t))
                 return {"update": update, "before": self.before, "new": self.new, "backup": None,
                         "result": essai, "dry": True}
@@ -555,6 +595,12 @@ class Installer:
             if schema_removed:
                 (base / SCHEMA_NAME).unlink()
                 self.log(f"ancien {SCHEMA_NAME} retiré du dossier base (il est livré dans programme)")
+            if self.docs:
+                self.docs_installed = extract_folder(t, DOCS, replace=False)
+                self.log(f"documentation installée dans {DOCS} : {self.docs_installed} fichiers")
+            if self.tests:
+                self.tests_installed = extract_folder(t, TESTS, replace=True)
+                self.log(f"fichiers d'exemple installés dans {TESTS} : {self.tests_installed}")
             self.write_journal(update, prog_before, launcher_before, settings_before, schema_removed)
             self.report("step", step, "fait")
         except Exception as e:
@@ -594,11 +640,15 @@ class Installer:
         lines.append("nexus-v.py : " + ("créé" if launcher_before is None else
                                         "modifié" if launcher != launcher_before else "inchangé"))
         db = f"{BASE_FOLDER.as_posix()}/{DATABASE_NAME}"
+        if self.docs_installed:
+            lines.append(f"{DOCS}/ : {self.docs_installed} fichiers de documentation installés")
+        if self.tests_installed:
+            lines.append(f"{TESTS}/ : {self.tests_installed} fichiers d'exemple installés (dossier remplacé)")
         lines.append(f"{db} : " + ("créée" if r.get("created") else
                                     steps.replace("base migrée", "migrée") if steps else "inchangée"))
         after = settings_of(base / CONFIG_NAME)
-        added = sorted(set(after) - set(settings_before))
-        removed = sorted(set(settings_before) - set(after))
+        added: list[str] = sorted(str(k) for k in set(after) - set(settings_before))
+        removed: list[str] = sorted(str(k) for k in set(settings_before) - set(after))
         conf = f"{BASE_FOLDER.as_posix()}/{CONFIG_NAME}"
         if not settings_before and after:
             lines.append(f"{conf} : créé")
@@ -621,6 +671,7 @@ class Installer:
         name = f"{self.stamp}_avant-{self.new.get('version')}"
         stage = Path(tempfile.mkdtemp(prefix="nexus-v-sauvegarde-"))
         try:
+            self.log("sauvegarde : copie du programme, de la configuration et de la base…")
             if (t / "programme").is_dir():
                 shutil.copytree(t / "programme", stage / "programme",
                                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -634,6 +685,8 @@ class Installer:
                 copy_database(base / DATABASE_NAME, stage / "base" / DATABASE_NAME)
             refs = references_dir(t)
             if self.references and refs.is_dir():
+                self.log(f"sauvegarde : copie des fichiers de références "
+                         f"({max(1, round(references_size(t) / 2 ** 20))} Mo)…")
                 shutil.copytree(refs, stage / "references", ignore=skipped_in_references(t))
             info = {"date": self.stamp, "dossier": str(t), "base": self.before["db_version"],
                     "commit": self.before["commit"], "vers": self.new.get("version"),
@@ -641,9 +694,24 @@ class Installer:
             (stage / "sauvegarde.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
             folder = into or t / BACKUPS
             folder.mkdir(parents=True, exist_ok=True)
-            return Path(shutil.make_archive(str(folder / name), "zip", stage))
+            return self.zip_folder(stage, folder / f"{name}.zip")
         finally:
             shutil.rmtree(stage, ignore_errors=True)
+
+    def zip_folder(self, folder: Path, archive: Path) -> Path:
+        """Compresse `folder` dans `archive`, en donnant l'avancement toutes les deux secondes environ."""
+        files = [p for p in sorted(folder.rglob("*")) if p.is_file()]
+        total = sum(p.stat().st_size for p in files) or 1
+        done, last = 0, time.monotonic()
+        self.log(f"sauvegarde : compression de {len(files)} fichiers ({max(1, round(total / 2 ** 20))} Mo)…")
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            for k, p in enumerate(files, 1):
+                z.write(p, p.relative_to(folder).as_posix())
+                done += p.stat().st_size
+                if time.monotonic() - last >= 2:
+                    last = time.monotonic()
+                    self.log(f"sauvegarde : {k}/{len(files)} fichiers compressés ({done * 100 // total} %)")
+        return archive
 
     def restore(self, archive: Path, keep_program=False):
         """Remet une sauvegarde (fichier zip) : programme et nexus-v.py (sauf keep_program), config.json, schéma,
@@ -698,51 +766,122 @@ def launch(target: Path):
 # Mode texte
 # --------------------------------------------------------------------------- #
 
+def use_colors() -> bool:
+    """Couleurs ANSI dans une console (Windows : activées pour la console), ou dans la console de PyCharm ; jamais
+    quand la sortie va dans un fichier, ni avec la variable d'environnement NO_COLOR."""
+    if os.environ.get("NO_COLOR"):
+        return False
+    if os.environ.get("PYCHARM_HOSTED"):
+        return True
+    if not sys.stdout.isatty():
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+            kernel = ctypes.windll.kernel32
+            handle, mode = kernel.GetStdHandle(-11), ctypes.c_uint32()
+            if not kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+                return False
+            kernel.SetConsoleMode(handle, mode.value | 0x0004)   # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        except (AttributeError, OSError):
+            return False
+    return True
+
+
+class LevelFormatter(logging.Formatter):
+    """Format du journal de NEXUS-V : « NIVEAU  | message », les lignes suivantes alignées sous la première ; le
+    niveau en couleur (INFO vert, WARNING jaune, ERROR rouge, et le message aussi pour ces deux derniers). Le même
+    que celui de construire_installeur.py."""
+    COLORS = {logging.INFO: "32", logging.WARNING: "33", logging.ERROR: "31"}
+
+    def __init__(self, colors: bool):
+        super().__init__()
+        self.colors = colors
+
+    def format(self, record: logging.LogRecord) -> str:
+        label = f"{record.levelname:<7}"
+        first, *rest = record.getMessage().split("\n")
+        code = self.COLORS.get(record.levelno)
+        if self.colors and code:
+            head = f"\033[{code}m{label}\033[0m"
+            if record.levelno >= logging.WARNING:
+                first = f"\033[{code}m{first}\033[0m"
+        else:
+            head = label
+        return f"{head} | {first}" + "".join(f"\n{' ' * len(label)} | {line}" for line in rest)
+
+
+def console_logger() -> logging.Logger:
+    """Le logger du mode texte : vers la sortie standard, au format du journal de NEXUS-V."""
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(LevelFormatter(use_colors()))
+    made = logging.getLogger("nexus-v.installeur")
+    made.handlers[:] = [handler]
+    made.setLevel(logging.INFO)
+    made.propagate = False
+    return made
+
+
+def ask(question: str) -> bool:
+    """Question o/n du mode texte, alignée sous les messages ; non sans réponse possible."""
+    try:
+        return input(f"{' ' * 7} | {question} (o/n) ").strip().lower() in ("o", "oui")
+    except EOFError:
+        return False
+
+
 def console(args) -> int:
+    log = console_logger()
     target = Path(args.dossier or default_target()).resolve()
     new = delivery()
-    print(f"NEXUS-V — installation et mise à jour (base {new.get('version')}, {new.get('commit')})")
-    print(f"Dossier : {target}\n")
+    log.info(f"NEXUS-V — installation et mise à jour (base {new.get('version')}, {new.get('commit')})")
+    log.info(f"Dossier : {target}")
 
     def report(kind, *a):
         if kind == "step":
             n, status = a
-            if status != "en cours":
-                print(f"  [{status}] {STEPS[n]}")
+            if status == "échec":
+                log.error(f"[{status}] {STEPS[n]}")
+            elif status != "en cours":
+                log.info(f"[{status}] {STEPS[n]}")
         else:
-            print(f"      {a[0]}")
+            log.info(f"    {a[0]}")
 
     if args.revenir is not None:
         found = backups(target)
         chosen = [d for d, _ in found if not args.revenir or d.name == args.revenir]
         if not chosen:
-            print("Aucune sauvegarde " + (f"« {args.revenir} »" if args.revenir else "") + f" dans {target / BACKUPS}")
+            log.error("Aucune sauvegarde " + (f"« {args.revenir} »" if args.revenir else "")
+                      + f" dans {target / BACKUPS}")
             return 1
-        if not args.oui and input(f"Remettre la sauvegarde {chosen[0].name} ? (o/n) ").strip().lower() != "o":
+        if not args.oui and not ask(f"Remettre la sauvegarde {chosen[0].name} ?"):
+            log.warning("Sauvegarde non remise : rien n'a été changé.")
             return 1
         go_back(target, chosen[0], report, args.references)
-        print("Sauvegarde remise.")
+        log.info("Sauvegarde remise.")
         return 0
     blocking = False
+    levels = {"ok": log.info, "attention": log.warning, "bloquant": log.error}
     for label, state, detail in checks(target):
-        print(f"  {'OK ' if state == 'ok' else '!! ' if state == 'attention' else 'NON'} {label} : {detail}")
+        levels.get(state, log.error)(f"{label} : {detail}")
         blocking = blocking or state == "bloquant"
     if blocking:
-        print("\nUn contrôle bloque l'installation : rien n'a été changé.")
+        log.error("Un contrôle bloque l'installation : rien n'a été changé.")
         return 1
     what = ("Tester sans installer" if args.essai else
             "Mettre à jour" if installed(target)["exists"] else "Installer")
-    if not args.oui and input(f"\n{what} NEXUS-V dans {target} ? (o/n) ").strip().lower() != "o":
+    if not args.oui and not ask(f"{what} NEXUS-V dans {target} ?"):
+        log.warning("Abandon : rien n'a été changé.")
         return 1
     try:
-        done = Installer(target, report, args.references).run(dry=args.essai)
+        done = Installer(target, report, args.references, args.exemples, not args.sans_documentation).run(dry=args.essai)
     except RuntimeError as e:
-        print(f"\nÉCHEC : {e}")
+        log.error(f"ÉCHEC : {e}")
         return 1
     if done["dry"]:
-        print("\nEssai réussi : la mise à jour passera. Rien n'a été modifié.")
+        log.info("Essai réussi : la mise à jour passera. Rien n'a été modifié.")
     else:
-        print("\nTerminé." + (f" Sauvegarde : {done['backup']}" if done["backup"] else ""))
+        log.info("Terminé." + (f" Sauvegarde : {done['backup']}" if done["backup"] else ""))
     return 0
 
 
@@ -810,6 +949,8 @@ def window(args):
     body = ttk.Frame(root, padding=20)
     body.pack(fill="both", expand=True)
     references = tk.BooleanVar(value=False)   # sauvegarder aussi les fichiers de références
+    tests = tk.BooleanVar(value=False)        # installer aussi les fichiers d'exemple
+    docs = tk.BooleanVar(value=True)          # installer la documentation
 
     target = tk.StringVar(value=str(Path(args.dossier).resolve() if args.dossier else default_target()))
     events: "queue.Queue" = queue.Queue()
@@ -836,8 +977,8 @@ def window(args):
     def home():
         clear()
         ttk.Label(body, text="Dossier de NEXUS-V", style="H.TLabel").pack(anchor="w")
-        ttk.Label(body, text="Le dossier qui contient nexus-v.py, programme et fichiers-references. Pour une "
-                             "nouvelle installation, un dossier vide ou à créer.", wraplength=700,
+        ttk.Label(body, text="Pour une mise à jour: le dossier qui contient nexus-v.py, programme et fichiers-references.\n"
+                             "Pour une nouvelle installation, un dossier vide ou à créer.", wraplength=700,
                   style="Sub.TLabel").pack(anchor="w", pady=(2, 8))
         row = ttk.Frame(body)
         row.pack(fill="x")
@@ -864,7 +1005,7 @@ def window(args):
                                                   f"{s['program_version'] or '?'})"),
                          ("Base", f"version {s['db_version'] or 'absente'}"),
                          ("Après la mise à jour", f"programme {new.get('commit')}, base {new.get('version')}"),
-                         ("Sauvegardes", f"{len(s['backups'])} dans {t / BACKUPS}" if s["backups"] else "aucune")]
+                         ("Sauvegardes", f"{len(s['backups'])} dans le dossier {BACKUPS}" if s["backups"] else "aucune")]
             else:
                 lines = [("Nouvelle installation", f"NEXUS-V sera installé dans {t}")]
             for k, (a, b) in enumerate(lines):
@@ -907,11 +1048,10 @@ def window(args):
         s = installed(t)
         update = s["exists"]
         ttk.Label(body, text="Mise à jour" if update else "Nouvelle installation", style="H.TLabel").pack(anchor="w")
-        text = ([f"Dossier : {t}",
-                 f"Programme : {s['commit'] or 'commit inconnu'}  →  {new.get('commit')}",
+        text = ([f"Programme : {s['commit'] or 'commit inconnu'}  →  {new.get('commit')}",
                  f"Base : version {s['db_version'] or 'absente'}  →  {new.get('version')}", "",
                  "Étapes :",
-                 f"  1. sauvegarde dans un fichier zip de {t / BACKUPS} : programme, config.json, base et, si "
+                 f"  1. sauvegarde dans un fichier zip du dossier {BACKUPS} : programme, config.json, base et, si "
                  "c'est coché ci-dessous, les fichiers de références ;",
                  "  2. essai de la migration sur une copie de la base (rien n'est changé s'il échoue) ;",
                  "  3. installation du nouveau programme ;",
@@ -920,7 +1060,7 @@ def window(args):
                                     "livré avec le programme)" if s["old_schema"] else "") + ".", "",
                  "En cas d'échec à l'étape 3 ou 4, la sauvegarde est remise automatiquement."]
                 if update else
-                [f"Dossier : {t}", f"Programme : {new.get('commit')}", f"Base : version {new.get('version')}, "
+                [f"Programme : {new.get('commit')}", f"Base : version {new.get('version')}, "
                  "créée vide avec sa configuration par défaut", "",
                  "Les fichiers à importer (exigences, plans, STDHL, fiches) se chargent ensuite depuis la page de "
                  "NEXUS-V."])
@@ -932,6 +1072,15 @@ def window(args):
                             text=f"Sauvegarder aussi les fichiers de références (exigences, plans, STDHL, fiches…) : "
                                  f"{max(1, round(size / 2 ** 20)) if size else 0} Mo, dossier {refs}").pack(
                 anchor="w", pady=(12, 0))
+        ttk.Checkbutton(body, variable=docs,
+                        text=f"Installer la documentation (manuel, architecture, présentation) dans le dossier "
+                             f"{DOCS}" + (" (ses fichiers seront remplacés)" if (t / DOCS).exists() else "")).pack(
+            anchor="w", pady=(12 if not update else 4, 0))
+        count = new.get("tests")
+        ttk.Checkbutton(body, variable=tests,
+                        text=f"Installer aussi les fichiers d'exemple{f' ({count} fichiers)' if count else ''} dans le "
+                             f"dossier {TESTS}" + (" (il sera remplacé)" if (t / TESTS).exists() else "")).pack(
+            anchor="w", pady=(4, 0))
         button("< Précédent", check_page, side="left")
         button("Mettre à jour" if update else "Installer", progress_page, accent=True)
         button("Tester sans installer", lambda: progress_page(dry=True))
@@ -958,7 +1107,7 @@ def window(args):
 
         def work():
             try:
-                events.put(("done", Installer(t, lambda *a: events.put(a), references.get()).run(dry=dry)))
+                events.put(("done", Installer(t, lambda *a: events.put(a), references.get(), tests.get(), docs.get()).run(dry=dry)))
             except RuntimeError as e:
                 events.put(("failed", str(e)))
             except Exception as e:   # noqa : tout est rendu à la fenêtre
@@ -1098,6 +1247,10 @@ def main():
     parser.add_argument("--dossier", help="dossier de NEXUS-V (celui de nexus-v.py)")
     parser.add_argument("--oui", action="store_true", help="mode texte : sans confirmation")
     parser.add_argument("--references", action="store_true", help="sauvegarder aussi les fichiers de références")
+    parser.add_argument("--sans-documentation", action="store_true",
+                        help="ne pas installer la documentation (installée par défaut, fichiers remplacés)")
+    parser.add_argument("--exemples", action="store_true",
+                        help="installer aussi les fichiers d'exemple (dossier base-test, remplacé s'il existe)")
     parser.add_argument("--essai", action="store_true", help="mode texte : tester sans installer (rien n'est "
                                                              "modifié)")
     parser.add_argument("--revenir", nargs="?", const="", help="remettre une sauvegarde (la plus récente sans nom)")

@@ -1113,6 +1113,15 @@
 <!-- ==============================================================================================================
      FENÊTRE : À PROPOS (versions de NEXUS-V, de la base, de Python et des paquets ; bouton Copier)
      ============================================================================================================== -->
+<!-- Note de livraison de la version installée (bouton de la fenêtre À propos). -->
+<dialog id="note-dialog" aria-labelledby="note-dialog-title">
+    <h2 id="note-dialog-title">Note de livraison</h2>
+    <div id="note-text" class="release-note">Chargement…</div>
+    <div class="toolbar dialog-actions">
+        <button class="primary" id="note-close">Fermer</button>
+    </div>
+</dialog>
+
 <dialog id="about-dialog" aria-labelledby="about-title">
     <div class="about-head">
         <img src="logo-nexus-v.png" alt="" class="about-logo">
@@ -1124,11 +1133,12 @@
     <pre id="about-text" class="about-text">Chargement…</pre>
     <!-- Signature : le logo carré sans texte à gauche, le copyright à droite. -->
     <div class="about-company">
-        <img src="SMS-logo-carre-sans-texte.png" alt="Simone &amp; Marcel Software">
+        <img src="SMS-avatar.png" alt="Simone &amp; Marcel Software">
         <p class="hint">Copyright © 2026 Simone &amp; Marcel Software.<br>Tous droits réservés.</p>
     </div>
     <div class="toolbar dialog-actions">
         <button id="about-copy">Copier</button>
+        <button id="about-note" hidden>Note de livraison</button>
         <span class="cfg-status" id="about-status"></span>
         <button class="primary" id="about-close">Fermer</button>
     </div>
