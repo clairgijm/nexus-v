@@ -29,6 +29,10 @@
   (test cases ajoutés à la suite de ceux d'un test du STDHL, tests SYS_SUP_FCTk_95n), sur des exigences qu'elles
   couvrent déjà : ils sont chargés et signalés en Information ; un test case en plus n'est vu qu'avec un STDHL au
   format 2 (unique ou complet), le seul qui liste les test cases ;
+- robot/2026-01-01_<test>.robot : une fiche Robot (code Robot Framework) par test des STDHL par tome, plus quelques
+  tests que le STDHL ne demande pas ; exigences en clair ou par des variables, d'autres balises dans la documentation,
+  des exigences d'une autre plateforme, quelques exigences non codées ou absentes de la fiche d'un de leurs tests
+  (paramètres ROBOT_*, tirage à part) ;
 - generateurs/LISEZMOI.html : les scénarios de chargement et les chiffres attendus.
 
 Règle des tests (STDHL et fiches), sur les exigences citées de chaque tome : 15 % sont dans deux tests. Nombre de test
@@ -43,7 +47,9 @@ Usage (depuis nexus-v/programme) : python ../../base-test/generateurs/generer_ba
 import math
 import random
 import re
+import shutil
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -58,7 +64,11 @@ from configuration import Configuration
 
 BASE = Path(sys.argv[1])
 SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
-cfg = Configuration(Path("../fichiers-references/base/config.json"))   # lecture seule : règles IADT/MOC, textes du plan
+# Lu sur une copie : Configuration complète et réécrit le fichier quand il lui manque une variable, et la base
+# réelle ne doit pas être touchée.
+_config_copy = Path(tempfile.mkdtemp()) / "config.json"
+shutil.copyfile("../fichiers-references/base/config.json", _config_copy)
+cfg = Configuration(_config_copy)   # lecture seule : règles IADT/MOC, textes du plan
 rng = random.Random(20260101)
 
 RELEASE = "A"
@@ -576,6 +586,198 @@ for pl in PLATFORMS:
                             extra_cases=plus_complete[0], extra_tests=plus_complete[1], extra_draw=extra)
     complete_rows.append((name, pl, len(own), counts, len(complete) + len(plus_complete[1])))
 
+# ====================================================================== fiches Robot
+# Une fiche Robot (.robot) par test des STDHL par tome : le code qui produit les fiches d'essai. Tirage à part (ROBOT
+# ci-dessous), pour ne changer aucun autre fichier du jeu de test.
+ROBOT_DUPLICATE = 0.30          # part des exigences d'une fiche citées par au moins deux de ses test cases
+ROBOT_UNCOVERED = 0.05          # part des exigences de TOP à qualifier citées par le STDHL, dans aucune fiche Robot
+ROBOT_MISSING_IN_TEST = 0.05    # part de ces exigences (parmi celles à deux tests) absentes de la fiche de l'un d'eux
+ROBOT_EXTRA_REQ = 0.03          # part de ces exigences ajoutées à une fiche dont le STDHL ne les demande pas
+ROBOT_UNASKED = 0.05            # tests en plus (fiches SYS_SUP_FCTk_96n), que le STDHL ne demande pas
+ROBOT_OTHER_PLATFORM = (0.15, 0.30)   # part des exigences d'une fiche déléguées à une autre plateforme que TOP
+ROBOT_VARIABLES = 0.40          # part des test cases qui donnent leurs exigences par des variables ${…}
+ROBOT_NESTED = 0.10             # part des variables qui contiennent une autre variable
+ROBOT_TAB = 0.30                # part des fichiers décalés par des tabulations (sinon 4 espaces)
+ROBOT_OTHER_TAGS = 0.70         # part des test cases dont la documentation a d'autres balises (@author…)
+AUTHORS = ["J. Martin", "P. Durand", "C. Bernard", "L. Petit", "M. Moreau"]
+STATUSES = ["brouillon", "en cours", "relu", "validé"]
+COMMENTS = ["à rejouer après chaque livraison", "dépend du simulateur", "cas limite", "repris de la campagne V1"]
+robot_draw = random.Random(20261213)
+by_id = {r["id"]: r for k in TOMES for r in imported[k]}
+tome_of_test = lambda t: int(re.search(r"FCT(\d+)", t)[1])
+# Les exigences de chaque test, d'après les STDHL par tome.
+robot_reqs = {t: [r["id"] for r in requirements_of_tests({t: cases})] for t, cases in every_test.items()}
+top_cited = sorted({i for ids in robot_reqs.values() for i in ids
+                    if by_id[i]["delegation"] == SYSTEM and by_id[i]["state"] == "to_qualify"})
+robot_uncovered = sorted(robot_draw.sample(top_cited, round(ROBOT_UNCOVERED * len(top_cited))))
+for t in robot_reqs:
+    robot_reqs[t] = [i for i in robot_reqs[t] if i not in robot_uncovered]
+tests_of = {}
+for t, ids in robot_reqs.items():
+    for i in ids:
+        tests_of.setdefault(i, []).append(t)
+several = sorted(i for i in top_cited if len(tests_of.get(i, [])) > 1)
+robot_missing = {}   # exigence -> test dont la fiche Robot ne la cite pas (TEST MANQUANT à l'étape Robot)
+for i in robot_draw.sample(several, min(len(several), round(ROBOT_MISSING_IN_TEST * len(top_cited)))):
+    t = robot_draw.choice(tests_of[i])
+    robot_reqs[t].remove(i)
+    robot_missing[i] = t
+robot_extra = {}     # exigence -> test dont la fiche Robot la cite sans que le STDHL la demande
+coded = sorted({i for ids in robot_reqs.values() for i in ids if i in top_cited})
+for i in robot_draw.sample(coded, round(ROBOT_EXTRA_REQ * len(top_cited))):
+    choices = [t for t in robot_reqs if i not in robot_reqs[t] and i not in robot_missing
+               and tome_of_test(t) == int(i.split("_")[1][3:])]
+    if choices:
+        t = robot_draw.choice(sorted(choices))
+        robot_reqs[t].append(i)
+        robot_extra[i] = t
+robot_unasked = []
+for n in range(1, max(1, round(ROBOT_UNASKED * len(robot_reqs))) + 1):
+    k = robot_draw.choice(list(TOMES))
+    pool = sorted(i for i in coded if int(i.split("_")[1][3:]) == k)
+    t = f"SYS_SUP_FCT{k}_{960 + n}"
+    robot_reqs[t] = robot_draw.sample(pool, min(len(pool), robot_draw.randint(2, 6)))
+    robot_unasked.append(t)
+# Exigences d'une autre plateforme ajoutées à chaque fiche (signalées et non importées au chargement).
+robot_other = {}
+for t in robot_reqs:
+    k = tome_of_test(t)
+    pool = sorted(r["id"] for r in imported[k] if r["delegation"] != SYSTEM and r["state"] == "to_qualify")
+    share = robot_draw.uniform(*ROBOT_OTHER_PLATFORM)
+    n = min(len(pool), round(share / (1 - share) * len(robot_reqs[t])))
+    robot_other[t] = robot_draw.sample(pool, n)
+
+
+def robot_cases(ids, draw):
+    """Les test cases d'une fiche Robot : [[exigences]]. Leur nombre suit CASE_COUNTS (au moins 2, et assez pour
+    PER_CASE exigences au plus par test case) ; chaque exigence est dans un test case, ROBOT_DUPLICATE d'entre elles
+    dans un second."""
+    ids = list(ids)
+    draw.shuffle(ids)
+    n_cases = max(2, case_count(draw), math.ceil(len(ids) / PER_CASE))
+    n_cases = min(n_cases, max(2, len(ids)))
+    cases = [[] for _ in range(n_cases)]
+    for n, i in enumerate(ids):
+        cases[n % n_cases].append(i)
+    for i in draw.sample(ids, round(ROBOT_DUPLICATE * len(ids))):
+        draw.choice([c for c in cases if i not in c]).append(i)
+    return [c for c in cases if c]
+
+
+def robot_file(test, ids, draw):
+    """Le texte d'une fiche Robot : sections Settings, Variables, Test Cases et Keywords ; ses test cases citent
+    `ids` (en clair, par des variables, ou les deux)."""
+    tab = draw.random() < ROBOT_TAB
+    ind, sep = ("\t", "\t") if tab else ("    ", "    ")
+    variables = ["${DELAI}" + sep + f"{draw.choice([100, 200, 500])} ms"]
+    body = []
+    for n, case in enumerate(robot_cases(ids, draw), 1):
+        words = list(case)
+        if draw.random() < ROBOT_VARIABLES:
+            # Une partie des exigences (toutes, ou les premières) dans une variable ; parfois deux variables, la
+            # seconde contenant la première.
+            cut = len(case) if draw.random() < 0.5 or len(case) < 2 else draw.randint(1, len(case) - 1)
+            joined = lambda xs: draw.choice([", ", ",", " "]).join(xs)
+            name = f"${{exigences_cas_{n}}}"
+            if draw.random() < ROBOT_NESTED:
+                # La seconde variable contient la première, et les autres exigences de la partie s'il y en a.
+                half = max(1, cut // 2)
+                inner = f"${{base_cas_{n}}}"
+                variables.append(inner + sep + joined(case[:half]))
+                variables.append(name + sep + inner + (", " + joined(case[half:cut]) if case[half:cut] else ""))
+            else:
+                variables.append(name + sep + joined(case[:cut]))
+            words = [name] + case[cut:]
+        tags = [f"@requirements: {' '.join(words)}"]
+        if draw.random() < ROBOT_OTHER_TAGS:
+            others = [f"@author: {draw.choice(AUTHORS)}", f"@writingStatus: {draw.choice(STATUSES)}"]
+            if draw.random() < 0.5:
+                others.append(f"@comment: {draw.choice(COMMENTS)}")
+            tags = others[:draw.randint(0, len(others))] + tags
+            tags += [x for x in others if x not in tags]
+        body.append(f"{draw.choice(ACTIONS)} {n}")
+        body.append(f"{ind}Documentation{sep}{tags[0]}")
+        body += [f"{ind}...{sep}{x}" for x in tags[1:]]
+        body += [f"{ind}{draw.choice(ACTIONS)}" + (f"{sep}${{DELAI}}" if draw.random() < 0.3 else "")
+                 for _ in range(draw.randint(1, 3))]
+        body.append("")
+    return "\n".join(["*** Settings ***", f"Documentation{sep}Fiche Robot du test {test}.",
+                      f"Library{sep}OperatingSystem", f"Resource{sep}../commun/mots_cles.resource", "",
+                      "*** Variables ***", *variables, "", "*** Test Cases ***", *body,
+                      "*** Keywords ***", "Lancer le scénario nominal", f"{ind}Log{sep}scénario nominal", ""])
+
+
+clear(BASE / "robot", "*.robot")
+ROBOT_ROWS = []   # (fichier, test, test cases, exigences de TOP, d'une autre plateforme, dans plusieurs test cases)
+for t in sorted(robot_reqs, key=lambda x: (tome_of_test(x), x)):
+    ids = robot_reqs[t] + robot_other[t]
+    text = robot_file(t, ids, robot_draw)
+    name = f"2026-01-01_{t}.robot"
+    (BASE / "robot" / name).write_text(text, encoding="utf-8", newline="\n")
+    n_cases = text.split("*** Test Cases ***")[1].count("\n" + ("\t" if "\tDocumentation" in text else "    ")
+                                                         + "Documentation")
+    ROBOT_ROWS.append((name, t, n_cases, len(robot_reqs[t]), len(robot_other[t])))
+# Chiffres attendus à l'étape Robot (scénario 1 : STDHL par tome, toutes les fiches Robot), sur les exigences de TOP
+# à qualifier : OK quand les fiches Robot de tous les tests que le STDHL lui donne la citent, TEST MANQUANT quand
+# certaines seulement, MANQUANT quand aucune fiche Robot ne la cite.
+top_all = sorted(r["id"] for k in TOMES for r in imported[k] if r["delegation"] == SYSTEM and r["state"] == "to_qualify")
+stdhl_of = {}
+for t, cases in every_test.items():
+    for r in requirements_of_tests({t: cases}):
+        stdhl_of.setdefault(r["id"], set()).add(t)
+
+
+def robot_figures(reqs_by_test):
+    """(OK, TEST MANQUANT, MANQUANT) à l'étape Robot avec les fiches Robot `reqs_by_test` {test: [exigences]}."""
+    coded_by = {}
+    for t, ids in reqs_by_test.items():
+        for i in ids:
+            coded_by.setdefault(i, set()).add(t)
+    ok = [i for i in top_all if i in coded_by and stdhl_of.get(i, set()) <= coded_by[i]]
+    test = [i for i in top_all if i in coded_by and not stdhl_of.get(i, set()) <= coded_by[i]]
+    return ok, test, [i for i in top_all if i not in coded_by]
+
+
+robot_ok, robot_test_missing, robot_ko = robot_figures(robot_reqs)
+
+# Versions des fiches Robot, à charger l'une après l'autre : le test est le nom du fichier sans la date, la nouvelle
+# version remplace donc celle du même test. v2 (2026-02-01) : la moitié des fiches à qui il manque des exigences
+# demandées par le STDHL les reçoivent ; ROBOT_V2_DROP autres fiches perdent une exigence qu'elles étaient seules à
+# coder. v3 (2026-03-01) : toutes les fiches qui ont encore des manques sont complétées (seules restent MANQUANT les
+# exigences laissées de côté par le STDHL). Retour arrière : une version 2025-12-01, plus ancienne que celle chargée.
+ROBOT_V2_DROP = 3
+asked_by = {t: [r["id"] for r in requirements_of_tests({t: cases}) if r["id"] in top_all]
+            for t, cases in every_test.items()}
+gaps = lambda reqs: sorted(t for t in asked_by if t in reqs and any(i not in reqs[t] for i in asked_by[t]))
+v1 = {t: list(ids) for t, ids in robot_reqs.items()}
+v2 = {t: list(ids) for t, ids in v1.items()}
+v2_fixed = sorted(robot_draw.sample(gaps(v1), len(gaps(v1)) // 2))
+for t in v2_fixed:
+    v2[t] += [i for i in asked_by[t] if i not in v2[t]]
+v2_dropped = {}
+for t in robot_draw.sample(sorted(t for t in v1 if t not in v2_fixed and t not in robot_unasked), len(v1) - len(v2_fixed) - len(robot_unasked)):
+    alone = [i for i in v2[t] if i in top_all and sum(i in ids for ids in v2.values()) == 1]
+    if alone and len(v2_dropped) < ROBOT_V2_DROP:
+        v2_dropped[t] = robot_draw.choice(alone)
+        v2[t].remove(v2_dropped[t])
+v3 = {t: list(ids) for t, ids in v2.items()}
+v3_fixed = gaps(v2)
+for t in v3_fixed:
+    v3[t] += [i for i in asked_by[t] if i not in v3[t]]
+ROBOT_VERSIONS = []   # (dossier, tests réécrits, (OK, TEST MANQUANT, MANQUANT) après chargement)
+for folder, reqs, changed in (("2026-02-01", v2, sorted(set(v2_fixed) | set(v2_dropped))),
+                              ("2026-03-01", v3, v3_fixed)):
+    out = BASE / "robot" / "versions" / folder
+    clear(out, "*.robot")
+    for t in changed:
+        (out / f"{folder}_{t}.robot").write_text(robot_file(t, reqs[t] + robot_other[t], robot_draw),
+                                                  encoding="utf-8", newline="\n")
+    ROBOT_VERSIONS.append((folder, changed, robot_figures(reqs)))
+robot_back = sorted(v3_fixed or v1)[0]
+clear(BASE / "robot" / "versions" / "retour-arriere", "*.robot")
+(BASE / "robot" / "versions" / "retour-arriere" / f"2025-12-01_{robot_back}.robot").write_text(
+    robot_file(robot_back, v1[robot_back] + robot_other[robot_back], robot_draw), encoding="utf-8", newline="\n")
+
 # ====================================================================== LISEZMOI
 n_imported = sum(len(v) for v in imported.values())
 n_rejected = sum(len(v) for v in tomes.values()) - n_imported
@@ -604,6 +806,16 @@ lines = ["# Jeu de test de NEXUS-V", "",
          f"Pour TOP, {len(missing_tests)} exigences demandées par deux tests n'ont que l'un des deux (TEST MANQUANT) : "
          f"{', '.join(missing_tests)}.",
          "- `fiches/complet/` : couverture complète, une fiche par plateforme, TOP suivant le STDHL complet.",
+         f"- `robot/` : {len(ROBOT_ROWS)} fiches Robot (.robot), une par test des STDHL par tome plus "
+         f"{len(robot_unasked)} tests que le STDHL ne demande pas ({', '.join(robot_unasked)}), sur des exigences "
+         "déjà codées (Information « test demandé par aucun STDHL »). Le test est le nom du fichier. "
+         f"{len(robot_uncovered)} exigences de TOP à qualifier citées par le STDHL ne sont dans aucune fiche Robot "
+         f"(MANQUANT à l'étape Robot) : {', '.join(robot_uncovered)}. {len(robot_missing)} exigences demandées par deux "
+         "tests sont absentes de la fiche de l'un d'eux (TEST MANQUANT à l'étape Robot) : "
+         + ", ".join(f"{i} ({t})" for i, t in sorted(robot_missing.items())) + f". {len(robot_extra)} exigences sont "
+         "citées par une fiche dont le STDHL ne les demande pas (Information) : "
+         + ", ".join(f"{i} ({t})" for i, t in sorted(robot_extra.items())) + ". Chaque fiche cite aussi des "
+         "exigences d'une autre plateforme que TOP (Information, non importées).",
          f"- Fiches de TOP : {round(UNASKED * 100)} % de test cases et {round(UNASKED * 100)} % de tests en plus, que "
          "le STDHL ne demande pas, sur des exigences qu'elles couvrent déjà ; ils sont chargés et signalés en "
          "Information (« qu'aucun STDHL ne demande, chargés », « absents du STDHL de leur test, chargés »). Un test "
@@ -625,6 +837,13 @@ lines = ["# Jeu de test de NEXUS-V", "",
          f"{round(PARTIAL_FAILED * 100)} % FAILED, les autres PASSED ;",
          f"- couverture complète : {round(COMPLETE_FAILED * 100)} % des exigences à qualifier FAILED "
          f"({len(FAILED_IDS)}), chacune seule dans son test case (STDHL complet et fiches), les autres PASSED ;",
+         f"- fiches Robot : {round(ROBOT_DUPLICATE * 100)} % des exigences d'une fiche citées par au moins deux de "
+         f"ses test cases ; de {round(ROBOT_OTHER_PLATFORM[0] * 100)} % à {round(ROBOT_OTHER_PLATFORM[1] * 100)} % "
+         f"d'exigences d'une autre plateforme ; {round(ROBOT_VARIABLES * 100)} % des test cases donnent leurs exigences "
+         f"par des variables ${{…}} (en tout ou en partie), dont {round(ROBOT_NESTED * 100)} % par une variable qui en "
+         f"contient une autre ; {round(ROBOT_TAB * 100)} % des fichiers décalés par des tabulations ; "
+         f"{round(ROBOT_OTHER_TAGS * 100)} % des test cases ont d'autres balises (@author, @writingStatus, "
+         "@comment), chacune sur sa ligne « ... » ;",
          "- STDHL au format 2 : phases vides pour 50 %, à 1 exigence pour 25 %, à 2 et 3 pour 10 % chacune, à 4 à 6 "
          "pour 5 % ; de 2 à 6 phases par test case. Obtenu : "
          + ", ".join(f"{k} exigence(s) : {v}" for k, v in PHASE_STATS.items()) + " phases.", "",
@@ -632,7 +851,22 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "1. **Couverture partielle** : exigences des 10 tomes, plans, STDHL par tome (ou le STDHL unique), puis "
          "chaque fiche de `fiches/plateformes/` avec la plateforme de son nom.",
          "2. **Couverture complète** (100 % aux tuiles STDHL et Fiches d'Essai) : dans une base vide, exigences, plans, "
-         "le STDHL complet, puis chaque fiche de `fiches/complet/` avec la plateforme de son nom.", "",
+         "le STDHL complet, puis chaque fiche de `fiches/complet/` avec la plateforme de son nom.",
+         "3. **Étape Robot** : retenir Robot dans Configuration > Général, puis, après le scénario 1, charger toutes les "
+         f"fiches de `robot/`. Attendu à l'étape Robot, sur les {len(top_all)} exigences de TOP à qualifier : "
+         f"{len(robot_ok)} OK, {len(robot_test_missing)} TEST MANQUANT, {len(robot_ko)} MANQUANT (les "
+         f"{len(robot_uncovered)} non codées et les exigences laissées de côté par le STDHL).",
+         "4. **Versions des fiches Robot**, après le scénario 3 : charger les fichiers de `robot/versions/2026-02-01/`, "
+         "puis ceux de `robot/versions/2026-03-01/`. Le test étant le nom du fichier sans la date, chaque fichier "
+         "remplace la fiche Robot chargée du même test (Information « la fiche Robot du test … est déjà chargée » à "
+         f"la vérification) ; il reste {len(v1)} fiches Robot. "
+         + " ".join(f"Après {folder} ({len(changed)} fichiers) : {len(ok)} OK, {len(test)} TEST MANQUANT, "
+                    f"{len(ko)} MANQUANT." for folder, changed, (ok, test, ko) in ROBOT_VERSIONS)
+         + f" En 2026-02-01, {len(v2_dropped)} fiches perdent une exigence qu'elles étaient seules à coder (À vérifier "
+         "« citée par une version déjà chargée de ces fiches Robot, mais plus par aucune après l'import ») : "
+         + ", ".join(f"{i} ({t})" for t, i in sorted(v2_dropped.items())) + ". Enfin, `robot/versions/retour-arriere/"
+         f"2025-12-01_{robot_back}.robot` est plus ancienne que la fiche chargée : la vérification le signale (À "
+         "vérifier « … est plus récente que ce fichier »).", "",
          "## Règle des tests", "", "| Ensemble | Exigences | Tests | Test cases | Dans deux tests | Dans plusieurs test cases |",
          "| --- | --- | --- | --- | --- | --- |"]
 lines += [f"| {key} | {s['requirements']} | {s['tests']} | {s['cases']} | {s['two_tests']} | {s['multi_cases']} |"
@@ -641,6 +875,9 @@ other = [s for key, s in STATS.items() if not key.startswith("STDHL")]
 lines.append(f"| Fiches des autres plateformes (total) | {sum(s['requirements'] for s in other)} | "
              f"{sum(s['tests'] for s in other)} | {sum(s['cases'] for s in other)} | {sum(s['two_tests'] for s in other)} | "
              f"{sum(s['multi_cases'] for s in other)} |")
+lines += ["", "## Fiches Robot", "", "| Fichier | Test | Test cases | Exigences de TOP | D'une autre plateforme |",
+          "| --- | --- | --- | --- | --- |"]
+lines += [f"| {n} | {t} | {c} | {top} | {o} |" for n, t, c, top, o in ROBOT_ROWS]
 lines += ["", "## Fiches partielles", "", "| Fichier | Plateforme | À qualifier | Couvertes | Tests | PASSED | FAILED | NOT RUN |",
           "| --- | --- | --- | --- | --- | --- | --- | --- |"]
 lines += [f"| {n} | {pl} | {own} | {cov} | {nt} | {c['PASSED']} | {c['FAILED']} | {c['NOT_RUN']} |"
@@ -659,3 +896,7 @@ for key, s in STATS.items():
 print("test cases par test : " + ", ".join(f"{a}-{b} : {n} ({round(100 * n / len(CASE_SIZES))} %)"
                                            for (a, b, _), n in zip(CASE_COUNTS, CASE_SPREAD)))
 print(f"fiches partielles : {len(partial_rows)}, complètes : {len(complete_rows)}, TEST MANQUANT : {len(missing_tests)}")
+print(f"fiches Robot : {len(ROBOT_ROWS)} ; étape Robot : {len(robot_ok)} OK, {len(robot_test_missing)} TEST MANQUANT, "
+      f"{len(robot_ko)} MANQUANT sur {len(top_all)}")
+for folder, changed, (ok, test, ko) in ROBOT_VERSIONS:
+    print(f"  version {folder} : {len(changed)} fichiers ; {len(ok)} OK, {len(test)} TEST MANQUANT, {len(ko)} MANQUANT")

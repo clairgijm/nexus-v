@@ -25,9 +25,12 @@ Règles :
     dans un STDHL : pour les autres, l'étape STDHL ne s'applique pas (AUTRE PLATEFORME) ;
   - une exigence est couverte par une fiche de la plateforme à laquelle elle est déléguée ; pour la plateforme de
     niveau système, chaque test que le STDHL lui associe doit la citer dans les fiches (sinon TEST MANQUANT) ;
+  - une fiche Robot (étape Robot, entre le STDHL et les fiches) couvre les exigences de la plateforme de niveau
+    système qu'elle cite ; avec le STDHL, chaque test qu'il demande pour une exigence doit avoir sa fiche Robot qui la
+    cite (sinon TEST MANQUANT) ;
   - une étape sans aucun fichier chargé est à charger : ce n'est pas un défaut ;
-  - seules les étapes du processus retenu pour la release sont vérifiées (configuration process_plan, process_stdhl :
-    Plan d'acceptation et STDHL facultatifs) ; sans STDHL, les fiches ne sont pas comparées aux tests demandés.
+  - seules les étapes du processus retenu pour la release sont vérifiées (configuration process_plan, process_stdhl,
+    process_robot : Plan d'acceptation, STDHL et Robot facultatifs) ; sans STDHL, les fiches ne sont pas comparées aux tests demandés.
 """
 import io
 import re
@@ -41,15 +44,15 @@ from configuration import fold, plural, uses_moc
 from requirements_db import effective_validation, write_sheet
 
 SOURCE_NAME = "Exigences"
-STAGE_PLAN, STAGE_STDHL, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Fiches d'Essai"
-STAGES = [STAGE_PLAN, STAGE_STDHL, STAGE_FICHES]
+STAGE_PLAN, STAGE_STDHL, STAGE_ROBOT, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Robot", "Fiches d'Essai"
+STAGES = [STAGE_PLAN, STAGE_STDHL, STAGE_ROBOT, STAGE_FICHES]
 
 # Statuts d'une exigence à une étape ; les codes sont aussi les noms de styles de la page.
 OK, MISSING, NO_DOC, ERROR, PENDING = "ok", "ko", "nodoc", "err", "wait"
 QUALIFIED, OUT_OF_SCOPE = "qualified", "scope"   # étapes STDHL et fiches : non attendue (champ validation)
 NOT_EXPECTED = (QUALIFIED, OUT_OF_SCOPE)
-OTHER = "other"   # étape STDHL d'une exigence d'une autre plateforme que celle de niveau système
-TEST_MISSING = "test"   # étape Fiches : couverte par les fiches, mais pas par chaque test demandé par le STDHL
+OTHER = "other"   # étapes STDHL et Robot d'une exigence d'une autre plateforme que celle de niveau système
+TEST_MISSING = "test"   # étapes Robot et Fiches : couverte, mais pas par chaque test demandé par le STDHL
 STALE = "stale"   # étape Plan : le plan du tome a été chargé avant le dernier changement de ses exigences
 STATUS_LABELS = {OK: "OK", MISSING: "MANQUANT", NO_DOC: "DOC NON CHARGÉ", ERROR: "ERREUR", PENDING: "À CHARGER",
                  QUALIFIED: "QUALIFIÉE", OUT_OF_SCOPE: "HORS SCOPE", OTHER: "AUTRE PLATEFORME",
@@ -113,12 +116,18 @@ def percent(part, total):
 class Verification:
     """Vérification de toute la chaîne, d'après les données des classes de documents."""
 
-    def __init__(self, config, requirements, plans, stdhl, fiches):
+    def __init__(self, config, requirements, plans, stdhl, fiches, robot=None):
+        """robot : la RobotDatabase (aucune : pas de fiche Robot)."""
         self.config = config
         self.requirements = requirements
         self.plans = plans
         self.stdhl = stdhl
         self.fiches = fiches
+        self.robot = robot
+
+    def _robot_documents(self):
+        """Les fiches Robot enregistrées (aucune sans RobotDatabase)."""
+        return self.robot.documents() if self.robot is not None else []
 
     # ------------------------------------------------------------------ #
     # Portée des documents
@@ -168,7 +177,7 @@ class Verification:
         stdhl = self.stdhl.documents()
         # Fiches d'essai : les XML et les Excel, chacune de la plateforme choisie à son import.
         fiches = self.fiches.documents()
-        rows = self._rows(requirements, plans, stdhl, fiches, selected)
+        rows = self._rows(requirements, plans, stdhl, fiches, selected, self._robot_documents())
         # Étapes qui n'ont encore aucun fichier : nommées dans le verdict, et leurs tuiles disent « à charger ».
         stages = self.stages()
         waiting = [name for k, name in enumerate(stages) if any(r["statuses"][k] == PENDING for r in rows)]
@@ -201,13 +210,16 @@ class Verification:
             raise ValueError(f"exigence inconnue : « {req_id} »")
         stdhl = self.stdhl.documents()
         fiches = self.fiches.documents()
-        row = self._rows([r], self.plans.plans(config=self.config), stdhl, fiches, set())[0]
+        robots = self._robot_documents()
+        row = self._rows([r], self.plans.plans(config=self.config), stdhl, fiches, set(), robots)[0]
         stages = self.stages()
         # Le STDHL ne spécifie que les exigences de la plateforme de niveau système : pour une exigence déléguée à une
         # autre plateforme, ni colonne STDHL ni statut STDHL dans le schéma.
         system = (self.config.get("system_platform") or "").casefold()
         use_stdhl = STAGE_STDHL in stages and bool(system) and (r.get("delegation") or "").casefold() == system
         use_plan = STAGE_PLAN in stages
+        # Les fiches Robot, comme le STDHL, ne concernent que les exigences de la plateforme de niveau système.
+        use_robot = STAGE_ROBOT in stages and bool(system) and (r.get("delegation") or "").casefold() == system
         plans = [{"key": f"p{k}", "document": p["name"], "places": p["places"], "stale": p["stale"]}
                  for k, p in enumerate(self.plans.traces(req_id))] if use_plan else []
         origins = [p["key"] for p in plans] or ["req"]   # d'où partent les STDHL et les test cases
@@ -229,29 +241,55 @@ class Verification:
                                       "platform": sheet["platform"], "file": sheet["name"],
                                       # Seule une fiche de la plateforme de délégation couvre l'exigence.
                                       "delegated": sheet["platform"] == r.get("delegation")})
+        # Fiches Robot qui citent l'exigence : une par fichier (son test et ses test cases).
+        coded = []
+        for doc in robots if use_robot else []:
+            for line in doc["rows"]:
+                if req_id in line["requirements"]:
+                    coded.append({"key": f"r{len(coded)}", "document": doc["name"], "test": doc["test"],
+                                  "test_cases": line.get("test_cases", "")})
+        # Un test demandé par le STDHL sans fiche Robot qui cite l'exigence (TEST MANQUANT ou MANQUANT à l'étape
+        # Robot) : un nœud « aucune fiche Robot » à sa place, pour que le lien du STDHL aux test cases passe par lui.
+        if use_robot:
+            for test in unique(line["test"] for line in asked if line["test"]):
+                if not any(x["test"] == test for x in coded):
+                    coded.append({"key": f"r{len(coded)}", "document": "", "test": test, "test_cases": "",
+                                  "absent": True})
         links = [["req", p["key"]] for p in plans]
+        # Un test demandé par le STDHL est relié à sa fiche Robot (ou à son nœud « aucune fiche Robot »), puis aux
+        # test cases des fiches de ce test ; sans l'étape Robot, directement aux test cases.
         for line in asked:
             matches = [c for c in cases if line["test"] and c["test"] == line["test"]]
+            codes = [x for x in coded if line["test"] and x["test"] == line["test"]]
             line["found"] = bool(matches)
-            links += [[o, line["key"]] for o in origins] + [[line["key"], c["key"]] for c in matches]
+            line["coded"] = bool(codes)
+            links += [[o, line["key"]] for o in origins]
+            links += [[line["key"], x["key"]] for x in codes] if codes else [[line["key"], c["key"]] for c in matches]
         asked_tests = {line["test"] for line in asked if line["test"]}
-        links += [[o, c["key"]] for c in cases if c["test"] not in asked_tests for o in origins]
+        for x in coded:
+            x["found"] = any(c["test"] == x["test"] for c in cases)
+            links += [[o, x["key"]] for o in origins] if x["test"] not in asked_tests else []
+            links += [[x["key"], c["key"]] for c in cases if c["test"] == x["test"]]
+        coded_tests = {x["test"] for x in coded}
+        links += [[o, c["key"]] for c in cases if c["test"] not in asked_tests | coded_tests for o in origins]
         return {"requirement": {k: r.get(k) for k in ("id", "title", "tome", "iadt", "moc", "delegation", "validation")},
                 "statuses": [{"stage": s, "status": code, "label": STATUS_LABELS[code]}
-                             for s, code in zip(stages, row["statuses"]) if use_stdhl or s != STAGE_STDHL],
-                "plans": plans, "stdhl": asked, "cases": cases, "links": links, "use_plan": use_plan,
-                "use_stdhl": use_stdhl}
+                             for s, code in zip(stages, row["statuses"])
+                             if (use_stdhl or s != STAGE_STDHL) and (use_robot or s != STAGE_ROBOT)],
+                "plans": plans, "stdhl": asked, "robot": coded, "cases": cases, "links": links, "use_plan": use_plan,
+                "use_stdhl": use_stdhl, "use_robot": use_robot}
 
     @staticmethod
     def tome_steps(result):
-        """Étapes validées de chaque tome d'après le résultat de run() : {tome: [étapes]}, parmi plan, stdhl et
-        fiches (celles du processus retenu). Chaque étape est jugée seule, d'après les exigences du tome : plan quand
+        """Étapes validées de chaque tome d'après le résultat de run() : {tome: [étapes]}, parmi plan, stdhl, robot
+        et fiches (celles du processus retenu). Chaque étape est jugée seule, d'après les exigences du tome : plan quand
         toutes sont dans un plan à jour, stdhl quand toutes celles de la plateforme de niveau système sont citées par
         un STDHL (les autres ne sont pas attendues), fiches quand toutes celles à qualifier sont couvertes par les
         fiches. Une étape n'attend pas la précédente."""
         names = result.get("names") or STAGES   # les étapes du processus retenu, dans l'ordre
-        passed = {STAGE_PLAN: (OK,), STAGE_STDHL: (OK, *NOT_EXPECTED, OTHER), STAGE_FICHES: (OK, *NOT_EXPECTED)}
-        keys = {STAGE_PLAN: "plan", STAGE_STDHL: "stdhl", STAGE_FICHES: "fiches"}
+        passed = {STAGE_PLAN: (OK,), STAGE_STDHL: (OK, *NOT_EXPECTED, OTHER), STAGE_ROBOT: (OK, *NOT_EXPECTED, OTHER),
+                  STAGE_FICHES: (OK, *NOT_EXPECTED)}
+        keys = {STAGE_PLAN: "plan", STAGE_STDHL: "stdhl", STAGE_ROBOT: "robot", STAGE_FICHES: "fiches"}
         by_tome = {}
         for r in result.get("rows") or []:
             by_tome.setdefault(r["tome"], []).append(dict(zip(names, r["statuses"])))
@@ -259,16 +297,18 @@ class Verification:
                 for tome, rows in by_tome.items()}
 
     def stages(self):
-        """Étapes du processus retenu pour la release, dans l'ordre : Plan d'acceptation et STDHL quand ils sont
-        retenus (configuration process_plan, process_stdhl), puis Fiches d'essai."""
-        return ([STAGE_PLAN] if self.config.get("process_plan") else [])             + ([STAGE_STDHL] if self.config.get("process_stdhl") else []) + [STAGE_FICHES]
+        """Étapes du processus retenu pour la release, dans l'ordre : Plan d'acceptation, STDHL et Robot quand ils
+        sont retenus (configuration process_plan, process_stdhl, process_robot), puis Fiches d'essai."""
+        return ([STAGE_PLAN] if self.config.get("process_plan") else []) \
+            + ([STAGE_STDHL] if self.config.get("process_stdhl") else []) \
+            + ([STAGE_ROBOT] if self.config.get("process_robot") else []) + [STAGE_FICHES]
 
     def _sheets(self, fiches, requirement, selected):
         """Fichiers de fiches qui peuvent couvrir une exigence : l'une de ses releases, et son tome (ou aucun tome)."""
         return [x for x in self._of_tome(fiches, requirement["tome"]) if self._in_release(x, requirement, selected)]
 
-    def _rows(self, requirements, plans, stdhl, fiches, selected):
-        """Une ligne par exigence : ses statuts à chaque étape et sa couverture."""
+    def _rows(self, requirements, plans, stdhl, fiches, selected, robots=()):
+        """Une ligne par exigence : ses statuts à chaque étape et sa couverture. robots : les fiches Robot."""
         # Plans chargés de chaque tome : un plan chargé est identique aux exigences de son tome ; il est à recharger
         # quand elles ont changé depuis (stale).
         plans_of = {}
@@ -281,6 +321,12 @@ class Verification:
             for row in doc["rows"]:
                 for req in row["requirements"]:
                     stdhl_hits.setdefault(doc["file_id"], {}).setdefault(req, []).append(row)
+        # Tests des fiches Robot qui citent chaque exigence.
+        robot_tests = {}
+        for doc in robots:
+            for row in doc["rows"]:
+                for req in row["requirements"]:
+                    robot_tests.setdefault(req, []).append(doc["test"])
         rows = []
         stages = self.stages()
         use_stdhl = STAGE_STDHL in stages   # sans STDHL, les fiches ne sont pas comparées aux tests qu'il demande
@@ -309,6 +355,9 @@ class Verification:
             tested = unique(c["test"] for x in sheets if x["platform"] == default for c in x["rows"]
                             if req_id in c["requirements"])
             absent = [t for t in asked if t not in tested]
+            # Fiches Robot qui citent l'exigence (leur test) ; avec le STDHL, chaque test demandé doit y être.
+            coded = unique(robot_tests.get(req_id, []))
+            uncoded = [t for t in asked if t not in coded]
             # La couverture est jugée par rapport à la délégation de l'exigence : seules les fiches d'une plateforme de
             # délégation comptent, et celles de la plateforme de niveau système seulement avec chaque test demandé par
             # le STDHL.
@@ -327,6 +376,8 @@ class Verification:
                 STAGE_STDHL: ended if ended else OTHER if other else PENDING if not stdhl
                 else OK if found else MISSING if docs
                 else NO_DOC,
+                STAGE_ROBOT: ended if ended else OTHER if other else PENDING if not robots
+                else TEST_MISSING if coded and uncoded else OK if coded else MISSING,
                 STAGE_FICHES: ended if ended else PENDING if not fiches else OK if own else TEST_MISSING if partial
                 else MISSING,
             }
@@ -362,7 +413,9 @@ class Verification:
                          "covered_by": None if ended else covering, "delegated_to": sorted(platforms),
                          # Tests demandés par le STDHL, trouvés dans les fiches (plateforme de niveau système), demandés
                          # mais pas trouvés.
-                         "tests_asked": asked, "tests_found": tested, "tests_absent": absent})
+                         "tests_asked": asked, "tests_found": tested, "tests_absent": absent,
+                         # Tests des fiches Robot qui la citent, et tests demandés par le STDHL sans fiche Robot.
+                         "tests_coded": coded, "tests_uncoded": uncoded})
         return rows
 
     # ------------------------------------------------------------------ #
@@ -686,6 +739,7 @@ class Verification:
         moc = uses_moc(self.config)   # sans MOC utilisé, pas de colonne MOC
         # Avec le plan d'acceptation dans le processus : le plan de chaque exigence et ses lignes (plan_exi).
         use_plan = STAGE_PLAN in result["names"]
+        use_robot = STAGE_ROBOT in result["names"]   # avec l'étape Robot : les tests des fiches Robot
         in_plan = {}
         for t in self.plans.traces() if use_plan else []:
             in_plan.setdefault(t["requirement"], []).append(
@@ -694,13 +748,15 @@ class Verification:
             ["Exigence", "Titre", "Tome", "Releases", "IADT", *(["MOC"] if moc else []), "Délégation",
              *result["names"], "Perdue à l'étape", "Résultat des tests", "Résultat par plateforme",
              *(["Plan d'acceptation (lignes)"] if use_plan else []),
-             "Tests demandés (STDHL)", "Tests des fiches", "Tests manquants"],
+             "Tests demandés (STDHL)", *(["Tests Robot", "Tests sans fiche Robot"] if use_robot else []),
+             "Tests des fiches", "Tests manquants"],
             *([r["id"], r["title"], r["tome"], ", ".join(r["releases"]), r["iadt"], *([r["moc"]] if moc else []),
                r["delegation"], *(labels[s] for s in r["statuses"]), r["lost_at"],
                # Résultat des fiches (comme la page d'accueil) : FAILED dès qu'un test a échoué ; vide sans fiche.
                r.get("fiche_result") or "",
                ", ".join(f"{p} : {v}" for p, v in (r.get("results_by") or {}).items()),
                *(["; ".join(in_plan.get(r["id"], []))] if use_plan else []), ", ".join(r["tests_asked"]),
+               *([", ".join(r["tests_coded"]), ", ".join(r["tests_uncoded"])] if use_robot else []),
                ", ".join(r["tests_found"]), ", ".join(r["tests_absent"])] for r in result["rows"])])
         # Cellules de statut colorées comme les badges de la page : vert OK, rouge manquant ou erreur, jaune document
         # non chargé ; le résultat des tests en vert (PASSED), vert clair (PARTIALLY PASSED) ou rouge (FAILED).

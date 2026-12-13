@@ -31,10 +31,10 @@ from typing import Any, List, Optional
 
 from configuration import DEFAULT_CONFIG, fold, plural
 
-SLOTS = ("requirements", "plan", "stdhl", "xml")
+SLOTS = ("requirements", "plan", "stdhl", "robot", "xml")
 # Réglage donnant le sous-dossier du dossier des fichiers pour chaque type de fichier.
 FOLDER_SETTINGS = {"requirements": "requirements_folder", "plan": "plan_folder", "stdhl": "stdhl_folder",
-                   "xml": "fiches_folder"}
+                   "robot": "robot_folder", "xml": "fiches_folder"}
 
 COLUMNS = "id, source, name, stored_name"
 
@@ -213,7 +213,7 @@ class FileDatabase:
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
     def reject_path(self, kind):
-        """Chemin du rapport du dernier rejet d'un type de fichier (requirements, plans, stdhl, fiches) :
+        """Chemin du rapport du dernier rejet d'un type de fichier (requirements, plans, stdhl, robot, fiches) :
         <dossier des fichiers>/rapport/rejet_<type>.html."""
         return self.directory / "rapport" / f"rejet_{kind}.html"
 
@@ -225,7 +225,7 @@ class FileDatabase:
 
     # Boîtes de chargement de la page : leurs types de fichier (colonne source) et leurs types de rejet.
     CARDS = {"requirements": (("requirements",), ("requirements",)), "plan": (("plan",), ("plans",)),
-             "stdhl": (("stdhl",), ("stdhl",)), "xml": (("xml",), ("fiches",))}
+             "stdhl": (("stdhl",), ("stdhl",)), "robot": (("robot",), ("robot",)), "xml": (("xml",), ("fiches",))}
 
     def last_reports(self):
         """Le dernier rapport de chaque boîte de chargement : le plus récent des rapports d'import de ses fichiers et

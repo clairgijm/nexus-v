@@ -444,6 +444,113 @@ concernés et la couverture avant et après l'import.</p>
     return "".join(out)
 
 
+def robot_rules_html(config) -> str:
+    """La page des règles et des vérifications d'une fiche Robot, d'après la configuration `config`. Elle décrit ce
+    que font robot_db.py (lecture, chargement) et file_check.check_robot (vérification avant import)."""
+    e = lambda value: html.escape(str(value))
+    code = lambda value: f"<code>{e(value)}</code>"
+    badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
+    get = config.get
+    system = get("system_platform") or ""
+    system_text = e(system) if system else "(non réglée : Configuration &gt; Général)"
+    skip_unknown = bool(get("robot_skip_unknown"))
+    skip_other = bool(get("robot_skip_other_platform"))
+    with_stdhl = bool(get("process_stdhl"))
+    ticked = lambda on: "coché" if on else "décoché"
+    tag = get("robot_requirements_tag")
+    keyword = get("robot_documentation_keyword")
+    example = (f"*** Variables ***\n${{liste_1}}    SSS_FCT1_REQ_004, SSS_FCT1_REQ_012\n\n"
+               f"{get('robot_test_cases_section')}\nSynchronisation au démarrage\n"
+               f"    {keyword}    @author: J. Martin\n    ...              {tag} ${{liste_1}} SSS_FCT1_REQ_015\n"
+               f"    Démarrer Le Système")
+
+    out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Fiches Robot : règles et vérifications</title>
+<style>{STYLE}</style></head><body>
+<h1>Fiches Robot : règles et vérifications</h1>
+<h2>Le fichier</h2>
+<ul>
+<li>Une fiche Robot est un fichier Robot Framework ({code(".robot")}) : le code qui produit les fiches d'essai XML.
+  C'est l'étape Robot du processus, entre le STDHL et les fiches d'essai ; elle est facultative (Configuration &gt;
+  Général).</li>
+<li>Une fiche Robot est un <strong>test</strong> de la <strong>plateforme de niveau système</strong> ({system_text}) :
+  son nom est celui du fichier, sans {code(".robot")} (une date en tête est laissée de côté :
+  {code(get("robot_test_name_regex"))}, groupe 1).</li>
+<li>Avant de charger une fiche Robot : la release de la base et la plateforme de niveau système sont réglées, l'étape
+  Robot est retenue dans le processus et les exigences sont importées.</li>
+</ul>
+
+<h2>Lecture</h2>
+<ul>
+<li><strong>Les test cases</strong> sont dans la section {code(get("robot_test_cases_section"))}, jusqu'à la section
+  suivante : une ligne qui commence au début de la ligne ouvre un test case, les lignes décalées (tabulation ou
+  espaces) sont son code.</li>
+<li><strong>La documentation</strong> d'un test case est la ligne décalée qui commence par {code(keyword)} (sans
+  crochets), et ses lignes de suite {code("...")}. Elle porte des balises {code("@nom:")} ; seule {code(tag)} est lue :
+  ses exigences sont les mots qui la suivent, jusqu'à la balise suivante ou la fin de la ligne.</li>
+<li><strong>Les exigences</strong> sont écrites en clair, ou par des variables {code("${nom}")} de la section
+  {code(get("robot_variables_section"))} du même fichier. Une variable contient des exigences et d'autres variables,
+  séparées par des virgules ou des espaces ; ses noms ignorent la casse, les espaces et les « _ ».</li>
+<li>Une exigence citée par plusieurs test cases du fichier est comptée une fois.</li>
+</ul>
+<pre>{e(example)}</pre>
+
+<h2>Le chargement</h2>
+<ul>
+<li>La fiche Robot s'ajoute à celles de la base ; la fiche Robot du même test est remplacée (le test est le nom du fichier sans la date : <code>2026-02-01_SYS_COM_FCT1_001.robot</code> remplace <code>2026-01-01_SYS_COM_FCT1_001.robot</code>).</li>
+<li>Une exigence inconnue de la base est signalée et non importée (réglage « Ignorer les exigences inconnues »,
+  Configuration &gt; Robot, {ticked(skip_unknown)} ; décoché, elle refuse le fichier).</li>
+<li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système est signalée et non importée
+  (réglage « Ignorer les exigences d'une autre plateforme », Configuration &gt; Robot, {ticked(skip_other)} ; décoché,
+  elle refuse le fichier).</li>
+<li>Dans la vérification, une exigence à qualifier de la plateforme de niveau système est OK à l'étape Robot quand une
+  fiche Robot la cite. {"Avec le STDHL dans le processus, chaque test qu'il demande pour elle doit avoir sa fiche Robot "
+  "qui la cite : sinon TEST MANQUANT." if with_stdhl else "Le STDHL ne fait pas partie du processus retenu : les tests "
+  "qu'il demande ne sont pas comparés aux fiches Robot."}</li>
+</ul>
+
+<h2>Les vérifications</h2>
+<p>Chaque problème a une criticité : <strong>Bloquant</strong>, la fiche Robot est refusée (rien n'est chargé) ;
+<strong>À régler</strong>, un choix est à faire ; <strong>À vérifier</strong>, chargée, à contrôler ;
+<strong>Information</strong>, pour mémoire.</p>
+<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
+    checks = [
+        ("Bloquant", "Fichier vide, sans section des test cases ou sans test case, ou nom de fichier dont le test ne se "
+                     "déduit pas.", "Corriger le fichier ou son nom (Configuration > Robot)."),
+        ("Bloquant", "Plateforme de niveau système non réglée (vérification et chargement refusés).",
+         "La choisir dans Configuration > Général."),
+        ("Information" if skip_unknown else "Bloquant",
+         "Exigences inconnues de la base" + (", non importées." if skip_unknown else "."),
+         "Corriger les numéros, ou importer d'abord ces exigences."),
+        ("Information" if skip_other else "Bloquant",
+         "Exigences déléguées à une autre plateforme que la plateforme de niveau système"
+         + (", non importées." if skip_other else "."),
+         "Les retirer de la fiche Robot, ou corriger la délégation dans le fichier d'exigences."),
+        ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
+        ("À vérifier", f"Anomalies du document : test case sans balise {tag}, test case sans exigence, variable non "
+                       "définie, variables qui se citent l'une l'autre, mot qui n'est ni une exigence ni une variable, "
+                       "aucune exigence dans le fichier.", "Corriger la fiche Robot."),
+        ("À vérifier", "Avec le STDHL : exigences demandées par le STDHL pour ce test et citées par aucun test case.",
+         "Les ajouter à la balise des exigences d'un test case."),
+        ("À vérifier", "Exigences à qualifier de la plateforme de niveau système citées par aucune fiche Robot après "
+                       "l'import, ou qui ne le seraient plus.", "Les ajouter à une fiche Robot."),
+        ("À vérifier", "Le même test donné par plusieurs fichiers sélectionnés.", "N'en garder qu'un."),
+        ("Information", "Avec le STDHL : test demandé par aucun STDHL ; exigences que le STDHL ne demande pas pour ce "
+                        "test.", "—"),
+        ("Information", "Exigences qualifiées ou hors scope citées par cette fiche Robot.", "Les retirer si elles ne "
+                                                                                            "sont pas à tester."),
+        ("Information", "La fiche Robot du même test est déjà chargée : l'import la remplacera.", "—"),
+        ("À vérifier", "La fiche Robot du même test déjà chargée est plus récente (date au début du nom) : l'import "
+                       "la remplacerait par une version plus ancienne.", "Vérifier la version de la fiche Robot."),
+    ]
+    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out.append("""</tbody></table>
+<p class="meta">Le rapport donne aussi le test, le nombre de test cases et d'exigences (et celles citées par plusieurs
+test cases), les tomes concernés et la couverture avant et après l'import.</p>
+</body></html>""")
+    return "".join(out)
+
+
 def fiches_rules_html(config) -> str:
     """La page des règles et des vérifications d'un fichier de fiches d'essai, d'après la configuration `config`. Elle
     décrit ce que font fiches_db.py (lecture de l'export de l'outil de campagne, règles de l'import, chargement)

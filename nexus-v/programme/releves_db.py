@@ -20,8 +20,8 @@ en cascade).
 
 Pour la page (to_dict), les relevés du plus ancien au plus récent :
 
-    {"releves": [{"id", "date", "time", "release", "platform", "stdhl", "fiches", "tests", "test_cases",
-                  "tomes": [{"tome", "requirements", "expected", "stdhl", "fiches",
+    {"releves": [{"id", "date", "time", "release", "platform", "stdhl", "robot", "fiches", "tests", "test_cases",
+                  "tomes": [{"tome", "requirements", "expected", "stdhl", "robot", "fiches",
                              "passed", "partial", "failed", "not_run", "not_covered"}]}]}
     (résultats à None pour un relevé enregistré avant qu'ils soient relevés)
 """
@@ -29,13 +29,13 @@ import time
 from typing import Any
 
 from configuration import fold
-from verification import FAILED, NOT_COVERED, NOT_RUN, OK, PARTIAL, PASSED, STAGE_FICHES, STAGE_STDHL
+from verification import FAILED, NOT_COVERED, NOT_RUN, OK, PARTIAL, PASSED, STAGE_FICHES, STAGE_ROBOT, STAGE_STDHL
 
 # Validations des exigences qui ne sont attendues ni dans les STDHL ni dans les fiches.
 ENDED = ("qualified", "out_of_scope")
 # Résultat des tests d'une exigence (Verification) -> colonne de releves_tomes.
 RESULT_COLUMNS = {PASSED: "passed", PARTIAL: "partial", FAILED: "failed", NOT_RUN: "not_run", NOT_COVERED: "not_covered"}
-COLUMNS = ("tome", "requirements", "expected", "stdhl", "fiches", *RESULT_COLUMNS.values())
+COLUMNS = ("tome", "requirements", "expected", "stdhl", "robot", "fiches", *RESULT_COLUMNS.values())
 
 
 class RelevesDatabase:
@@ -54,10 +54,11 @@ class RelevesDatabase:
         tomes = {}
         for t in self.sql.query(f"SELECT releve_id, {', '.join(COLUMNS)} FROM releves_tomes ORDER BY id"):
             tomes.setdefault(t.pop("releve_id"), []).append(t)
-        releves = self.sql.query("SELECT id, date, time, release, platform, stdhl, fiches, tests, test_cases "
+        releves = self.sql.query("SELECT id, date, time, release, platform, stdhl, robot, fiches, tests, test_cases "
                                  "FROM releves ORDER BY date")
         for r in releves:
             r["stdhl"] = bool(r["stdhl"])
+            r["robot"] = bool(r["robot"])
             r["tomes"] = tomes.get(r["id"], [])
         return {"releves": releves}
 
@@ -87,13 +88,14 @@ class RelevesDatabase:
             results = [(r.get("results_by") or {}).get(platform, NOT_COVERED) for r in expected]
             tomes.append({"tome": tome, "requirements": len(rows), "expected": len(expected),
                           "stdhl": sum(1 for r in expected if ok_at(r, STAGE_STDHL)),
+                          "robot": sum(1 for r in expected if ok_at(r, STAGE_ROBOT)),
                           "fiches": sum(1 for r in expected if ok_at(r, STAGE_FICHES)),
                           **{column: results.count(state) for state, column in RESULT_COLUMNS.items()}})
         # Fichiers de fiches de la plateforme ; un test est compté une fois par nom, un test case une fois par test.
         own = [x for x in fiches if fold(x.get("platform") or "") == fold(platform)]
         tests = {c["test"] for x in own for c in x["rows"]}
         cases = {(c["test"], c["test_case"]) for x in own for c in x["rows"] if c["test_case"]}
-        return {"stdhl": STAGE_STDHL in at, "fiches": len(own), "tests": len(tests), "test_cases": len(cases),
+        return {"stdhl": STAGE_STDHL in at, "robot": STAGE_ROBOT in at, "fiches": len(own), "tests": len(tests), "test_cases": len(cases),
                 "tomes": tomes}
 
     def save(self, figures, platform, release="", when=None):
@@ -103,14 +105,15 @@ class RelevesDatabase:
         day, hour = time.strftime("%Y-%m-%d", when), time.strftime("%H:%M", when)
         with self.sql.transaction() as db:
             replaced = db.execute("DELETE FROM releves WHERE date = ?", (day,)).rowcount > 0   # ses tomes : en cascade
-            cursor = db.execute("INSERT INTO releves (date, time, release, platform, stdhl, fiches, tests, test_cases) "
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                                (day, hour, release or "", platform, int(bool(figures["stdhl"])), figures["fiches"],
-                                 figures["tests"], figures["test_cases"]))
+            cursor = db.execute("INSERT INTO releves (date, time, release, platform, stdhl, robot, fiches, tests, "
+                                "test_cases) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                (day, hour, release or "", platform, int(bool(figures["stdhl"])),
+                                 int(bool(figures.get("robot"))), figures["fiches"], figures["tests"],
+                                 figures["test_cases"]))
             releve_id = cursor.lastrowid
             db.executemany(f"INSERT INTO releves_tomes (releve_id, {', '.join(COLUMNS)}) "
                            f"VALUES (?{', ?' * len(COLUMNS)})",
-                           [(releve_id, *(t[c] for c in COLUMNS)) for t in figures["tomes"]])
+                           [(releve_id, *(t.get(c, 0) for c in COLUMNS)) for t in figures["tomes"]])
         return releve_id, replaced
 
     def delete(self, releve_id):

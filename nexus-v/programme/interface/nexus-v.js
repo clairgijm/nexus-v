@@ -25,7 +25,7 @@
 //   10. Page Faits techniques : liste, ajout, modification
 //   11. Page Statistiques : barres par tome et par plateforme, onglet Couverture
 //   12. Exigences : modifications à la main : ajout, modification, suppression, fait technique
-//   13. Pages STDHL et Fiches d'essai : tableaux, recherche, résultats modifiés
+//   13. Pages STDHL, Robot et Fiches d'essai : tableaux, recherche, résultats modifiés
 //   14. Page Fichiers : liste par type, sélection, suppression
 //   15. Page Tables de la base : un onglet par table, lignes modifiables
 //   16. Chargement des fichiers et rafraîchissement : refresh(), loadFiles(), rapports
@@ -43,19 +43,19 @@
 // 1. CONSTANTES ET ÉTAT DE LA PAGE : étapes, emplacements, état partagé, petits outils
 // ==================================================================================================================
 const SOURCE_NAME = "Exigences";
-const STAGES = ["plan", "stdhl", "xml"];
-const STAGE_NAMES = {plan: "Plan d'acceptation", stdhl: "STDHL", xml: "Fiches d'Essai"};
+const STAGES = ["plan", "stdhl", "robot", "xml"];
+const STAGE_NAMES = {plan: "Plan d'acceptation", stdhl: "STDHL", robot: "Robot", xml: "Fiches d'Essai"};
 const SLOT_NAMES = {requirements: SOURCE_NAME, ...STAGE_NAMES};
-const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "xml"]);   // plusieurs fichiers à la fois
+const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "robot", "xml"]);   // plusieurs fichiers à la fois
 // Fichiers rattachés, au chargement, à un tome (avec des exigences) et à des releases ; ils sont tous utilisés (pas de
 // « Utilisé »).
-const ATTACHED = new Set(["plan", "stdhl", "xml"]);
+const ATTACHED = new Set(["plan", "stdhl", "robot", "xml"]);
 // Emplacements sans boîte à eux (aucun aujourd'hui) : {emplacement: boîte où ses fichiers sont déposés}.
 const CARD_OF = {};
 // Type de fichier d'une boîte, pour son rapport de rejet (api/rejects/<type>).
-const REJECT_KIND = {requirements: "requirements", plan: "plans", stdhl: "stdhl", xml: "fiches"};
+const REJECT_KIND = {requirements: "requirements", plan: "plans", stdhl: "stdhl", robot: "robot", xml: "fiches"};
 const SLOTS_OF_CARD = {};   // boîte qui prend plusieurs emplacements : {boîte: [emplacements]} (aucune aujourd'hui)
-const ATTACHED_API = {plan: "plans", stdhl: "stdhl", xml: "fiches"};   // adresses de leurs classes
+const ATTACHED_API = {plan: "plans", stdhl: "stdhl", robot: "robot", xml: "fiches"};   // adresses de leurs classes
 // Releases sélectionnées dans l'en-tête : chaque vue ne montre que ce qui s'y applique (rien de sélectionné = tout).
 const inSelection = releases => !selectedReleases.size || (releases ?? []).some(x => selectedReleases.has(x));
 const selectionNote = (shown, total, noun) => selectedReleases.size && shown < total ? ` — filtré sur ${selectedReleases.size > 1 ? "les releases" : "la release"} ${[...selectedReleases].sort(byName).join(", ")} :` + ` ${plural(shown, noun)} sur ${total}` : "";
@@ -178,10 +178,12 @@ const state = {
     lostStage: "",           // page d'accueil : étape où les exigences montrées sont perdues ("" = toutes)
     chartSlots: {},          // emplacement de couleur de chaque catégorie, par camembert
     stdhlDb: {stdhl: {}},   // contenu des STDHL, par n° de fichier (voir stdhl_db.py)
+    robotDb: {robot: {}},   // contenu des fiches Robot, par n° de fichier (voir robot_db.py)
     fichesDb: {fiches: {}}, // numéros d'exigence des fichiers de fiches, par n° de fichier (voir fiches_db.py)
     requirements: [],    // chaque exigence de la base : { id, title, releases, iadt, moc, delegation, validation, tome }
     plans: [],           // plans d'acceptation utilisés : { name, text, rows }
     stdhl: [],           // documents STDHL utilisés : { name, tome, rows, issues }
+    robot: [],           // fiches Robot : { id, name, test, platform, cases, rows, issues }
     xml: null,           // Fiches d'Essai utilisées : { name, text }
     config: {},          // lue sur le serveur au démarrage de la page
     lastReports: {},     // dernier rapport de chaque boîte de l'accueil, donné par le serveur
@@ -283,6 +285,7 @@ const serverStore = {
     saveRow: (name, rowid, values) => request(`api/tables/${name}/${rowid}`, jsonOptions("PUT", values)),
     removeRow: (name, rowid) => request(`api/tables/${name}/${rowid}`, {method: "DELETE"}),
     getStdhl: () => request("api/stdhl").then(r => r.json()),
+    getRobot: () => request("api/robot").then(r => r.json()),
     getFiches: () => request("api/fiches").then(r => r.json()),
     getLastReports: () => request("api/reports/last").then(r => r.json()),
     getJournal: () => request("api/journal").then(r => r.json()),
@@ -357,13 +360,13 @@ async function check() {
 // étape qui s'applique au tome ; un chevron à faire ne s'ouvre pas.
 const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte du fichier, nom, réglage qui la retient,
                        //  types de fichier de l'étape (rapports de rejet)]
-    ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
+    ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["RB", "robot", "robot", "Robot", "process_robot", ["robot"]], ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
 // Icône de chaque étape dans son chevron : celle de sa page dans le menu ; le plan d'acceptation n'a plus de page.
 const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>';
-const STEP_TABS = {EX: "requirements", ST: "stdhl", FE: "fiches"};
+const STEP_TABS = {EX: "requirements", ST: "stdhl", RB: "robot", FE: "fiches"};
 // Couleur d'un chevron selon l'état de l'étape (variables du thème, écrites en entier).
 const CHEV_COLORS = {todo: "var(--chev-todo)", doing: "var(--chev-doing)", done: "var(--chev-done)"};
-const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", xml: "FE"};   // boîte de l'accueil → étape
+const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", robot: "RB", xml: "FE"};   // boîte de l'accueil → étape
 const stepIcon = code => code === "PL" ? PLAN_ICON : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
 
 function renderTomeStates(states) {
@@ -497,12 +500,13 @@ function showResults() {
     const fileTitles = {
         plan: state.plans.map(p => p.name).join(", "),
         stdhl: state.stdhl.map(d => d.name).join(", "),
+        robot: plural(state.robot.length, "fiche Robot"),
         xml: state.xmls.map(x => x.name).join(", ")
     };
     const badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
     $("#table").innerHTML = `<thead><tr><th>Exigence</th><th>Tome</th><th>Délégation</th>` + names.map(n => `<th title="${escapeHtml(fileTitles[STAGES.find(k => STAGE_NAMES[k] === n)] ?? "")}">${escapeHtml(n)}</th>`).join("") + `<th>Perdue à l'étape</th><th>Résultat des tests</th></tr></thead>` + `<tbody>${visible.map(r => `<tr><td class="id">${traceLink(r.id, r.title)}</td><td>${escapeHtml(r.tome)}</td>
         <td>${escapeHtml(r.delegation)}</td>
-        ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
+        ${r.statuses.map((s, k) => `<td class="c" ${testsTitle(r, s, names[k])}>${badge(s)}</td>`).join("")}
         <td class="lost">${escapeHtml(r.lost_at)}</td>
         <td>${resultTag(r)}</td></tr>`).join("") || `<tr><td colspan="${names.length + 5}" class="empty">Aucune exigence en défaut.</td></tr>`}</tbody>`;
 }
@@ -517,8 +521,11 @@ const TRACE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const traceLink = (id, title = "", known = true) => `<span class="req-id"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(id)}</span>` + (known ? `<button type="button" class="req-trace" data-req-trace="${escapeHtml(id)}" title="Traçabilité de ${escapeHtml(id)}"
         aria-label="Traçabilité de ${escapeHtml(id)}">${TRACE_ICON}</button>` : "");
 
-// Info-bulle d'un statut TEST MANQUANT : les tests demandés par le STDHL et ceux trouvés dans les fiches.
-const testsTitle = (r, status) => status !== "test" ? "" : `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — manquants dans les fiches : ${r.tests_absent.join(", ")}` + (r.tests_found.length ? ` — trouvés : ${r.tests_found.join(", ")}` : ""))}"`;
+// Info-bulle d'un statut TEST MANQUANT : les tests demandés par le STDHL et ceux trouvés, dans les fiches Robot (étape
+// Robot) ou dans les fiches d'essai.
+const testsTitle = (r, status, stage) => status !== "test" ? "" : stage === STAGE_NAMES.robot
+    ? `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — sans fiche Robot qui la cite : ${(r.tests_uncoded ?? []).join(", ")}` + ((r.tests_coded ?? []).length ? ` — fiches Robot : ${r.tests_coded.join(", ")}` : ""))}"`
+    : `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — manquants dans les fiches : ${r.tests_absent.join(", ")}` + (r.tests_found.length ? ` — trouvés : ${r.tests_found.join(", ")}` : ""))}"`;
 
 // Résultat des tests d'une exigence, en étiquette (PASSED vert, PARTIALLY PASSED vert clair, FAILED rouge, NOT RUN gris) : celui de toutes les
 // plateformes qui la couvrent (FAILED dès qu'un test a échoué), le détail par plateforme au survol ; avec `platform`,
@@ -574,6 +581,7 @@ const CHECKS = {
     requirements: {accept: ".xlsx,.xlsm", what: "d'exigences"},
     plans: {accept: ".docx", what: "de plan"},
     stdhl: {accept: ".docx,.docm", what: "STDHL"},
+    robot: {accept: ".robot", what: "Robot"},
     fiches: {accept: ".xml", what: "de fiches d'essai"}
 };
 /** @type {?{summary: {text: string}, file_name: string, html: string}} */
@@ -1068,20 +1076,21 @@ function renderReleasePicker() {
 
 // Zones de dépôt : noms des fichiers utilisés, ou la dernière erreur.
 // Contenu d'un fichier de plan, STDHL ou fiches dans la base.
-const stored = r => r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id] : state.fichesDb.fiches[r.id];
+const stored = r => r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id] : r.slot === "robot" ? state.robotDb.robot[r.id] : state.fichesDb.fiches[r.id];
 
 // Dessine les boîtes de chargement de la page d'accueil : nombre de fichiers et dernier message.
 function renderCards() {
-    // Étapes du processus retenu : les boîtes Plan d'acceptation et STDHL (et la page STDHL) n'existent que si elles
-    // sont retenues.
-    const retained = {plan: !!state.config?.process_plan, stdhl: !!state.config?.process_stdhl};
+    // Étapes du processus retenu : les boîtes Plan d'acceptation, STDHL et Robot (et les pages STDHL et Robot)
+    // n'existent que si elles sont retenues.
+    const retained = {plan: !!state.config?.process_plan, stdhl: !!state.config?.process_stdhl, robot: !!state.config?.process_robot};
     for (const [slot, on] of Object.entries(retained)) {
         document.querySelector(`.drop[data-slot="${slot}"]`).hidden = !on;
     }
     document.querySelector('.nav-item[data-tab="stdhl"]').hidden = !retained.stdhl;
+    document.querySelector('.nav-item[data-tab="robot"]').hidden = !retained.robot;
     // La ligne sous le nom NEXUS-V : les étapes du processus retenu.
-    $("#process-line").textContent = ["Exigences", retained.plan && "Plan d'acceptation", retained.stdhl && "STDHL", "Fiches d'Essai"].filter(Boolean).join(" → ") + ".";
-    $(".chain").style.gridTemplateColumns = `repeat(${2 + retained.plan + retained.stdhl}, 1fr)`;
+    $("#process-line").textContent = ["Exigences", retained.plan && "Plan d'acceptation", retained.stdhl && "STDHL", retained.robot && "Robot", "Fiches d'Essai"].filter(Boolean).join(" → ") + ".";
+    $(".chain").style.gridTemplateColumns = `repeat(${2 + retained.plan + retained.stdhl + retained.robot}, 1fr)`;
     for (const card of document.querySelectorAll(".drop")) {
         const slot = card.dataset.slot, slots = SLOTS_OF_CARD[slot] ?? [slot];
         const count = slot === "requirements" ? Object.keys(state.reqDb.tomes).length : state.records.filter(r => slots.includes(r.slot) && stored(r)).length;
@@ -1793,7 +1802,60 @@ function renderFiches() {
     }).join("")}</tbody>`;
 }
 
-// Lignes de la page `key` (stdhl, fiches) qui contiennent chaque mot de son champ de recherche (casse et accents
+// Page Robot : un test (une fiche Robot) à la fois, choisi dans la liste de gauche, le dernier ouvert étant mémorisé.
+const ROBOT_TAB_KEY = "nexus-v-robot-tab";
+let robotTab = (() => {
+    try {
+        return localStorage.getItem(ROBOT_TAB_KEY);
+    } catch {
+        return null;
+    }
+})();
+
+// Dessine la page Robot : la liste des tests (pastille rouge : la fiche a des anomalies), puis le test choisi, ses
+// exigences avec les test cases qui citent chacune, et les anomalies du fichier.
+function renderRobot() {
+    const docs = state.robot.filter(d => inSelection(d.releases)).sort((a, b) => byName(a.test || a.name, b.test || b.name));
+    $("#robot-count").textContent = docs.length || "";
+    document.querySelector('.nav-item[data-tab="robot"]').title = "Robot" + (docs.length ? ` : ${plural(docs.length, "fiche")}` : "");
+    const byId = new Map(state.requirements.map(r => [r.id, r]));
+    if (!docs.some(d => d.name === robotTab)) robotTab = docs[0]?.name ?? null;
+    const wanted = fold($("#robot-list-search").value).split(" ").filter(Boolean);
+    $("#robot-tabs").innerHTML = docs.filter(d => d.name === robotTab || wanted.every(w => fold(`${d.test} ${d.name}`).includes(w))).map(d => {
+        const title = `${d.test} : ${d.name}, ${d.cases || "aucun test case"}, ${plural(d.rows.length, "exigence")}` + (d.issues.length ? `, ${plural(d.issues.length, "anomalie")}` : "");
+        return `<button class="fe-item ${d.name === robotTab ? "active" : ""}" role="tab" aria-selected="${d.name === robotTab}"
+       data-robot-tab="${escapeHtml(d.name)}" title="${escapeHtml(title)}"><span class="fe-dot ${d.issues.length ? "failed" : "passed"}"></span><span
+       class="label">${escapeHtml(d.test || d.name)}</span><span class="n">${d.rows.length}</span></button>`;
+    }).join("") || `<span class="hint" style="padding: 6px 10px">aucune fiche Robot</span>`;
+    const doc = docs.find(d => d.name === robotTab);
+    if (!doc) {
+        searched([], "robot", () => []);
+        $("#robot-hint").textContent = "Aucune fiche Robot : en charger depuis la page Vérification (après les Exigences).";
+        $("#robot-table").innerHTML = "";
+        $("#robot-issues").innerHTML = "";
+        return;
+    }
+    const lines = doc.rows.map(l => ({id: l.requirements[0], title: byId.get(l.requirements[0])?.title ?? "", cases: l.test_cases}));
+    const shown = searched(lines, "robot", l => [l.id, l.title, l.cases]);
+    $("#robot-hint").textContent = `${doc.test} — ${doc.name} — ${doc.platform || "plateforme inconnue"} — ${doc.cases || "aucun test case"}, ${plural(doc.rows.length, "exigence")}.` + selectionNote(docs.length, state.robot.length, "fiche");
+    $("#robot-table").innerHTML = `<thead><tr><th>Exigence</th><th>Titre (base des exigences)</th><th>Test cases qui la citent</th></tr></thead>` + `<tbody>${shown.map(l => `<tr><td class="id">${traceLink(l.id, l.title, byId.has(l.id))}</td>
+        <td class="wrap">${escapeHtml(l.title)}</td><td class="wrap">${escapeHtml(l.cases)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">${lines.length ? "Aucune ligne ne correspond au filtre." : "Aucune exigence enregistrée pour cette fiche Robot."}</td></tr>`}</tbody>`;
+    $("#robot-issues").innerHTML = doc.issues.length ? `<h3>Anomalies de cette fiche Robot (${doc.issues.length})</h3>` + doc.issues.map(e => `<div class="doc">${escapeHtml(e)}</div>`).join("") : "";
+}
+
+$("#robot-list-search").addEventListener("input", () => renderRobot());
+$("#robot-tabs").addEventListener("click", e => {
+    const tab = e.target.closest("[data-robot-tab]");
+    if (!tab) return;
+    robotTab = tab.dataset.robotTab;
+    try {
+        localStorage.setItem(ROBOT_TAB_KEY, robotTab);
+    } catch { /* stockage indisponible */
+    }
+    renderRobot();
+});
+
+// Lignes de la page `key` (stdhl, robot, fiches) qui contiennent chaque mot de son champ de recherche (casse et accents
 // ignorés), et l'état de sa barre de recherche : montrée quand la page a des lignes, compte et bouton d'effacement
 // pendant une recherche.
 function searched(lines, key, fields) {
@@ -1808,7 +1870,7 @@ function searched(lines, key, fields) {
     return kept;
 }
 
-for (const [key, render] of [["stdhl", () => renderStdhl()], ["fiches", () => renderFiches()]]) {
+for (const [key, render] of [["stdhl", () => renderStdhl()], ["robot", () => renderRobot()], ["fiches", () => renderFiches()]]) {
     $(`#${key}-search`).addEventListener("input", render);
     $(`#${key}-filter-clear`).addEventListener("click", () => {
         $(`#${key}-search`).value = "";
@@ -1879,13 +1941,13 @@ function renderFiles() {
     const records = all.filter(r => !ATTACHED.has(r.slot) || inSelection(r.releases)).sort((a, b) => b.id - a.id);
     filesSelected = new Set(records.map(r => r.id).filter(id => filesSelected.has(id)));   // seulement ce qui est montré
     filesShown = records.map(r => r.id);
-    $("#files-table").innerHTML = `<thead><tr><th><input type="checkbox" id="files-all" title="Tout sélectionner" aria-label="Tout sélectionner"></th><th>N°</th><th>Fichier</th><th>Tome</th>` + `${filesTab === "stdhl" || filesTab === "xml" ? "<th>Format</th>" : ""}<th>Rapport</th><th></th></tr></thead>` + `<tbody>${records.map(r => `<tr>
+    $("#files-table").innerHTML = `<thead><tr><th><input type="checkbox" id="files-all" title="Tout sélectionner" aria-label="Tout sélectionner"></th><th>N°</th><th>Fichier</th><th>Tome</th>` + `${filesTab === "stdhl" || filesTab === "xml" ? "<th>Format</th>" : filesTab === "robot" ? "<th>Test cases</th>" : ""}<th>Rapport</th><th></th></tr></thead>` + `<tbody>${records.map(r => `<tr>
         <td><input type="checkbox" data-file-select="${r.id}" ${filesSelected.has(r.id) ? "checked" : ""}
                    aria-label="Sélectionner ${escapeHtml(r.name)}"></td>
         <td>${r.id}</td>
         <td>${escapeHtml(r.name)}<div class="hint">${escapeHtml(r.stored_name)}</div></td>
         <td>${escapeHtml(r.tome ?? (filesTab === "requirements" || filesTab === "plan" ? "" : "tous"))}</td>
-        ${filesTab === "stdhl" || filesTab === "xml" ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
+        ${filesTab === "stdhl" || filesTab === "xml" || filesTab === "robot" ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
         <td>${r.report ? `<button class="small" data-report="${r.id}">Ouvrir</button>` : "—"}</td>
         <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucun fichier de ce type chargé.</td></tr>`}</tbody>`;
     drawFilesSelection();
@@ -2108,8 +2170,8 @@ async function refresh() {
     applyMoc();      // de même pour le MOC utilisé, dès qu'une exigence est chargée
     if (state.draft) renderProcess();
     try {
-        [state.plansDb, state.stdhlDb, state.fichesDb, state.lastReports] = // Les contenus et le dernier rapport de chaque boîte sont demandés en même temps.
-            await Promise.all([store.getPlans(), store.getStdhl(), store.getFiches(), store.getLastReports()]);
+        [state.plansDb, state.stdhlDb, state.robotDb, state.fichesDb, state.lastReports] = // Les contenus et le dernier rapport de chaque boîte sont demandés en même temps.
+            await Promise.all([store.getPlans(), store.getStdhl(), store.getRobot(), store.getFiches(), store.getLastReports()]);
     } catch (e) {
         showMessage("Base indisponible : " + (e.message || e));
     }
@@ -2140,6 +2202,12 @@ async function refresh() {
         id: d.file_id, name: d.name, tome: d.tome, releases: d.releases, rows: d.rows, issues: d.issues
     }));
     renderStdhl();
+    // Fiches Robot : contenu donné par le serveur.
+    state.robot = Object.values(state.robotDb.robot).map(d => ({
+        id: d.file_id, name: d.name, test: d.test, platform: d.platform, cases: d.cases, releases: d.releases,
+        rows: d.rows, issues: d.issues
+    }));
+    renderRobot();
     // Fiches d'essai : fichiers XML, chacun de la plateforme choisie à son import.
     state.xmls = Object.values(state.fichesDb.fiches)
         .map(x => ({
@@ -2273,7 +2341,7 @@ async function loadFiles(slot, files) {
                 releases: release,
                 platform: fichesFile ? platformChoice : "", ...(decisions ? {decisions: JSON.stringify(decisions)} : {})
             });
-            setLastLoad(slot, `${slot === "plan" ? "vérifié" : "import"} ${result.tome || "tous les tomes"}`, result.report ? `api/files/${result.file_id}/rapport` : null, false, file.name);
+            setLastLoad(slot, `${slot === "plan" ? "vérifié" : "import"} ${slot === "robot" ? result.test : result.tome || "tous les tomes"}`, result.report ? `api/files/${result.file_id}/rapport` : null, false, file.name);
         } catch (e) {
             // Rejeté par le serveur : la boîte le dit, avec le rapport de rejet de ce type de fichier ; une autre erreur
             // (serveur injoignable) reste un message.
@@ -2501,6 +2569,12 @@ const SCALAR_VARS = {
     requirements_folder: "str",
     plan_folder: "str",
     stdhl_folder: "str",
+    robot_folder: "str",
+    robot_test_name_regex: "str",
+    robot_test_cases_section: "str",
+    robot_variables_section: "str",
+    robot_documentation_keyword: "str",
+    robot_requirements_tag: "str",
     fiches_folder: "str",
     requirement_regex: "str",
     release_separator_regex: "str",
@@ -2525,11 +2599,14 @@ const SCALAR_VARS = {
     plan_validation_out_of_scope: "str",
     process_plan: "bool",
     process_stdhl: "bool",
+    process_robot: "bool",
     use_moc: "bool",
     skip_non_delegated_req: "bool",
     stdhl2_skip_gaps: "bool",
     stdhl_skip_unknown: "bool",
     stdhl_skip_other_platform: "bool",
+    robot_skip_unknown: "bool",
+    robot_skip_other_platform: "bool",
     show_platform_chart: "bool",
     show_iadt_chart: "bool",
     show_moc_chart: "bool",
@@ -2684,7 +2761,7 @@ function fromDraft(draft) {
 
 // Dessine les listes et les champs de la page Configuration d'après le brouillon.
 // Étapes du processus : [réglage qui la retient (null : toujours là), nom, code de l'étape (son icône)].
-const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], [null, "Fiches d'essai", "FE"]];
+const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], ["process_robot", "Robot", "RB"], [null, "Fiches d'essai", "FE"]];
 
 function renderProcess() {
     const d = /** @type {ConfigDraft} */ (state.draft);
@@ -3401,6 +3478,14 @@ async function openTrace(reqId) {
     const stdhlBox = s => `<div class="tr-node ${s.found ? "" : ended ? "ended" : "missing"}" data-node="${s.key}">
       <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>
       ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}${ended ? " — non attendu, exigence " + (r.validation === "qualified" ? "qualifiée" : "hors scope") : ""}</div>`}</div>`;
+    // Une fiche Robot qui cite l'exigence : son test et les test cases qui la citent ; bord rouge quand aucune fiche
+    // d'essai n'a ce test. Un test demandé par le STDHL dont aucune fiche Robot ne cite l'exigence : bord rouge.
+    const robotBox = x => x.absent ? `<div class="tr-node ${ended ? "ended" : "missing"}" data-node="${x.key}">
+      <div class="mono">${escapeHtml(x.test)}</div><div class="hint">aucune fiche Robot de ce test ne cite l'exigence</div></div>`
+      : `<div class="tr-node ${x.found ? "" : ended ? "ended" : "missing"}" data-node="${x.key}">
+      <div class="mono">${escapeHtml(x.test)}</div><div class="hint">${escapeHtml(x.document)}</div>
+      ${x.test_cases ? `<div class="hint">test cases : ${escapeHtml(x.test_cases)}</div>` : ""}
+      ${x.found ? "" : `<div class="hint">absent des fiches d'essai</div>`}</div>`;
     const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"} ${String(c.result ?? "").toUpperCase() === "FAILED" ? "failed" : ""}" data-node="${c.key}"
       title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
       <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
@@ -3421,6 +3506,7 @@ async function openTrace(reqId) {
     const columns = [column("Exigence", reqBox)];
     if (t.use_plan) columns.push(column("Plan d'acceptation", (t.plans ?? []).map(planBox).join(""), "aucun plan ne la cite"));
     if (t.use_stdhl) columns.push(column("STDHL", t.stdhl.map(stdhlBox).join(""), "aucun STDHL ne la cite"));
+    if (t.use_robot) columns.push(column("Robot", (t.robot ?? []).map(robotBox).join(""), "aucune fiche Robot ne la cite"));
     columns.push(column(t.faits.length ? "Test cases (fiches) et faits techniques" : "Test cases (fiches)", t.cases.map(caseBox).join("") + t.faits.map(ftBox).join(""), "aucune fiche ne la cite"));
     $("#trace-title").textContent = `Traçabilité de ${r.id}`;
     $("#trace-body").innerHTML = `<div class="tr-grid" style="grid-template-columns: repeat(${columns.length}, minmax(220px, 1fr))">

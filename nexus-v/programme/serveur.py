@@ -47,8 +47,9 @@ try:
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase, natural_key
     from releves_db import RelevesDatabase
-    from regles import fiches_rules_html, plans_rules_html, requirements_rules_html, stdhl_rules_html
+    from regles import fiches_rules_html, plans_rules_html, requirements_rules_html, robot_rules_html, stdhl_rules_html
     from requirements_db import VALIDATION_STATES, RequirementsDatabase
+    from robot_db import RobotDatabase
     from stdhl_db import StdhlDatabase
     from verification import Verification
 except ModuleNotFoundError as missing:
@@ -76,13 +77,18 @@ INDEX_PAGE = "Verification_coherence.html"
 BASE_DIR = APP_DIR / BASE_FOLDER   # config.json, nexus-v-schema.sql, nexus-v.db : fixes, non choisis par l'utilisateur
 PIECE = 65536          # taille des morceaux d'une réponse, en octets
 # Libellés des types de fichier, pour le journal.
-KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai"}
+KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "robot": "Fiche Robot",
+               "fiches": "Fiches d'essai"}
 FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validation", "iadt": "IADT", "moc": "MOC",
                "delegation": "délégation"}
-SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "xml": "fiches d'essai"}
+SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "robot": "fiche Robot",
+               "xml": "fiches d'essai"}
 # Refus d'un STDHL (vérification ou chargement) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM = ("un STDHL spécifie les exigences de la plateforme de niveau système : la régler d'abord "
                       "(Configuration > Général)")
+# Refus d'une fiche Robot (vérification ou chargement) quand la plateforme de niveau système n'est pas réglée.
+NO_SYSTEM_PLATFORM_ROBOT = ("une fiche Robot est un test de la plateforme de niveau système : la régler d'abord "
+                            "(Configuration > Général)")
 
 # Variables globales, toutes créées par open_storage avant le démarrage du serveur (déclarées ici avec leur type).
 base_dir: Path                        # dossier des fichiers de NEXUS-V (--base pour les tests)
@@ -92,6 +98,7 @@ configuration: Configuration          # Configuration du dossier des fichiers
 requirements: RequirementsDatabase    # RequirementsDatabase du dossier des fichiers
 plans: PlansDatabase                  # PlansDatabase du dossier des fichiers
 stdhl: StdhlDatabase                  # StdhlDatabase du dossier des fichiers
+robot: RobotDatabase                  # RobotDatabase du dossier des fichiers (fiches Robot)
 fiches: FichesDatabase                # FichesDatabase du dossier des fichiers
 faits: FaitsTechniquesDatabase        # faits techniques, saisis à la main, et leurs exigences
 releves: RelevesDatabase              # relevés des statistiques de la plateforme de niveau système (page Évolution)
@@ -109,7 +116,7 @@ def open_storage(base):
     fichiers importés sont dans le dossier general.storage_dir de la configuration, un sous-dossier pour chaque type."""
     # Les objets ci-dessous sont des variables globales du module partagées par chaque fil de requête ; ils sont tous
     # reconstruits ici, aussi quand le dossier des fichiers change.
-    global base_dir, files_dir, database, configuration, requirements, plans, stdhl, fiches, verification, sql
+    global base_dir, files_dir, database, configuration, requirements, plans, stdhl, robot, fiches, verification, sql
     global file_check, faits, releves
     base_dir = Path(base).resolve()
     # Le journal des actions, à côté de la base.
@@ -128,14 +135,15 @@ def open_storage(base):
     requirements = RequirementsDatabase(sql)
     plans = PlansDatabase(sql)
     stdhl = StdhlDatabase(sql)
+    robot = RobotDatabase(sql)
     fiches = FichesDatabase(sql)
     faits = FaitsTechniquesDatabase(sql)
     releves = RelevesDatabase(sql)
-    verification = Verification(configuration, requirements, plans, stdhl, fiches)
-    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql)
+    verification = Verification(configuration, requirements, plans, stdhl, fiches, robot)
+    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql, robot)
     # Les documents dont le contenu manque dans la base (nouvelle base, migration, tables vidées) sont relus depuis leur
     # copie enregistrée : la base peut toujours être reconstruite à partir des fichiers.
-    for base in (plans, stdhl, fiches):   # un plan ne garde que sa traçabilité (plan_exi)
+    for base in (plans, stdhl, robot, fiches):   # un plan ne garde que sa traçabilité (plan_exi)
         for name in base.read_missing(database, configuration):
             print(f"Base : contenu de « {name} » lu et enregistré")
     # Les exigences dont le fichier n'est plus dans la base (supprimé avant que le lien soit gardé) sont abandonnées.
@@ -396,6 +404,9 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/stdhl":
             self.send_json(stdhl.to_dict())
             return
+        elif path == "/api/robot":
+            self.send_json(robot.to_dict())
+            return
         elif path == "/api/fiches":
             self.send_json(fiches.to_dict())
             return
@@ -461,6 +472,10 @@ class Handler(SimpleHTTPRequestHandler):
             # Les règles d'un STDHL et les vérifications faites, d'après la configuration en cours.
             self.send_body(stdhl_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
+        elif path == "/api/rules/robot":
+            # Les règles d'une fiche Robot et les vérifications faites, d'après la configuration en cours.
+            self.send_body(robot_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
+            return
         elif path == "/api/rules/fiches":
             # Les règles d'un fichier de fiches d'essai et les vérifications faites, d'après la configuration en cours.
             self.send_body(fiches_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
@@ -474,7 +489,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(database.last_reports())
             return
         # Rapport du dernier rejet d'un type, ouvert par le bouton Rapport de sa boîte.
-        elif m := re.fullmatch(r"/api/rejects/(requirements|plans|stdhl|fiches)", path):
+        elif m := re.fullmatch(r"/api/rejects/(requirements|plans|stdhl|robot|fiches)", path):
             report = database.reject(m[1])
             if report is None:
                 self.send_text_error(HTTPStatus.NOT_FOUND, "pas de rapport de rejet")
@@ -659,6 +674,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if data.get("action") in ("add", "update"):   # un numéro cité peut être devenu connu
                     plans.read_missing(database, configuration, again=True)
                     stdhl.read_missing(database, configuration, again=True)
+                    robot.read_missing(database, configuration, again=True)
                     fiches.read_missing(database, configuration, again=True)
             except ValueError as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
@@ -718,6 +734,7 @@ class Handler(SimpleHTTPRequestHandler):
                 plans.read_missing(database, configuration, again=True)   # traçabilité rattachée aux nouvelles exigences
                 stdhl.read_missing(database, configuration, again=True)
                 stdhl.restore_marks(stdhl_marks)
+                robot.read_missing(database, configuration, again=True)
                 fiches.read_missing(database, configuration, again=True)
                 self.journal_import(query, summary, diff)
             except ValueError as e:
@@ -731,26 +748,31 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(summary)
             return
-        if m := re.fullmatch(r"/api/(plans|stdhl|fiches)/(analyse|load)", url.path):
-            # Fichier de plan, STDHL ou fiches envoyé tel quel (corps) : la classe du sujet le lit et l'enregistre.
+        if m := re.fullmatch(r"/api/(plans|stdhl|robot|fiches)/(analyse|load)", url.path):
+            # Fichier de plan, STDHL, fiche Robot ou fiches envoyé tel quel (corps) : la classe du sujet le lit et
+            # l'enregistre.
             # Les deux mêmes temps pour chaque document : /analyse lit le fichier et renvoie ce que l'utilisateur doit
             # régler, rien n'est enregistré ; /load enregistre le fichier et son contenu avec les décisions de
             # l'utilisateur.
-            base = {"plans": plans, "stdhl": stdhl, "fiches": fiches}[m[1]]
+            base = {"plans": plans, "stdhl": stdhl, "robot": robot, "fiches": fiches}[m[1]]
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             content = b""
             try:
                 content = self.read_body()
                 if not query.get("name"):
                     raise ValueError("paramètre name manquant")
-                # Un plan d'acceptation ou un STDHL ne se charge que si son étape est dans le processus retenu.
-                step = {"plans": ("process_plan", "le plan d'acceptation"), "stdhl": ("process_stdhl", "le STDHL")}.get(m[1])
+                # Un plan d'acceptation, un STDHL ou une fiche Robot ne se charge que si son étape est dans le
+                # processus retenu.
+                step = {"plans": ("process_plan", "le plan d'acceptation n'est pas retenu"),
+                        "stdhl": ("process_stdhl", "le STDHL n'est pas retenu"),
+                        "robot": ("process_robot", "l'étape Robot n'est pas retenue")}.get(m[1])
                 if step and not configuration.get(step[0]):
-                    raise ValueError(f"{step[1]} n'est pas retenu dans le processus de la release "
-                                     "(Configuration > Général)")
+                    raise ValueError(f"{step[1]} dans le processus de la release (Configuration > Général)")
                 # Un STDHL spécifie les exigences de la plateforme de niveau système : sans elle, il n'est pas chargé.
                 if base is stdhl and not configuration.get("system_platform"):
                     raise ValueError(NO_SYSTEM_PLATFORM)
+                if base is robot and not configuration.get("system_platform"):
+                    raise ValueError(NO_SYSTEM_PLATFORM_ROBOT)
                 if m[2] == "analyse":
                     if base is plans:   # avec tome et releases : inconnues et exigences d'un autre plan
                         self.send_json(plans.analyse(content, configuration, (query.get("tome") or "").strip(),
@@ -759,6 +781,9 @@ class Handler(SimpleHTTPRequestHandler):
                     if base is fiches:   # avec le tome (aucun : tous les tomes) : les numéros à ignorer
                         self.send_json(fiches.analyse(content, configuration, [configuration.get("release")],
                                                       (query.get("tome") or "").strip()))
+                        return
+                    if base is robot:   # le test (nom du fichier), ses test cases et ses exigences
+                        self.send_json(robot.analyse(requirements, content, query["name"], configuration))
                         return
                     args = (content, query["name"], configuration) if base is stdhl else (content, configuration)
                     self.send_json(base.analyse(*args))
@@ -794,7 +819,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(result)
             return
-        if m := re.fullmatch(r"/api/check/(requirements|plans|stdhl|fiches)", url.path):
+        if m := re.fullmatch(r"/api/check/(requirements|plans|stdhl|robot|fiches)", url.path):
             # Fichiers d'une étape vérifiés avant leur import, rien n'est enregistré : le corps est la liste JSON des
             # fichiers [{name, size}] (manifest_size octets), puis les octets de chaque fichier dans cet ordre. La
             # réponse porte le rapport HTML écrit par FileCheck.
@@ -807,6 +832,8 @@ class Handler(SimpleHTTPRequestHandler):
                 body = self.read_body()
                 if m[1] == "stdhl" and not configuration.get("system_platform"):
                     raise ValueError(NO_SYSTEM_PLATFORM)
+                if m[1] == "robot" and not configuration.get("system_platform"):
+                    raise ValueError(NO_SYSTEM_PLATFORM_ROBOT)
                 size = int(query.get("manifest_size") or 0)
                 manifest = json.loads(body[:size] or b"[]")
                 files, at = [], size
@@ -824,7 +851,8 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError("aucun fichier à vérifier")
                 # Chaque étape vérifiée pour les deux imports : remplacement et complément.
                 check = {"requirements": file_check.check_requirements, "plans": file_check.check_plans,
-                         "stdhl": file_check.check_stdhl, "fiches": file_check.check_fiches}[m[1]]
+                         "stdhl": file_check.check_stdhl, "robot": file_check.check_robot,
+                         "fiches": file_check.check_fiches}[m[1]]
                 self.send_json(check(files))
                 return
             except (ValueError, KeyError, TypeError) as e:   # couvre aussi un JSON invalide
@@ -891,6 +919,8 @@ class Handler(SimpleHTTPRequestHandler):
                 result = file_check.check_plans([(name, content)])
             elif kind == "stdhl":
                 result = file_check.check_stdhl([(name, content)])
+            elif kind == "robot":
+                result = file_check.check_robot([(name, content)])
             elif kind == "fiches":
                 result = file_check.check_fiches([(name, content, platform)])
             else:
@@ -1015,15 +1045,18 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def journal_load(kind, name, result, extra):
-        """Trace d'un plan, d'un STDHL ou de fiches chargés."""
+        """Trace d'un plan, d'un STDHL, d'une fiche Robot ou de fiches chargés."""
         label = KIND_LABELS.get(kind, kind)
         parts = []
         if result.get("tome"):
             parts.append(f"tome {result['tome']}")
         if extra.get("platform"):
             parts.append(f"plateforme {extra['platform']}")
-        for key, one, several in (("rows", "ligne", "lignes"), ("ids", "exigence", "exigences"),
-                                  ("ignored", "ignorée", "ignorées")):
+        if result.get("test") and kind == "robot":
+            parts.append(f"test {result['test']}")
+        for key, one, several in (("cases", "test case", "test cases"), ("rows", "ligne", "lignes"),
+                                  ("ids", "exigence", "exigences"), ("ignored", "ignorée", "ignorées"),
+                                  ("other_platform", "d'une autre plateforme", "d'une autre plateforme")):
             if isinstance(result.get(key), int):
                 parts.append(plural(result[key], one, several))
         if extra.get("decisions"):
@@ -1050,11 +1083,15 @@ class Handler(SimpleHTTPRequestHandler):
             settings = ("requirement_regex", "fiche_regex", "headers_stdhl", "release",
                         "stdhl2_test_regex", "stdhl2_requirements_label", "stdhl2_test_case_regex",
                         "stdhl_skip_other_platform")
+            # Le contenu des fiches Robot dépend de ces réglages, et de la plateforme de niveau système.
+            robot_settings = ("requirement_regex", "robot_test_name_regex", "robot_test_cases_section",
+                              "robot_variables_section", "robot_documentation_keyword", "robot_requirements_tag",
+                              "robot_skip_unknown", "robot_skip_other_platform", "system_platform")
             tags = ("requirement_regex",) + TAG_VARIABLES
             # Le STDHL dans le processus ou non, et la plateforme de niveau système : les règles du STDHL appliquées
             # aux fiches changent, elles sont relues.
             process = ("process_stdhl", "system_platform")
-            before = {name: configuration.get(name) for name in settings + tags + process}
+            before = {name: configuration.get(name) for name in settings + tags + process + robot_settings}
             snapshot = {k: v for k, v in configuration.to_dict().items() if k not in ("header_fields",)}
             result = configuration.update(json.loads(self.read_body() or b"{}"))
             lines = journal.changes(snapshot, {k: v for k, v in configuration.to_dict().items()
@@ -1065,6 +1102,8 @@ class Handler(SimpleHTTPRequestHandler):
             changed = {name for name, value in before.items() if configuration.get(name) != value}
             if changed & set(settings):
                 stdhl.read_missing(database, configuration, again=True)
+            if changed & set(robot_settings):
+                robot.read_missing(database, configuration, again=True)
             if changed & set(tags + process) or changed & set(settings) and configuration.get("process_stdhl"):
                 self.reread_fiches()
             # Un sous-dossier renommé garde ses fichiers.

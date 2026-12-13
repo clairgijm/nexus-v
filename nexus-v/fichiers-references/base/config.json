@@ -4,6 +4,7 @@
     "system_platform": "TOP",
     "process_plan": true,
     "process_stdhl": true,
+    "process_robot": false,
     "use_moc": true,
     "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à la fiche d'essai",
     "server_port": 8000,
@@ -80,6 +81,16 @@
     "stdhl2_skip_gaps": true,
     "stdhl_skip_unknown": true,
     "stdhl_skip_other_platform": true
+  },
+  "robot": {
+    "folder": "robot",
+    "test_name_regex": "^(?:\\d{4}-\\d{2}-\\d{2}[_-])?(.+)$",
+    "test_cases_section": "*** Test Cases ***",
+    "variables_section": "*** Variables ***",
+    "documentation_keyword": "Documentation",
+    "requirements_tag": "@requirements:",
+    "robot_skip_unknown": true,
+    "robot_skip_other_platform": true
   },
   "fiches": {
     "folder": "fiches",

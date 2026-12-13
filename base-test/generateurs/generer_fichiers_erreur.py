@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -29,7 +30,11 @@ from stdhl_db import StdhlDatabase
 BASE = Path(sys.argv[1])
 OUT = BASE / "erreurs"
 SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
-cfg = Configuration(Path("../fichiers-references/base/config.json"))   # lecture seule
+# Lu sur une copie : Configuration complète et réécrit le fichier quand il lui manque une variable, et la base
+# réelle ne doit pas être touchée.
+_config_copy = Path(tempfile.mkdtemp()) / "config.json"
+shutil.copyfile("../fichiers-references/base/config.json", _config_copy)
+cfg = Configuration(_config_copy)   # lecture seule
 RELEASE, SYSTEM = "A", "TOP"
 HEADER_REQ = ["ID", "Titre de l'exigence", "Specification releases", "IADT", "MOC", "Délégation", "Validation releases"]
 HEADER_PLAN = ["Exigence", "Méthodes de test V&V", "IADT", "MOC", "Délégation", "Validation"]

@@ -17,6 +17,7 @@ Le résultat est un rapport HTML autonome.
 """
 import base64
 import html
+import re
 from typing import Any, Optional
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +26,7 @@ from configuration import fold, plural, uses_moc
 from file_database import FileDatabase
 from plans_db import COMPARED, PlansDatabase, natural_key
 from requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
+from robot_db import RobotDatabase
 from stdhl_db import StdhlDatabase, unique
 from verification import Verification
 
@@ -36,8 +38,9 @@ SEVERITY_LABELS = {BLOCKING: "Bloquant", SETTLE: "À régler", REJECTED: "Rejet�
 # Verdict d'un fichier, d'après son problème le plus grave.
 VERDICTS = {BLOCKING: "Refusé à l'import", SETTLE: "Chargeable, avec des choix à faire",
             REJECTED: "Chargeable, avec des lignes rejetées", CHECK: "Chargeable, à vérifier", INFO: "Chargeable"}
-STEP_TITLES = {"requirements": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai"}
-FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "fiches": "fiches"}
+STEP_TITLES = {"requirements": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "robot": "Fiches Robot",
+               "fiches": "Fiches d'essai"}
+FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "robot": "robot", "fiches": "fiches"}
 # Logo de Simone & Marcel Software en bas à droite du rapport : une version réduite, mise dans la page en base64 pour
 # que le rapport reste autonome (enregistré dans rapport/, ouvert depuis la page).
 COMPANY_LOGO = Path(__file__).resolve().parent / "interface" / "SMS-logo-horizontal-rapport.png"
@@ -80,6 +83,12 @@ REFERENCE_FIELDS = (("iadt", "IADT"), ("moc", "MOC"), ("delegation", "Délégati
 def problem(severity, text, correction="", place=""):
     """Un problème d'un fichier : sa criticité, ce qui ne va pas, la correction à faire et où (tableau, ligne)."""
     return {"severity": severity, "text": text, "correction": correction, "place": place}
+
+
+def robot_date(name):
+    """La date AAAA-MM-JJ au début du nom d'une fiche Robot (sans le dossier), ou "" : elle date ses versions."""
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", Path(str(name).replace("\\", "/")).name)
+    return m[1] if m else ""
 
 
 def listed(numbers):
@@ -131,6 +140,17 @@ class StdhlInMemory:
         return self.list
 
 
+class RobotInMemory:
+    """Les fiches Robot de la base telles que les laissent des fichiers .robot vérifiés : ce que lit Verification."""
+
+    def __init__(self, documents):
+        """documents : sous la forme de RobotDatabase.documents."""
+        self.list = documents
+
+    def documents(self) -> list[dict[str, Any]]:
+        return self.list
+
+
 class FichesInMemory:
     """Les fiches XML de la base telles que les laissent des fichiers de fiches vérifiés : ce que lit Verification."""
 
@@ -146,9 +166,10 @@ class FichesInMemory:
 class FileCheck:
     """Vérification de fichiers par rapport à la base, avant leur import."""
 
-    def __init__(self, config, requirements, plans, stdhl, fiches, sql):
+    def __init__(self, config, requirements, plans, stdhl, fiches, sql, robot=None):
+        """robot : la RobotDatabase (aucune : pas de fiche Robot)."""
         self.config, self.requirements, self.plans = config, requirements, plans
-        self.stdhl, self.fiches, self.sql = stdhl, fiches, sql
+        self.stdhl, self.fiches, self.sql, self.robot = stdhl, fiches, sql, robot
 
     # ------------------------------------------------------------------ #
     # Exigences
@@ -728,6 +749,153 @@ class FileCheck:
         return found
 
     # ------------------------------------------------------------------ #
+    # Fiches Robot
+    # ------------------------------------------------------------------ #
+
+    def check_robot(self, files):
+        """Vérifie des fiches Robot [(nom, octets)] comme l'import les chargerait : chacune est un test de la
+        plateforme de niveau système, elle s'ajoute aux fiches Robot de la base, et la fiche Robot du même test est
+        remplacée (le test est le nom du fichier sans la date). Ses exigences sont comparées à celles que le STDHL demande pour son test (avec le STDHL dans le
+        processus). Le point important : après l'import, chaque exigence à qualifier de la plateforme de niveau
+        système devrait être citée par une fiche Robot."""
+        release = self.config.get("release")
+        default = self.config.get("system_platform")
+        skip_unknown = bool(self.config.get("robot_skip_unknown"))
+        skip_other = bool(self.config.get("robot_skip_other_platform"))
+        reqs = [r for r in self.requirements.requirements() if not r["deleted"]]
+        tome_of = {r["id"]: r["tome"] for r in reqs}
+        other = {r["id"] for r in reqs if default and fold(r.get("delegation") or "") != fold(default)}
+        ended = {r["id"] for r in reqs if effective_validation(r) in ("qualified", "out_of_scope")}
+        # Exigences demandées par le STDHL pour chaque test (avec le STDHL dans le processus).
+        asked = {}
+        if self.config.get("process_stdhl"):
+            for d in self.stdhl.documents():
+                for row in d["rows"]:
+                    for i in row["requirements"]:
+                        if row.get("test"):
+                            asked.setdefault(row["test"], set()).add(i)
+        docs: list[dict[str, Any]] = [{**d, "rows": list(d["rows"])}
+                                      for d in (self.robot.documents() if self.robot is not None else [])]
+        coded_before = {i for d in docs for row in d["rows"] for i in row["requirements"]}
+        results, contents = [], []
+        for k, (name, content) in enumerate(files, 1):
+            found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
+            results.append(found)
+            p = found["problems"]
+            try:
+                data = RobotDatabase.read(content, name, self.config)
+            except ValueError as e:
+                p.append(problem(BLOCKING, "fichier refusé : " + str(e),
+                                 f"une fiche Robot a une section « {self.config.get('robot_test_cases_section')} » "
+                                 "avec au moins un test case, et son nom donne le test (Configuration > Robot)"))
+                continue
+            test = data["test"]
+            contents.append((name, test))
+            for issue in data["issues"]:
+                p.append(problem(CHECK, issue, "corriger la fiche Robot"))
+            cited = unique(i for c in data["cases"] for i in c["requirements"])
+            twice = RobotDatabase.duplicates(data["cases"])
+            found["facts"].append(f"test {test} : {plural(len(data['cases']), 'test case')}, "
+                                  f"{plural(len(cited), 'exigence')}"
+                                  + (f", dont {len(twice)} citée{'s' if len(twice) > 1 else ''} par plusieurs test "
+                                     f"cases" if twice else ""))
+            unknown = [i for i in cited if i not in tome_of]
+            if unknown:
+                p.append(problem(INFO if skip_unknown else BLOCKING,
+                                 f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la base : "
+                                 + listed(unknown) + (" — non importée" + ("s" if len(unknown) > 1 else "")
+                                                      if skip_unknown else " — la fiche Robot serait refusée"),
+                                 "corriger les numéros, ou importer d'abord ces exigences"
+                                 + (" (option « Ignorer les exigences inconnues », Configuration > Robot)"
+                                    if skip_unknown else "")))
+            elsewhere = [i for i in cited if i in other]
+            if elsewhere:
+                p.append(problem(INFO if skip_other else BLOCKING,
+                                 f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
+                                 f"une autre plateforme que {default} : " + listed(elsewhere)
+                                 + (" — non importée" + ("s" if len(elsewhere) > 1 else "")
+                                    if skip_other else " — la fiche Robot serait refusée"),
+                                 f"une fiche Robot ne couvre que les exigences de {default} : les retirer, ou corriger "
+                                 "la délégation dans le fichier d'exigences"
+                                 + (" (option « Ignorer les exigences d'une autre plateforme », Configuration > Robot)"
+                                    if skip_other else "")))
+            dropped = set(unknown if skip_unknown else []) | set(elsewhere if skip_other else [])
+            kept = [i for i in cited if i not in dropped and i in tome_of]
+            p.extend(self._not_expected(kept, "cette fiche Robot"))
+            for d in docs:
+                if d["file_id"] < 0 or fold(d["test"]) != fold(test):
+                    continue
+                if robot_date(d["name"]) > robot_date(name):
+                    p.append(problem(CHECK, f"la fiche Robot du test {test} déjà chargée, {d['name']}, est plus récente "
+                                            "que ce fichier : l'import la remplacera par une version plus ancienne",
+                                     "vérifier qu'il s'agit bien de la bonne version de la fiche Robot"))
+                else:
+                    p.append(problem(INFO, f"la fiche Robot du test {test} est déjà chargée ({d['name']}) : l'import "
+                                           "la remplacera"))
+            # Par rapport au STDHL : le test est-il demandé, et ses exigences sont-elles celles demandées ?
+            if self.config.get("process_stdhl"):
+                if test not in asked:
+                    p.append(problem(INFO, f"test {test} demandé par aucun STDHL",
+                                     "vérifier le nom du fichier, ou ajouter le test au STDHL"))
+                else:
+                    wanted = [i for i in sorted(asked[test], key=natural_key) if i not in ended]
+                    missing = [i for i in wanted if i not in kept]
+                    extra = [i for i in kept if i not in asked[test]]
+                    if missing:
+                        p.append(problem(CHECK, f"{plural(len(missing), 'exigence')} demandée{'s' if len(missing) > 1 else ''}"
+                                                f" par le STDHL pour le test {test} et citée{'s' if len(missing) > 1 else ''}"
+                                                f" par aucun test case : " + listed(missing),
+                                         "les ajouter à la balise des exigences d'un test case"))
+                    if extra:
+                        p.append(problem(INFO, f"{plural(len(extra), 'exigence')} citée{'s' if len(extra) > 1 else ''}"
+                                               f" que le STDHL ne demande pas pour le test {test} : " + listed(extra)))
+            touched = {}
+            for i in kept:
+                touched.setdefault(tome_of[i], set()).add(i)
+            found["tomes"] = sorted(touched, key=natural_key)
+            found["tome"] = ", ".join(found["tomes"]) or "aucun"
+            if touched:
+                found["facts"].append(concerned_tomes(touched))
+            # Les fiches Robot après ce fichier, comme à l'import : la fiche du même test laisse la place.
+            docs = [d for d in docs if d["name"] != name and fold(d["test"]) != fold(test)]
+            docs.append({"file_id": -k, "name": name, "tome": None, "releases": [release], "issues": [],
+                         "platform": default, "test": test, "cases": plural(len(data["cases"]), "test case"),
+                         "rows": [{"requirements": [i], "test": test, "test_cases": ""} for i in kept]})
+        # Exigences à qualifier de la plateforme de niveau système citées par aucune fiche Robot après l'import.
+        coded = {i for d in docs for row in d["rows"] for i in row["requirements"]}
+        top = [i for i in tome_of if i not in other and i not in ended]
+        for ids, text, fix in (
+                ([i for i in top if i not in coded and i not in coded_before],
+                 "citée{s} par aucune fiche Robot, ni celles déjà chargées ni ces fichiers",
+                 "les ajouter à une fiche Robot : toutes les exigences à qualifier de {d} doivent être codées"),
+                ([i for i in top if i in coded_before and i not in coded],
+                 "citée{s} par une version déjà chargée de ces fiches Robot, mais plus par aucune après l'import",
+                 "les ajouter à ces fichiers si elles doivent rester codées")):
+            by_tome = {}
+            for i in ids:
+                by_tome.setdefault(tome_of[i], []).append(i)
+            for t, group in sorted(by_tome.items(), key=lambda item: natural_key(item[0])):
+                if results:
+                    s_ = "s" if len(group) > 1 else ""
+                    results[-1]["problems"].append(problem(CHECK, f"{plural(len(group), 'exigence')} de {default} du "
+                                                                  f"tome {t} " + text.format(s=s_) + " : "
+                                                                  + listed(group), fix.format(d=default)))
+        between = []
+        names = [n for n, _ in contents]
+        for n in sorted({n for n in names if names.count(n) > 1}):
+            between.append(problem(SETTLE, f"fichier {n} sélectionné plusieurs fois", "n'en garder qu'un"))
+        tests = [t for _, t in contents]
+        for t in sorted({t for t in tests if tests.count(t) > 1}):
+            between.append(problem(CHECK, f"test {t} donné par plusieurs fichiers sélectionnés",
+                                   "un test est une fiche Robot : n'en garder qu'une"))
+        return self._result("robot", results, between, self.requirements, self.plans,
+                            "chaque fiche Robot est un test de la plateforme de niveau système (son nom de fichier) ; "
+                            "elle s'ajoute aux fiches Robot de la base, la fiche du même test est remplacée ; une "
+                            "exigence inconnue ou d'une autre plateforme est signalée et non importée (ou refuse le "
+                            "fichier, selon Configuration > Robot)",
+                            robot=RobotInMemory(docs))
+
+    # ------------------------------------------------------------------ #
     # Fiches d'essai
     # ------------------------------------------------------------------ #
 
@@ -851,7 +1019,8 @@ class FileCheck:
                             "kept": kept})
         # Tests demandés par le STDHL et absents de toutes les fiches après l'import, pour les exigences de chaque
         # fichier.
-        after = Verification(self.config, self.requirements, self.plans, self.stdhl, FichesInMemory(docs)).run(())
+        after = Verification(self.config, self.requirements, self.plans, self.stdhl, FichesInMemory(docs),
+                             self.robot).run(())
         # Le statut de l'étape Fiches d'essai : le dernier, quelles que soient les étapes du processus retenu (sans plan
         # ou sans STDHL, il y en a moins de trois).
         missing = {r["id"]: r.get("tests_absent") or [] for r in after.get("rows", []) if r["statuses"][-1] == "test"}
@@ -888,17 +1057,18 @@ class FileCheck:
                 f"{loadable} chargeable{'s' if loadable > 1 else ''}")
 
     def _result(self, step, results, between, requirements, plans, hypothesis, modes=None, between_by_mode=None,
-                fiches=None, stdhl=None):
+                fiches=None, stdhl=None, robot=None):
         """Verdict de chaque fichier, tuiles avant et après, et le rapport HTML. Avec `modes` ({mode: (exigences,
         plans) en mémoire}), les fichiers sont jugés pour chaque import : verdict et tuiles par mode. `hypothesis` :
         comment l'import est simulé, montré dans la Synthèse (None quand la Synthèse le dit déjà). `fiches` : les fiches après import (vérification de fichiers de fiches), celles de
-        la base sinon ; `stdhl` : de même, les STDHL après import (vérification de fichiers STDHL)."""
-        before = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches).run(())
+        la base sinon ; `stdhl` : de même, les STDHL après import (vérification de fichiers STDHL) ; `robot` : les
+        fiches Robot après import (vérification de fichiers .robot)."""
+        before = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches, self.robot).run(())
         for r in results:
             r["verdict"], r["counts"] = self._verdict(r["problems"])
             for m, extra in (r.get("by_mode") or {}).items():
                 r.setdefault("verdicts", {})[m] = self._verdict(r["problems"] + extra)[0]
-        afters = {m: Verification(self.config, q, pl, st, fiches or self.fiches).run(())
+        afters = {m: Verification(self.config, q, pl, st, fiches or self.fiches, robot or self.robot).run(())
                   for m, (q, pl, st) in (modes or {None: (requirements, plans, stdhl or self.stdhl)}).items()}
         labels = [t["label"] for t in next(iter(afters.values())).get("tiles", []) or before.get("tiles", [])]
         tiles = []

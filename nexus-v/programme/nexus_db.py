@@ -253,16 +253,70 @@ def migrate_1_3(db, schema, folder):
     return "1.4"
 
 
+# Réglages écrits dans config.json par la migration 1.4 -> 1.5 : l'étape Robot (fiches Robot, le code qui produit
+# les fiches d'essai XML, entre le STDHL et les fiches) n'est pas retenue dans le processus d'une base migrée ; une
+# exigence inconnue ou déléguée à une autre plateforme y est signalée et ignorée, sans refuser le fichier.
+SETTINGS_1_5 = {
+    "general": {"process_robot": False},
+    "robot": {"folder": "robot", "test_name_regex": r"^(?:\d{4}-\d{2}-\d{2}[_-])?(.+)$",
+              "test_cases_section": "*** Test Cases ***", "variables_section": "*** Variables ***",
+              "documentation_keyword": "Documentation", "requirements_tag": "@requirements:",
+              "robot_skip_unknown": True, "robot_skip_other_platform": True},
+}
+# Déclencheurs du référentiel des tests qui changent en 1.5 (ils regardent aussi robot_exi) : supprimés par la
+# migration, le schéma les recrée dans leur nouvelle forme.
+TRIGGERS_1_5 = ("stdhl_exi_test_unused", "fiches_essai_test_unused", "fe_test_case_test_unused")
+
+
+def migrate_1_4(db, schema, folder):
+    """1.4 -> 1.5. Tables : files admet la source « robot » ; SQLite ne sachant pas changer une contrainte CHECK, la
+    table est reconstruite à l'identique (mêmes lignes, mêmes numéros), clés étrangères suspendues le temps de la
+    copie puis vérifiées (foreign_key_check). releves et releves_tomes reçoivent la colonne robot (0 pour les relevés
+    déjà enregistrés). Les déclencheurs de TRIGGERS_1_5 sont supprimés ; robot_exi, son déclencheur et les
+    déclencheurs supprimés sont créés par le schéma après la migration. config.json : les réglages de SETTINGS_1_5
+    sont écrits quand ils manquent (étape Robot non retenue). Renvoie la nouvelle version. ValueError quand la copie
+    de files échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant."""
+    create = re.search(r"CREATE TABLE IF NOT EXISTS files \((.*?)\n\);", schema, re.S)
+    if not create:
+        raise ValueError("migration 1.4 -> 1.5 : table files introuvable dans le schéma")
+    columns = ", ".join(r[1] for r in db.execute("PRAGMA table_info(files)"))
+    db.commit()
+    db.execute("PRAGMA foreign_keys = OFF")   # sans effet dans une transaction : posé avant
+    try:
+        db.executescript(
+            "BEGIN;\n"
+            f"CREATE TABLE files_15 ({create[1]}\n);\n"
+            f"INSERT INTO files_15 ({columns}) SELECT {columns} FROM files;\n"
+            "DROP TABLE files;\n"
+            "ALTER TABLE files_15 RENAME TO files;\n"
+            + "".join(f"DROP TRIGGER IF EXISTS {t};\n" for t in TRIGGERS_1_5)
+            + "ALTER TABLE releves ADD COLUMN robot INTEGER NOT NULL DEFAULT 0;\n"
+              "ALTER TABLE releves_tomes ADD COLUMN robot INTEGER NOT NULL DEFAULT 0;\n")
+        broken = db.execute("PRAGMA foreign_key_check").fetchall()
+        if broken:
+            raise ValueError(f"migration 1.4 -> 1.5 : {len(broken)} lien(s) cassé(s) après la copie de files")
+        db.execute("COMMIT")
+    except (sqlite3.Error, ValueError) as e:
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+        raise ValueError(str(e) if isinstance(e, ValueError) else f"migration 1.4 -> 1.5 : {e}") from None
+    finally:
+        db.execute("PRAGMA foreign_keys = ON")
+    clean_config(folder)
+    write_settings(folder, SETTINGS_1_5)
+    return "1.5"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma. Les bases déployées
-# sont en 1.2 : une base plus ancienne est refusée (version inconnue).
-MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3}
+# sont en 1.4 ; les migrations depuis 1.2 sont gardées. Une base plus ancienne est refusée (version inconnue).
+MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3, "1.4": migrate_1_4}
 
 # Version de la base attendue par ce programme : celle du nexus-v-schema.sql livré avec lui, à changer avec chaque
 # migration. Le fichier de schéma est rangé avec les données (dossier base), que le déploiement du programme ne remplace
 # pas : un schéma resté d'une version plus ancienne ne déclencherait aucune migration, et le programme travaillerait
 # sur une base et un config.json qu'il ne sait pas lire. Le démarrage est alors refusé (check_schema_version).
-SCHEMA_VERSION = "1.4"
+SCHEMA_VERSION = "1.5"
 
 
 def check_schema_version(version, path):

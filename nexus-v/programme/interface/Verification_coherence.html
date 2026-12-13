@@ -28,6 +28,7 @@
       6. Page Fiches d'essai
       7. Page Tables de la base
       8. Page STDHL
+      8 bis. Page Robot
       9. Page Statistiques
      10. Page Évolution
      11. Page Fichiers
@@ -115,6 +116,20 @@
         </svg>
         <span class="count" id="stdhl-count"></span>
     </button>
+    <button class="nav-item" data-tab="robot" title="Robot" aria-label="Robot">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="8" width="16" height="12" rx="2"/>
+            <path d="M12 8V4"/>
+            <circle cx="12" cy="3" r="1"/>
+            <circle cx="9" cy="13" r="1.2"/>
+            <circle cx="15" cy="13" r="1.2"/>
+            <path d="M9 17h6"/>
+            <path d="M2 13v3"/>
+            <path d="M22 13v3"/>
+        </svg>
+        <span class="count" id="robot-count"></span>
+    </button>
     <button class="nav-item" data-tab="fiches" title="Fiches d'Essai" aria-label="Fiches d'Essai">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
@@ -170,7 +185,7 @@
                 <h1><span class="nexus">NEXUS</span><span class="v">-V</span></h1>
                 <p class="slogan" id="slogan">Le fil d’Ariane de la traçabilité, de la spécification à l'essai</p>
             </div>
-            <p class="sub" id="process-line">Exigences → Plan d'acceptation → STDHL → Fiches d'Essai.</p>
+            <p class="sub" id="process-line">Exigences → Plan d'acceptation → STDHL → Robot → Fiches d'Essai.</p>
         </div>
         <div class="release-picker">
             <span class="release-name" id="release-name"
@@ -223,6 +238,16 @@
                                                                                                          y2="12"/><line
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">Word</span></span>
                     <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
+                <div class="drop has-check" data-slot="robot" data-check="robot"><span class="drop-head"><span
+                        class="kind">Robot<button type="button" class="kind-info" data-open="api/rules/robot"
+                                                  title="Règles d'une fiche Robot et vérifications faites"
+                                                  aria-label="Règles d'une fiche Robot et vérifications faites"><svg
+                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16"
+                                                                                                         x2="12"
+                                                                                                         y2="12"/><line
+                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">ROBOT</span></span>
+                    <span class="name"></span><input type="file" accept=".robot" multiple></div>
                 <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span
                         class="kind">Fiches d'Essai<button type="button" class="kind-info" data-open="api/rules/fiches"
                                                            title="Règles d'un fichier de fiches d'essai et vérifications faites"
@@ -436,6 +461,38 @@
                 <table id="stdhl-table"></table>
             </div>
             <div class="extras" id="stdhl-issues"></div>
+        </section>
+    </div>
+
+    <!-- ==============================================================================================================
+         8 bis. PAGE ROBOT
+         ============================================================================================================== -->
+    <div data-panel="robot" hidden>
+        <section>
+            <h2>Robot</h2>
+            <p class="hint">À gauche, les tests des fiches Robot chargées (une fiche par test, le nom du fichier) ; à
+                droite, le test choisi : les exigences que ses test cases citent, avec les test cases qui citent
+                chacune. Une fiche Robot est un test de la plateforme de niveau système.</p>
+            <div class="fe-layout">
+                <div class="fe-side">
+                    <input type="search" id="robot-list-search" placeholder="Chercher un test"
+                           aria-label="Chercher un test" spellcheck="false">
+                    <div class="fe-list" id="robot-tabs" role="tablist" aria-orientation="vertical"></div>
+                </div>
+                <div class="fe-main">
+                    <p class="hint" id="robot-hint"></p>
+                    <div class="tome-toolbar search-bar" id="robot-filters" hidden>
+                        <input type="search" id="robot-search" placeholder="Filtrer : exigence, titre, test case"
+                               aria-label="Filtrer les exigences de la fiche Robot" spellcheck="false">
+                        <button class="small" id="robot-filter-clear" hidden>Effacer le filtre</button>
+                        <span class="hint" id="robot-filter-count"></span>
+                    </div>
+                    <div class="tablewrap">
+                        <table id="robot-table"></table>
+                    </div>
+                    <div class="extras" id="robot-issues"></div>
+                </div>
+            </div>
         </section>
     </div>
 
@@ -662,6 +719,7 @@
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="plan">Plan d'acceptation
                     </button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="stdhl">STDHL</button>
+                    <button class="subtab" role="tab" aria-selected="false" data-config-tab="robot">Robot</button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Fiches d'Essai
                     </button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="evolution">Évolution
@@ -685,7 +743,7 @@
 
                 <h3>Processus retenu pour la release</h3>
                 <p class="hint">Les étapes Exigences et Fiches d'essai sont obligatoires. Cliquer sur le Plan
-                    d'acceptation ou le STDHL
+                    d'acceptation, le STDHL ou Robot
                     pour le retenir (bleu) ou non (gris, en pointillés). Quand le STDHL est retenu ou retiré, les fiches
                     d'essai déjà chargées sont relues
                     avec ou sans ses règles.</p>
@@ -886,6 +944,46 @@
                         Coché, une exigence citée déléguée à une autre plateforme que la plateforme de niveau système
                         est signalée
                         (Information) et n'est pas importée. Décoché, le fichier est refusé.</label>
+                </div>
+            </div>
+
+            <div data-config-pane="robot" hidden>
+                <h3>Sous-dossier des fichiers</h3>
+                <div class="params">
+                    <label class="wide">Nom du sous-dossier des fiches Robot, dans le dossier des fichiers importés
+                        (onglet Général). Un changement renomme le sous-dossier à l'enregistrement.
+                        <input type="text" data-var="robot_folder" spellcheck="false"></label>
+                </div>
+                <h3>Lecture d'une fiche Robot (.robot)</h3>
+                <p class="hint">Le test est le nom du fichier. Les test cases sont dans leur section : une ligne au
+                    début de la ligne ouvre un test case, les lignes décalées sont son code. Les exigences sont listées
+                    dans la documentation de chaque test case, après leur balise, en clair ou par des variables
+                    ${nom} de la section des variables du fichier. Les en-têtes de section ignorent la casse et les
+                    espaces.</p>
+                <div class="params">
+                    <label class="wide">Nom du test d'après le nom du fichier, sans .robot (groupe 1 = nom du test)
+                        <input type="text" class="mono" data-var="robot_test_name_regex" spellcheck="false"></label>
+                    <label class="wide">En-tête de la section des test cases
+                        <input type="text" class="mono" data-var="robot_test_cases_section" spellcheck="false"></label>
+                    <label class="wide">En-tête de la section des variables
+                        <input type="text" class="mono" data-var="robot_variables_section" spellcheck="false"></label>
+                    <label class="wide">Mot de la documentation d'un test case (sans crochets)
+                        <input type="text" class="mono" data-var="robot_documentation_keyword"
+                               spellcheck="false"></label>
+                    <label class="wide">Balise des exigences dans la documentation
+                        <input type="text" class="mono" data-var="robot_requirements_tag" spellcheck="false"></label>
+                </div>
+                <h3>Exigences citées</h3>
+                <div class="params">
+                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+                        <input type="checkbox" data-var="robot_skip_unknown"> Ignorer les exigences inconnues. Coché,
+                        une exigence citée qui n'est pas dans la base est signalée (Information) et n'est pas importée.
+                        Décoché, le fichier est refusé.</label>
+                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+                        <input type="checkbox" data-var="robot_skip_other_platform"> Ignorer les exigences d'une autre
+                        plateforme. Coché, une exigence citée déléguée à une autre plateforme que la plateforme de
+                        niveau système est signalée (Information) et n'est pas importée. Décoché, le fichier est
+                        refusé.</label>
                 </div>
             </div>
 
@@ -1103,11 +1201,13 @@
       <span class="trace-help" id="trace-help" role="tooltip">
         <strong>Lire le schéma</strong>
         <span>De gauche à droite : l'exigence, le plan d'acceptation, les STDHL avec le test que chacun demande
-          (seulement pour une exigence de la plateforme de niveau système), les test cases des fiches et les faits
-          techniques.</span>
-        <span>Un trait relie un test demandé aux test cases de ce test ; un test case qu'aucun STDHL ne demande est
-          relié à l'exigence (ou au plan) ; un fait technique est relié à l'exigence.</span>
-        <span><b class="k-ko">Bord rouge</b> : test demandé qu'aucune fiche ne contient, ou plan à recharger.</span>
+          et les fiches Robot qui la citent (seulement pour une exigence de la plateforme de niveau système), les
+          test cases des fiches et les faits techniques.</span>
+        <span>Un trait relie un test demandé à sa fiche Robot, puis aux test cases de ce test ; un test case
+          qu'aucun STDHL ne demande est relié à l'exigence (ou au plan) ; un fait technique est relié à
+          l'exigence.</span>
+        <span><b class="k-ko">Bord rouge</b> : test demandé qu'aucune fiche ne contient, ou plan à recharger ; fiche
+          Robot dont le test n'est dans aucune fiche d'essai.</span>
         <span><b class="k-ft">Bord orange</b> : exigence qualifiée ou hors scope, test absent qui n'est donc plus
           attendu, fait technique (il tient lieu de test : une exigence à qualifier qui en a un est hors scope).</span>
         <span><b>Pointillé</b> : test case d'une autre plateforme que celle de délégation, qui ne compte pas pour la

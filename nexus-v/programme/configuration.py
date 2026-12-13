@@ -15,6 +15,7 @@ Le fichier est un objet JSON découpé en parties, une pour les paramètres gén
       "requirements": {"requirement_regex": "...", "iadt_moc_rules": {...}, "headers_requirements": {...}},
       "plan": {"headers_plan": {...}},
       "stdhl": {"fiche_regex": "...", "headers_stdhl": {...}},
+      "robot": {"folder": "robot", "requirements_tag": "@requirements:", ...},
       "fiches": {"test_tag": "TestSuite", "test_case_tag": "TestCase", "step_tag": "TestStep", ...},
       "evolution": {"months": 0, "hidden_tomes": [], "show_stdhl": true, ...}
     }
@@ -67,6 +68,19 @@ Variables :
   stdhl_skip_other_platform       STDHL des deux formats, exigence citée déléguée à une autre plateforme que celle de
                                   niveau système : non, le fichier est refusé ; oui, elle est signalée (Information)
                                   et non importée
+  robot_*                         fiches Robot (code Robot Framework qui produit les fiches d'essai XML), partie
+                                  « robot » du fichier :
+    robot_test_name_regex         nom du test d'après le nom du fichier (sans .robot), groupe 1 (une date en tête
+                                  est laissée de côté)
+    robot_test_cases_section      en-tête de la section des test cases (casse et espaces ignorés)
+    robot_variables_section       en-tête de la section des variables ${nom}
+    robot_documentation_keyword   mot de la documentation d'un test case (sans crochets) ; ses lignes « ... »
+                                  la continuent
+    robot_requirements_tag        balise de la documentation qui liste les exigences couvertes par le test case
+    robot_skip_unknown            exigence citée qui n'est pas dans la base : oui, elle est signalée (Information) et
+                                  non importée ; non, le fichier est refusé
+    robot_skip_other_platform     exigence citée déléguée à une autre plateforme que celle de niveau système : oui,
+                                  elle est signalée (Information) et non importée ; non, le fichier est refusé
   release_separator_regex         séparateur des releases dans une cellule d'un fichier d'exigences
   code_separator_regex            séparateur des codes IADT et MOC dans une cellule d'un plan
   plan_validation_to_qualify      texte de la colonne Validation d'un plan pour une exigence à qualifier,
@@ -86,8 +100,8 @@ Variables :
   use_moc                         MOC utilisé (onglet Général) : non, la colonne MOC n'est ni recherchée ni
                                   lue (exigences, plans) et le MOC n'est ni contrôlé ni montré ; se décoche à tout
                                   moment, ne se coche que tant qu'aucune exigence n'est chargée
-  process_plan, process_stdhl     processus retenu pour la release (onglet Général) : étapes Plan
-                                  d'acceptation et STDHL vérifiées ou non ; quand le STDHL entre dans le processus
+  process_plan, process_stdhl,    processus retenu pour la release (onglet Général) : étapes Plan
+  process_robot                   d'acceptation, STDHL et Robot vérifiées ou non ; quand le STDHL entre dans le processus
                                   ou en sort, les fiches enregistrées sont relues (avec ou sans ses règles)
   skip_non_delegated_req          une exigence déléguée à une autre plateforme que celle d'un fichier de fiches :
                                   ignorée (une information) au lieu de refuser le fichier (onglet Fiches d'Essai).
@@ -176,11 +190,22 @@ DEFAULT_CONFIG = {
     # STDHL des deux formats : coché, une exigence citée déléguée à une autre plateforme que celle de niveau système ne
     # refuse plus le fichier ; elle est signalée (Information) et n'est pas importée.
     "stdhl_skip_other_platform": False,
+    # Fiches Robot : le nom du test est celui du fichier (une date en tête laissée de côté) ; les exigences sont
+    # listées par la balise @requirements: de la documentation de chaque test case, en clair ou par des variables
+    # ${nom} de la section des variables. Une exigence inconnue ou d'une autre plateforme est signalée et ignorée.
+    "robot_test_name_regex": r"^(?:\d{4}-\d{2}-\d{2}[_-])?(.+)$",
+    "robot_test_cases_section": "*** Test Cases ***",
+    "robot_variables_section": "*** Variables ***",
+    "robot_documentation_keyword": "Documentation",
+    "robot_requirements_tag": "@requirements:",
+    "robot_skip_unknown": True,
+    "robot_skip_other_platform": True,
     # Dossier des fichiers importés (relatif au dossier de NEXUS-V) et son sous-dossier pour chaque type de fichier.
     "storage_dir": ".",
     "requirements_folder": "exigences",
     "plan_folder": "plans",
     "stdhl_folder": "stdhl",
+    "robot_folder": "robot",
     "fiches_folder": "fiches",
     # Séparateurs dans une cellule, en expressions régulières.
     "release_separator_regex": r",",
@@ -200,11 +225,12 @@ DEFAULT_CONFIG = {
     "requirement_property": "VerifiedRequirements",
     "result_property": "RunResult",
     "system_platform": "",
-    # Processus retenu pour la release : les étapes Plan d'acceptation et STDHL sont facultatives (Exigences et Fiches
-    # d'essai toujours là). Non retenues par défaut.
+    # Processus retenu pour la release : les étapes Plan d'acceptation, STDHL et Robot sont facultatives (Exigences et
+    # Fiches d'essai toujours là). Non retenues par défaut.
     "process_plan": False,
     "use_moc": True,
     "process_stdhl": False,
+    "process_robot": False,
     # Exigences non déléguées : cochée, une exigence déléguée à une autre plateforme que celle d'un fichier de fiches
     # ne le refuse plus ; ses données sont ignorées (une information le dit).
     "skip_non_delegated_req": False,
@@ -249,7 +275,8 @@ HEADER_FIELDS = {
 # Une partie fait correspondre les noms écrits dans le fichier aux variables : dans une partie, un nom n'a pas besoin de
 # préfixe (« folder »).
 SECTIONS = {
-    "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "use_moc",
+    "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "process_robot",
+                               "use_moc",
                                "slogan", "server_port",
                                "open_browser", "chart_max_parts", "chart_max_parts_platforms",
                                "show_platform_chart", "show_iadt_chart", "show_moc_chart",
@@ -270,6 +297,10 @@ SECTIONS = {
                                 "stdhl2_test_regex", "stdhl2_requirements_label",
                                 "stdhl2_test_case_regex", "stdhl2_skip_gaps", "stdhl_skip_unknown",
                                 "stdhl_skip_other_platform")}},
+    "robot": {"folder": "robot_folder",
+              **{n: f"robot_{n}" for n in ("test_name_regex", "test_cases_section", "variables_section",
+                                           "documentation_keyword", "requirements_tag")},
+              **{n: n for n in ("robot_skip_unknown", "robot_skip_other_platform")}},
     "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "step_tag",
                                                             "title_property", "requirement_property",
                                                             "result_property", "skip_non_delegated_req")}},
@@ -285,7 +316,7 @@ EVOLUTION_MONTHS = (0, 1, 3, 6, 12, 24)
 SECTION_VARIABLES = tuple(var for names in SECTIONS.values() for var in names.values())
 
 # Variables qui contiennent le nom d'un sous-dossier du dossier des fichiers.
-FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "fiches_folder")
+FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "robot_folder", "fiches_folder")
 
 # Variables qui contiennent le nom d'une balise XML, ou d'une propriété (attribut name d'une balise Property), des
 # fiches d'essai.
@@ -294,7 +325,7 @@ TAG_VARIABLES = ("test_tag", "test_case_tag", "step_tag", "title_property", "req
 # Variables qui contiennent une expression régulière.
 REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
                    "release_separator_regex", "code_separator_regex",
-                   "stdhl2_test_regex", "stdhl2_test_case_regex")
+                   "stdhl2_test_regex", "stdhl2_test_case_regex", "robot_test_name_regex")
 
 # Variables gardées dans la base SQL (nexus_db.py) plutôt que dans le fichier JSON.
 REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")
