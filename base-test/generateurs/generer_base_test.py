@@ -20,7 +20,7 @@
   laissées de côté (test SYS_COMP_FCTk_900) : toutes y sont ;
 - fiches/plateformes/2026-01-01_TEST_FE_PARTIEL_<plateforme>_rev1.xml (format campagne) : couverture partielle, de 50 %
   à 90 % des exigences à qualifier de chaque plateforme. TOP suit les tests et test cases du STDHL ; pour un cinquième
-  de ses exigences demandées par deux tests, l'un des deux manque (TEST MANQUANT). Résultats par test case : 10 % non
+  de ses exigences demandées par deux tests, l'un des deux manque (PARTIEL). Résultats par test case : 10 % non
   exécutés, 5 % FAILED, les autres PASSED ;
 - fiches/complet/2026-01-01_TEST_FE_COMPLET_<plateforme>_rev1.xml (format campagne) : toutes les exigences à qualifier
   de chaque plateforme, TOP suivant le STDHL complet ; 5 % des exigences FAILED, chacune seule dans son test case (dans
@@ -465,7 +465,7 @@ def restricted(tests, keep):
 
 
 def without_second_tests(tests, rate):
-    """TOP partiel : pour une part des exigences demandées par deux tests, l'un des deux retiré (TEST MANQUANT).
+    """TOP partiel : pour une part des exigences demandées par deux tests, l'un des deux retiré (PARTIEL).
     Renvoie (tests, numéros concernés)."""
     of = {}
     for t, cases in tests.items():
@@ -640,7 +640,7 @@ for t, ids in robot_reqs.items():
     for i in ids:
         tests_of.setdefault(i, []).append(t)
 several = sorted(i for i in top_cited if len(tests_of.get(i, [])) > 1)
-robot_missing = {}   # exigence -> test dont la fiche Robot ne la cite pas (TEST MANQUANT à l'étape Robot)
+robot_missing = {}   # exigence -> test dont la fiche Robot ne la cite pas (PARTIEL à l'étape Robot)
 for i in robot_draw.sample(several, min(len(several), round(ROBOT_MISSING_IN_TEST * len(top_cited)))):
     t = robot_draw.choice(tests_of[i])
     robot_reqs[t].remove(i)
@@ -741,7 +741,7 @@ for t in sorted(robot_reqs, key=lambda x: (tome_of_test(x), x)):
                                                          + "Documentation")
     ROBOT_ROWS.append((name, t, n_cases, len(robot_reqs[t]), len(robot_other[t])))
 # Chiffres attendus à l'étape Robot (scénario 1 : STDHL par tome, toutes les fiches Robot), sur les exigences de TOP
-# à qualifier : OK quand les fiches Robot de tous les tests que le STDHL lui donne la citent, TEST MANQUANT quand
+# à qualifier : OK quand les fiches Robot de tous les tests que le STDHL lui donne la citent, PARTIEL quand
 # certaines seulement, MANQUANT quand aucune fiche Robot ne la cite.
 top_all = sorted(r["id"] for k in TOMES for r in imported[k] if r["delegation"] == SYSTEM and r["state"] == "to_qualify")
 stdhl_of = {}
@@ -751,7 +751,7 @@ for t, cases in every_test.items():
 
 
 def robot_figures(reqs_by_test):
-    """(OK, TEST MANQUANT, MANQUANT) à l'étape Robot avec les fiches Robot `reqs_by_test` {test: [exigences]}."""
+    """(OK, PARTIEL, MANQUANT) à l'étape Robot avec les fiches Robot `reqs_by_test` {test: [exigences]}."""
     coded_by = {}
     for t, ids in reqs_by_test.items():
         for i in ids:
@@ -787,7 +787,7 @@ v3 = {t: list(ids) for t, ids in v2.items()}
 v3_fixed = gaps(v2)
 for t in v3_fixed:
     v3[t] += [i for i in asked_by[t] if i not in v3[t]]
-ROBOT_VERSIONS = []   # (dossier, tests réécrits, (OK, TEST MANQUANT, MANQUANT) après chargement)
+ROBOT_VERSIONS = []   # (dossier, tests réécrits, (OK, PARTIEL, MANQUANT) après chargement)
 for folder, reqs, changed in (("2026-02-01", v2, sorted(set(v2_fixed) | set(v2_dropped))),
                               ("2026-03-01", v3, v3_fixed)):
     out = BASE / "robot" / "versions" / folder
@@ -826,7 +826,7 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "- `stdhl/complet/` : le STDHL unique plus les exigences laissées de côté : toutes les exigences de TOP à "
          "qualifier y sont.",
          "- `fiches/plateformes/` : couverture partielle (format campagne, avec résultats), une fiche par plateforme. "
-         f"Pour TOP, {len(missing_tests)} exigences demandées par deux tests n'ont que l'un des deux (TEST MANQUANT) : "
+         f"Pour TOP, {len(missing_tests)} exigences demandées par deux tests n'ont que l'un des deux (PARTIEL) : "
          f"{', '.join(missing_tests)}.",
          "- `fiches/complet/` : couverture complète, une fiche par plateforme, TOP suivant le STDHL complet ; "
          f"pour TOP, {len(complete_missing)} exigences demandées par deux tests n'ont que l'un des deux (PARTIEL, "
@@ -836,7 +836,7 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "déjà codées (Information « test demandé par aucun STDHL »). Le test est le nom du fichier. "
          f"{len(robot_uncovered)} exigences de TOP à qualifier citées par le STDHL ne sont dans aucune fiche Robot "
          f"(MANQUANT à l'étape Robot) : {', '.join(robot_uncovered)}. {len(robot_missing)} exigences demandées par deux "
-         "tests sont absentes de la fiche de l'un d'eux (TEST MANQUANT à l'étape Robot) : "
+         "tests sont absentes de la fiche de l'un d'eux (PARTIEL à l'étape Robot) : "
          + ", ".join(f"{i} ({t})" for i, t in sorted(robot_missing.items())) + f". {len(robot_extra)} exigences sont "
          "citées par une fiche dont le STDHL ne les demande pas (Information) : "
          + ", ".join(f"{i} ({t})" for i, t in sorted(robot_extra.items())) + ". Chaque fiche cite aussi des "
@@ -879,13 +879,13 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "le STDHL complet, puis chaque fiche de `fiches/complet/` avec la plateforme de son nom.",
          "3. **Étape Robot** : retenir Robot dans Configuration > Général, puis, après le scénario 1, charger toutes les "
          f"fiches de `robot/`. Attendu à l'étape Robot, sur les {len(top_all)} exigences de TOP à qualifier : "
-         f"{len(robot_ok)} OK, {len(robot_test_missing)} TEST MANQUANT, {len(robot_ko)} MANQUANT (les "
+         f"{len(robot_ok)} OK, {len(robot_test_missing)} PARTIEL, {len(robot_ko)} MANQUANT (les "
          f"{len(robot_uncovered)} non codées et les exigences laissées de côté par le STDHL).",
          "4. **Versions des fiches Robot**, après le scénario 3 : charger les fichiers de `robot/versions/2026-02-01/`, "
          "puis ceux de `robot/versions/2026-03-01/`. Le test étant le nom du fichier sans la date, chaque fichier "
          "remplace la fiche Robot chargée du même test (Information « la fiche Robot du test … est déjà chargée » à "
          f"la vérification) ; il reste {len(v1)} fiches Robot. "
-         + " ".join(f"Après {folder} ({len(changed)} fichiers) : {len(ok)} OK, {len(test)} TEST MANQUANT, "
+         + " ".join(f"Après {folder} ({len(changed)} fichiers) : {len(ok)} OK, {len(test)} PARTIEL, "
                     f"{len(ko)} MANQUANT." for folder, changed, (ok, test, ko) in ROBOT_VERSIONS)
          + f" En 2026-02-01, {len(v2_dropped)} fiches perdent une exigence qu'elles étaient seules à coder (À vérifier "
          "« citée par une version déjà chargée de ces fiches Robot, mais plus par aucune après l'import ») : "
@@ -921,7 +921,7 @@ for key, s in STATS.items():
 print("test cases par test : " + ", ".join(f"{a}-{b} : {n} ({round(100 * n / len(CASE_SIZES))} %)"
                                            for (a, b, _), n in zip(CASE_COUNTS, CASE_SPREAD)))
 print(f"fiches partielles : {len(partial_rows)}, complètes : {len(complete_rows)}, PARTIEL : {len(missing_tests)}, PARTIEL (complet) : {len(complete_missing)}")
-print(f"fiches Robot : {len(ROBOT_ROWS)} ; étape Robot : {len(robot_ok)} OK, {len(robot_test_missing)} TEST MANQUANT, "
+print(f"fiches Robot : {len(ROBOT_ROWS)} ; étape Robot : {len(robot_ok)} OK, {len(robot_test_missing)} PARTIEL, "
       f"{len(robot_ko)} MANQUANT sur {len(top_all)}")
 for folder, changed, (ok, test, ko) in ROBOT_VERSIONS:
-    print(f"  version {folder} : {len(changed)} fichiers ; {len(ok)} OK, {len(test)} TEST MANQUANT, {len(ko)} MANQUANT")
+    print(f"  version {folder} : {len(changed)} fichiers ; {len(ok)} OK, {len(test)} PARTIEL, {len(ko)} MANQUANT")
