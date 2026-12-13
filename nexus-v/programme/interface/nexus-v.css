@@ -2139,6 +2139,31 @@ tr.req-deleted td.actions .absent {
     gap: 6px;
 }
 
+/* Boutons de la documentation, dans la fenêtre À propos : une ligne sous les versions. */
+.about-docs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0 4px;
+}
+
+.about-docs:empty {
+    display: none;
+}
+
+.about-docs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.about-docs button svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+
 /* Icône de classeur Excel des boutons d'export, entourée d'une bordure blanche de 1 pixel. */
 .xls-icon {
     width: 18px;

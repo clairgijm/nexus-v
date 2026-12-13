@@ -2674,7 +2674,12 @@ $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
  * Fenêtre À propos : les versions données par le serveur (base, Python, SQLite, système, paquets) et le navigateur,
  * en texte simple pour être copiées telles quelles dans un message.
  */
+// Icône d'un document (page cornée) des boutons de documentation.
+const DOC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>';
+
 async function openAbout() {
+    $("#about-docs").innerHTML = "";
+    $("#about-status").className = "cfg-status";
     $("#about-status").textContent = "";
     $("#about-text").textContent = "Chargement…";
     $("#about-dialog").showModal();
@@ -2693,6 +2698,8 @@ async function openAbout() {
             "Paquets Python :",
             ...a.packages.map(p => line(`  ${p.name}`, p.version)),
         ].join("\n");
+        // Un bouton par document ; un document absent du dossier documentation reste grisé.
+        $("#about-docs").innerHTML = `<span class="hint">Documentation :</span>` + (a.documents ?? []).map(d => `<button type="button" class="small with-icon" data-doc="${escapeHtml(d.key)}" ${d.available ? `title="Ouvrir ${escapeHtml(d.file)}"` : `disabled title="${escapeHtml(d.file)} absent du dossier documentation"`}>${DOC_ICON}${escapeHtml(d.label)}</button>`).join("");
     } catch (e) {
         $("#about-text").textContent = `Versions indisponibles : ${e.message || e}`;
     }
@@ -2752,6 +2759,19 @@ async function openReleaseNote() {
 }
 
 $("#about-note").addEventListener("click", () => void openReleaseNote());
+// Documentation : le serveur ouvre le document sur le poste.
+$("#about-docs").addEventListener("click", async e => {
+    const button = e.target.closest("[data-doc]");
+    if (!button) return;
+    try {
+        await request("api/documentation/open", jsonOptions("POST", {name: button.dataset.doc}));
+        $("#about-status").className = "cfg-status ok";
+        $("#about-status").textContent = `${button.textContent.trim()} ouvert`;
+    } catch (err) {
+        $("#about-status").className = "cfg-status ko";
+        $("#about-status").textContent = (err.message || String(err)).replace(/^serveur : \d+ /, "");
+    }
+});
 $("#note-close").addEventListener("click", () => $("#note-dialog").close());
 $("#about-open").addEventListener("click", () => void openAbout());
 $("#about-avatar").addEventListener("click", () => void openAbout());

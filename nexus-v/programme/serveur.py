@@ -22,10 +22,12 @@ import argparse
 import html
 import io
 import json
+import os
 import platform as system_info   # module standard ; « platform » désigne une plateforme NEXUS-V
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 import webbrowser
@@ -183,6 +185,28 @@ def release_note():
     return next((p for p in (RELEASE_NOTE, DEV_RELEASE_NOTE) if p.is_file()), None)
 
 
+# Documentation livrée avec NEXUS-V (dossier documentation/, à côté de programme/), ouverte par les boutons de la
+# fenêtre À propos : clé -> (libellé du bouton, fichier).
+DOCS_DIR = ROOT.parent / "documentation"
+DOCUMENTS = {"manuel": ("Manuel", "manuel-NEXUS-V.docx"),
+             "architecture": ("Architecture", "architecture-NEXUS-V.docx"),
+             "presentation": ("Présentation", "presentation-NEXUS-V.pptx")}
+
+
+def open_document(key):
+    """Ouvre un document de la documentation avec l'application du poste (Word, PowerPoint) : NEXUS-V tourne sur le
+    poste de l'utilisateur. KeyError pour une clé inconnue, FileNotFoundError s'il manque, OSError si l'ouverture
+    échoue."""
+    path = DOCS_DIR / DOCUMENTS[key][1]
+    if not path.is_file():
+        raise FileNotFoundError(f"{path.name} absent du dossier {DOCS_DIR}")
+    if hasattr(os, "startfile"):   # Windows
+        os.startfile(str(path))
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+    return path
+
+
 def code_commit() -> str:
     """Commit du code : celui de commit.txt (copie déployée), sinon branche et hash (7 premiers caractères) lus dans
     le dossier .git le plus proche au-dessus de programme/ (sans lancer git), sinon « inconnu »."""
@@ -232,7 +256,9 @@ def about_info():
             "system": f"{system_info.system()} {system_info.release()} ({system_info.version()}, "
                       f"{system_info.machine()})",
             "packages": packages,
-            "release_note": release_note() is not None}
+            "release_note": release_note() is not None,
+            "documents": [{"key": key, "label": label, "file": name, "available": (DOCS_DIR / name).is_file()}
+                          for key, (label, name) in DOCUMENTS.items()]}
 
 
 def check_storage(path):
@@ -541,6 +567,22 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         """Routes qui chargent, importent ou modifient des données."""
         url = urlparse(self.path)
+        if url.path == "/api/documentation/open":
+            # Ouvre un document de la documentation sur le poste ({"name": clé de DOCUMENTS}).
+            try:
+                name = str(json.loads(self.read_body() or b"{}").get("name") or "")
+                open_document(name)
+            except KeyError:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, "document inconnu")
+                return
+            except FileNotFoundError as e:
+                self.send_text_error(HTTPStatus.NOT_FOUND, str(e))
+                return
+            except (OSError, ValueError) as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, f"document non ouvert : {e}")
+                return
+            self.send_json({"ok": True})
+            return
         if url.path == "/api/stdhl/export":
             # Export Excel des lignes de la page STDHL montrées par son filtre, en une feuille :
             # {"rows": [[tome, STDHL, exigence, titre, test], ...]}.
