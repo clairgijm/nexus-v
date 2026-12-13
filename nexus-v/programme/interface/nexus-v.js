@@ -21,7 +21,7 @@
 //    6. Accueil : vérification avant import : loupes des boîtes, rapport de vérification
 //    7. Fenêtres de chargement : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
 //    8. En-tête et boîtes de chargement : MOC, release, boîtes, dernier chargement
-//    9. Page Exigences par tome : tableau et filtres
+//    9. Page Exigences : tableau et filtres
 //   10. Page Faits techniques : liste, ajout, modification
 //   11. Page Statistiques : barres par tome et par plateforme, onglet Couverture
 //   12. Exigences : modifications à la main : ajout, modification, suppression, fait technique
@@ -361,7 +361,9 @@ const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte d
                        //  types de fichier de l'étape (rapports de rejet)]
     ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["RB", "robot", "robot", "Robot", "process_robot", ["robot"]], ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
 // Icône de chaque étape dans son chevron : celle de sa page dans le menu ; le plan d'acceptation n'a plus de page.
-const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>';
+// Plan d'acceptation : un sceau de validation, la rosette cochée (icône « rosette-discount-check » de Tabler Icons,
+// licence MIT) réduite, avec deux rubans en dessous.
+const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(3.6 -0.6) scale(0.7)" stroke-width="2.86"><path d="M5 7.2a2.2 2.2 0 0 1 2.2-2.2h1a2.2 2.2 0 0 0 1.55-.64l.7-.7a2.2 2.2 0 0 1 3.12 0l.7.7c.412.41.97.64 1.55.64h1a2.2 2.2 0 0 1 2.2 2.2v1c0 .58.23 1.138.64 1.55l.7.7a2.2 2.2 0 0 1 0 3.12l-.7.7a2.2 2.2 0 0 0-.64 1.55v1a2.2 2.2 0 0 1-2.2 2.2h-1a2.2 2.2 0 0 0-1.55.64l-.7.7a2.2 2.2 0 0 1-3.12 0l-.7-.7a2.2 2.2 0 0 0-1.55-.64h-1a2.2 2.2 0 0 1-2.2-2.2v-1a2.2 2.2 0 0 0-.64-1.55l-.7-.7a2.2 2.2 0 0 1 0-3.12l.7-.7a2.2 2.2 0 0 0 .64-1.55v-1"/><path d="M9 12l2 2 4-4"/></g><path d="M9 15.6 7.5 22l4.5-2.2 4.5 2.2-1.5-6.4"/></svg>';
 const STEP_TABS = {EX: "requirements", ST: "stdhl", RB: "robot", FE: "fiches"};
 // Couleur d'un chevron selon l'état de l'étape (variables du thème, écrites en entier).
 const CHEV_COLORS = {todo: "var(--chev-todo)", doing: "var(--chev-doing)", done: "var(--chev-done)"};
@@ -1209,8 +1211,6 @@ const activeFilters = () => REQ_FILTERS.filter(k => !OPTIONAL_COLUMNS.includes(k
 const reqSearch = {};      // colonne -> texte recherché
 let reqExport = null;      // [[tome, numéro]] des exigences à exporter (filtre actif), null : toutes
 let filterInfo = {};       // colonne -> [{value, count, title}] : les valeurs de chaque filtre (renderTomes)
-let filterColumn = null;   // colonne dont le filtre est ouvert
-let filterDraft = null;    // valeurs cochées dans le filtre ouvert, appliquées par OK
 const FUNNEL_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
 
 // Colonnes du tableau des exigences : [clé, titre, classe] ; la clé nomme aussi le champ de recherche de la colonne.
@@ -1348,15 +1348,7 @@ ${referenceCells(r)}
     }
     // « Effacer le filtre », au-dessus des boutons des lignes, quand un filtre ou une recherche est actif.
     $("#req-filter-clear").hidden = !filtering;
-    // Bouton de chaque filtre : « Tous », ou un entonnoir et le nombre de valeurs montrées quand des valeurs sont
-    // masquées (comme Excel) ; la flèche ▾ à droite.
-    for (const k of REQ_FILTERS) {
-        const $open = $table.querySelector(`[data-filter-open="${k}"]`), off = active(k), n = filterInfo[k].length;
-        const label = REQ_COLUMNS.find(c => c[0] === k)[1];
-        $open.classList.toggle("active", off > 0);
-        $open.innerHTML = `<span>${off ? `${FUNNEL_ICON} ${n - off}/${n}` : "Tous"}</span><span class="arrow">▾</span>`;
-        $open.title = off ? `Filtre ${label} : ${n - off} valeurs montrées sur ${n}` : `Filtrer la colonne ${label}`;
-    }
+    for (const k of REQ_FILTERS) filterButton($table.querySelector(`[data-filter-open="${k}"]`), REQ_COLUMNS.find(c => c[0] === k)[1], active(k), filterInfo[k].length);
     $table.tBodies[0].innerHTML = (reqEdit?.id === null ? editRow({}) : "") + shown.map(r => editing(r) ? editRow(r) : viewRow(r)).join("")
         + (shown.length || reqEdit?.id === null ? "" : `<tr><td colspan="${REQ_COLUMNS.length + 1}" class="empty">Aucune exigence ne correspond aux filtres.</td></tr>`);
 }
@@ -1467,85 +1459,102 @@ $("#tome-table").addEventListener("click", e => {
     renderTomes();
 });
 
-// Filtre d'une colonne, comme celui d'Excel : un champ Rechercher, « (Sélectionner tout) », une case par valeur (son
-// nombre d'exigences), puis OK et Annuler ; les cases ne s'appliquent qu'à OK. La liste est placée sous le bouton,
-// au-dessus de la page : le cadre défilant du tableau ne la coupe pas ; elle se ferme (comme Annuler) par Échap, par
-// un clic ailleurs ou quand la page ou le tableau défile.
-function openColumnFilter(column) {
-    const $filter = $("#req-col-filter");
-    if (!$filter) return;
-    for (const b of document.querySelectorAll("#tome-table [data-filter-open]")) b.setAttribute("aria-expanded", String(b.dataset.filterOpen === column));
-    filterColumn = column;
-    if (!column) {
-        $filter.hidden = true;
-        return;
-    }
-    const label = REQ_COLUMNS.find(c => c[0] === column)[1];
-    filterDraft = new Set(filterInfo[column].map(v => v.value).filter(v => !hiddenOf(column).has(v)));
-    $filter.setAttribute("aria-label", `Filtre de la colonne ${label}`);
-    $filter.innerHTML = `<input type="search" class="col-filter-search" placeholder="Rechercher" aria-label="Rechercher une valeur" spellcheck="false">
+// Filtre d'une colonne, comme celui d'Excel, pour les tableaux des pages Exigences et STDHL : un champ Rechercher,
+// « (Sélectionner tout) », une case par valeur (son nombre de lignes), puis OK et Annuler ; les cases ne s'appliquent
+// qu'à OK. La liste est placée sous le bouton, au-dessus de la page : le cadre défilant du tableau ne la coupe pas ; elle
+// se ferme (comme Annuler) par Échap, par un clic ailleurs ou quand la page ou le tableau défile.
+// `table` : sélecteur du tableau ; `popup` : id de la liste (placée dans l'en-tête du tableau) ; `label(colonne)` ;
+// `info()` : {colonne: [{value, count, title}]} ; `hidden` : {colonne: Set des valeurs décochées} ; `render()` redessine.
+function columnFilters({table, popup, label, info, hidden, render}) {
+    let column = null;   // colonne dont le filtre est ouvert
+    let draft = null;    // valeurs cochées dans le filtre ouvert, appliquées par OK
+    const $table = $(table);
+    function open(col) {
+        const $filter = $(`#${popup}`);
+        if (!$filter) return;
+        for (const b of $table.querySelectorAll("[data-filter-open]")) b.setAttribute("aria-expanded", String(b.dataset.filterOpen === col));
+        column = col;
+        if (!col) {
+            $filter.hidden = true;
+            return;
+        }
+        draft = new Set(info()[col].map(v => v.value).filter(v => !hidden()[col]?.has(v)));
+        $filter.setAttribute("aria-label", `Filtre de la colonne ${label(col)}`);
+        $filter.innerHTML = `<input type="search" class="col-filter-search" placeholder="Rechercher" aria-label="Rechercher une valeur" spellcheck="false">
       <div class="col-filter-list"></div>
       <div class="col-filter-buttons"><button type="button" class="small" data-filter-ok>OK</button>
         <button type="button" class="small" data-filter-cancel>Annuler</button></div>`;
-    renderColumnFilterList();
-    const at = $(`#tome-table [data-filter-open="${column}"]`).getBoundingClientRect();
-    $filter.hidden = false;
-    $filter.style.top = `${at.bottom + 4}px`;
-    $filter.style.left = `${Math.max(8, Math.min(at.left - 8, innerWidth - $filter.offsetWidth - 8))}px`;
-    $filter.querySelector(".col-filter-search").focus();
-}
-
-// Les cases du filtre ouvert, d'après sa recherche : « (Sélectionner tout) » coche ou décoche les valeurs montrées.
-function renderColumnFilterList() {
-    const $filter = $("#req-col-filter");
-    const words = fold($filter.querySelector(".col-filter-search").value).split(" ").filter(Boolean);
-    const listed = filterInfo[filterColumn].filter(v => words.every(w => fold(v.value).includes(w)));
-    const picked = listed.filter(v => filterDraft.has(v.value)).length;
-    $filter.querySelector(".col-filter-list").innerHTML = listed.length ? `<label class="check all"><input type="checkbox" data-filter-all ${picked && picked === listed.length ? "checked" : ""}> (Sélectionner tout)</label>`
-        + listed.map(v => `<label class="check"${v.title ? ` title="${escapeHtml(v.title)}"` : ""}><input type="checkbox" data-filter-pick="${escapeHtml(v.value)}" ${filterDraft.has(v.value) ? "checked" : ""}> ${escapeHtml(v.value)} <span class="n">(${v.count})</span></label>`).join("")
-        : `<span class="hint">Aucune valeur ne correspond.</span>`;
-    const $all = $filter.querySelector("[data-filter-all]");
-    if ($all) $all.indeterminate = picked > 0 && picked < listed.length;
-    // OK n'est possible qu'avec au moins une valeur cochée (comme Excel).
-    $filter.querySelector("[data-filter-ok]").disabled = filterDraft.size === 0;
-}
-
-$("#tome-table").addEventListener("click", e => {
-    const open = e.target.closest("[data-filter-open]");
-    if (open) openColumnFilter(filterColumn === open.dataset.filterOpen ? null : open.dataset.filterOpen);
-    else if (e.target.closest("[data-filter-cancel]")) openColumnFilter(null);
-    else if (e.target.closest("[data-filter-ok]")) {
-        reqHidden[filterColumn] = new Set(filterInfo[filterColumn].map(v => v.value).filter(v => !filterDraft.has(v)));
-        openColumnFilter(null);
-        renderTomes();
+        list();
+        const at = $table.querySelector(`[data-filter-open="${col}"]`).getBoundingClientRect();
+        $filter.hidden = false;
+        $filter.style.top = `${at.bottom + 4}px`;
+        $filter.style.left = `${Math.max(8, Math.min(at.left - 8, innerWidth - $filter.offsetWidth - 8))}px`;
+        $filter.querySelector(".col-filter-search").focus();
     }
-});
-$("#tome-table").addEventListener("change", e => {
-    if (e.target.matches("[data-filter-all]")) {
-        for (const box of document.querySelectorAll("#req-col-filter [data-filter-pick]")) {
-            if (e.target.checked) filterDraft.add(box.dataset.filterPick); else filterDraft.delete(box.dataset.filterPick);
+    // Les cases du filtre ouvert, d'après sa recherche : « (Sélectionner tout) » coche ou décoche les valeurs montrées.
+    function list() {
+        const $filter = $(`#${popup}`);
+        const words = fold($filter.querySelector(".col-filter-search").value).split(" ").filter(Boolean);
+        const listed = info()[column].filter(v => words.every(w => fold(v.value).includes(w)));
+        const picked = listed.filter(v => draft.has(v.value)).length;
+        $filter.querySelector(".col-filter-list").innerHTML = listed.length ? `<label class="check all"><input type="checkbox" data-filter-all ${picked && picked === listed.length ? "checked" : ""}> (Sélectionner tout)</label>`
+            + listed.map(v => `<label class="check"${v.title ? ` title="${escapeHtml(v.title)}"` : ""}><input type="checkbox" data-filter-pick="${escapeHtml(v.value)}" ${draft.has(v.value) ? "checked" : ""}> ${escapeHtml(v.value)} <span class="n">(${v.count})</span></label>`).join("")
+            : `<span class="hint">Aucune valeur ne correspond.</span>`;
+        const $all = $filter.querySelector("[data-filter-all]");
+        if ($all) $all.indeterminate = picked > 0 && picked < listed.length;
+        // OK n'est possible qu'avec au moins une valeur cochée (comme Excel).
+        $filter.querySelector("[data-filter-ok]").disabled = draft.size === 0;
+    }
+    $table.addEventListener("click", e => {
+        const button = e.target.closest("[data-filter-open]");
+        if (button) open(column === button.dataset.filterOpen ? null : button.dataset.filterOpen);
+        else if (e.target.closest("[data-filter-cancel]")) open(null);
+        else if (e.target.closest("[data-filter-ok]")) {
+            hidden()[column] = new Set(info()[column].map(v => v.value).filter(v => !draft.has(v)));
+            open(null);
+            render();
         }
-    } else if (e.target.matches("[data-filter-pick]")) {
-        if (e.target.checked) filterDraft.add(e.target.dataset.filterPick); else filterDraft.delete(e.target.dataset.filterPick);
-    } else return;
-    renderColumnFilterList();
+    });
+    $table.addEventListener("change", e => {
+        if (e.target.matches("[data-filter-all]")) {
+            for (const box of $(`#${popup}`).querySelectorAll("[data-filter-pick]")) {
+                if (e.target.checked) draft.add(box.dataset.filterPick); else draft.delete(box.dataset.filterPick);
+            }
+        } else if (e.target.matches("[data-filter-pick]")) {
+            if (e.target.checked) draft.add(e.target.dataset.filterPick); else draft.delete(e.target.dataset.filterPick);
+        } else return;
+        list();
+    });
+    // La recherche du filtre (elle ne filtre que sa liste de valeurs) ; Entrée vaut OK.
+    $table.addEventListener("input", e => {
+        if (e.target.matches(".col-filter-search")) list();
+    });
+    $table.addEventListener("keydown", e => {
+        if (e.target.matches(".col-filter-search") && e.key === "Enter") $(`#${popup} [data-filter-ok]:not(:disabled)`)?.click();
+    });
+    document.addEventListener("click", e => {
+        if (column && !e.target.closest(`#${popup}, ${table} [data-filter-open]`)) open(null);
+    });
+    document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && column) open(null);
+    });
+    document.addEventListener("scroll", e => {
+        if (column && !e.target.closest?.(`#${popup}`)) open(null);
+    }, true);
+}
+
+columnFilters({
+    table: "#tome-table", popup: "req-col-filter", label: col => REQ_COLUMNS.find(c => c[0] === col)[1],
+    info: () => filterInfo, hidden: () => reqHidden, render: () => renderTomes()
 });
-// La recherche du filtre (elle ne filtre que sa liste de valeurs) ; Entrée vaut OK.
-$("#tome-table").addEventListener("input", e => {
-    if (e.target.matches(".col-filter-search")) renderColumnFilterList();
-});
-$("#tome-table").addEventListener("keydown", e => {
-    if (e.target.matches(".col-filter-search") && e.key === "Enter") $("#req-col-filter [data-filter-ok]:not(:disabled)")?.click();
-});
-document.addEventListener("click", e => {
-    if (filterColumn && !e.target.closest("#req-col-filter, [data-filter-open]")) openColumnFilter(null);
-});
-document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && filterColumn) openColumnFilter(null);
-});
-document.addEventListener("scroll", e => {
-    if (filterColumn && !e.target.closest?.("#req-col-filter")) openColumnFilter(null);
-}, true);
+
+// Bouton d'un filtre : « Tous », ou un entonnoir et le nombre de valeurs montrées quand des valeurs sont masquées
+// (comme Excel) ; la flèche ▾ à droite.
+function filterButton($open, label, off, n) {
+    $open.classList.toggle("active", off > 0);
+    $open.innerHTML = `<span>${off ? `${FUNNEL_ICON} ${n - off}/${n}` : "Tous"}</span><span class="arrow">▾</span>`;
+    $open.title = off ? `Filtre ${label} : ${n - off} valeurs montrées sur ${n}` : `Filtrer la colonne ${label}`;
+}
 
 // ==================================================================================================================
 // 11. PAGE STATISTIQUES : barres par tome et par plateforme, onglet Couverture
@@ -1824,47 +1833,92 @@ $("#tome-table").addEventListener("keydown", e => {
     if (e.key === "Escape") e.target.closest("tr").querySelector("[data-req-cancel]").click();
 });
 
-// Page STDHL : un onglet par STDHL, le dernier ouvert étant mémorisé.
-const STDHL_TAB_KEY = "nexus-v-stdhl-tab";
-let stdhlTab = (() => {
-    try {
-        return localStorage.getItem(STDHL_TAB_KEY);
-    } catch {
-        return null;
-    }
-})();
+// Page STDHL : un seul tableau, tous STDHL. Les colonnes STDHL et Tome ont un filtre comme celui d'une colonne Excel ;
+// Exigence, Titre et Test demandé, un champ de recherche. Rien n'est mémorisé.
+// La colonne STDHL (nom du fichier, classe col-doc) est cachée sauf si son interrupteur, dans l'en-tête, est mis.
+const STDHL_COLUMNS = [["tome", "Tome", "narrow"], ["doc", "STDHL", "col-doc narrow"], ["id", "Exigence", ""],
+    ["title", "Titre (base des exigences)", ""], ["test", "Test demandé", ""]];
+const STDHL_FILTERS = ["tome", "doc"];
+let stdhlExport = [];        // lignes montrées (non supprimées), pour l'export Excel
+let stdhlShowDoc = false;    // colonne STDHL montrée (interrupteur de l'en-tête, non mémorisé)
+// Filtres appliqués : celui de la colonne STDHL seulement quand elle est montrée.
+const stdhlFilters = () => STDHL_FILTERS.filter(k => k !== "doc" || stdhlShowDoc);
+let stdhlHidden = {};        // colonne -> valeurs décochées
+const stdhlSearch = {};      // colonne -> texte recherché
+let stdhlFilterInfo = {};    // colonne -> [{value, count, title}]
+try {
+    localStorage.removeItem("nexus-v-stdhl-tab");   // onglet mémorisé par la version précédente de la page
+} catch { /* stockage indisponible */
+}
 
 // ==================================================================================================================
 // 13. PAGES STDHL ET FICHES D'ESSAI : tableaux, recherche, résultats modifiés
 // ==================================================================================================================
-// Dessine la page STDHL : un onglet par document, avec ses lignes et ses anomalies.
+// Dessine la page STDHL : toutes les lignes des STDHL en un tableau, puis les anomalies des documents montrés.
 function renderStdhl() {
-    // Onglets dans l'ordre alphabétique des noms, les numéros dans l'ordre naturel (FCT2 avant FCT10).
+    // Documents dans l'ordre alphabétique des noms, les numéros dans l'ordre naturel (FCT2 avant FCT10).
     const docs = state.stdhl.filter(d => inSelection(d.releases)).sort((a, b) => byName(a.name, b.name));
-    const lines = d => d.rows.reduce((n, row) => n + row.requirements.length, 0);
+    const docName = d => d.name.replace(/\.docx$/i, "");
     $("#stdhl-count").textContent = docs.length || "";
     document.querySelector('.nav-item[data-tab="stdhl"]').title = "STDHL" + (docs.length ? ` : ${plural(docs.length, "document")}` : "");
-    if (!docs.some(d => d.name === stdhlTab)) stdhlTab = docs[0]?.name ?? null;
-    $("#stdhl-tabs").innerHTML = docs.map(d => `<button class="subtab ${d.name === stdhlTab ? "active" : ""}" role="tab" aria-selected="${d.name === stdhlTab}" data-stdhl-tab="${escapeHtml(d.name)}" title="${escapeHtml(d.name)}">` + // Libellé de l'onglet : le nom du fichier, sans .docx (un STDHL n'a pas de tome).
-        `${escapeHtml(d.name.replace(/\.docx$/i, ""))}<span class="n">(${lines(d)})</span></button>`).join("");
-    const doc = docs.find(d => d.name === stdhlTab);
-    $("#stdhl-hint").textContent = doc ? `${doc.name}` + ` — ${doc.tome ? `tome ${doc.tome}` : "tous les tomes"}` + ` — ${plural(new Set(doc.rows.map(r => r.test).filter(Boolean)).size, "test")}, ${plural(new Set(doc.rows.flatMap(r => r.requirements)).size, "exigence")}` + selectionNote(docs.length, state.stdhl.length, "STDHL") : "Aucun STDHL : en charger depuis la page Vérification (après les Exigences).";
-    // Les titres ne sont pas enregistrés avec le STDHL : ils sont pris dans les exigences.
-    const titles = new Map(state.requirements.map(r => [r.id, r.title]));
-    const all = doc ? doc.rows.flatMap(row => row.requirements.map(id => ({
-        id, title: titles.get(id) ?? "", test: row.test, deleted: row.deleted, manual: row.manual
-    }))) : [];
-    const shown = searched(all, "stdhl", l => [l.id, l.title, l.test]);
-    $("#stdhl-toolbar").hidden = !doc;
-    if (stdhlEdit && stdhlEdit.doc !== doc?.name) stdhlEdit = null;
-    // Choix proposés à la saisie : les exigences du tome du STDHL (toutes sans tome), et les tests déjà connus.
-    $("#stdhl-req-list").innerHTML = state.requirements.filter(r => !doc?.tome || r.tome === doc.tome)
-        .map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.title)}</option>`).join("");
+    // Les titres et les tomes ne sont pas enregistrés avec le STDHL : ils sont pris dans les exigences.
+    const known = new Map();
+    for (const r of state.requirements) if (!known.has(r.id)) known.set(r.id, r);
+    const all = docs.flatMap(d => d.rows.flatMap(row => row.requirements.map(id => ({
+        file: d.id, doc: docName(d), id, title: known.get(id)?.title ?? "", tome: known.get(id)?.tome ?? "",
+        test: row.test, deleted: row.deleted, manual: row.manual
+    }))));
+    const columnText = {doc: l => l.doc, tome: l => l.tome, id: l => l.id, title: l => l.title, test: l => l.test};
+    const valueOf = (k, l) => columnText[k](l) || EMPTY_VALUE;
+    const tomeOrder = sortedNames(Object.keys(state.reqDb.tomes ?? {}));
+    stdhlFilterInfo = Object.fromEntries(STDHL_FILTERS.map(k => {
+        const counts = new Map(k === "doc" ? docs.map(d => [docName(d), 0]) : []);
+        for (const l of all) counts.set(valueOf(k, l), (counts.get(valueOf(k, l)) ?? 0) + (l.deleted ? 0 : 1));
+        const named = [...counts.keys()].filter(v => v !== EMPTY_VALUE);
+        const values = (k === "tome" ? named.sort((a, b) => (tomeOrder.indexOf(a) + 1 || 1e9) - (tomeOrder.indexOf(b) + 1 || 1e9) || byName(a, b)) : named)
+            .concat(counts.has(EMPTY_VALUE) ? [EMPTY_VALUE] : []);
+        return [k, values.map(v => ({value: v, count: counts.get(v),
+            title: k === "doc" ? (d => d ? `${d.name} — ${d.tome ? `tome ${d.tome}` : "tous les tomes"}` : "")(docs.find(d => docName(d) === v)) : v === EMPTY_VALUE ? "exigences inconnues de la base" : ""}))];
+    }));
+    const hiddenIn = k => stdhlHidden[k] ??= new Set();
+    const active = k => stdhlFilterInfo[k].filter(v => hiddenIn(k).has(v.value)).length;
+    const searches = Object.entries(stdhlSearch).map(([k, v]) => [k, fold(v).split(" ").filter(Boolean)]).filter(([, w]) => w.length);
+    const key = l => `${l.file}|${l.id}|${l.test}`;
+    if (stdhlEdit && stdhlEdit.key !== null && !all.some(l => key(l) === stdhlEdit.key)) stdhlEdit = null;
+    const editing = l => stdhlEdit?.key === key(l);
+    const shown = all.filter(l => editing(l) || stdhlFilters().every(k => !hiddenIn(k).has(valueOf(k, l)))
+        && searches.every(([k, words]) => words.every(w => fold(columnText[k](l)).includes(w))));
+    const filtering = searches.length > 0 || stdhlFilters().some(active);
+    $("#stdhl-table").classList.toggle("show-doc", stdhlShowDoc);
+    $("#stdhl-show-doc").checked = stdhlShowDoc;
+    $("#stdhl-filters").hidden = $("#stdhl-toolbar").hidden = !docs.length;
+    // L'export Excel prend les lignes montrées, sans les supprimées (toutes sans filtre).
+    stdhlExport = shown.filter(l => !l.deleted).map(l => [l.tome, l.doc, l.id, l.title, l.test]);
+    $("#stdhl-export").title = `${filtering ? "Les lignes affichées par le filtre" : "Toutes les lignes"}, non supprimées (${stdhlExport.length}) : une seule feuille`;
+    $("#stdhl-filter-count").textContent = filtering ? `${plural(shown.length, "ligne affichée", "lignes affichées")} sur ${all.length}` : "";
+    $("#stdhl-hint").textContent = docs.length ? selectionNote(docs.length, state.stdhl.length, "STDHL").replace(/^ — /, "") : "Aucun STDHL : en charger depuis la page Vérification (après les Exigences).";
+    $("#stdhl-hint").hidden = !$("#stdhl-hint").textContent;
+    // Anomalies des documents montrés par le filtre STDHL.
+    const issues = docs.filter(d => !stdhlShowDoc || !hiddenIn("doc").has(docName(d))).flatMap(d => d.issues.map(e => `<div class="doc"><b>${escapeHtml(docName(d))}</b> : ${escapeHtml(e)}</div>`));
+    $("#stdhl-issues").innerHTML = issues.length ? `<h3>Anomalies des STDHL (${issues.length})</h3>` + issues.join("") : "";
+    const $table = $("#stdhl-table");
+    if (!docs.length) {
+        $table.innerHTML = "";
+        $table.dataset.docs = "";
+        return;
+    }
+    // Choix proposés à la saisie : les exigences de la base, et les tests déjà connus.
+    $("#stdhl-req-list").innerHTML = state.requirements.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.title)}</option>`).join("");
     $("#stdhl-test-list").innerHTML = [...new Set(state.stdhl.flatMap(d => d.rows.map(r => r.test)).filter(Boolean))].sort(byName)
         .map(t => `<option value="${escapeHtml(t)}"></option>`).join("");
-    const key = l => `${l.id}|${l.test}`;
-    // Ligne en cours de modification (ou d'ajout) : champs de saisie, comme dans la page Exigences.
-    const editRow = l => `<tr class="req-manual" data-stdhl-req="${escapeHtml(l.id ?? "")}" data-stdhl-test="${escapeHtml(l.test ?? "")}">
+    // Ligne en cours de modification (ou d'ajout) : champs de saisie, comme dans la page Exigences ; une nouvelle ligne
+    // choisit son STDHL (le premier montré par défaut).
+    // Colonne STDHL cachée : le choix du STDHL d'une nouvelle ligne passe dans la cellule Tome (vide pour elle).
+    const firstShown = docs.find(d => !stdhlShowDoc || !hiddenIn("doc").has(docName(d))) ?? docs[0];
+    const docChoice = `<select data-stdhl-field="file" aria-label="STDHL" title="STDHL de la nouvelle ligne">${docs.map(d => `<option value="${d.id}" ${d === firstShown ? "selected" : ""}>${escapeHtml(docName(d))}</option>`).join("")}</select>`;
+    const editRow = l => `<tr class="req-manual" data-stdhl-file="${l.file ?? ""}" data-stdhl-req="${escapeHtml(l.id ?? "")}" data-stdhl-test="${escapeHtml(l.test ?? "")}">
+      <td>${l.file ? escapeHtml(l.tome ?? "") : stdhlShowDoc ? "" : docChoice}</td>
+      <td class="col-doc">${l.file ? escapeHtml(l.doc) : stdhlShowDoc ? docChoice : ""}</td>
       <td><input type="text" class="mono" data-stdhl-field="requirement" list="stdhl-req-list" value="${escapeHtml(l.id ?? "")}"
         placeholder="Exigence" spellcheck="false"></td>
       <td class="wrap">${escapeHtml(l.title ?? "")}</td>
@@ -1872,23 +1926,56 @@ function renderStdhl() {
         placeholder="Test demandé (fiche SYS_)" spellcheck="false"></td>
       <td class="actions"><button class="small icon ok" data-stdhl-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-stdhl-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
-    const viewRow = l => `<tr class="${l.deleted ? "req-deleted" : l.manual ? "req-manual" : ""}" data-stdhl-req="${escapeHtml(l.id)}"
+    const viewRow = l => `<tr class="${l.deleted ? "req-deleted" : l.manual ? "req-manual" : ""}" data-stdhl-file="${l.file}" data-stdhl-req="${escapeHtml(l.id)}"
           data-stdhl-test="${escapeHtml(l.test)}" title="${l.deleted ? "supprimée à la main" : l.manual ? "ajoutée à la main" : ""}">
-        <td class="id">${traceLink(l.id)}</td><td class="wrap">${escapeHtml(l.title)}</td><td>${escapeHtml(l.test)}</td>
+        <td>${escapeHtml(l.tome)}</td><td class="col-doc">${escapeHtml(l.doc)}</td><td class="id">${traceLink(l.id)}</td><td class="wrap">${escapeHtml(l.title)}</td><td>${escapeHtml(l.test)}</td>
         <td class="actions">${l.deleted ? `<button class="small" data-stdhl-action="restore" title="Rétablir la ligne">Rétablir</button>` : `<button class="small" data-stdhl-edit title="Modifier" aria-label="Modifier la ligne ${escapeHtml(l.id)}">✎</button>
              <button class="small" data-stdhl-action="delete" title="Supprimer la ligne (gardée barrée, non vérifiée)"
                aria-label="Supprimer la ligne ${escapeHtml(l.id)}">✕</button>`}</td></tr>`;
-    $("#stdhl-table").innerHTML = doc ? `<thead><tr><th>Exigence</th><th>Titre (base des exigences)</th><th>Test demandé</th><th></th></tr></thead>` + `<tbody>${stdhlEdit?.key === null ? editRow({}) : ""}${shown.map(l => stdhlEdit?.key === key(l) ? editRow(l) : viewRow(l)).join("") || `<tr><td colspan="4" class="empty">${all.length ? "Aucune ligne pour ce filtre." : "Aucune exigence de la base dans ce STDHL."}</td></tr>`}</tbody>` : "";
-    $("#stdhl-issues").innerHTML = doc?.issues.length ? `<h3>Anomalies de ce document (${doc.issues.length})</h3>` + doc.issues.map(e => `<div class="doc">${escapeHtml(e)}</div>`).join("") : "";
+    // En-tête : titres, puis les filtres et les champs de recherche ; refait seulement quand la liste des STDHL change.
+    if ($table.dataset.docs !== docs.map(d => d.id).join(",") || !$table.tHead) {
+        $table.dataset.docs = docs.map(d => d.id).join(",");
+        $table.innerHTML = `<thead><tr>${STDHL_COLUMNS.map(([, label, cls]) => `<th class="${cls}">${label}</th>`).join("")}<th></th></tr>
+          <tr class="col-search">${STDHL_COLUMNS.map(([k, label, cls]) => `<th class="${cls}">${STDHL_FILTERS.includes(k) ? `<button type="button" class="col-filter-open" data-filter-open="${k}"
+          aria-haspopup="true" aria-expanded="false"></button>${k === "doc" ? `<div class="col-filter" id="stdhl-col-filter" role="dialog" hidden></div>` : ""}` : `<input type="search" data-col-search="${k}" value="${escapeHtml(stdhlSearch[k] ?? "")}"
+          title="Rechercher dans la colonne ${label}" aria-label="Rechercher dans la colonne ${label}" spellcheck="false">`}</th>`).join("")}<th class="actions"><button type="button" class="small" id="stdhl-filter-clear" hidden title="Tous les filtres et toutes les recherches du tableau effacés">Effacer</button></th></tr></thead><tbody></tbody>`;
+    }
+    $("#stdhl-filter-clear").hidden = !filtering;
+    for (const k of STDHL_FILTERS) filterButton($table.querySelector(`[data-filter-open="${k}"]`), STDHL_COLUMNS.find(c => c[0] === k)[1], active(k), stdhlFilterInfo[k].length);
+    $table.tBodies[0].innerHTML = (stdhlEdit?.key === null ? editRow({}) : "") + shown.map(l => editing(l) ? editRow(l) : viewRow(l)).join("")
+        + (shown.length || stdhlEdit?.key === null ? "" : `<tr><td colspan="${STDHL_COLUMNS.length + 1}" class="empty">${all.length ? "Aucune ligne ne correspond aux filtres." : "Aucune exigence de la base dans ces STDHL."}</td></tr>`);
 }
 
-// Modifications à la main des lignes du STDHL ouvert : ✎ met la ligne en saisie, ✓ l'enregistre, ✕ annule ; ✕ sur une
-// ligne la supprime (gardée barrée), « Rétablir » annule la suppression ; « Ajouter une exigence » ajoute une ligne.
-let stdhlEdit = null;   // { doc, key: "exigence|test" } de la ligne modifiée ; key null : nouvelle ligne
-async function saveStdhlChange(body) {
-    const doc = state.stdhl.find(d => d.name === stdhlTab);
+columnFilters({
+    table: "#stdhl-table", popup: "stdhl-col-filter", label: col => STDHL_COLUMNS.find(c => c[0] === col)[1],
+    info: () => stdhlFilterInfo, hidden: () => stdhlHidden, render: () => renderStdhl()
+});
+// Interrupteur « Fichier STDHL » : montre ou cache la colonne du nom du fichier.
+$("#stdhl-show-doc").addEventListener("change", e => {
+    stdhlShowDoc = e.target.checked;
+    renderStdhl();
+});
+// Recherche de chaque colonne, appliquée pendant la saisie ; « Effacer » : toutes les valeurs, aucune recherche.
+$("#stdhl-table").addEventListener("input", e => {
+    if (!e.target.matches("[data-col-search]")) return;
+    stdhlSearch[e.target.dataset.colSearch] = e.target.value;
+    renderStdhl();
+});
+$("#stdhl-table").addEventListener("click", e => {
+    if (!e.target.closest("#stdhl-filter-clear")) return;
+    for (const k of Object.keys(stdhlSearch)) delete stdhlSearch[k];
+    for (const input of document.querySelectorAll("#stdhl-table [data-col-search]")) input.value = "";
+    stdhlHidden = {};
+    renderStdhl();
+});
+
+// Modifications à la main des lignes des STDHL : ✎ met la ligne en saisie, ✓ l'enregistre, ✕ annule ; ✕ sur une
+// ligne la supprime (gardée barrée), « Rétablir » annule la suppression ; « Ajouter une exigence » ajoute une ligne au
+// STDHL choisi.
+let stdhlEdit = null;   // { key: "n° du STDHL|exigence|test" } de la ligne modifiée ; key null : nouvelle ligne
+async function saveStdhlChange(fileId, body) {
     try {
-        await request("api/stdhl/edit", jsonOptions("POST", {file_id: doc.id, ...body}));
+        await request("api/stdhl/edit", jsonOptions("POST", {file_id: fileId, ...body}));
         $("#stdhl-status").textContent = "";
         stdhlEdit = null;
         await refresh();
@@ -1897,8 +1984,22 @@ async function saveStdhlChange(body) {
     }
 }
 
+// Export Excel des lignes montrées : envoyées au serveur, le fichier reçu est enregistré sous le nom qu'il donne.
+$("#stdhl-export").addEventListener("click", async () => {
+    try {
+        const response = await request("api/stdhl/export", jsonOptions("POST", {rows: stdhlExport}));
+        const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "NEXUS-V_STDHL.xlsx";
+        const link = Object.assign(document.createElement("a"), {href: URL.createObjectURL(await response.blob()), download: name});
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        $("#stdhl-status").textContent = "";
+    } catch (e) {
+        $("#stdhl-status").textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+    }
+});
+
 $("#stdhl-add").addEventListener("click", () => {
-    stdhlEdit = {doc: stdhlTab, key: null};
+    stdhlEdit = {key: null};
     $("#stdhl-status").textContent = "";
     renderStdhl();
     document.querySelector('#stdhl-table input[data-stdhl-field="requirement"]')?.focus();
@@ -1906,23 +2007,24 @@ $("#stdhl-add").addEventListener("click", () => {
 $("#stdhl-table").addEventListener("click", e => {
     const tr = e.target.closest("tr[data-stdhl-req]");
     if (!tr) return;
+    const file = Number(tr.dataset.stdhlFile) || null;
     const old = {requirement: tr.dataset.stdhlReq, test: tr.dataset.stdhlTest};
     const value = f => tr.querySelector(`[data-stdhl-field="${f}"]`)?.value.trim() ?? "";
     const act = e.target.closest("[data-stdhl-action]");
-    if (act) return saveStdhlChange({action: act.dataset.stdhlAction, ...old});
+    if (act) return saveStdhlChange(file, {action: act.dataset.stdhlAction, ...old});
     if (e.target.closest("[data-stdhl-edit]")) {
-        stdhlEdit = {doc: stdhlTab, key: `${old.requirement}|${old.test}`};
+        stdhlEdit = {key: `${file}|${old.requirement}|${old.test}`};
         $("#stdhl-status").textContent = "";
         renderStdhl();
-        showEditedRow(`#stdhl-table tr[data-stdhl-req="${CSS.escape(old.requirement)}"][data-stdhl-test="${CSS.escape(old.test)}"]`);
+        showEditedRow(`#stdhl-table tr[data-stdhl-file="${file}"][data-stdhl-req="${CSS.escape(old.requirement)}"][data-stdhl-test="${CSS.escape(old.test)}"]`);
     } else if (e.target.closest("[data-stdhl-cancel]")) {
         stdhlEdit = null;
         $("#stdhl-status").textContent = "";
         renderStdhl();
     } else if (e.target.closest("[data-stdhl-save]")) {
-        if (stdhlEdit?.key === null) void saveStdhlChange({
+        if (stdhlEdit?.key === null) void saveStdhlChange(Number(value("file")), {
             action: "add", requirement: value("requirement"), test: value("test")
-        }); else void saveStdhlChange({
+        }); else void saveStdhlChange(file, {
             action: "update", ...old, new_requirement: value("requirement"), new_test: value("test")
         });
     }
@@ -2052,7 +2154,7 @@ $("#robot-tabs").addEventListener("click", e => {
     renderRobot();
 });
 
-// Lignes de la page `key` (stdhl, robot, fiches) qui contiennent chaque mot de son champ de recherche (casse et accents
+// Lignes de la page `key` (robot, fiches) qui contiennent chaque mot de son champ de recherche (casse et accents
 // ignorés), et l'état de sa barre de recherche : montrée quand la page a des lignes, compte et bouton d'effacement
 // pendant une recherche.
 function searched(lines, key, fields) {
@@ -2067,7 +2169,7 @@ function searched(lines, key, fields) {
     return kept;
 }
 
-for (const [key, render] of [["stdhl", () => renderStdhl()], ["robot", () => renderRobot()], ["fiches", () => renderFiches()]]) {
+for (const [key, render] of [["robot", () => renderRobot()], ["fiches", () => renderFiches()]]) {
     $(`#${key}-search`).addEventListener("input", render);
     $(`#${key}-filter-clear`).addEventListener("click", () => {
         $(`#${key}-search`).value = "";
@@ -2103,16 +2205,6 @@ $("#fiches-tabs").addEventListener("click", e => {
     renderFiches();
 });
 
-$("#stdhl-tabs").addEventListener("click", e => {
-    const tab = e.target.closest("[data-stdhl-tab]");
-    if (!tab) return;
-    stdhlTab = tab.dataset.stdhlTab;
-    try {
-        localStorage.setItem(STDHL_TAB_KEY, stdhlTab);
-    } catch { /* stockage indisponible */
-    }
-    renderStdhl();
-});
 
 // Page de gestion des fichiers : un onglet par type de fichier, le dernier ouvert étant mémorisé.
 const FILES_TAB_KEY = "nexus-v-files-tab";

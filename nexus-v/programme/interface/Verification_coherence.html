@@ -81,11 +81,13 @@
         </svg>
         <span class="count" id="files-count"></span>
     </button>
-    <button class="nav-item" data-tab="requirements" title="Exigences par tome" aria-label="Exigences par tome">
+    <button class="nav-item" data-tab="requirements" title="Exigences" aria-label="Exigences">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            <!-- Une cible : les exigences, ce que le système doit atteindre. -->
+            <circle cx="12" cy="12" r="10"/>
+            <circle cx="12" cy="12" r="6"/>
+            <circle cx="12" cy="12" r="2"/>
         </svg>
         <span class="count" id="tomes-count"></span>
     </button>
@@ -109,24 +111,27 @@
     <button class="nav-item" data-tab="stdhl" title="STDHL" aria-label="STDHL">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
+            <!-- Un document qui associe à chaque exigence (trait) son test (coche). -->
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="8" y1="13" x2="16" y2="13"/>
-            <line x1="8" y1="17" x2="16" y2="17"/>
+            <path d="M14 2v6h6"/>
+            <path d="M7 12h2"/>
+            <path d="M7 16h2"/>
+            <path d="M12 12l2 2 3-3.5"/>
+            <path d="M12 17h5"/>
         </svg>
         <span class="count" id="stdhl-count"></span>
     </button>
-    <button class="nav-item" data-tab="robot" title="Robot" aria-label="Robot">
+    <button class="nav-item" data-tab="robot" title="Fiches Robot Framework" aria-label="Fiches Robot Framework">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
-            <rect x="5" y="6.5" width="14" height="15" rx="2"/>
-            <path d="M12 6.5V4"/>
-            <circle cx="12" cy="2.8" r="1"/>
-            <circle cx="9.5" cy="12" r="1.2"/>
-            <circle cx="14.5" cy="12" r="1.2"/>
-            <path d="M9.5 17h5"/>
-            <path d="M2 12v4"/>
-            <path d="M22 12v4"/>
+            <!-- Cadre octogonal arrondi -->
+            <path d="M6.8 3h10.4L21 6.8v10.4L17.2 21H6.8L3 17.2V6.8L6.8 3z"/>
+            <!-- Œil gauche (arc) -->
+            <path d="M7.5 10.5a2 2 0 0 1 4 0"/>
+            <!-- Œil droit (barre inclinée) -->
+            <path d="M13.5 10.5l3-2"/>
+            <!-- Bouche (trait horizontal) -->
+            <path d="M7.5 15h9"/>
         </svg>
         <span class="count" id="robot-count"></span>
     </button>
@@ -272,7 +277,7 @@
                             title="Enregistre, à la date du jour, les statistiques de la plateforme de niveau système : couverture de chaque tome par le STDHL et par les fiches, résultat de leurs tests, nombre de fiches d'essai (tests) et de test cases. Elles se suivent dans la page Évolution ; un nouvel enregistrement du même jour remplace le précédent.">
                         Enregistrer les statistiques
                     </button>
-                    <button id="export">Exporter le rapport Excel</button>
+                    <button id="export" class="with-icon"><svg class="xls-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5l8 9M16 7.5l-8 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg> Exporter le rapport</button>
                 </div>
             </div>
             <div class="msg" id="msg" hidden></div>
@@ -327,7 +332,7 @@
           tome écrase ces modifications.</span>
                 <span class="cfg-status ko" id="req-status"></span>
                 <button class="small" id="req-export"
-                        title="Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique">Exporter par plateforme (Excel)</button>
+                        title="Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique"><svg class="xls-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5l8 9M16 7.5l-8 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg> Exporter par plateforme</button>
             </div>
             <div class="tablewrap">
                 <table id="tome-table"></table>
@@ -432,16 +437,15 @@
         <section>
             <div class="page-head">
                 <h2>STDHL</h2>
-                <p class="hint">Exigences citées par les STDHL chargés, avec le test (fiche SYS_) demandé pour chacune :
-                    une ligne par
-                    exigence et par test (une exigence peut donc revenir plusieurs fois).</p>
-                <div class="subtabs" id="stdhl-tabs" role="tablist"></div>
+                <div class="req-head-line">
+                    <p class="hint">Les listes ▾ choisissent les valeurs montrées (comme les filtres d'Excel) et les
+                        champs recherchent dans leur colonne.</p>
+                    <!-- Colonne du nom du fichier STDHL : cachée à l'ouverture, montrée par son interrupteur. -->
+                    <label class="check"><input type="checkbox" id="stdhl-show-doc"> Fichier STDHL</label>
+                </div>
             </div>
             <p class="hint" id="stdhl-hint"></p>
-            <div class="tome-toolbar search-bar" id="stdhl-filters" hidden>
-                <input type="search" id="stdhl-search" placeholder="Filtrer : exigence, titre, test"
-                       aria-label="Filtrer les exigences du STDHL" spellcheck="false">
-                <button class="small" id="stdhl-filter-clear" hidden>Effacer le filtre</button>
+            <div class="tome-toolbar" id="stdhl-filters" hidden>
                 <span class="hint" id="stdhl-filter-count"></span>
             </div>
             <div class="tome-toolbar" id="stdhl-toolbar" hidden>
@@ -449,6 +453,7 @@
                 <span class="hint">En bleu : lignes ajoutées ou modifiées à la main ; barrées : supprimées (ignorées par la
           vérification). Elles restent quand le STDHL est relu.</span>
                 <span class="cfg-status ko" id="stdhl-status"></span>
+                <button class="small" id="stdhl-export"><svg class="xls-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5l8 9M16 7.5l-8 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg> Exporter</button>
             </div>
             <datalist id="stdhl-req-list"></datalist>
             <datalist id="stdhl-test-list"></datalist>

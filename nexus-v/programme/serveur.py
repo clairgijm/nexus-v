@@ -20,6 +20,7 @@ L'aide de la ligne de commande (HELP) donne l'usage.
 """
 import argparse
 import html
+import io
 import json
 import platform as system_info   # module standard ; « platform » désigne une plateforme NEXUS-V
 import re
@@ -45,10 +46,11 @@ try:
     from file_database import FileDatabase
     import journal
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
+    import openpyxl
     from plans_db import PlansDatabase, natural_key
     from releves_db import RelevesDatabase
     from regles import fiches_rules_html, plans_rules_html, requirements_rules_html, robot_rules_html, stdhl_rules_html
-    from requirements_db import VALIDATION_STATES, RequirementsDatabase
+    from requirements_db import VALIDATION_STATES, RequirementsDatabase, write_sheet
     from robot_db import RobotDatabase
     from stdhl_db import StdhlDatabase
     from verification import Verification
@@ -539,6 +541,29 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         """Routes qui chargent, importent ou modifient des données."""
         url = urlparse(self.path)
+        if url.path == "/api/stdhl/export":
+            # Export Excel des lignes de la page STDHL montrées par son filtre, en une feuille :
+            # {"rows": [[tome, STDHL, exigence, titre, test], ...]}.
+            try:
+                rows = [[str(v) for v in row][:5] for row in json.loads(self.read_body() or b"{}").get("rows") or []]
+            except (ValueError, TypeError, AttributeError) as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, f"lignes illisibles : {e}")
+                return
+            if not rows:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, "aucune ligne à exporter")
+                return
+            workbook = openpyxl.Workbook()
+            if (active := workbook.active) is not None:   # la feuille vide du classeur neuf
+                workbook.remove(active)
+            ws = write_sheet(workbook, "STDHL", [["Tome", "STDHL", "Exigence", "Titre", "Test demandé"], *rows])
+            ws.auto_filter.ref = ws.dimensions
+            buffer = io.BytesIO()
+            workbook.save(buffer)
+            name = f"NEXUS-V_STDHL_{time.strftime('%Y-%m-%d')}.xlsx"
+            journal.info("EXPORT", f"lignes des STDHL exportées : {name} ({len(rows)} lignes)")
+            self.send_body(buffer.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           file_name=name)
+            return
         if url.path == "/api/requirements/export":
             # Export des seules exigences montrées par le filtre de la page : {"requirements": [[tome, numéro], ...]}.
             try:

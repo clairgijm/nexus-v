@@ -219,6 +219,14 @@ h2 {
     margin: 0 0 12px;
 }
 
+/* Nom de chaque page (Exigences, STDHL, Robot…), plus gros que les titres de ses parties ; la page Vérification
+   garde ses titres numérotés. */
+[data-panel]:not([data-panel="check"]) > section > h2:first-child,
+[data-panel]:not([data-panel="check"]) > section > .page-head > h2 {
+    font-size: 1.45rem;
+    margin-bottom: 10px;
+}
+
 .sub {
     color: var(--muted);
     margin: 2px 0 0;
@@ -1944,14 +1952,14 @@ tr.req-deleted td.actions .absent {
 }
 
 /* Page Exigences : la ligne de recherche sous les titres reste visible au défilement, sous la ligne des titres. */
-#tome-table thead tr.col-search th {
+:is(#tome-table, #stdhl-table) thead tr.col-search th {
     top: 34px;
     padding-top: 0;
     font-weight: normal;
 }
 
 /* Champ de recherche d'une colonne : une loupe tant qu'il est vide. */
-#tome-table thead tr.col-search input[data-col-search] {
+:is(#tome-table, #stdhl-table) thead tr.col-search input[data-col-search] {
     width: 100%;
     min-width: 50px;
     padding: 3px 6px 3px 22px;
@@ -1960,18 +1968,18 @@ tr.req-deleted td.actions .absent {
 }
 
 /* Colonnes étroites (tome, IADT, MOC) : juste la largeur de leur contenu. */
-#tome-table th.narrow {
+:is(#tome-table, #stdhl-table) th.narrow {
     width: 1%;
 }
 
-#tome-table thead tr.col-search th.narrow input[data-col-search] {
+:is(#tome-table, #stdhl-table) thead tr.col-search th.narrow input[data-col-search] {
     min-width: 0;
     width: 64px;
 }
 
 /* La ligne des titres passe devant celle des recherches : la liste des tomes, ouverte depuis un titre, n'est pas
    cachée par les champs. */
-#tome-table thead tr:first-child th {
+:is(#tome-table, #stdhl-table) thead tr:first-child th {
     z-index: 3;
 }
 
@@ -2012,7 +2020,7 @@ tr.req-deleted td.actions .absent {
 }
 
 /* Dans une colonne large (Délégation, Validation), le bouton prend la largeur de la colonne. */
-#tome-table th:not(.narrow) .col-filter-open {
+:is(#tome-table, #stdhl-table) th:not(.narrow) .col-filter-open {
     width: 100%;
     min-width: 90px;
 }
@@ -2051,7 +2059,7 @@ tr.req-deleted td.actions .absent {
 
 /* Champs de recherche de la page Exigences (colonnes et listes des filtres) : le texte et le fond du thème, lisibles
    en thème sombre. */
-#tome-table input[type=search] {
+:is(#tome-table, #stdhl-table) input[type=search] {
     font: inherit;
     color: var(--text);
     background-color: var(--surface);
@@ -2059,11 +2067,11 @@ tr.req-deleted td.actions .absent {
     border-radius: 6px;
 }
 
-#tome-table input[type=search]::placeholder {
+:is(#tome-table, #stdhl-table) input[type=search]::placeholder {
     color: var(--muted);
 }
 
-#tome-table .col-filter-search {
+:is(#tome-table, #stdhl-table) .col-filter-search {
     width: 100%;
     padding: 4px 8px;
     font-size: .85rem;
@@ -2110,8 +2118,22 @@ tr.req-deleted td.actions .absent {
 }
 
 /* Export Excel : complètement à droite de la barre, après le bouton d'ajout et l'aide. */
-#tome-toolbar #req-export {
+#tome-toolbar #req-export, #stdhl-toolbar #stdhl-export, #export.with-icon {
     margin-left: auto;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Icône de classeur Excel des boutons d'export, entourée d'une bordure blanche de 1 pixel. */
+.xls-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    border: 1px solid #fff;
+    border-radius: 4px;
+    background: #1d7a45;
 }
 
 /* En-tête de la page Exigences : l'aide, puis les interrupteurs des colonnes IADT et MOC. */
@@ -2135,20 +2157,26 @@ tr.req-deleted td.actions .absent {
 /* Colonnes IADT et MOC de la page Exigences : montrées à l'ouverture, cachées par leur interrupteur (leurs valeurs restent dans la
    ligne en modification). */
 #tome-table:not(.show-iadt) .col-iadt,
-#tome-table:not(.show-moc) .col-moc {
+#tome-table:not(.show-moc) .col-moc,
+#stdhl-table:not(.show-doc) .col-doc {
     display: none;
 }
 
-#tome-table thead th.actions {
+/* Choix du STDHL d'une nouvelle ligne : aussi large que le nom du fichier. */
+#stdhl-table select[data-stdhl-field="file"] {
+    width: auto;
+}
+
+:is(#tome-table, #stdhl-table) thead th.actions {
     text-align: right;
 }
 
-#tome-table td.empty {
+:is(#tome-table, #stdhl-table) td.empty {
     color: var(--muted);
     text-align: center;
 }
 
-#tome-table td.actions {
+:is(#tome-table, #stdhl-table) td.actions {
     white-space: nowrap;
     text-align: right;
 }
