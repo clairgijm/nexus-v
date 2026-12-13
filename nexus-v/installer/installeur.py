@@ -260,11 +260,12 @@ def running_servers(target: Path) -> list:
     ports = list(PORTS)
     try:
         conf = json.loads((base_dir(target) / CONFIG_NAME).read_text(encoding="utf-8"))
-        port = (conf.get("general") or {}).get("server_port") or conf.get("server_port")
-        if isinstance(port, int) and port not in ports:
-            ports.append(port)
+        configured = (conf.get("general") or {}).get("server_port") or conf.get("server_port")
+        if isinstance(configured, int) and configured not in ports:
+            ports.append(configured)
     except (OSError, ValueError, AttributeError):
         pass
+
     def probe_port(port):
         with socket.socket() as s:
             s.settimeout(0.05)
@@ -1083,6 +1084,7 @@ def window(args):
         bar.start(12)
         grid = ttk.Frame(body)
         grid.pack(fill="x")
+        button("Quitter", root.destroy, side="left")
         button("< Précédent", home, side="left")
         go = button("Suivant >", summary_page, accent=True, state="disabled")
         again = button("Relancer les contrôles", check_page, state="disabled")
@@ -1145,6 +1147,7 @@ def window(args):
         if trial.get():
             ttk.Label(body, text="Essai : tout est fait sur des copies, rien n'est modifié dans le dossier.",
                       foreground=blue).pack(anchor="w", pady=(10, 0))
+        button("Quitter", root.destroy, side="left")
         button("< Précédent", check_page, side="left")
         act = "Mettre à jour" if update else "Installer"
         if trial.get():
@@ -1324,6 +1327,7 @@ def window(args):
             except Exception as e:   # noqa
                 messagebox.showerror("Revenir à une sauvegarde", f"Échec : {e}")
 
+        button("Quitter", root.destroy, side="left")
         button("< Précédent", home, side="left")
         button("Remettre cette sauvegarde", do, accent=True, state="normal" if found else "disabled")
 

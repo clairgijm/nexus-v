@@ -60,8 +60,10 @@ def underlined(title: str, char: str) -> list:
     return [title, char * len(title)]
 
 
-def compose(info: dict, parts: dict, found: list, with_commits: bool) -> str:
-    """Le texte de la note : en-tête, parties remplies (les vides sont omises), commits si demandé."""
+def compose(info: dict, parts: dict, found: list, with_commits: bool, struck: "set[str] | None" = None) -> str:
+    """Le texte de la note : en-tête, parties remplies (les vides sont omises), commits si demandé, sauf ceux biffés
+    (struck : leurs hash courts)."""
+    found = [c for c in found if c[1] not in (struck or set())]
     title = f"NEXUS-V {info['version']} — note de livraison"
     lines = underlined(title, "=") + [
         "",
@@ -123,8 +125,11 @@ def bring_to_front(root):
     root.after(50, root.focus_force)
 
 
-def editor_window(info: dict, parts: dict, found: list) -> "tuple[dict, bool] | None":
-    """La fenêtre de rédaction ; renvoie (parties, joindre les commits), ou None si elle est fermée sans enregistrer."""
+def editor_window(info: dict, parts: dict, found: list, struck: "set[str] | None" = None
+                  ) -> "tuple[dict, bool, set[str]] | None":
+    """La fenêtre de rédaction ; renvoie (parties, joindre les commits, commits biffés), ou None si la livraison est
+    abandonnée (bouton, ou fenêtre fermée sans enregistrer)."""
+    struck = set(struck or ())
     import tkinter as tk
     from tkinter import ttk
 
@@ -201,24 +206,47 @@ def editor_window(info: dict, parts: dict, found: list) -> "tuple[dict, bool] | 
     right = ttk.Frame(panes, style="Side.TFrame", padding=(12, 10, 16, 10))
     panes.add(right, weight=2)
     ttk.Label(right, text=f"Commits depuis la {info['previous']} ({len(found)})", style="SideH.TLabel").pack(anchor="w")
-    ttk.Label(right, text="Cliquer pour lire le message ; ajouter le titre à une partie avec les boutons.",
-              style="SideHint.TLabel").pack(anchor="w", pady=(0, 6))
+    ttk.Label(right, text="Cliquer pour lire le message ; ajouter le titre à une partie avec les boutons ; "
+                          "cliquer ✔ pour biffer un commit (✘ : il ne sera pas publié).",
+              style="SideHint.TLabel", wraplength=420).pack(anchor="w", pady=(0, 6))
     tree_box = ttk.Frame(right, style="Side.TFrame")
     tree_box.pack(fill="both", expand=True)
-    tree = ttk.Treeview(tree_box, columns=("date", "titre"), show="tree headings", selectmode="extended")
-    tree.heading("#0", text="")
-    tree.column("#0", width=28, stretch=False)
+    tree = ttk.Treeview(tree_box, columns=("date", "titre", "ajout"), show="tree headings", selectmode="extended")
+    tree.heading("#0", text="Publié")
+    tree.column("#0", width=58, stretch=False, anchor="center")
     tree.heading("date", text="Date")
     tree.column("date", width=86, stretch=False)
     tree.heading("titre", text="Titre")
-    tree.column("titre", width=320)
-    tree.tag_configure("used", foreground=grey)
+    tree.column("titre", width=300)
+    tree.heading("ajout", text="Ajouté")
+    tree.column("ajout", width=56, stretch=False, anchor="center")
+    tree.tag_configure("struck", foreground="#c62828", font=("Segoe UI", 9, "overstrike"))
     tree_scroll = ttk.Scrollbar(tree_box, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=tree_scroll.set)
     tree.pack(side="left", fill="both", expand=True)
     tree_scroll.pack(side="right", fill="y")
+    def paint(iid):
+        """La marque et l'aspect d'un commit : ✔ publié, ✘ biffé (barré et grisé)."""
+        off = found[int(iid)][1] in struck
+        tree.item(iid, text="✘" if off else "✔", tags=("struck",) if off else ())
+
     for k, (date, sha, subject, _) in enumerate(found):
-        tree.insert("", "end", iid=str(k), text="", values=(date, subject))
+        tree.insert("", "end", iid=str(k), text="", values=(date, subject, ""))
+        paint(str(k))
+
+    def toggle(event):
+        """Un clic sur la case biffe le commit, ou le publie de nouveau."""
+        if tree.identify_column(event.x) != "#0" or tree.identify_region(event.x, event.y) not in ("tree", "cell"):
+            return None
+        iid = tree.identify_row(event.y)
+        if not iid:
+            return None
+        sha = found[int(iid)][1]
+        struck.symmetric_difference_update({sha})
+        paint(iid)
+        return "break"
+
+    tree.bind("<Button-1>", toggle, add="+")
     detail = tk.Text(right, height=7, wrap="word", font=("Consolas", 9), relief="flat", bg="white", padx=8, pady=6)
     detail.pack(fill="x", pady=(8, 6))
     detail.configure(state="disabled")
@@ -237,7 +265,7 @@ def editor_window(info: dict, parts: dict, found: list) -> "tuple[dict, bool] | 
             subject = found[int(iid)][2]
             current = box.get("1.0", "end-1c")
             box.insert("end", ("" if not current or current.endswith("\n") else "\n") + f"- {subject}\n")
-            tree.item(iid, text="✓", tags=("used",))
+            tree.set(iid, "ajout", "✓")
         box.see("end")
 
     tree.bind("<<TreeviewSelect>>", show)
@@ -261,18 +289,19 @@ def editor_window(info: dict, parts: dict, found: list) -> "tuple[dict, bool] | 
         root.destroy()
 
     ttk.Button(bottom, text="Enregistrer la note", style="Accent.TButton", command=save).pack(side="right")
-    ttk.Button(bottom, text="Annuler", command=root.destroy).pack(side="right", padx=8)
+    ttk.Button(bottom, text="Abandonner la livraison", command=root.destroy).pack(side="right", padx=8)
     root.bind("<Control-s>", lambda e: save())
     boxes["Résumé"].focus_set()
     if os.environ.get("NOTE_ESSAI_CAPTURE"):   # essai automatique : fermeture après la capture d'écran
         root.after(int(os.environ["NOTE_ESSAI_CAPTURE"]), root.destroy)
     bring_to_front(root)
     root.mainloop()
-    return (result["parts"], result["commits"]) if result else None
+    return (result["parts"], result["commits"], struck) if result else None
 
 
 def review_window(info: dict, text: str) -> "tuple[str, str]":
-    """Présente la note pour revue ; renvoie "approuver", "rééditer", ou "fermer" (fenêtre fermée sans choisir)."""
+    """Présente la note pour revue ; renvoie "approuver", "rééditer", ou "fermer" (livraison abandonnée : bouton, ou
+    fenêtre fermée sans choisir)."""
     import tkinter as tk
     from tkinter import ttk
 
@@ -365,6 +394,7 @@ def review_window(info: dict, text: str) -> "tuple[str, str]":
     approve = ttk.Button(bottom, text="Approuver", style="Accent.TButton", command=lambda: choose("approuver"))
     approve.pack(side="right")
     ttk.Button(bottom, text="Rééditer", command=lambda: choose("rééditer")).pack(side="right", padx=8)
+    ttk.Button(bottom, text="Abandonner la livraison", command=lambda: choose("fermer")).pack(side="left")
     # Aucun bouton n'a le focus : une touche (espace, Entrée) tapée au moment où la fenêtre s'ouvre ne doit pas
     # approuver la note sans qu'on l'ait relue ; la note elle-même prend le focus.
     view.focus_set()
@@ -381,18 +411,19 @@ def prepare(note: Path, info: dict, found: list) -> bool:
     old = note.read_text(encoding="utf-8") if note.exists() else ""
     parts = parse(old)
     with_commits = COMMITS_TITLE in old or not old
+    struck: "set[str]" = set()   # commits biffés : gardés le temps de la rédaction seulement
     while True:
-        edited = editor_window(info, parts, found)
+        edited = editor_window(info, parts, found, struck)
         if edited is None:
             return False
-        parts, with_commits = edited
+        parts, with_commits, struck = edited
         info.pop("approved", None)                     # toute modification retire l'approbation
         note.parent.mkdir(parents=True, exist_ok=True)
-        note.write_text(compose(info, parts, found, with_commits), encoding="utf-8")
+        note.write_text(compose(info, parts, found, with_commits, struck), encoding="utf-8")
         choice = review_window(info, note.read_text(encoding="utf-8"))
         if choice == "approuver":
             info["approved"] = f"{datetime.datetime.now():%d/%m/%Y à %H:%M}"
-            note.write_text(compose(info, parts, found, with_commits), encoding="utf-8")
+            note.write_text(compose(info, parts, found, with_commits, struck), encoding="utf-8")
             return True
         if choice == "fermer":
             return False
