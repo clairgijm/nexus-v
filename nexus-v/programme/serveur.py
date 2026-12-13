@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from nexus_db import random_platform_color
+from nexus_db import SCHEMA_VERSION, random_platform_color
 
 try:
     from configuration import FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold, plural, storage_path
@@ -170,8 +170,15 @@ PACKAGES = ("openpyxl", "et_xmlfile")
 # (installer/construire_installeur.py) écrit donc le hash dans ce fichier.
 COMMIT_FILE = ROOT / "commit.txt"
 # Note de livraison de la version installée, approuvée et mise dans le programme par le constructeur de l'installeur ;
-# montrée par la fenêtre À propos (absente d'une copie de développement).
+# montrée par la fenêtre À propos. Une copie de développement ne l'a pas : la note de la version en cours, dans
+# installer/notes-de-livraison, la remplace si elle existe.
 RELEASE_NOTE = ROOT / "note-de-livraison.txt"
+DEV_RELEASE_NOTE = ROOT.parent / "installer" / "notes-de-livraison" / f"note-de-livraison-{SCHEMA_VERSION}.txt"
+
+
+def release_note():
+    """Le fichier de la note de livraison montrée par À propos, ou None."""
+    return next((p for p in (RELEASE_NOTE, DEV_RELEASE_NOTE) if p.is_file()), None)
 
 
 def code_commit() -> str:
@@ -223,7 +230,7 @@ def about_info():
             "system": f"{system_info.system()} {system_info.release()} ({system_info.version()}, "
                       f"{system_info.machine()})",
             "packages": packages,
-            "release_note": RELEASE_NOTE.is_file()}
+            "release_note": release_note() is not None}
 
 
 def check_storage(path):
@@ -471,7 +478,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/release-note":
             try:
-                self.send_body(RELEASE_NOTE.read_bytes(), "text/plain; charset=utf-8")
+                note = release_note()
+                if note is None:
+                    raise FileNotFoundError
+                self.send_body(note.read_bytes(), "text/plain; charset=utf-8")
             except OSError:
                 self.send_text_error(HTTPStatus.NOT_FOUND, "aucune note de livraison pour cette version")
             return

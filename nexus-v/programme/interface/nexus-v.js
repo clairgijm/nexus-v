@@ -2370,7 +2370,6 @@ $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
  */
 async function openAbout() {
     $("#about-status").textContent = "";
-    $("#about-note").hidden = true;
     $("#about-text").textContent = "Chargement…";
     $("#about-dialog").showModal();
     try {
@@ -2388,7 +2387,6 @@ async function openAbout() {
             "Paquets Python :",
             ...a.packages.map(p => line(`  ${p.name}`, p.version)),
         ].join("\n");
-        $("#about-note").hidden = !a.release_note;
     } catch (e) {
         $("#about-text").textContent = `Versions indisponibles : ${e.message || e}`;
     }
@@ -2441,7 +2439,9 @@ async function openReleaseNote() {
         const text = await request("api/release-note").then(r => r.text());
         $("#note-text").innerHTML = releaseNoteHtml(text);
     } catch (e) {
-        $("#note-text").textContent = `Note de livraison indisponible : ${e.message || e}`;
+        // Pas de note (copie sans note, ou version jamais livrée) : la fenêtre le dit, le bouton reste toujours là.
+        $("#note-text").textContent = e.status === 404 ? "Aucune note de livraison pour cette version."
+            : `Note de livraison indisponible : ${e.message || e}`;
     }
 }
 
