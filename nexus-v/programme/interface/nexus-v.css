@@ -293,16 +293,39 @@ h1 .v, #about-title .v {
     padding: 0;
     border: 0;
     background: none;
-    border-radius: 50%;
     cursor: pointer;
 }
 
-/* L'avatar sombre (texte clair, fond transparent) sur un cercle sombre, dans les deux thèmes. */
+/* L'avatar sur fond transparent, sans cercle : sa version claire en thème clair, sa version sombre (texte clair) en
+   thème sombre. */
 .company img {
     width: 48px;
     height: 48px;
-    border-radius: 50%;
-    background: #242a35;
+    background: none;
+}
+
+/* Logos en deux versions (pied de page, fenêtre À propos) : .logo-light en thème clair, .logo-dark en thème sombre,
+   choisi par le réglage de NEXUS-V ou, à défaut, par celui du système. */
+.logo-dark {
+    display: none;
+}
+
+:root[data-theme="dark"] .logo-light {
+    display: none;
+}
+
+:root[data-theme="dark"] .logo-dark {
+    display: inline;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .logo-light {
+        display: none;
+    }
+
+    :root:not([data-theme="light"]) .logo-dark {
+        display: inline;
+    }
 }
 
 /* Choix de la release, à droite de l'en-tête */
@@ -2705,7 +2728,7 @@ dialog::backdrop {
     white-space: pre-wrap;
 }
 
-/* Signature : le logo carré sans texte à gauche, le copyright à droite (le même logo dans les deux thèmes). */
+/* Signature : le logo à gauche (version du thème en cours, voir .logo-light et .logo-dark), le copyright à droite. */
 .about-company {
     display: flex;
     align-items: center;
