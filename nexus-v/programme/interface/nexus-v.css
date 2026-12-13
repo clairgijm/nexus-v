@@ -847,6 +847,34 @@ td.wrap {
     white-space: normal;
 }
 
+/* Exigences en défaut (#table) et exigences d'une part de camembert (#part-body) : resserrés pour tenir dans la
+   largeur ; les libellés longs des états et des résultats (« AUTRE PLATEFORME », « PARTIALLY PASSED »…) passent sur
+   deux lignes plutôt que d'élargir le tableau. */
+#table, #part-body table {
+    font-size: .82rem;
+}
+
+#table th, #table td, #part-body th, #part-body td {
+    padding: 6px 7px;
+}
+
+#table th, #table td.c, #table td:last-child, #part-body th, #part-body td.c {
+    white-space: normal;
+}
+
+/* Résultat des tests (dernière colonne) : centré, comme les états des étapes. */
+#table th:last-child, #table td:last-child, #part-body th:last-child {
+    text-align: center;
+}
+
+#table .badge, #table .tag, #part-body .badge, #part-body .tag {
+    display: inline-block;
+    max-width: 8.5em;
+    font-size: .72rem;
+    line-height: 1.25;
+    text-align: center;
+}
+
 td .hint {
     white-space: normal;
 }
@@ -2917,10 +2945,12 @@ dialog::backdrop {
     margin: 8px 0 12px;
 }
 
+/* Cinq colonnes au plus (exigence, plan, STDHL, Robot, test cases) : l'écart, la place des traits, reste assez étroit
+   pour qu'elles tiennent dans la fenêtre. */
 .tr-grid {
     position: relative;
     display: grid;
-    gap: 70px;
+    gap: 44px;
     align-items: start;
     padding: 6px 4px;
     min-width: 760px;
@@ -2965,6 +2995,7 @@ dialog::backdrop {
     padding: 8px 10px;
     font-size: .82rem;
     line-height: 1.4;
+    overflow-wrap: anywhere;   /* noms de tests et de fichiers longs : à la ligne plutôt que hors de la boîte */
 }
 
 .tr-node .mono {

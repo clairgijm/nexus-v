@@ -3584,7 +3584,7 @@ async function openTrace(reqId) {
     if (t.use_robot) columns.push(column("Robot", (t.robot ?? []).map(robotBox).join(""), "aucune fiche Robot ne la cite"));
     columns.push(column(t.faits.length ? "Test cases (fiches) et faits techniques" : "Test cases (fiches)", t.cases.map(caseBox).join("") + t.faits.map(ftBox).join(""), "aucune fiche ne la cite"));
     $("#trace-title").textContent = `Traçabilité de ${r.id}`;
-    $("#trace-body").innerHTML = `<div class="tr-grid" style="grid-template-columns: repeat(${columns.length}, minmax(220px, 1fr))">
+    $("#trace-body").innerHTML = `<div class="tr-grid" style="grid-template-columns: repeat(${columns.length}, minmax(${columns.length > 4 ? 160 : 200}px, 1fr))">
       <svg class="tr-links" aria-hidden="true"></svg>${columns.join("")}</div>`;
     $("#trace-dialog").showModal();
     drawTraceLinks(links);
