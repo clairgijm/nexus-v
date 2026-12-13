@@ -894,14 +894,15 @@ td .hint {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-height: 86px;   /* le titre, puis l'icône de l'étape avec, en face, le nombre de fichiers chargés */
     transition: border-color .15s;
 }
 
-/* Ligne 1 : l'étape à gauche, le type de fichier à droite. */
+/* Ligne 1 : le nom de l'étape, sur toute la largeur (l'icône est placée à part, voir .drop .step). */
 .drop .drop-head {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: flex-start;
     gap: 8px;
 }
 
@@ -941,20 +942,22 @@ td .hint {
     border-color: var(--ko);
 }
 
-.drop .step {
-    font-size: .75rem;
-    text-transform: uppercase;
-    letter-spacing: .05em;
-    color: var(--muted);
-}
-
+/* Nom de la boîte, réduit : avec cinq boîtes, « Plan d'acceptation » tient sur une ligne. Dans une fenêtre très
+   étroite, il est coupé (…). */
 .drop .kind {
     font-weight: 600;
+    font-size: .95rem;
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Ligne 2 : la dernière opération, sur une ligne (coupée au-delà) : les boîtes ne changent pas de taille. */
 .drop .name {
-    font-size: .85rem;
+    margin-top: auto;   /* en bas de la boîte, en face de l'icône */
+    padding-right: 38px;   /* la place de l'icône, à droite */
+    font-size: .72rem;
     color: var(--muted);
     line-height: 1.3;
     min-height: 1.3em;
@@ -963,18 +966,58 @@ td .hint {
     text-overflow: ellipsis;
 }
 
-/* Sous le type de fichier, l'icône de l'étape (la même que dans le menu et les chevrons des tomes). */
+/* L'icône de l'étape (la même que dans le menu et les chevrons des tomes), à droite sous le titre, hors de sa ligne :
+   le titre prend toute la largeur de la boîte (hors loupe). La boîte garde une hauteur pour elle (min-height). */
 .drop .step {
+    position: absolute;
+    right: 12px;
+    top: 34px;
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 3px;
+    pointer-events: none;
 }
 
 .drop .step svg {
-    width: 36px;
-    height: 48px;
+    width: 30px;
+    height: 40px;
     color: var(--brand-dark);
+}
+
+/* Sous chaque boîte : la liste de ses rapports (un fichier choisi ouvre son rapport). Même grille que .chain. */
+.report-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-top: 6px;
+}
+
+/* Couleurs de l'ancien bouton « Rapport » des boîtes : bord et texte bleus, fond de la page ; plein au survol. */
+.report-row select {
+    width: 100%;
+    min-width: 0;
+    padding: 2px 6px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--accent);
+    font-size: .75rem;
+    cursor: pointer;
+}
+
+.report-row select:hover:not(:disabled), .report-row select:focus-visible {
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+/* Les fichiers de la liste ouverte gardent les couleurs ordinaires (lisibles dans les deux thèmes). */
+.report-row select option {
+    background: var(--surface);
+    color: var(--text);
+}
+
+.report-row select:disabled {
+    border-color: var(--border);
+    color: var(--muted);
+    cursor: default;
 }
 
 .drop.rejected .name {
@@ -1002,35 +1045,6 @@ td .hint {
     filter: brightness(1.25);
 }
 
-/* Lien vers le rapport du dernier chargement d'une boîte (rejet compris : sans tome, aucun chevron ne l'ouvre). */
-.drop .drop-report {
-    position: absolute;
-    right: 10px;
-    bottom: 8px;
-    padding: 1px 8px;
-    border: 1px solid var(--accent);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--accent);
-    font-size: .75rem;
-    cursor: pointer;
-}
-
-.drop .drop-report:hover {
-    background: var(--accent);
-    color: var(--accent-text);
-}
-
-.drop .drop-report.rejected {
-    border-color: var(--ko);
-    color: var(--ko);
-}
-
-.drop .drop-report.rejected:hover {
-    background: var(--ko);
-    color: #fff;
-}
-
 .drop.loaded .name {
     color: var(--ok);
 }
@@ -1045,7 +1059,7 @@ td .hint {
 
 /* Carte dont les fichiers peuvent être vérifiés avant import : le bouton de vérification prend son bord gauche. */
 .drop.has-check {
-    padding-left: 46px;
+    padding-left: 32px;
 }
 
 .drop-check {
@@ -1053,7 +1067,7 @@ td .hint {
     left: 0;
     top: 0;
     bottom: 0;
-    width: 32px;
+    width: 22px;
     margin: 0;
     padding: 0;
     border: none;
@@ -1077,8 +1091,8 @@ td .hint {
 }
 
 .drop-check svg {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
 }
 
 /* Flèche entre deux boîtes : dessinée, pour être exactement centrée (un caractère de police ne l'est pas). */

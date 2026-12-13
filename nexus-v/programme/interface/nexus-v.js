@@ -186,7 +186,6 @@ const state = {
     robot: [],           // fiches Robot : { id, name, test, platform, cases, rows, issues }
     xml: null,           // Fiches d'Essai utilisées : { name, text }
     config: {},          // lue sur le serveur au démarrage de la page
-    lastReports: {},     // dernier rapport de chaque boîte de l'accueil, donné par le serveur
     draft: /** @type {?ConfigDraft} */ (null),   // configuration en cours de modification dans l'onglet Configuration
     result: /** @type {?VerificationResult} */ (null),
 };
@@ -287,7 +286,6 @@ const serverStore = {
     getStdhl: () => request("api/stdhl").then(r => r.json()),
     getRobot: () => request("api/robot").then(r => r.json()),
     getFiches: () => request("api/fiches").then(r => r.json()),
-    getLastReports: () => request("api/reports/last").then(r => r.json()),
     getJournal: () => request("api/journal").then(r => r.json()),
     // Relevés des statistiques de la plateforme de niveau système (page Évolution) : la liste, le relevé du jour, une
     // suppression.
@@ -1097,30 +1095,18 @@ function renderCards() {
         const error = slots.map(s => state.errors[s]).filter(Boolean).join(" ; ");
         card.classList.toggle("loaded", count > 0 && !error);
         card.classList.toggle("error", !!error);
-        // Seule la dernière opération (« import fct1 », « import rejeté »…) ; le bouton Rapport ouvre le dernier rapport
-        // de la boîte, donné par le serveur (un fichier rejeté avant le choix de son tome n'a aucun chevron qui l'ouvrirait).
-        // Le détail est dans les autres pages.
+        // Le nombre de fichiers chargés ; après un rejet, le rejet (« import rejeté », la boîte en rouge). Les rapports se
+        // choisissent dans la liste sous la boîte ; le détail est dans les autres pages.
         const last = prefs.lastLoad?.[slot];
         const {
             text = "", rejected = false, file = ""
         } = typeof last === "object" && last ? last : {text: last ?? ""};
         card.classList.toggle("rejected", !error && rejected);
         if (rejected) card.classList.remove("loaded");   // un rejet s'affiche en rouge, pas en vert
-        const shown = error || (count || rejected ? text || plural(count, "chargé") : "") || (MULTI_SLOTS.has(slot) ? "Déposer un ou plusieurs documents…" : "Déposer ou cliquer…");
+        const shown = error || (rejected ? text : count ? plural(slot === "requirements" ? state.records.filter(r => r.slot === "requirements").length : count, "fichier chargé", "fichiers chargés") : "") || (MULTI_SLOTS.has(slot) ? "Déposer un ou plusieurs documents…" : "Déposer ou cliquer…");
         const name = card.querySelector(".name");
         name.textContent = shown;
-        name.title = !error && file ? `${file} : ${shown}` : shown;   // le fichier et le message entier au survol
-        card.querySelector(".drop-report")?.remove();
-        const latest = state.lastReports?.[slot];
-        if (latest) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "drop-report" + (latest.rejected ? " rejected" : "");
-            button.dataset.open = latest.url;
-            button.textContent = "Rapport";
-            button.title = latest.rejected ? "Ouvrir le dernier rapport : rejet du dernier fichier chargé" : `Ouvrir le dernier rapport : import de ${latest.name}`;
-            card.append(button);
-        }
+        name.title = !error && rejected && file ? `${file} : ${shown}` : shown;   // le fichier rejeté au survol
     }
 }
 
@@ -2170,8 +2156,8 @@ async function refresh() {
     applyMoc();      // de même pour le MOC utilisé, dès qu'une exigence est chargée
     if (state.draft) renderProcess();
     try {
-        [state.plansDb, state.stdhlDb, state.robotDb, state.fichesDb, state.lastReports] = // Les contenus et le dernier rapport de chaque boîte sont demandés en même temps.
-            await Promise.all([store.getPlans(), store.getStdhl(), store.getRobot(), store.getFiches(), store.getLastReports()]);
+        [state.plansDb, state.stdhlDb, state.robotDb, state.fichesDb] = // Les contenus sont demandés en même temps.
+            await Promise.all([store.getPlans(), store.getStdhl(), store.getRobot(), store.getFiches()]);
     } catch (e) {
         showMessage("Base indisponible : " + (e.message || e));
     }
@@ -2224,6 +2210,7 @@ async function refresh() {
     renderFiches();
 
     renderCards();
+    renderReportList();
     renderFiles();
     await check();
 }
@@ -2232,6 +2219,13 @@ async function refresh() {
 async function loadFiles(slot, files) {
     const $itemsDialog = $("#items-dialog");
     const card = document.querySelector(`.drop[data-slot="${CARD_OF[slot] ?? slot}"]`);
+    // Avancement dans la boîte : le rang et le nom du fichier en cours (« 3/52 : nom »), pour qu'un long import ne
+    // paraisse pas bloqué.
+    const progress = (k, file) => {
+        const name = card.querySelector(".name");
+        name.textContent = `${k + 1}/${files.length} : ${file.name}`;
+        name.title = name.textContent;
+    };
     card.querySelector(".name").textContent = "Lecture…";
     const errors = [];
     // Plans, STDHL et fiches appartiennent à un tome : les exigences doivent être importées d'abord.
@@ -2246,7 +2240,8 @@ async function loadFiles(slot, files) {
     const refusedPlans = new Set();
     if (slot === "plan" && files.length > 1) {
         const byTome = {};
-        for (const f of files) {
+        for (const [k, f] of [...files].entries()) {
+            progress(k, f);
             let tome = "";
             try {
                 tome = (await store.analyseFile(slot, f, await f.arrayBuffer())).tome_name || "";
@@ -2260,8 +2255,9 @@ async function loadFiles(slot, files) {
             errors.push(`tome ${tome} concerné par ${same.length} plans (${same.map(f => f.name).join(", ")}) : aucun n'est ` + "chargé, n'en choisir qu'un");
         }
     }
-    for (const file of files) {
+    for (const [k, file] of [...files].entries()) {
         if (refusedPlans.has(file)) continue;
+        progress(k, file);
         try {
             const buffer = await file.arrayBuffer();
             if (slot === "requirements") {
@@ -2467,6 +2463,30 @@ $("#about-copy").addEventListener("click", async () => {
 function openReport(id) {
     window.open(`api/files/${id}/rapport`, "_blank", "noopener");
 }
+
+// Sous chaque boîte de l'accueil, la liste de ses fichiers chargés qui ont un rapport, le plus récent d'abord ;
+// une boîte masquée (étape non retenue) masque aussi sa liste. Les colonnes sont celles des boîtes.
+function renderReportList() {
+    const row = $("#report-row");
+    row.style.gridTemplateColumns = $(".chain").style.gridTemplateColumns;
+    row.innerHTML = [...document.querySelectorAll(".chain .drop")].filter(card => !card.hidden).map(card => {
+        const slot = card.dataset.slot, slots = SLOTS_OF_CARD[slot] ?? [slot];
+        const files = state.records.filter(r => r.report && slots.includes(r.slot)).sort((a, b) => b.id - a.id);
+        const label = `Rapports : ${SLOT_NAMES[slot] ?? slot}`;
+        return `<select data-report-list="${slot}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${files.length ? "" : "disabled"}>
+            <option value="">${files.length ? "Rapport…" : "Aucun rapport"}</option>
+            ${files.map(r => `<option value="${r.id}">${escapeHtml(r.name)}${r.tome ? ` — ${escapeHtml(r.tome)}` : ""}</option>`).join("")}</select>`;
+    }).join("");
+}
+
+// Choisir un fichier dans une liste ouvre son rapport ; la liste revient ensuite à « Rapport… ».
+$("#report-row").addEventListener("change", e => {
+    const list = e.target.closest("[data-report-list]");
+    if (!list) return;
+    const id = list.value;
+    list.value = "";
+    if (id) openReport(id);
+});
 
 // ==================================================================================================================
 // 17. FENÊTRE DES NOUVEAUX RÉFÉRENTIELS : plateformes et autres valeurs inconnues à ajouter

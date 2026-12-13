@@ -495,11 +495,7 @@ class Handler(SimpleHTTPRequestHandler):
             # Les règles d'un plan d'acceptation et les vérifications faites, d'après la configuration en cours.
             self.send_body(plans_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
-        elif path == "/api/reports/last":
-            # Le dernier rapport de chaque boîte de chargement (import ou rejet), pour son bouton « Rapport ».
-            self.send_json(database.last_reports())
-            return
-        # Rapport du dernier rejet d'un type, ouvert par le bouton Rapport de sa boîte.
+        # Rapport du dernier rejet d'un type, ouvert aussitôt après le rejet.
         elif m := re.fullmatch(r"/api/rejects/(requirements|plans|stdhl|robot|fiches)", path):
             report = database.reject(m[1])
             if report is None:

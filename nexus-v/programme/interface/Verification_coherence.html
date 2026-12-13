@@ -214,7 +214,7 @@
                         stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16"
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
-                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">Excel</span></span>
+                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".xlsx,.xlsm,.xls" multiple></div>
                 <div class="drop has-check" data-slot="plan" data-check="plans"><span class="drop-head"><span
                         class="kind">Plan d'acceptation<button type="button" class="kind-info"
@@ -226,7 +226,7 @@
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button><small
-                        class="only-check">vérification seule</small></span><span class="step">Word</span></span>
+                        class="only-check">vérification seule</small></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
                 <div class="drop has-check" data-slot="stdhl" data-check="stdhl"><span class="drop-head"><span
                         class="kind">STDHL<button type="button" class="kind-info" data-open="api/rules/stdhl"
@@ -236,7 +236,7 @@
                         stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16"
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
-                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">Word</span></span>
+                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
                 <div class="drop has-check" data-slot="robot" data-check="robot"><span class="drop-head"><span
                         class="kind">Robot<button type="button" class="kind-info" data-open="api/rules/robot"
@@ -246,7 +246,7 @@
                         stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16"
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
-                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">ROBOT</span></span>
+                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".robot" multiple></div>
                 <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span
                         class="kind">Fiches d'Essai<button type="button" class="kind-info" data-open="api/rules/fiches"
@@ -256,9 +256,12 @@
                         stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16"
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
-                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step">XML</span></span>
+                        x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".xml" multiple></div>
             </div>
+            <!-- Rapports : sous chaque boîte, la liste de ses fichiers chargés qui ont un rapport ; en choisir un ouvre
+                 son rapport. Même grille que les boîtes (colonnes réglées avec elles). -->
+            <div class="report-row" id="report-row"></div>
             <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
             <!-- La légende des étapes et, sur la même ligne à droite, l'export Excel : montré seulement quand la vérification
                  a des résultats (comme #results). -->
@@ -278,8 +281,9 @@
         <div id="results" hidden>
             <section>
                 <h2>2. Statistiques</h2>
-                <div class="verdict" id="verdict"></div>
                 <div class="tiles" id="tiles"></div>
+                <!-- Le message des incohérences, entre les chiffres et les camemberts. -->
+                <div class="verdict" id="verdict"></div>
                 <div class="charts" id="charts"></div>
             </section>
             <section>

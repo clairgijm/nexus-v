@@ -15,8 +15,8 @@ croissant à chaque chargement (jamais réutilisé, même après un retrait). Un
 Le rapport de l'import d'un fichier (le même que la vérification avant import) est gardé dans le sous-dossier
 « rapport » du dossier des fichiers, sous le nom « <n°>_rapport.html » ; il est supprimé avec le fichier. Un fichier
 rejeté à l'import laisse le rapport du dernier rejet de son type, « rejet_<type>.html », remplacé au rejet suivant et
-supprimé quand un fichier de ce type est chargé. Le bouton Rapport de chaque boîte de chargement ouvre le plus récent de
-ses rapports, d'import ou de rejet (last_reports).
+supprimé quand un fichier de ce type est chargé ; il s'ouvre aussitôt après le rejet. Les rapports d'import se choisissent
+dans la liste « Rapport » sous les boîtes de chargement.
 
 Le tome est celui d'un fichier d'exigences ou d'un plan, et pour un fichier STDHL ou de fiches celui choisi au
 chargement (None : tous les tomes). Le module lit aussi les documents Word (WordDocument), avec la seule bibliothèque
@@ -222,31 +222,6 @@ class FileDatabase:
         path = self.reject_path(kind)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(html, encoding="utf-8")
-
-    # Boîtes de chargement de la page : leurs types de fichier (colonne source) et leurs types de rejet.
-    CARDS = {"requirements": (("requirements",), ("requirements",)), "plan": (("plan",), ("plans",)),
-             "stdhl": (("stdhl",), ("stdhl",)), "robot": (("robot",), ("robot",)), "xml": (("xml",), ("fiches",))}
-
-    def last_reports(self):
-        """Le dernier rapport de chaque boîte de chargement : le plus récent des rapports d'import de ses fichiers et
-        de ses rapports de rejet. {boîte: {"url", "rejected", "name" (fichier importé, "" pour un rejet)}} ; une boîte
-        sans aucun rapport est absente."""
-        found = {}
-        records = self._records()
-        for card, (sources, kinds) in self.CARDS.items():
-            candidates = []
-            for r in records:
-                path = self.report_path(r["id"])
-                if r["slot"] in sources and path.is_file():
-                    candidates.append((path.stat().st_mtime, f"api/files/{r['id']}/rapport", False, r["name"]))
-            for kind in kinds:
-                path = self.reject_path(kind)
-                if path.is_file():
-                    candidates.append((path.stat().st_mtime, f"api/rejects/{kind}", True, ""))
-            if candidates:
-                _, url, rejected, name = max(candidates)
-                found[card] = {"url": url, "rejected": rejected, "name": name}
-        return found
 
     def reject(self, kind):
         """Texte HTML du rapport du dernier rejet d'un type, ou None."""
