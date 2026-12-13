@@ -292,9 +292,19 @@ def same_path(a, b) -> bool:
         return False
 
 
-def checks(target: Path) -> list:
-    """Les contrôles avant installation : [(libellé, état, détail)], état « ok », « attention » ou « bloquant »."""
+def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pause: float = 0.0) -> list:
+    """Les contrôles avant installation : [(libellé, état, détail)], état « ok », « attention » ou « bloquant ».
+    step(message, résultats déjà obtenus) est appelé avant chaque contrôle (la fenêtre montre ce qui se fait) ;
+    pause : secondes d'attente après chacun, pour qu'on ait le temps de le voir."""
     out = []
+
+    def announce(message):
+        if step is not None:
+            if out and pause:
+                time.sleep(pause)
+            step(message, list(out))
+
+    announce("versions de Python et de SQLite")
     v = sys.version_info
     out.append(("Python", "ok" if v[:2] >= MIN_PYTHON else "bloquant",
                 f"{v.major}.{v.minor}.{v.micro} ({sys.executable})"
@@ -302,6 +312,7 @@ def checks(target: Path) -> list:
     s = sqlite3.sqlite_version_info
     out.append(("SQLite", "ok" if s >= MIN_SQLITE else "bloquant",
                 sqlite3.sqlite_version + ("" if s >= MIN_SQLITE else " : il faut SQLite 3.24 ou plus récent")))
+    announce("openpyxl (lecture et écriture des classeurs Excel)")
     try:
         excel = importlib.import_module("openpyxl")
         out.append(("openpyxl", "ok", getattr(excel, "__version__", "présent")))
@@ -310,6 +321,7 @@ def checks(target: Path) -> list:
                                             "fait tourner NEXUS-V, ou installer openpyxl dans celui-ci "
                                             f"(\"{sys.executable}\" -m pip install openpyxl)"))
     # Le dossier doit pouvoir être écrit.
+    announce("dossier accessible en écriture")
     probe = target if target.is_dir() else target.parent
     try:
         probe.mkdir(parents=True, exist_ok=True)
@@ -320,6 +332,7 @@ def checks(target: Path) -> list:
         out.append(("Dossier", "bloquant", f"impossible d'y écrire ({e})"))
     # NEXUS-V doit être arrêté : un serveur ouvert sur cette base l'empêcherait d'être sauvegardée et migrée.
     base = base_dir(target)
+    announce(f"NEXUS-V en marche sur cette base ? (ports {PORTS[0]} à {PORTS[-1]})")
     servers = running_servers(target)
     mine = [p for p, b in servers if same_path(b, base)]
     if mine:
@@ -334,6 +347,7 @@ def checks(target: Path) -> list:
             out.append(("Base fermée", "attention", "la base n'a pas été fermée proprement (fichier -wal) : SQLite "
                                                      "la remettra d'aplomb, la sauvegarde la prend telle quelle"))
     # Versions
+    announce("versions du programme et de la base")
     state, new = installed(target), delivery()
     if not state["exists"]:
         out.append(("Versions", "ok", f"nouvelle installation, base {new.get('version')}"))
@@ -348,6 +362,7 @@ def checks(target: Path) -> list:
             out.append(("Versions", "ok", f"base {dbv or 'absente'} → {new.get('version')} ; programme "
                                           f"{state['commit'] or 'commit inconnu'} → {new.get('commit')}"))
     # Place : la sauvegarde et l'essai copient la base deux fois.
+    announce("place sur le disque")
     try:
         size = (base / DATABASE_NAME).stat().st_size if (base / DATABASE_NAME).is_file() else 0
         free = shutil.disk_usage(probe).free
@@ -356,6 +371,8 @@ def checks(target: Path) -> list:
                     f"{free // 2 ** 20} Mo libres, {need // 2 ** 20} Mo nécessaires"))
     except OSError:
         pass
+    if step is not None and pause:
+        time.sleep(pause)
     return out
 
 
@@ -1090,21 +1107,39 @@ def window(args):
         again = button("Relancer les contrôles", check_page, state="disabled")
         results: "queue.Queue" = queue.Queue()
         t = Path(target.get())
-        threading.Thread(target=lambda: results.put(checks(t)), daemon=True).start()
+        shown = [0]   # nombre de contrôles déjà affichés
+
+        def run_checks():
+            results.put(("done", checks(t, lambda message, so_far: results.put(("step", message, so_far)),
+                                         pause=1.0)))
+
+        threading.Thread(target=run_checks, daemon=True).start()
+
+        def add_rows(found):
+            for k in range(shown[0], len(found)):
+                label, state, detail = found[k]
+                mark(grid, k, state, label, detail)
+            shown[0] = len(found)
 
         def show():
+            if not grid.winfo_exists():   # page quittée entre-temps
+                return
             try:
-                found = results.get_nowait()
+                while True:
+                    event = results.get_nowait()
+                    if event[0] == "step":
+                        waiting.configure(text=f"Contrôle en cours : {event[1]}…")
+                        add_rows(event[2])
+                        continue
+                    found = event[1]
+                    break
             except queue.Empty:
                 root.after(100, show)
-                return
-            if not grid.winfo_exists():   # page quittée entre-temps
                 return
             bar.stop()
             bar.destroy()
             waiting.destroy()
-            for k, (label, state, detail) in enumerate(found):
-                mark(grid, k, state, label, detail)
+            add_rows(found)
             blocking = any(s == "bloquant" for _, s, _ in found)
             if blocking:
                 ttk.Label(body, text="Un contrôle bloque l'installation : le corriger, puis relancer les contrôles.",
