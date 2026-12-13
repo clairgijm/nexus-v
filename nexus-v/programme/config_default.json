@@ -1,0 +1,136 @@
+{
+  "general": {
+    "release": "",
+    "system_platform": "",
+    "process_plan": true,
+    "process_stdhl": true,
+    "process_robot": true,
+    "use_moc": true,
+    "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à l'essai",
+    "server_port": 8000,
+    "open_browser": true,
+    "chart_max_parts": 6,
+    "chart_max_parts_platforms": 20,
+    "show_platform_chart": true,
+    "show_iadt_chart": true,
+    "show_moc_chart": true,
+    "show_coverage_chart": true,
+    "show_results_chart": true,
+    "show_system_results_chart": true,
+    "qualified_color": "#8fd4a4",
+    "out_of_scope_color": "#2f3540",
+    "show_qualified": true,
+    "show_out_of_scope": true,
+    "storage_dir": "."
+  },
+  "requirements": {
+    "folder": "exigences",
+    "requirement_regex": "\\b(?:SSS_(?:T\\d+_)?[A-Za-z0-9_-]+?_REQ_\\d+|HQ1/2_WF_\\d+(?:_REQ_\\d+)?)\\b",
+    "release_separator_regex": ",",
+    "iadt_moc_rules": {
+      "D": [
+        "MOC4"
+      ],
+      "T": [
+        "MOC4"
+      ],
+      "I": [
+        "MOC7"
+      ],
+      "A": [
+        "MOC2",
+        "MOC3"
+      ]
+    },
+    "headers_requirements": {
+      "ID": "id",
+      "Titre": "title",
+      "Specification releases": "releases",
+      "Validation releases": "validation",
+      "IADT": "iadt",
+      "MOC": "moc",
+      "Délégation": "delegation"
+    }
+  },
+  "plan": {
+    "folder": "plans",
+    "code_separator_regex": "[,;+\\s]+",
+    "plan_validation_to_qualify": "à qualifier",
+    "plan_validation_qualified": "déjà qualifiée",
+    "plan_validation_out_of_scope": "hors scope",
+    "headers_plan": {
+      "Exigence": "exigence",
+      "Méthode": "ignore",
+      "IADT": "iadt",
+      "MOC": "moc",
+      "Délégation": "delegation",
+      "Validation": "validation"
+    }
+  },
+  "stdhl": {
+    "folder": "stdhl",
+    "fiche_regex": "^\\s*(?:[\\d.]+\\s+)?(SYS_[A-Za-z0-9-]+_[A-Za-z0-9_-]+?_\\d+)(?![A-Za-z0-9_])",
+    "headers_stdhl": {
+      "Description du test": "check",
+      "Résultat attendu": "check",
+      "Exigences associées": "requirements"
+    },
+    "stdhl2_test_regex": "^\\s*([A-Za-z][A-Za-z0-9_-]*?[_-]\\d+)\\s*:",
+    "stdhl2_requirements_label": "Exigences associées",
+    "stdhl2_test_case_regex": "(?i)^\\s*TEST CASE\\s*#\\s*\\d+",
+    "stdhl2_skip_gaps": true,
+    "stdhl_skip_unknown": true,
+    "stdhl_skip_other_platform": true
+  },
+  "robot": {
+    "folder": "robot",
+    "test_name_regex": "^(?:\\d{4}-\\d{2}-\\d{2}[_-])?(.+)$",
+    "test_cases_section": "*** Test Cases ***",
+    "variables_section": "*** Variables ***",
+    "documentation_keyword": "Documentation",
+    "requirements_tag": "@requirements:",
+    "robot_skip_unknown": true,
+    "robot_skip_other_platform": true
+  },
+  "fiches": {
+    "folder": "fiches",
+    "test_tag": "TestSuite",
+    "test_case_tag": "TestCase",
+    "step_tag": "TestStep",
+    "title_property": "Title",
+    "requirement_property": "VerifiedRequirements",
+    "result_property": "RunResult",
+    "skip_non_delegated_req": true
+  },
+  "evolution": {
+    "months": 0,
+    "hidden_tomes": [],
+    "show_stdhl": true,
+    "show_fiches": true,
+    "show_tests": true,
+    "show_test_cases": true,
+    "show_results": true
+  },
+  "referentiels": {
+    "tomes": [],
+    "platforms": [],
+    "iadt": {
+      "I": "Inspection",
+      "A": "Analyse",
+      "D": "Démonstration",
+      "T": "Test"
+    },
+    "mocs": {
+      "MOC0": "",
+      "MOC1": "",
+      "MOC2": "",
+      "MOC3": "",
+      "MOC4": "",
+      "MOC5": "",
+      "MOC6": "",
+      "MOC7": "",
+      "MOC8": "",
+      "MOC9": ""
+    }
+  }
+}

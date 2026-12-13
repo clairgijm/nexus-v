@@ -444,6 +444,7 @@ concernés et la couverture avant et après l'import.</p>
     return "".join(out)
 
 
+# noinspection DuplicatedCode
 def robot_rules_html(config) -> str:
     """La page des règles et des vérifications d'une fiche Robot, d'après la configuration `config`. Elle décrit ce
     que font robot_db.py (lecture, chargement) et file_check.check_robot (vérification avant import)."""
@@ -551,6 +552,7 @@ test cases), les tomes concernés et la couverture avant et après l'import.</p>
     return "".join(out)
 
 
+# noinspection DuplicatedCode
 def fiches_rules_html(config) -> str:
     """La page des règles et des vérifications d'un fichier de fiches d'essai, d'après la configuration `config`. Elle
     décrit ce que font fiches_db.py (lecture de l'export de l'outil de campagne, règles de l'import, chargement)

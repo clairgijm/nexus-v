@@ -23,7 +23,7 @@ try:
     from configuration import Configuration, plural
     from fiches_db import FichesDatabase
     from file_database import FileDatabase
-    from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, SCHEMA_NAME, NexusDatabase
+    from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase
     from requirements_db import RequirementsDatabase
     from stdhl_db import StdhlDatabase
@@ -90,8 +90,6 @@ def copy_base(folder, target):
     """Copie la base et les réglages d'un dossier des fichiers, pas les fichiers enregistrés."""
     if (folder / CONFIG_NAME).is_file():
         shutil.copy(folder / CONFIG_NAME, target / CONFIG_NAME)
-    if (folder / SCHEMA_NAME).is_file():
-        shutil.copy(folder / SCHEMA_NAME, target / SCHEMA_NAME)
     if (folder / DATABASE_NAME).is_file():
         # Par SQLite, pas comme un fichier : la copie est cohérente même si le serveur écrit.
         # Ouverte en lecture seule : la ligne de commande n'écrit jamais dans la vraie base.
@@ -155,7 +153,7 @@ def arguments():
     parser.add_argument("--plan", type=Path, nargs="+", default=[], help="Un ou plusieurs Plans d'acceptation (Word)")
     parser.add_argument("--stdhl", type=Path, nargs="+", default=[], help="Un ou plusieurs documents STDHL (Word)")
     parser.add_argument("--base", dest="folder", type=Path,
-                        help=f"Dossier de config.json, nexus-v-schema.sql et nexus-v.db (défaut : {BASE_DIR})")
+                        help=f"Dossier de config.json et nexus-v.db (défaut : {BASE_DIR})")
     parser.add_argument("--release", help="Release des fichiers donnés (défaut : celle de la configuration)")
     parser.add_argument("--regex", help="Format d'un numéro d'exigence, avec des fichiers seulement (défaut : "
                                         "variable requirement_regex)")

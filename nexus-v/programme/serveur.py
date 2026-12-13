@@ -11,8 +11,8 @@ Sert la page et son API JSON. Lancé par nexus-v.py, à la racine de NEXUS-V ; c
 programme. Les fichiers propres à NEXUS-V sont dans le dossier fichiers-references/base, à la racine ; son nom est
 fixe :
   config.json         la configuration (voir configuration.py) ;
-  nexus-v-schema.sql  la définition des tables et la version de la base ;
   nexus-v.db          la base SQLite : fichiers chargés, exigences, contenu des documents et référentiels.
+La définition des tables et la version de la base, nexus-v-schema.sql, sont livrées avec le code, dans programme.
 Chaque fichier importé est gardé dans le dossier des fichiers importés, general.storage_dir de config.json (par
 défaut « . » : le dossier qui contient base, c'est-à-dire fichiers-references), dans un sous-dossier par type, sous
 le nom « <n°>_<nom du fichier> ». Ce dossier peut être changé dans la page.
@@ -21,7 +21,7 @@ L'aide de la ligne de commande (HELP) donne l'usage.
 import argparse
 import html
 import json
-import platform
+import platform as system_info   # module standard ; « platform » désigne une plateforme NEXUS-V
 import re
 import shutil
 import sqlite3
@@ -74,7 +74,7 @@ ROOT = Path(__file__).resolve().parent   # programme/ : le code
 APP_DIR = ROOT.parent                    # dossier de nexus-v.py, le fichier que lance l'utilisateur
 INTERFACE_DIR = ROOT / "interface"
 INDEX_PAGE = "Verification_coherence.html"
-BASE_DIR = APP_DIR / BASE_FOLDER   # config.json, nexus-v-schema.sql, nexus-v.db : fixes, non choisis par l'utilisateur
+BASE_DIR = APP_DIR / BASE_FOLDER   # config.json, nexus-v.db : fixes, non choisis par l'utilisateur
 PIECE = 65536          # taille des morceaux d'une réponse, en octets
 # Libellés des types de fichier, pour le journal.
 KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "robot": "Fiche Robot",
@@ -112,7 +112,7 @@ sql: NexusDatabase                    # NexusDatabase du dossier des fichiers (f
 # --------------------------------------------------------------------------- #
 
 def open_storage(base):
-    """Utilise `base`, le dossier des fichiers de NEXUS-V (config.json, nexus-v-schema.sql, nexus-v.db) ; les
+    """Utilise `base`, le dossier des fichiers de NEXUS-V (config.json, nexus-v.db) ; les
     fichiers importés sont dans le dossier general.storage_dir de la configuration, un sous-dossier pour chaque type."""
     # Les objets ci-dessous sont des variables globales du module partagées par chaque fil de requête ; ils sont tous
     # reconstruits ici, aussi quand le dossier des fichiers change.
@@ -125,8 +125,6 @@ def open_storage(base):
     if "sql" in globals():
         sql.close()
     sql = NexusDatabase(base_dir / DATABASE_NAME)
-    for old, new in sql.migrations:
-        journal.info("SERVEUR", f"base migrée de la version {old} à la version {new}")
     # L'ordre compte : les référentiels, puis les fichiers, puis ce qui y renvoie.
     configuration = Configuration(base_dir / CONFIG_NAME, database=sql)
     files_dir = storage_path(configuration, base_dir.parent)
@@ -168,8 +166,8 @@ def storage_info():
 PACKAGES = ("openpyxl", "et_xmlfile")
 
 
-# Commit du code déployé : une copie déployée n'est pas sous git, le déploiement écrit donc le hash dans ce fichier
-# (par exemple : git rev-parse HEAD > programme/commit.txt).
+# Commit du code déployé : une copie déployée n'est pas sous git ; le constructeur de l'installeur
+# (installer/construire_installeur.py) écrit donc le hash dans ce fichier.
 COMMIT_FILE = ROOT / "commit.txt"
 
 
@@ -215,9 +213,11 @@ def about_info():
             packages.append({"name": name, "version": "non installé"})
     return {"base_version": sql.version,
             "commit": code_commit(),
-            "python": f"{platform.python_version()} ({platform.python_implementation()}, {platform.architecture()[0]})",
+            "python": f"{system_info.python_version()} ({system_info.python_implementation()}, "
+                      f"{system_info.architecture()[0]})",
             "sqlite": sqlite3.sqlite_version,
-            "system": f"{platform.system()} {platform.release()} ({platform.version()}, {platform.machine()})",
+            "system": f"{system_info.system()} {system_info.release()} ({system_info.version()}, "
+                      f"{system_info.machine()})",
             "packages": packages}
 
 
@@ -1165,7 +1165,7 @@ def main():
     """Lit les options, ouvre le dossier des fichiers et lance le serveur."""
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", type=Path, default=BASE_DIR,
-                        help=f"Dossier de config.json, nexus-v-schema.sql et nexus-v.db, pour les essais (défaut : {BASE_DIR})")
+                        help=f"Dossier de config.json et nexus-v.db, pour les essais (défaut : {BASE_DIR})")
     parser.add_argument("--port", type=int, help="Port d'écoute (défaut : variable server_port de la configuration)")
     parser.add_argument("--sans-navigateur", dest="no_browser", action="store_true",
                         help="Ne pas ouvrir le navigateur au démarrage (défaut : variable open_browser)")

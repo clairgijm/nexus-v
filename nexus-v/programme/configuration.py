@@ -28,6 +28,11 @@ accessibles ici comme les autres variables (get, update, to_dict). Une nouvelle 
 défaut, une fois. La release, une seule, est le réglage general.release : « releases » ne fait que la donner. Une
 variable absente du fichier prend sa valeur par défaut (DEFAULT_CONFIG), puis y est ajoutée.
 
+Création : quand config.json n'existe pas, il est écrit d'après programme/config_default.json (CREATION_NAME), et une
+base neuve reçoit les référentiels de sa partie « referentiels ». Ce fichier donne chaque réglage, sans release ni
+plateforme de niveau système, toutes les options à true, aucune courbe masquée (creation_problems le vérifie ; le
+constructeur de l'installeur refuse un fichier qui ne le respecte pas).
+
 Variables :
   slogan                          slogan affiché sous le nom NEXUS-V
   server_port, open_browser       serveur.py
@@ -330,6 +335,57 @@ REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
 # Variables gardées dans la base SQL (nexus_db.py) plutôt que dans le fichier JSON.
 REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")
 
+# Fichier de création : le config.json d'une installation neuve, et les référentiels d'une base neuve (partie
+# « referentiels »), livré avec le programme.
+CREATION_NAME = "config_default.json"
+CREATION_PATH = Path(__file__).resolve().parent / CREATION_NAME
+CREATION_REFERENTIALS = "referentiels"
+
+
+def creation_values(path=CREATION_PATH) -> dict:
+    """Les valeurs du fichier de création, par variable (parties dépliées, référentiels compris) ; ValueError s'il
+    manque ou n'est pas un JSON de parties."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{Path(path).name} illisible : {e}") from None
+    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
+        raise ValueError(f"{Path(path).name} : chaque partie doit être un objet JSON")
+    values = {}
+    for part, content in data.items():
+        names = SECTIONS.get(part, {}) if part != CREATION_REFERENTIALS else {n: n for n in REFERENTIALS}
+        for key, value in content.items():
+            values[names.get(key, f"{part}.{key}")] = value
+    return values
+
+
+def creation_problems(path=CREATION_PATH) -> list:
+    """Ce qui ne va pas dans le fichier de création ([] : rien) : réglages en trop ou manquants (par rapport à
+    DEFAULT_CONFIG), type différent, release ou plateforme de niveau système remplie, option à false, courbe masquée
+    dans evolution.hidden_tomes."""
+    try:
+        values = creation_values(path)
+    except ValueError as e:
+        return [str(e)]
+    problems = []
+    extra = sorted(set(values) - set(DEFAULT_CONFIG))
+    missing = sorted(set(DEFAULT_CONFIG) - set(values))
+    if extra:
+        problems.append("réglages inconnus : " + ", ".join(extra))
+    if missing:
+        problems.append("réglages manquants : " + ", ".join(missing))
+    for name, value in values.items():
+        if name in DEFAULT_CONFIG and type_name(value) != type_name(DEFAULT_CONFIG[name]):
+            problems.append(f"{name} : {type_name(value)} au lieu de {type_name(DEFAULT_CONFIG[name])}")
+        elif isinstance(value, bool) and not value:
+            problems.append(f"{name} : toutes les options doivent être à true")
+    for name in ("release", "system_platform"):
+        if values.get(name):
+            problems.append(f"{name} doit être vide (réglé par l'utilisateur après l'installation)")
+    if values.get("evolution_hidden_tomes"):
+        problems.append("evolution.hidden_tomes doit être vide")
+    return problems
+
 _MISSING = object()
 
 
@@ -342,7 +398,7 @@ def fold(text):
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-METHOD_PLATFORM = re.compile(r"^\s*V\s*&\s*V\s*\[\s*([^\]]*?)\s*\]", re.I)
+METHOD_PLATFORM = re.compile(r"^\s*V\s*&\s*V\s*\[\s*([^]]*?)\s*]", re.I)
 
 
 def storage_path(config, base):
@@ -434,7 +490,7 @@ def type_name(value) -> str:
     raise ValueError(f"type non géré : {type(value).__name__}")
 
 
-def cleaned(name, kind, value) -> Any:
+def cleaned(name: str, kind: str, value: Any) -> Any:
     """Valeur de la variable `name` nettoyée selon son type `kind` (type_name) : un int devient float si besoin, les
     listes et dictionnaires ne gardent que des textes non vides, un texte perd ses espaces de bord."""
     if kind == "float":
@@ -462,6 +518,11 @@ class Configuration:
         self.database = database
         self.path = path.with_suffix(".json")
         self.defaults: dict[str, Any] = copy.deepcopy(DEFAULT_CONFIG if defaults is None else defaults)
+        # Valeurs de création (config_default.json) : seulement avec les valeurs par défaut du programme, et seulement
+        # quand elles servent (pas de config.json, ou une base neuve).
+        self.creation: dict[str, Any] = {}
+        if defaults is None and (not self.path.is_file() or (database is not None and database.created)):
+            self.creation = creation_values()
         self._values: dict[str, Any] = {}   # variables lues dans le fichier ou fixées dedans
         self._lock = threading.RLock()
         self.read()
@@ -475,6 +536,12 @@ class Configuration:
         with self._lock:
             self._values = {}
             changed = False
+            if not self.path.is_file() and self.creation:
+                # Installation neuve : le fichier est écrit d'après le fichier de création (référentiels à part).
+                for name, value in self.creation.items():
+                    if name not in REFERENTIALS:
+                        self._values[name] = self._check(name, value)
+                changed = True
             if self.path.is_file():
                 data = self._load_json()
                 # Le fichier est lu partie par partie ; dans une partie, un nom peut être court (« folder ») et
@@ -512,9 +579,10 @@ class Configuration:
             return
         if self.database.created:
             self.database.created = False
+            source = self.creation or self.defaults
             for name in REFERENTIALS:
-                if name in self.defaults:
-                    self.database.set(name, self._check(name, self.defaults[name]))
+                if name in source:
+                    self.database.set(name, self._check(name, source[name]))
 
     def write(self):
         """Enregistre sur le disque de façon atomique (fichier temporaire, puis renommage). Seules les variables

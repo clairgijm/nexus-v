@@ -300,8 +300,8 @@ class FileCheck:
                     touched.setdefault(before[i]["tome"], []).append(i)
             if chosen_tome is not None:
                 # Le tome choisi : un tome de la base (sans tenir compte des majuscules), ou un nouveau tome.
-                wanted = chosen_tome.casefold()
-                target = next((t for t in tomes if t.casefold() == wanted), None) \
+                wanted = str(chosen_tome).casefold()   # str() : PyCharm ne suit pas le « is not None » ci-dessus
+                target = next((t for t in tomes if (t or "").casefold() == wanted), None) \
                     or chosen_tome or "(nouveau tome)"
             else:
                 target = max(touched, key=lambda t: len(touched[t])) if touched else "(nouveau tome)"

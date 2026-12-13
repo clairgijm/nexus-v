@@ -7,7 +7,7 @@
 
 """Faits techniques de NEXUS-V : saisis à la main (un numéro et un titre), jamais importés, et associés aux exigences.
 
-Tables (nexus-v-schema.sql) : faits_techniques (id, number, title) et exi_ft, la jointure (requirement_id → requirements,
+Tables (programme/nexus-v-schema.sql) : faits_techniques (id, number, title) et exi_ft, la jointure (requirement_id → requirements,
 fait_id → faits_techniques, en cascade). Une exigence qui quitte la base perd ses faits techniques ; l'import d'un tome,
 qui réécrit ses exigences, les garde (requirements_db : keep_facts).
 

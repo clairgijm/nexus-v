@@ -10,8 +10,9 @@
 Les lectures et les écritures vont directement dans ce fichier ; une transaction validée y est enregistrée. dump()
 donne une sauvegarde de toute la base en SQL (un fichier .sql), à partir de laquelle elle peut être reconstruite.
 
-Les tables (colonnes, clés, liens, index) et la version de la base sont définies dans nexus-v-schema.sql, à côté de
-la base et de config.json.
+Les tables (colonnes, clés, liens, index) et la version de la base sont définies dans nexus-v-schema.sql, livré avec
+le code dans le dossier programme : une mise à jour du programme apporte son schéma, et la base est migrée à
+l'ouverture.
 
 Référentiels communs (gérés depuis la page Configuration, voir configuration.py) : tomes, plateformes, iadt, mocs,
 avec leur couleur ; la release, une seule, est un réglage de config.json. Leur ordre est celui de leur id : une
@@ -157,7 +158,7 @@ OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_fo
 def clean_config(folder):
     """Retire du config.json du dossier de la base les réglages obsolètes (OBSOLETE_SETTINGS) ; rien n'est écrit quand
     il n'en a pas. Les réglages nouveaux n'ont pas besoin d'y être ajoutés : Configuration écrit leur valeur par défaut.
-    Appelé par la migration, et à la création d'une base neuve à côté d'un ancien config.json."""
+    Appelé à la création d'une base neuve à côté d'un ancien config.json."""
     path = Path(folder) / CONFIG_NAME
     if not path.is_file():
         return
@@ -175,163 +176,17 @@ def clean_config(folder):
         os.replace(tmp, path)
 
 
-# Réglages écrits dans config.json par la migration 1.2 -> 1.3, partie par partie, avec leur valeur à la migration.
-# « stdhl » : les exigences inconnues ou déléguées à une autre plateforme refusent encore le STDHL (décochés : une base
-# migrée garde le comportement d'avant). « general » : les parts des exigences qualifiées et hors scope sont montrées
-# dans tous les affichages. « evolution » : les choix d'affichage de la page Évolution (tous les relevés, aucune courbe
-# masquée, tous les graphiques montrés). Un réglage déjà présent y est laissé tel quel.
-SETTINGS_1_3 = {
-    "stdhl": {"stdhl_skip_unknown": False, "stdhl_skip_other_platform": False},
-    "general": {"show_qualified": True, "show_out_of_scope": True},
-    "evolution": {"months": 0, "hidden_tomes": [], "show_stdhl": True, "show_fiches": True, "show_tests": True,
-                  "show_test_cases": True, "show_results": True},
-}
-# Partie « fiches » en 1.3 : les noms de l'export de l'outil de campagne, seul format des fiches d'essai ; ils
-# remplacent les balises du format « balises » retiré (test, test_case), même déjà présents.
-FICHES_1_3 = {"test_tag": "TestSuite", "test_case_tag": "TestCase", "step_tag": "TestStep",
-              "title_property": "Title", "requirement_property": "VerifiedRequirements",
-              "result_property": "RunResult"}
-
-
-def migrate_1_2(db, schema, folder):
-    """1.2 -> 1.3. Tables : releves et releves_tomes (relevés des statistiques de la plateforme de niveau système,
-    page Évolution) sont ajoutées ; elles sont créées vides par le schéma après la migration (CREATE TABLE IF NOT
-    EXISTS) ; les autres tables ne changent pas, et les fiches déjà chargées ne sont pas relues (leur contenu est dans
-    la base). config.json : les réglages obsolètes sont retirés (clean_config : delegation_separator_regex, une seule
-    plateforme étant admise dans la cellule Délégation d'un plan ; requirement_tag, du format « balises » des fiches
-    retiré…) ; les réglages de SETTINGS_1_3 sont écrits dans leur partie quand ils manquent ; la partie « fiches »
-    reçoit les noms de FICHES_1_3. Renvoie la nouvelle version."""
-    clean_config(folder)
-    write_settings(folder, SETTINGS_1_3, {"fiches": FICHES_1_3})
-    return "1.3"
-
-
-def write_settings(folder, settings, forced=None):
-    """Écrit dans le config.json du dossier de la base les réglages de `settings` ({partie: {réglage: valeur}}) qui y
-    manquent ; un réglage déjà présent est laissé tel quel. Les réglages de `forced` (même forme) sont écrits quelle
-    que soit leur valeur. Rien n'est écrit quand rien ne change."""
-    path = Path(folder) / CONFIG_NAME
-    if not path.is_file():
-        return
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        return
-    changed = False
-    for name, values in settings.items():
-        part = data.setdefault(name, {})
-        if isinstance(part, dict):
-            for key, value in values.items():
-                if key not in part:
-                    part[key] = value
-                    changed = True
-    for name, values in (forced or {}).items():
-        part = data.setdefault(name, {})
-        if isinstance(part, dict) and any(part.get(n) != v for n, v in values.items()):
-            part.update(values)
-            changed = True
-    if changed:
-        # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
-
-
-# Réglages écrits dans config.json par la migration 1.3 -> 1.4 : chaque camembert de la page d'accueil peut être
-# masqué (Configuration > Général) ; une base migrée les montre tous. show_moc_chart existait déjà (réglé
-# jusque-là dans Configuration > MOC) : sa valeur est gardée.
-SETTINGS_1_4 = {
-    "general": {"show_platform_chart": True, "show_iadt_chart": True, "show_moc_chart": True,
-                "show_coverage_chart": True, "show_results_chart": True, "show_system_results_chart": True},
-}
-
-
-def migrate_1_3(db, schema, folder):
-    """1.3 -> 1.4. Les tables ne changent pas. config.json : les réglages d'affichage des camemberts de la page
-    d'accueil (SETTINGS_1_4) sont écrits dans la partie « general » quand ils manquent. Renvoie la nouvelle version."""
-    clean_config(folder)
-    write_settings(folder, SETTINGS_1_4)
-    return "1.4"
-
-
-# Réglages écrits dans config.json par la migration 1.4 -> 1.5 : l'étape Robot (fiches Robot, le code qui produit
-# les fiches d'essai XML, entre le STDHL et les fiches) n'est pas retenue dans le processus d'une base migrée ; une
-# exigence inconnue ou déléguée à une autre plateforme y est signalée et ignorée, sans refuser le fichier.
-SETTINGS_1_5 = {
-    "general": {"process_robot": False},
-    "robot": {"folder": "robot", "test_name_regex": r"^(?:\d{4}-\d{2}-\d{2}[_-])?(.+)$",
-              "test_cases_section": "*** Test Cases ***", "variables_section": "*** Variables ***",
-              "documentation_keyword": "Documentation", "requirements_tag": "@requirements:",
-              "robot_skip_unknown": True, "robot_skip_other_platform": True},
-}
-# Déclencheurs du référentiel des tests qui changent en 1.5 (ils regardent aussi robot_exi) : supprimés par la
-# migration, le schéma les recrée dans leur nouvelle forme.
-TRIGGERS_1_5 = ("stdhl_exi_test_unused", "fiches_essai_test_unused", "fe_test_case_test_unused")
-
-
-def migrate_1_4(db, schema, folder):
-    """1.4 -> 1.5. Tables : files admet la source « robot » ; SQLite ne sachant pas changer une contrainte CHECK, la
-    table est reconstruite à l'identique (mêmes lignes, mêmes numéros), clés étrangères suspendues le temps de la
-    copie puis vérifiées (foreign_key_check). releves et releves_tomes reçoivent la colonne robot (0 pour les relevés
-    déjà enregistrés). Les déclencheurs de TRIGGERS_1_5 sont supprimés ; robot_exi, son déclencheur et les
-    déclencheurs supprimés sont créés par le schéma après la migration. config.json : les réglages de SETTINGS_1_5
-    sont écrits quand ils manquent (étape Robot non retenue). Renvoie la nouvelle version. ValueError quand la copie
-    de files échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant."""
-    create = re.search(r"CREATE TABLE IF NOT EXISTS files \((.*?)\n\);", schema, re.S)
-    if not create:
-        raise ValueError("migration 1.4 -> 1.5 : table files introuvable dans le schéma")
-    columns = ", ".join(r[1] for r in db.execute("PRAGMA table_info(files)"))
-    db.commit()
-    db.execute("PRAGMA foreign_keys = OFF")   # sans effet dans une transaction : posé avant
-    try:
-        db.executescript(
-            "BEGIN;\n"
-            f"CREATE TABLE files_15 ({create[1]}\n);\n"
-            f"INSERT INTO files_15 ({columns}) SELECT {columns} FROM files;\n"
-            "DROP TABLE files;\n"
-            "ALTER TABLE files_15 RENAME TO files;\n"
-            + "".join(f"DROP TRIGGER IF EXISTS {t};\n" for t in TRIGGERS_1_5)
-            + "ALTER TABLE releves ADD COLUMN robot INTEGER NOT NULL DEFAULT 0;\n"
-              "ALTER TABLE releves_tomes ADD COLUMN robot INTEGER NOT NULL DEFAULT 0;\n")
-        broken = db.execute("PRAGMA foreign_key_check").fetchall()
-        if broken:
-            raise ValueError(f"migration 1.4 -> 1.5 : {len(broken)} lien(s) cassé(s) après la copie de files")
-        db.execute("COMMIT")
-    except (sqlite3.Error, ValueError) as e:
-        if db.in_transaction:
-            db.execute("ROLLBACK")
-        raise ValueError(str(e) if isinstance(e, ValueError) else f"migration 1.4 -> 1.5 : {e}") from None
-    finally:
-        db.execute("PRAGMA foreign_keys = ON")
-    clean_config(folder)
-    write_settings(folder, SETTINGS_1_5)
-    return "1.5"
-
-
-# Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
-# version suivante}. Chacune est appelée au démarrage, pas à pas, jusqu'à la version du schéma. Les bases déployées
-# sont en 1.4 ; les migrations depuis 1.2 sont gardées. Une base plus ancienne est refusée (version inconnue).
-MIGRATIONS = {"1.2": migrate_1_2, "1.3": migrate_1_3, "1.4": migrate_1_4}
-
-# Version de la base attendue par ce programme : celle du nexus-v-schema.sql livré avec lui, à changer avec chaque
-# migration. Le fichier de schéma est rangé avec les données (dossier base), que le déploiement du programme ne remplace
-# pas : un schéma resté d'une version plus ancienne ne déclencherait aucune migration, et le programme travaillerait
-# sur une base et un config.json qu'il ne sait pas lire. Le démarrage est alors refusé (check_schema_version).
+# Version de la base attendue par ce programme, à changer avec chaque nouvelle version ; c'est aussi celle de son
+# nexus-v-schema.sql (SCHEMA_PATH, dans le dossier programme, livré avec le code). Le programme ne migre pas : une base
+# d'une autre version est refusée, et l'installeur (installer/installeur.py, migrations dans installer/migrations.py)
+# la migre, après l'avoir sauvegardée et l'avoir essayée sur une copie.
 SCHEMA_VERSION = "1.5"
+SCHEMA_PATH = Path(__file__).resolve().parent / SCHEMA_NAME
 
 
-def check_schema_version(version, path):
-    """ValueError, avec la marche à suivre, quand le fichier de schéma `path` (de version `version`) n'est pas celui
-    de ce programme (SCHEMA_VERSION)."""
-    if version == SCHEMA_VERSION:
-        return
-    key = lambda v: tuple(int(n) if n.isdigit() else 0 for n in v.split("."))
-    if key(version) < key(SCHEMA_VERSION):
-        raise ValueError(f"{path} est en version {version}, ce programme attend la version {SCHEMA_VERSION}. "
-                         f"Arrêter NEXUS-V, sauvegarder le dossier {Path(path).parent}, y remplacer {SCHEMA_NAME} par "
-                         f"celui livré avec le programme, puis redémarrer : la base et config.json sont migrés au "
-                         f"démarrage.")
-    raise ValueError(f"{path} est en version {version}, plus récente que celle de ce programme ({SCHEMA_VERSION}) : "
-                     f"déployer le programme livré avec ce fichier de schéma.")
+def version_key(version):
+    """Clé de tri d'un numéro de version (« 1.4 » < « 1.10 »)."""
+    return tuple(int(n) if n.isdigit() else 0 for n in str(version).split("."))
 
 
 class NexusDatabase:
@@ -339,13 +194,16 @@ class NexusDatabase:
     fiches_db) et la configuration travaillent dessus."""
 
     def __init__(self, path):
-        """path : le fichier de la base (nexus-v.db), créé s'il manque ; ses tables sont définies par
-        nexus-v-schema.sql dans le même dossier. ValueError quand ce fichier manque, n'est pas de la version de
-        ce programme (SCHEMA_VERSION), ou que la base est d'une autre version."""
+        """path : le fichier de la base (nexus-v.db), créé s'il manque ; ses tables sont définies par le
+        nexus-v-schema.sql du programme (SCHEMA_PATH). ValueError quand le schéma manque ou n'est pas de la version
+        du programme (SCHEMA_VERSION), ou que la base est d'une autre version (sans y toucher : l'installeur la
+        migre)."""
         self.path = Path(path)
         self.release = ""   # la release de la base, fixée par Configuration (general.release)
-        self.version, self.tables, schema = read_schema(self.path.parent / SCHEMA_NAME)
-        check_schema_version(self.version, self.path.parent / SCHEMA_NAME)   # avant de toucher la base
+        self.version, self.tables, schema = read_schema(SCHEMA_PATH)
+        if self.version != SCHEMA_VERSION:   # avant de toucher la base
+            raise ValueError(f"{SCHEMA_PATH} est en version {self.version}, ce programme attend la version "
+                             f"{SCHEMA_VERSION} : réinstaller le programme")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self._depth = 0           # imbrication de transaction() : seule la plus extérieure valide
@@ -359,25 +217,23 @@ class NexusDatabase:
             # fichier reste valide. Les fichiers -wal et -shm existent tant que la base est ouverte.
             self.db.execute("PRAGMA journal_mode = WAL")
             self.db.execute("PRAGMA synchronous = NORMAL")
-            # CREATE TABLE IF NOT EXISTS : une nouvelle base reçoit ses tables, une base existante est laissée telle
-            # quelle (un changement de table demande une migration).
-            # Une base plus ancienne d'une version connue est d'abord migrée, pas à pas, jusqu'à la version du schéma :
-            # ses tables n'ont pas les colonnes dont les index et déclencheurs du schéma ont besoin.
+            # Une base d'une autre version est refusée avant d'y toucher : l'installeur la migre.
             stored = self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone()
             version = self.db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone() if stored else None
             version = version[0] if version else None
-            self.migrations = []   # [(version, version suivante)] faites à l'ouverture, pour le journal
-            while version in MIGRATIONS and version != self.version:
-                previous, version = version, MIGRATIONS[str(version)](self.db, schema, self.path.parent)
-                self.migrations.append((previous, version))
-            if version is None:   # une base neuve, peut-être à côté d'un ancien config.json
-                clean_config(self.path.parent)
-            self.db.executescript(schema)
-            self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             if version not in (None, self.version):
                 self.db.close()
-                raise ValueError(f"{self.path} : base en version {version}, version attendue : {self.version} ; "
-                                 "une migration est nécessaire")
+                newer = version_key(version) > version_key(self.version)
+                raise ValueError(f"{self.path} : base en version {version}, ce programme attend la version "
+                                 f"{self.version} ; " + ("installer un programme plus récent" if newer else
+                                                         f"lancer l'installeur de NEXUS-V (installeur-nexus-v-"
+                                                         f"{self.version}.pyz) pour la migrer"))
+            if version is None:   # une base neuve, peut-être à côté d'un ancien config.json
+                clean_config(self.path.parent)
+            # CREATE TABLE IF NOT EXISTS : une nouvelle base reçoit ses tables, une base de la version du programme
+            # est laissée telle quelle.
+            self.db.executescript(schema)
+            self.created = version is None   # une nouvelle base : Configuration y écrit les référentiels par défaut
             with self.db:
                 self.set_meta("schema_version", self.version)
 

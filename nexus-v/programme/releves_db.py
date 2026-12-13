@@ -12,7 +12,7 @@ Un relevé est enregistré par le bouton « Enregistrer les statistiques » de l
 de toute la base (Verification.run) et les fiches d'essai chargées. Il y en a un par jour au plus : un nouveau relevé
 du même jour remplace le précédent.
 
-Tables (nexus-v-schema.sql) : releves (date, heure, release, plateforme, STDHL retenu, nombre de fichiers XML de fiches
+Tables (programme/nexus-v-schema.sql) : releves (date, heure, release, plateforme, STDHL retenu, nombre de fichiers XML de fiches
 (gardé, non montré), de fiches d'essai — une fiche est un test — et de test cases de la plateforme) et releves_tomes (une ligne par tome : exigences déléguées à la plateforme,
 dont à qualifier, citées par un STDHL, couvertes par les fiches, puis le résultat de leurs tests par les fiches de la
 plateforme, comme l'onglet Couverture des statistiques : PASSED, PARTIALLY PASSED, FAILED, NOT RUN, non couverte ;

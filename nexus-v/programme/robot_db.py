@@ -49,7 +49,7 @@ from file_database import FileDatabase
 
 # Un mot d'une liste d'exigences : une variable ${…} (son nom peut contenir des espaces), ou un mot sans espace ni
 # virgule.
-WORD = re.compile(r"\$\{[^}]*\}|[^\s,]+")
+WORD = re.compile(r"\$\{[^}]*}|[^\s,]+")
 # Une balise de la documentation : @nom: (la suivante termine la liste des exigences).
 TAG = re.compile(r"@[A-Za-z][\w-]*\s*:")
 
@@ -134,7 +134,7 @@ class RobotDatabase:
                 found_cases_section = found_cases_section or section == "cases"
                 continue
             if section == "variables":
-                if line[0] not in " \t" and (m := re.match(r"\$\{([^}]*)\}\s*=?(.*)", line)):
+                if line[0] not in " \t" and (m := re.match(r"\$\{([^}]*)}\s*=?(.*)", line)):
                     last_variable = variable_key(m[1])
                     variables[last_variable] = m[2].strip()
                 elif line.strip().startswith("...") and last_variable is not None:   # suite de la valeur
@@ -173,14 +173,14 @@ class RobotDatabase:
         def resolve(word, seen):
             """Les exigences d'un mot : une exigence, ou celles de la variable ${…} (de proche en proche)."""
             if word.startswith("${") and word.endswith("}"):
-                key = variable_key(word[2:-1])
-                if key not in variables:
+                name = variable_key(word[2:-1])
+                if name not in variables:
                     undefined.append(word)
                     return []
-                if key in seen:
+                if name in seen:
                     cycles.append(word)
                     return []
-                return [i for w in WORD.findall(variables[key]) for i in resolve(w, seen | {key})]
+                return [i for w in WORD.findall(variables[name]) for i in resolve(w, seen | {name})]
             if regex.fullmatch(word):
                 return [word]
             strange.append(word)
@@ -195,7 +195,9 @@ class RobotDatabase:
                         tagged = True
                         rest = doc_line[m.end():]
                         stop = TAG.search(rest)
-                        words += WORD.findall(rest[:stop.start()] if stop else rest)
+                        if stop is not None:
+                            rest = rest[:stop.start()]
+                        words += WORD.findall(rest)
             case["tagged"] = tagged
             case["requirements"] = unique(i for w in words for i in resolve(w, frozenset()))
             if not tagged:
