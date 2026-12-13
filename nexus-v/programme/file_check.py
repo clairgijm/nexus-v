@@ -43,7 +43,7 @@ STEP_TITLES = {"requirements": "Exigences", "plans": "Plans d'acceptation", "std
 FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "robot": "robot", "fiches": "fiches"}
 # Logo de Simone & Marcel Software en bas à droite du rapport (le logo horizontal, affiché sur 48 pixels de haut), mis
 # dans la page en base64 pour que le rapport reste autonome (enregistré dans rapport/, ouvert depuis la page).
-COMPANY_LOGO = Path(__file__).resolve().parent / "interface" / "SMS-logo-horizontal.png"
+COMPANY_LOGO = Path(__file__).resolve().parent / "interface" / "images" / "SMS-logo-horizontal.png"
 
 
 def company_logo_html() -> str:
