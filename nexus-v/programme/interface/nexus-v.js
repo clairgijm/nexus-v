@@ -354,8 +354,9 @@ async function check() {
 // Avancement des tomes, sous les boîtes : pour chaque tome, ses étapes retenues en chevrons (exigences, plan,
 // STDHL, fiches), chacun avec l'icône de son étape et la couleur de son état (gris à faire, jaune en cours, vert validé,
 // rouge rejeté). Chaque étape est jugée seule, d'après les exigences du tome (le serveur donne les étapes validées) :
-// elle n'attend pas la précédente. Un chevron validé, en cours ou rejeté ouvre le rapport du dernier fichier de son
-// étape qui s'applique au tome ; un chevron à faire ne s'ouvre pas.
+// elle n'attend pas la précédente. Seul un chevron incomplet se clique : il liste les exigences du tome en défaut à
+// cette étape (showTomeStage), ou à défaut ouvre le rapport du dernier fichier de son étape qui s'applique au tome ; un
+// chevron validé ou à faire ne se clique pas (les rapports s'ouvrent par les listes sous les boîtes).
 const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte du fichier, nom, réglage qui la retient,
                        //  types de fichier de l'étape (rapports de rejet)]
     ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["RB", "robot", "robot", "Robot", "process_robot", ["robot"]], ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
@@ -387,15 +388,38 @@ function renderTomeStates(states) {
             // En cours (jaune) : l'étape n'est pas validée, mais un fichier de l'étape s'applique déjà au tome.
             const file = loaded ? reportOf(slot, tome) : null;
             const status = done ? "done" : file ? "doing" : "todo";
-            const title = `${name} : ${done ? (file ? `terminé — rapport de ${file.name}` : "terminé") : file ? `incomplet — rapport de ${file.name}` : "à faire"}`;
+            const title = `${name} : ${done ? "terminé" : file ? "incomplet — voir les exigences en défaut" : "à faire"}`;
+            const list = status === "doing" && TOME_STEP_STAGE[step];
             return `<button type="button" class="chev" style="--chev: ${CHEV_COLORS[status]}"
-        ${status === "todo" ? "disabled" : file ? `data-open="api/files/${file.id}/rapport"` : ""}
+        ${status === "todo" ? "disabled" : list ? `data-tome="${escapeHtml(tome)}" data-tome-stage="${list}" data-report="api/files/${file.id}/rapport"` : status === "done" ? 'tabindex="-1"' : ""}
         title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${stepIcon(code)}</button>`;
         }).join("");
         return `<div class="tome-state" title="${escapeHtml(tome)}">
       <span class="label">${escapeHtml(tome)}</span><span class="chevrons">${chevrons}</span></div>`;
     }).join("");
 }
+
+// Étape d'un chevron -> étape de la vérification (STAGE_NAMES), pour lister ses exigences en défaut.
+const TOME_STEP_STAGE = {plan: "plan", stdhl: "stdhl", robot: "robot", fiches: "xml"};
+
+// Les exigences d'un tome en défaut à une étape (chevron incomplet cliqué), comme une tuile de l'étape : sans
+// exigence à montrer (vérification pas encore là, étape non retenue), le rapport du fichier de l'étape s'ouvre.
+function showTomeStage(button) {
+    const {names, rows} = state.result ?? {};
+    const k = names?.indexOf(STAGE_NAMES[button.dataset.tomeStage]) ?? -1;
+    const tome = button.dataset.tome.toLowerCase();
+    const own = k < 0 ? [] : rows.filter(r => (r.tome ?? "").toLowerCase() === tome);
+    const shown = own.filter(r => !NOT_IN_TILE.has(r.statuses[k])).sort((a, b) => byName(a.id, b.id));
+    if (!shown.length) return void window.open(button.dataset.report, "_blank", "noopener");
+    const expected = own.filter(r => !["qualified", "scope", "other"].includes(r.statuses[k])).length;
+    showRequirements(`${names[k]} — tome ${button.dataset.tome} — exigences en défaut`,
+        `${plural(shown.length, "exigence")} sur ${expected} attendues du tome`, shown);
+}
+
+document.addEventListener("click", e => {
+    const button = e.target.closest(".chev[data-tome-stage]");
+    if (button) showTomeStage(button);
+});
 
 // Montre un message au-dessus des résultats.
 function showMessage(text) {
@@ -521,7 +545,7 @@ const TRACE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const traceLink = (id, title = "", known = true) => `<span class="req-id"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(id)}</span>` + (known ? `<button type="button" class="req-trace" data-req-trace="${escapeHtml(id)}" title="Traçabilité de ${escapeHtml(id)}"
         aria-label="Traçabilité de ${escapeHtml(id)}">${TRACE_ICON}</button>` : "");
 
-// Info-bulle d'un statut TEST MANQUANT : les tests demandés par le STDHL et ceux trouvés, dans les fiches Robot (étape
+// Info-bulle d'un statut PARTIEL : les tests demandés par le STDHL et ceux trouvés, dans les fiches Robot (étape
 // Robot) ou dans les fiches d'essai.
 const testsTitle = (r, status, stage) => status !== "test" ? "" : stage === STAGE_NAMES.robot
     ? `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — sans fiche Robot qui la cite : ${(r.tests_uncoded ?? []).join(", ")}` + ((r.tests_coded ?? []).length ? ` — fiches Robot : ${r.tests_coded.join(", ")}` : ""))}"`

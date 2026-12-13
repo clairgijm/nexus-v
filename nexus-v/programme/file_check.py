@@ -1028,7 +1028,7 @@ class FileCheck:
             absent = [f"{i} ({', '.join(missing[i])})" for i in r.pop("kept", []) if i in missing]
             if absent:
                 r["problems"].append(problem(CHECK, f"{plural(len(absent), 'exigence')} sans tous les tests demandés par "
-                                                    "le STDHL après import (TEST MANQUANT) : " + listed(absent),
+                                                    "le STDHL après import (PARTIEL) : " + listed(absent),
                                              "ajouter les tests manquants dans une fiche"))
         between = [problem(SETTLE, f"fichier {n} sélectionné plusieurs fois", "n'en garder qu'un")
                    for n in sorted({n for n in names if names.count(n) > 1})]

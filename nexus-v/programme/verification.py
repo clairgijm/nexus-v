@@ -24,10 +24,10 @@ Règles :
   - seules les exigences déléguées à la plateforme de niveau système (configuration system_platform) sont spécifiées
     dans un STDHL : pour les autres, l'étape STDHL ne s'applique pas (AUTRE PLATEFORME) ;
   - une exigence est couverte par une fiche de la plateforme à laquelle elle est déléguée ; pour la plateforme de
-    niveau système, chaque test que le STDHL lui associe doit la citer dans les fiches (sinon TEST MANQUANT) ;
+    niveau système, chaque test que le STDHL lui associe doit la citer dans les fiches (sinon PARTIEL) ;
   - une fiche Robot (étape Robot, entre le STDHL et les fiches) couvre les exigences de la plateforme de niveau
     système qu'elle cite ; avec le STDHL, chaque test qu'il demande pour une exigence doit avoir sa fiche Robot qui la
-    cite (sinon TEST MANQUANT) ;
+    cite (sinon PARTIEL) ;
   - une étape sans aucun fichier chargé est à charger : ce n'est pas un défaut ;
   - seules les étapes du processus retenu pour la release sont vérifiées (configuration process_plan, process_stdhl,
     process_robot : Plan d'acceptation, STDHL et Robot facultatifs) ; sans STDHL, les fiches ne sont pas comparées aux tests demandés.
@@ -56,7 +56,7 @@ TEST_MISSING = "test"   # étapes Robot et Fiches : couverte, mais pas par chaqu
 STALE = "stale"   # étape Plan : le plan du tome a été chargé avant le dernier changement de ses exigences
 STATUS_LABELS = {OK: "OK", MISSING: "MANQUANT", NO_DOC: "DOC NON CHARGÉ", ERROR: "ERREUR", PENDING: "À CHARGER",
                  QUALIFIED: "QUALIFIÉE", OUT_OF_SCOPE: "HORS SCOPE", OTHER: "AUTRE PLATEFORME",
-                 TEST_MISSING: "TEST MANQUANT", STALE: "PLAN À RECHARGER"}
+                 TEST_MISSING: "PARTIEL", STALE: "PLAN À RECHARGER"}
 
 # Camembert de couverture des Fiches d'essai, par rapport à la délégation des exigences : les exigences couvertes par
 # les fiches de leur plateforme de délégation, et les autres (NOT RUN, voir plus bas). Libellés courts (les aides des
@@ -70,7 +70,7 @@ COVERED = "Couvert"
 # NOT RUN : un test non exécuté, ou (couverture par les fiches) une exigence qu'aucune fiche de sa plateforme ne couvre
 # encore ; en gris, le rouge est réservé aux tests FAILED.
 PASSED, FAILED, NOT_RUN = "PASSED", "FAILED", "NOT RUN"
-# Exigence de la plateforme de niveau système à laquelle manque un test demandé par le STDHL (TEST MANQUANT), mais dont
+# Exigence de la plateforme de niveau système à laquelle manque un test demandé par le STDHL (PARTIEL), mais dont
 # tous les tests trouvés dans les fiches sont passés : en vert clair, ni PASSED ni FAILED.
 PARTIAL = "PARTIALLY PASSED"
 # Couverture d'une plateforme par tome (page Statistiques, onglet Couverture) : une exigence qu'aucune fiche de la
@@ -85,7 +85,7 @@ ENDED_PARTS = {"qualified": ENDED_QUALIFIED, "out_of_scope": ENDED_OUT}
 RESERVED = {NO_PLAN: "var(--not-covered)", COVERED: COVERED_COLOR,
             PASSED: "var(--ok)", PARTIAL: "var(--partial)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)",
             NOT_COVERED: "var(--state-fiches)", ENDED_QUALIFIED: "", ENDED_OUT: ""}
-REPORT_COLOURS = {OK: "C6EFCE", MISSING: "FFC7CE", STALE: "FFC7CE", NO_DOC: "FFEB9C", TEST_MISSING: "FFC7CE"}   # cellules de statut du rapport
+REPORT_COLOURS = {OK: "C6EFCE", MISSING: "FFC7CE", STALE: "FFC7CE", NO_DOC: "FFEB9C", TEST_MISSING: "FFD8B0"}   # cellules de statut du rapport (PARTIEL en orange)
 RESULT_COLOURS = {PASSED: "C6EFCE", PARTIAL: "E4F4D2", FAILED: "FFC7CE"}   # résultat des tests dans le rapport (NOT RUN sans couleur)
 
 
@@ -248,7 +248,7 @@ class Verification:
                 if req_id in line["requirements"]:
                     coded.append({"key": f"r{len(coded)}", "document": doc["name"], "test": doc["test"],
                                   "test_cases": line.get("test_cases", "")})
-        # Un test demandé par le STDHL sans fiche Robot qui cite l'exigence (TEST MANQUANT ou MANQUANT à l'étape
+        # Un test demandé par le STDHL sans fiche Robot qui cite l'exigence (PARTIEL ou MANQUANT à l'étape
         # Robot) : un nœud « aucune fiche Robot » à sa place, pour que le lien du STDHL aux test cases passe par lui.
         if use_robot:
             for test in unique(line["test"] for line in asked if line["test"]):
@@ -365,7 +365,7 @@ class Verification:
                               and not (x["platform"] == default and absent))
             own = bool(covering)
             # Couverte par des fiches de la plateforme de niveau système, mais pas par chaque test demandé par le STDHL
-            # : TEST MANQUANT, pas MANQUANT.
+            # : PARTIEL, pas MANQUANT.
             partial = not own and default in platforms and bool(tested) and bool(absent)
             # Un statut par étape, dans l'ordre de STAGES. Plan : à charger, manquant, à recharger, ou OK. STDHL
             # : qualifiée ou hors scope, autre plateforme, non demandé, à charger, trouvée, manquante dans les STDHL de
@@ -394,7 +394,7 @@ class Verification:
                     else NOT_RUN
             results = {p: result_of([c.get("result") for x in sheets if x["platform"] == p for c in x["rows"]
                                      if req_id in c["requirements"]]) for p in ([] if ended else covering)}
-            # TEST MANQUANT : les tests trouvés de la plateforme de niveau système donnent quand même un résultat ;
+            # PARTIEL : les tests trouvés de la plateforme de niveau système donnent quand même un résultat ;
             # tous passés, l'exigence n'est que partiellement passée (PARTIALLY PASSED), puisqu'un test demandé manque.
             if partial and not ended:
                 run = result_of([c.get("result") for x in sheets if x["platform"] == default for c in x["rows"]

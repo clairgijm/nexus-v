@@ -79,6 +79,9 @@
     --not-covered: #e8211a;
     --warn: #8a5a00;
     --warn-bg: #fdf1d6;
+    /* Statut PARTIEL (tous les tests demandés par le STDHL ne sont pas là) : orange. */
+    --partial-test: #c2410c;
+    --partial-test-bg: #ffe4cc;
     --partial: #9fd36b;
     --partial-bg: #edf8e1;
     --partial-text: #3e7a17;
@@ -123,6 +126,8 @@
         --check-bg: #182a44;
         --warn: #f0c060;
         --warn-bg: #3d3014;
+        --partial-test: #fdab6b;
+        --partial-test-bg: #45260f;
         --partial: #8cc95a;
         --partial-bg: #26381a;
         --partial-text: #a9e07a;
@@ -165,6 +170,8 @@
     --check-bg: #182a44;
     --warn: #f0c060;
     --warn-bg: #3d3014;
+    --partial-test: #fdab6b;
+    --partial-test-bg: #45260f;
     --partial: #8cc95a;
     --partial-bg: #26381a;
     --partial-text: #a9e07a;
@@ -915,9 +922,15 @@ td .hint {
     color: var(--ok);
 }
 
-.badge.ko, .badge.err, .badge.test {
+.badge.ko, .badge.err {
     background: var(--ko-bg);
     color: var(--ko);
+}
+
+/* PARTIEL : orange, entre le manquant (rouge) et l'OK (vert). */
+.badge.test {
+    background: var(--partial-test-bg);
+    color: var(--partial-test);
 }
 
 .badge.nodoc {
@@ -1239,8 +1252,13 @@ td .hint {
     margin-left: 0;
 }
 
-/* même forme que les autres, encoche comprise */
-.chev[data-open] {
+/* Seul un chevron incomplet se clique : il liste les exigences du tome en défaut (data-tome-stage) ; un chevron
+   validé reste sans effet, avec le curseur normal. */
+.chev {
+    cursor: default;
+}
+
+.chev[data-tome-stage] {
     cursor: pointer;
 }
 
@@ -1255,9 +1273,10 @@ td .hint {
     cursor: not-allowed;
 }
 
-/* étape non atteinte : pas de clic */
-.chev[data-open]:hover {
-    filter: brightness(1.12);
+/* Au survol, l'icône d'un chevron cliquable passe du blanc à l'orange foncé. */
+.chev[data-tome-stage]:hover,
+.chev[data-tome-stage]:focus-visible {
+    color: #8a3a00;
 }
 
 /* Légende du code couleur, sous les tomes. */

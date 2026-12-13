@@ -24,7 +24,8 @@
   exécutés, 5 % FAILED, les autres PASSED ;
 - fiches/complet/2026-01-01_TEST_FE_COMPLET_<plateforme>_rev1.xml (format campagne) : toutes les exigences à qualifier
   de chaque plateforme, TOP suivant le STDHL complet ; 5 % des exigences FAILED, chacune seule dans son test case (dans
-  le STDHL complet aussi), les autres PASSED ;
+  le STDHL complet aussi), les autres PASSED ; pour TOP, la moitié des exigences demandées par deux tests n'ont que
+  l'un des deux (PARTIEL : PARTIALLY PASSED, leur test trouvé étant passé) ;
 - les fiches de TOP (partielle et complète) ont en plus 5 % de test cases et 5 % de tests que le STDHL ne demande pas
   (test cases ajoutés à la suite de ceux d'un test du STDHL, tests SYS_SUP_FCTk_95n), sur des exigences qu'elles
   couvrent déjà : ils sont chargés et signalés en Information ; un test case en plus n'est vu qu'avec un STDHL au
@@ -86,6 +87,7 @@ CASE_COUNTS = ((1, 5, 0.20), (6, 15, 0.50), (16, 20, 0.20), (21, 40, 0.10))
 # STDHL au format 2 : exigences par phase et leur part (None : de 4 à 6), de 2 à 6 phases par test case.
 SIZES = ((0, 0.50), (1, 0.25), (2, 0.10), (3, 0.10), (None, 0.05))
 MISSING_SECOND_TEST = 0.20                    # TOP partiel : part des exigences à deux tests dont l'un manque
+COMPLETE_MISSING_SECOND = 0.50                # TOP complet : idem (PARTIALLY PASSED), tirage à part
 UNASKED = 0.05                                # fiches de TOP : tests et test cases en plus, que le STDHL ne demande pas
 DATE = "2026-09-24"
 FAMILIES = ["COM", "IHM", "PERF", "SECU"]
@@ -480,6 +482,25 @@ def without_second_tests(tests, rate):
     return out, sorted(chosen)
 
 
+def complete_without_second(tests, rate, draw, avoid):
+    """TOP complet : pour une part des exigences demandées par deux tests (hors `avoid`, les FAILED seules dans leur
+    test case), le second test retiré (PARTIEL, donc PARTIALLY PASSED) ; tirage `draw` à part, pour ne changer aucun
+    autre fichier du jeu de test. Renvoie (tests, numéros concernés)."""
+    of = {}
+    for t, cases in tests.items():
+        for r in requirements_of_tests({t: cases}):
+            of.setdefault(r["id"], []).append(t)
+    two = sorted(i for i, ts in of.items() if len(ts) > 1 and i not in avoid)
+    chosen = set(draw.sample(two, round(rate * len(two)))) if two else set()
+    out = {}
+    for t, cases in tests.items():
+        kept = [[r for r in c if not (r["id"] in chosen and of[r["id"]][-1] == t)] for c in cases]
+        kept = [c for c in kept if c]
+        if kept:
+            out[t] = kept
+    return out, sorted(chosen)
+
+
 # ====================================================================== génération
 tomes = make_requirements()
 TITLES = {r["id"]: r["title"] for reqs in tomes.values() for r in reqs}
@@ -543,7 +564,7 @@ expected = {pl: [r for k in TOMES for r in imported[k] if r["delegation"] == pl 
             for pl in PLATFORMS}
 clear(BASE / "fiches" / "plateformes", "*.xml")
 clear(BASE / "fiches" / "complet", "*.xml")
-partial_rows, complete_rows, missing_tests = [], [], []
+partial_rows, complete_rows, missing_tests, complete_missing = [], [], [], []
 extra = random.Random(20261209)   # tests et test cases que le STDHL ne demande pas (fiches de TOP)
 UNASKED_ROWS = {}                 # fiche de TOP -> (test cases en plus, tests en plus), pour LISEZMOI
 for pl in PLATFORMS:
@@ -553,6 +574,8 @@ for pl in PLATFORMS:
     if pl == SYSTEM:
         complete = {t: [[r for r in c if r["state"] == "to_qualify"] for c in cases] for t, cases in complete_tests.items()}
         complete = {t: [c for c in cases if c] for t, cases in complete.items() if any(cases)}
+        complete, complete_missing = complete_without_second(complete, COMPLETE_MISSING_SECOND,
+                                                             random.Random(20261213), FAILED_IDS)
     else:
         # Les tests de la plateforme (règle des tests) : la fiche partielle en garde une partie ; la fiche complète les
         # prend tous, chaque exigence FAILED seule dans son test case.
@@ -805,7 +828,9 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "- `fiches/plateformes/` : couverture partielle (format campagne, avec résultats), une fiche par plateforme. "
          f"Pour TOP, {len(missing_tests)} exigences demandées par deux tests n'ont que l'un des deux (TEST MANQUANT) : "
          f"{', '.join(missing_tests)}.",
-         "- `fiches/complet/` : couverture complète, une fiche par plateforme, TOP suivant le STDHL complet.",
+         "- `fiches/complet/` : couverture complète, une fiche par plateforme, TOP suivant le STDHL complet ; "
+         f"pour TOP, {len(complete_missing)} exigences demandées par deux tests n'ont que l'un des deux (PARTIEL, "
+         f"donc PARTIALLY PASSED) : {', '.join(complete_missing)}.",
          f"- `robot/` : {len(ROBOT_ROWS)} fiches Robot (.robot), une par test des STDHL par tome plus "
          f"{len(robot_unasked)} tests que le STDHL ne demande pas ({', '.join(robot_unasked)}), sur des exigences "
          "déjà codées (Information « test demandé par aucun STDHL »). Le test est le nom du fichier. "
@@ -895,7 +920,7 @@ for key, s in STATS.items():
               f"{s['multi_cases']} ({round(100 * s['multi_cases'] / s['requirements'])} %)")
 print("test cases par test : " + ", ".join(f"{a}-{b} : {n} ({round(100 * n / len(CASE_SIZES))} %)"
                                            for (a, b, _), n in zip(CASE_COUNTS, CASE_SPREAD)))
-print(f"fiches partielles : {len(partial_rows)}, complètes : {len(complete_rows)}, TEST MANQUANT : {len(missing_tests)}")
+print(f"fiches partielles : {len(partial_rows)}, complètes : {len(complete_rows)}, PARTIEL : {len(missing_tests)}, PARTIEL (complet) : {len(complete_missing)}")
 print(f"fiches Robot : {len(ROBOT_ROWS)} ; étape Robot : {len(robot_ok)} OK, {len(robot_test_missing)} TEST MANQUANT, "
       f"{len(robot_ko)} MANQUANT sur {len(top_all)}")
 for folder, changed, (ok, test, ko) in ROBOT_VERSIONS:

@@ -506,7 +506,7 @@ def robot_rules_html(config) -> str:
   elle refuse le fichier).</li>
 <li>Dans la vérification, une exigence à qualifier de la plateforme de niveau système est OK à l'étape Robot quand une
   fiche Robot la cite. {"Avec le STDHL dans le processus, chaque test qu'il demande pour elle doit avoir sa fiche Robot "
-  "qui la cite : sinon TEST MANQUANT." if with_stdhl else "Le STDHL ne fait pas partie du processus retenu : les tests "
+  "qui la cite : sinon PARTIEL." if with_stdhl else "Le STDHL ne fait pas partie du processus retenu : les tests "
   "qu'il demande ne sont pas comparés aux fiches Robot."}</li>
 </ul>
 
@@ -627,7 +627,7 @@ n'est signalé.</p>
   STDHL ne demande pas est chargé ; une information le signale.</li>
 <li>Fiches de la plateforme de niveau système : une exigence citée par aucun STDHL est chargée, et signalée.</li>
 <li>Exigences déléguées à la plateforme de niveau système : chaque test que le STDHL leur associe doit les citer dans
-  les fiches ; sinon l'exigence est TEST MANQUANT à la vérification. Des tests en plus sont acceptés.</li>
+  les fiches ; sinon l'exigence est PARTIEL à la vérification. Des tests en plus sont acceptés.</li>
 </ul>
 
 <h2>Le chargement</h2>
@@ -657,7 +657,7 @@ n'est signalé.</p>
          + (", non importées (réglage « Exigences non déléguées » coché)." if skip_delegated else "."),
          "Corriger la délégation dans le fichier d'exigences, ou cocher « Exigences non déléguées »."),
         ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
-        ("À vérifier", "Exigences sans tous les tests demandés par le STDHL après l'import (TEST MANQUANT).",
+        ("À vérifier", "Exigences sans tous les tests demandés par le STDHL après l'import (PARTIEL).",
          "Ajouter les tests manquants dans une fiche."),
         ("Information", "Fiches d'une autre plateforme : numéros absents de la base des exigences, ignorés.",
          "Corriger les numéros, ou importer d'abord ces exigences."),
