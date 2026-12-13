@@ -379,19 +379,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                                          colors.get("iadt"), "tome", *ended)})
             return
         elif path == "/api/requirements/export":
-            # Export Excel des exigences, une feuille par plateforme de délégation, avec leurs faits techniques.
-            known = faits.to_dict()
-            number = {f["id"]: f["number"] for f in known["faits"]}
-            facts = {req: sorted((number[i] for i in ids if i in number), key=natural_key)
-                     for req, ids in known["by_requirement"].items()}
-            try:
-                name, content = requirements.export_by_platform(facts, configuration)
-            except ValueError as e:
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
-                return
-            journal.info("EXPORT", f"exigences par plateforme exportées : {name}")
-            self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                           file_name=name)
+            self.export_requirements()
             return
         elif path == "/api/requirements/trace":
             # Traçabilité d'une exigence (?id=numéro) : exigence, STDHL, test cases des fiches, et ses faits techniques.
@@ -532,9 +520,35 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     # noinspection PyPep8Naming
+    def export_requirements(self, keep=None):
+        """Envoie l'export Excel des exigences, une feuille par plateforme de délégation, avec leurs faits techniques ;
+        `keep` : les seules exigences à exporter, {(tome, numéro)} (filtre de la page Exigences)."""
+        known = faits.to_dict()
+        number = {f["id"]: f["number"] for f in known["faits"]}
+        facts = {req: sorted((number[i] for i in ids if i in number), key=natural_key)
+                 for req, ids in known["by_requirement"].items()}
+        try:
+            name, content = requirements.export_by_platform(facts, configuration, keep)
+        except ValueError as e:
+            self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+            return
+        journal.info("EXPORT", f"exigences par plateforme exportées : {name}"
+                               + (f" ({len(keep)} exigences du filtre de la page)" if keep is not None else ""))
+        self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file_name=name)
+
     def do_POST(self):
         """Routes qui chargent, importent ou modifient des données."""
         url = urlparse(self.path)
+        if url.path == "/api/requirements/export":
+            # Export des seules exigences montrées par le filtre de la page : {"requirements": [[tome, numéro], ...]}.
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                keep = {(str(t), str(i)) for t, i in data.get("requirements") or []}
+            except (ValueError, TypeError) as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, f"liste d'exigences illisible : {e}")
+                return
+            self.export_requirements(keep)
+            return
         if url.path == "/api/storage":
             try:
                 data = json.loads(self.read_body() or b"{}")

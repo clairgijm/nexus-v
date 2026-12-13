@@ -1189,35 +1189,60 @@ document.addEventListener("click", e => {
     window.open(button.dataset.open, "_blank", "noopener");
 }, true);
 
-// Page « Exigences par tome » : un onglet par tome, le dernier ouvert étant mémorisé.
-const TOME_TAB_KEY = "nexus-v-tome-tab";
-let tomeTab = (() => {
-    try {
-        return localStorage.getItem(TOME_TAB_KEY);
-    } catch {
-        return null;
-    }
-})();
+// Page « Exigences » : un seul tableau, tous tomes. Les colonnes Tome, IADT, MOC, Délégation et Validation ont un
+// filtre comme celui d'une colonne Excel (valeurs à cocher) ; les autres, un champ de recherche. Rien n'est mémorisé :
+// à chaque ouverture de la page, toutes les colonnes sont montrées et aucun filtre n'est actif.
+const REQ_FILTERS = ["tome", "iadt", "moc", "delegation", "validation"];
+const EMPTY_VALUE = "(Vides)";                 // libellé d'une valeur vide dans un filtre, comme Excel
+let reqHidden = {};                            // colonne -> valeurs décochées
+const hiddenOf = column => reqHidden[column] ??= new Set();
+// Colonnes IADT et MOC montrées (un interrupteur chacune dans l'en-tête) ; montrées à l'ouverture.
+const OPTIONAL_COLUMNS = ["iadt", "moc"];
+let reqShown = new Set(OPTIONAL_COLUMNS);
+// Réglages mémorisés par les versions précédentes de la page : effacés.
+try {
+    for (const key of ["nexus-v-req-hidden", "nexus-v-req-hidden-tomes", "nexus-v-req-shown-columns"]) localStorage.removeItem(key);
+} catch { /* stockage indisponible */
+}
+// Filtres appliqués : ceux d'IADT et de MOC seulement quand leur colonne est montrée.
+const activeFilters = () => REQ_FILTERS.filter(k => !OPTIONAL_COLUMNS.includes(k) || reqShown.has(k));
+const reqSearch = {};      // colonne -> texte recherché
+let reqExport = null;      // [[tome, numéro]] des exigences à exporter (filtre actif), null : toutes
+let filterInfo = {};       // colonne -> [{value, count, title}] : les valeurs de chaque filtre (renderTomes)
+let filterColumn = null;   // colonne dont le filtre est ouvert
+let filterDraft = null;    // valeurs cochées dans le filtre ouvert, appliquées par OK
+const FUNNEL_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
+
+// Colonnes du tableau des exigences : [clé, titre, classe] ; la clé nomme aussi le champ de recherche de la colonne.
+// Les colonnes « narrow » (tome, IADT, MOC) ne prennent que la largeur de leur contenu.
+// IADT et MOC (classes col-iadt et col-moc) sont cachées sauf si leur interrupteur, dans l'en-tête, est mis.
+const REQ_COLUMNS = [["tome", "Tome", "narrow"], ["id", "Exigence", ""], ["title", "Titre", ""], ["iadt", "IADT", "col-iadt narrow"],
+    ["moc", "MOC", "col-moc moc-col narrow"], ["delegation", "Délégation", ""], ["validation", "Validation", ""],
+    ["faits", "Faits techniques", ""]];
+
+// Montre la page Exigences sur un seul tome (barre des statistiques cliquée).
+function showTomeOnly(tome) {
+    reqHidden.tome = new Set(Object.keys(state.reqDb?.tomes ?? {}).filter(t => t !== tome));
+    document.querySelector('.nav-item[data-tab="requirements"]').click();
+    renderTomes();
+}
 
 // ==================================================================================================================
 // 9. PAGE EXIGENCES PAR TOME : tableau et filtres
 // ==================================================================================================================
-// Dessine la page Exigences par tome, avec la ligne en cours de modification.
+// Dessine la page Exigences : un tableau de toutes les exigences (tomes cochés, recherche de chaque colonne, état
+// choisi), avec la ligne en cours de modification. L'en-tête (titres, filtre des tomes, champs de recherche) n'est
+// refait que si les tomes changent : la saisie dans un champ de recherche n'est pas interrompue.
 function renderTomes() {
     const tomes = sortedNames(Object.keys(state.reqDb.tomes));
     // Pastille de la barre latérale : nombre de tomes, comme le nombre de fichiers chargés ; l'info-bulle ajoute les
     // exigences.
     const total = tomes.reduce((n, t) => n + state.reqDb.tomes[t].requirements.length, 0);
     $("#tomes-count").textContent = tomes.length || "";
-    document.querySelector('.nav-item[data-tab="requirements"]').title = "Exigences par tome" + (tomes.length ? ` : ${plural(tomes.length, "tome")}, ${plural(total, "exigence")}` : "");
-    if (!tomes.includes(tomeTab)) tomeTab = tomes[0] ?? null;
-    const shown = t => state.reqDb.tomes[t].requirements.filter(r => inSelection(r.releases));
-    $("#tome-tabs").innerHTML = tomes.map(t => `<button class="subtab ${t === tomeTab ? "active" : ""}" role="tab" aria-selected="${t === tomeTab}" data-tome-tab="${escapeHtml(t)}">` + `${escapeHtml(t)}<span class="n">(${shown(t).filter(r => !r.deleted).length})</span></button>`).join("");
+    document.querySelector('.nav-item[data-tab="requirements"]').title = "Exigences" + (tomes.length ? ` : ${plural(tomes.length, "tome")}, ${plural(total, "exigence")}` : "");
+    // Toutes les exigences des releases choisies, tome par tome dans l'ordre des tomes.
+    const all = tomes.flatMap(t => state.reqDb.tomes[t].requirements.filter(r => inSelection(r.releases)).map(r => ({...r, tome: t})));
     const fileName = id => state.records.find(r => r.id === id)?.name ?? "";
-    const tome = tomeTab ? {...state.reqDb.tomes[tomeTab], requirements: shown(tomeTab)} : null;
-    // Filtre de la page, sur le tome montré : tous les mots de la recherche trouvés, et l'état choisi.
-    const words = fold($("#req-search").value).split(" ").filter(Boolean), wanted = $("#req-state").value;
-    const stateOf = r => r.deleted ? "deleted" : r.manual === "added" ? "added" : r.manual ? "modified" : "imported";
     const validationLabel = v => state.reqDb.validation_states?.[v] ?? v ?? "";
     // Faits techniques de chaque exigence (donnés par le serveur) : leurs numéros, dans l'ordre des numéros.
     const facts = state.faitsDb?.faits ?? [];
@@ -1227,27 +1252,59 @@ function renderTomes() {
     const byFact = r => r.validation === "to_qualify" && factsOf(r).length > 0;
     const shownValidation = r => byFact(r) ? "out_of_scope" : r.validation;
     const shownLabel = r => validationLabel(shownValidation(r)) + (byFact(r) ? " (FT)" : "");
-    const text = r => fold([r.id, r.title, r.releases.join(" "), r.iadt, r.moc, r.delegation, shownLabel(r), ...factsOf(r).map(f => f.number)].join(" "));
-    const filtering = words.length > 0 || wanted !== "";
-    const before = tome ? tome.requirements.length : 0;
-    if (tome && filtering) tome.requirements = tome.requirements.filter(r => (!wanted || stateOf(r) === wanted) && words.every(w => text(r).includes(w)) || reqEdit?.id === r.id);
-    $("#req-filters").hidden = !tome;
-    $("#req-filter-clear").hidden = !filtering;
-    $("#req-filter-count").textContent = tome && filtering ? `${plural(tome.requirements.length, "exigence affichée", "exigences affichées")} sur ${before}` : "";
-    $("#tome-hint").textContent = tome ? `${tome.description ? `${tome.description} — ` : ""}${tome.files.length > 1 ? "fichiers" : "fichier"} : ${tome.files.map(id => `n° ${id} ${fileName(id)}`).join(", ")}` + selectionNote(tome.requirements.length, state.reqDb.tomes[tomeTab].requirements.length, "exigence") : "Aucun tome : importer un fichier d'Exigences depuis la page Vérification.";
-    $("#tome-toolbar").hidden = !tome;
-    if (reqEdit && reqEdit.tome !== tomeTab) reqEdit = null;
+    // Texte de chaque colonne pour sa recherche : tous les mots saisis doivent s'y trouver.
+    const columnText = {
+        tome: r => r.tome, id: r => r.id, title: r => r.title, iadt: r => r.iadt, moc: r => r.moc,
+        delegation: r => r.delegation, validation: shownLabel, faits: r => factsOf(r).map(f => f.number).join(" ")
+    };
+    const searches = Object.entries(reqSearch).map(([k, v]) => [k, fold(v).split(" ").filter(Boolean)]).filter(([, w]) => w.length);
+    // Valeur d'une exigence dans un filtre (vide : « (Vides) ») ; valeurs de chaque filtre, avec leur nombre
+    // d'exigences (non supprimées) : les tomes dans leur ordre, les autres par nom, « (Vides) » à la fin.
+    const valueOf = (k, r) => columnText[k](r) || EMPTY_VALUE;
+    filterInfo = Object.fromEntries(REQ_FILTERS.map(k => {
+        const counts = new Map(k === "tome" ? tomes.map(t => [t, 0]) : []);
+        for (const r of all) counts.set(valueOf(k, r), (counts.get(valueOf(k, r)) ?? 0) + (r.deleted ? 0 : 1));
+        const values = k === "tome" ? [...counts.keys()] : sortedNames([...counts.keys()].filter(v => v !== EMPTY_VALUE))
+            .concat(counts.has(EMPTY_VALUE) ? [EMPTY_VALUE] : []);
+        return [k, values.map(v => ({value: v, count: counts.get(v),
+            title: k === "tome" ? state.reqDb.tomes[v].files.map(id => `n° ${id} ${fileName(id)}`).join(", ") : ""}))];
+    }));
+    // Un filtre est actif quand une de ses valeurs présentes est décochée.
+    const active = k => filterInfo[k].filter(v => hiddenOf(k).has(v.value)).length;
+    const editing = r => reqEdit && reqEdit.id === r.id && reqEdit.tome === r.tome;
+    const shown = all.filter(r => editing(r) || activeFilters().every(k => !hiddenOf(k).has(valueOf(k, r)))
+        && searches.every(([k, words]) => words.every(w => fold(columnText[k](r)).includes(w))));
+    const filtering = searches.length > 0 || activeFilters().some(active);
+    for (const k of OPTIONAL_COLUMNS) {
+        $("#tome-table").classList.toggle(`show-${k}`, reqShown.has(k));
+        $(`[data-show-column="${k}"]`).checked = reqShown.has(k);
+    }
+    $("#req-filters").hidden = $("#tome-toolbar").hidden = !tomes.length;
+    $("#req-filter-count").textContent = filtering ? `${plural(shown.length, "exigence affichée", "exigences affichées")} sur ${all.length}` : "";
+    // L'export suit le filtre : les exigences montrées (non supprimées), ou toutes sans filtre.
+    reqExport = filtering ? shown.filter(r => !r.deleted).map(r => [r.tome, r.id]) : null;
+    $("#req-export").title = filtering ? `Les ${plural(reqExport.length, "exigence affichée", "exigences affichées")} par le filtre, non supprimées : une feuille par plateforme de délégation` : "Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique";
+    // Seule la sélection des releases est rappelée (le nombre d'exigences affichées est à côté de l'export).
+    const raw = tomes.reduce((n, t) => n + state.reqDb.tomes[t].requirements.length, 0);
+    $("#tome-hint").textContent = tomes.length ? selectionNote(all.length, raw, "exigence").replace(/^ — /, "") : "Aucun tome : importer un fichier d'Exigences depuis la page Vérification.";
+    $("#tome-hint").hidden = !$("#tome-hint").textContent;
+    if (!tomes.length) {
+        $("#tome-table").innerHTML = "";
+        return;
+    }
     // Une ligne en cours de modification : IADT, MOC, délégation et validation choisis parmi les valeurs de la
     // configuration (et du serveur).
     const choices = (values, current, labels = {}) => values.map(v => `<option value="${escapeHtml(v)}" ${v === current ? "selected" : ""}>${escapeHtml(labels[v] ?? v)}</option>`).join("");
     const referenceCells = r => `
-      <td><select data-field="iadt" aria-label="IADT">${choices(Object.keys(state.config.iadt ?? {}), r.iadt ?? "")}</select></td>
-      <td class="moc-col"><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
+      <td class="col-iadt"><select data-field="iadt" aria-label="IADT">${choices(Object.keys(state.config.iadt ?? {}), r.iadt ?? "")}</select></td>
+      <td class="col-moc moc-col"><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
       <td><select data-field="delegation" aria-label="Délégation">${choices(sortedNames(state.config.platforms ?? []), r.delegation ?? "")}</select></td>
       <td><select data-field="validation" aria-label="Validation" ${factsOf(r).length ? `disabled
         title="Exigence associée à un fait technique : retirer ses faits techniques pour changer sa validation"` : ""}>${choices(Object.keys(state.reqDb.validation_states ?? {}), r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select>${byFact(r) ? `<div class="hint">hors scope (FT)</div>` : ""}</td>`;
     // Ligne en cours de modification (ou d'ajout) : champs de saisie.
-    const editRow = r => `<tr class="req-manual" data-req="${escapeHtml(r.id ?? "")}">
+    // Nouvelle exigence : son tome est choisi (le premier tome montré par défaut) ; une exigence modifiée garde le sien.
+    const editRow = r => `<tr class="req-manual" data-req="${escapeHtml(r.id ?? "")}" data-tome="${escapeHtml(r.tome ?? "")}">
+      <td>${r.id ? escapeHtml(r.tome) : `<select data-field="tome" aria-label="Tome">${tomes.map(t => `<option value="${escapeHtml(t)}" ${t === (tomes.find(x => !hiddenOf("tome").has(x)) ?? tomes[0]) ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>`}</td>
       <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
       <td><input type="text" data-field="title" value="${escapeHtml(r.title ?? "")}" placeholder="Titre"></td>
 ${referenceCells(r)}
@@ -1264,9 +1321,9 @@ ${referenceCells(r)}
         const actions = r.deleted ? `<button class="small" data-req-restore title="Rétablir">Rétablir</button>` : reqConfirm === r.id ? `<button class="small icon ok" data-req-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
           <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-req-edit title="Modifier">✎</button>
          <button class="small" data-req-delete title="Supprimer">✕</button>`;
-        return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" title="${title}"><td class="id">${traceLink(r.id)}</td>
+        return `<tr class="${cls}" data-req="${escapeHtml(r.id)}" data-tome="${escapeHtml(r.tome)}" title="${title}"><td>${escapeHtml(r.tome)}</td><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td>
-      <td>${escapeHtml(r.iadt ?? "")}</td><td class="moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
+      <td class="col-iadt">${escapeHtml(r.iadt ?? "")}</td><td class="col-moc moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
       <td${byFact(r) ? ` title="À qualifier dans le fichier ; hors scope tant qu'un fait technique lui est associé"` : ""}>${escapeHtml(shownLabel(r))}</td>
       <td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
         type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
@@ -1277,7 +1334,31 @@ ${referenceCells(r)}
         })()}<button class="small icon ko" data-ft-cancel title="Fermer" aria-label="Fermer">✕</button></span>` : `<button type="button" class="ft-add" data-ft-add title="Associer un fait technique" aria-label="Associer un fait technique">+</button>`}</td>
       <td class="actions">${actions}</td></tr>`;
     };
-    $("#tome-table").innerHTML = tome ? `<thead><tr><th>Exigence</th><th>Titre</th><th>IADT</th><th class="moc-col">MOC</th><th>Délégation</th><th>Validation</th><th>Faits techniques</th><th></th></tr></thead>` + `<tbody>${reqEdit?.id === null ? editRow({}) : ""}${tome.requirements.map(r => reqEdit?.id === r.id ? editRow(r) : viewRow(r)).join("")}</tbody>` : "";
+    // En-tête : titres (le filtre des tomes dans celui de la colonne Tome) et une ligne de champs de recherche ; refait
+    // seulement quand la liste des tomes change.
+    const $table = $("#tome-table");
+    if ($table.dataset.tomes !== tomes.join("\n") || !$table.tHead) {
+        $table.dataset.tomes = tomes.join("\n");
+        // Colonnes à filtre (comme Excel) : un bouton à la place du champ de recherche ; la liste des valeurs, une pour
+        // tout le tableau, s'ouvre sous le bouton.
+        $table.innerHTML = `<thead><tr>${REQ_COLUMNS.map(([, label, cls]) => `<th class="${cls}">${label}</th>`).join("")}<th></th></tr>
+          <tr class="col-search">${REQ_COLUMNS.map(([key, label, cls]) => `<th class="${cls}">${REQ_FILTERS.includes(key) ? `<button type="button" class="col-filter-open" data-filter-open="${key}"
+          aria-haspopup="true" aria-expanded="false"></button>${key === "tome" ? `<div class="col-filter" id="req-col-filter" role="dialog" hidden></div>` : ""}` : `<input type="search" data-col-search="${key}" value="${escapeHtml(reqSearch[key] ?? "")}"
+          title="Rechercher dans la colonne ${label}" aria-label="Rechercher dans la colonne ${label}" spellcheck="false">`}</th>`).join("")}<th class="actions"><button type="button" class="small" id="req-filter-clear" hidden title="Tous les filtres et toutes les recherches du tableau effacés">Effacer</button></th></tr></thead><tbody></tbody>`;
+    }
+    // « Effacer le filtre », au-dessus des boutons des lignes, quand un filtre ou une recherche est actif.
+    $("#req-filter-clear").hidden = !filtering;
+    // Bouton de chaque filtre : « Tous », ou un entonnoir et le nombre de valeurs montrées quand des valeurs sont
+    // masquées (comme Excel) ; la flèche ▾ à droite.
+    for (const k of REQ_FILTERS) {
+        const $open = $table.querySelector(`[data-filter-open="${k}"]`), off = active(k), n = filterInfo[k].length;
+        const label = REQ_COLUMNS.find(c => c[0] === k)[1];
+        $open.classList.toggle("active", off > 0);
+        $open.innerHTML = `<span>${off ? `${FUNNEL_ICON} ${n - off}/${n}` : "Tous"}</span><span class="arrow">▾</span>`;
+        $open.title = off ? `Filtre ${label} : ${n - off} valeurs montrées sur ${n}` : `Filtrer la colonne ${label}`;
+    }
+    $table.tBodies[0].innerHTML = (reqEdit?.id === null ? editRow({}) : "") + shown.map(r => editing(r) ? editRow(r) : viewRow(r)).join("")
+        + (shown.length || reqEdit?.id === null ? "" : `<tr><td colspan="${REQ_COLUMNS.length + 1}" class="empty">Aucune exigence ne correspond aux filtres.</td></tr>`);
 }
 
 // Page Faits techniques : la liste, avec les exigences de chaque fait ; ajout, modification et suppression.
@@ -1366,14 +1447,105 @@ $("#faits-table").addEventListener("keydown", e => {
     if (e.key === "Escape") e.target.closest("tr").querySelector("[data-fait-cancel]").click();
 });
 
-// Filtre de la page Exigences : appliqué pendant la saisie.
-$("#req-search").addEventListener("input", () => renderTomes());
-$("#req-state").addEventListener("change", () => renderTomes());
-$("#req-filter-clear").addEventListener("click", () => {
-    $("#req-search").value = "";
-    $("#req-state").value = "";
+// Filtres de la page Exigences : la recherche de chaque colonne, appliquée pendant la saisie.
+// Interrupteurs IADT et MOC de l'en-tête : montrent ou cachent leur colonne.
+for (const box of document.querySelectorAll("[data-show-column]")) box.addEventListener("change", () => {
+    if (box.checked) reqShown.add(box.dataset.showColumn); else reqShown.delete(box.dataset.showColumn);
     renderTomes();
 });
+$("#tome-table").addEventListener("input", e => {
+    if (!e.target.matches("[data-col-search]")) return;
+    reqSearch[e.target.dataset.colSearch] = e.target.value;
+    renderTomes();
+});
+// Effacer le filtre : toutes les valeurs, aucune recherche.
+$("#tome-table").addEventListener("click", e => {
+    if (!e.target.closest("#req-filter-clear")) return;
+    for (const key of Object.keys(reqSearch)) delete reqSearch[key];
+    for (const input of document.querySelectorAll("#tome-table [data-col-search]")) input.value = "";
+    reqHidden = {};
+    renderTomes();
+});
+
+// Filtre d'une colonne, comme celui d'Excel : un champ Rechercher, « (Sélectionner tout) », une case par valeur (son
+// nombre d'exigences), puis OK et Annuler ; les cases ne s'appliquent qu'à OK. La liste est placée sous le bouton,
+// au-dessus de la page : le cadre défilant du tableau ne la coupe pas ; elle se ferme (comme Annuler) par Échap, par
+// un clic ailleurs ou quand la page ou le tableau défile.
+function openColumnFilter(column) {
+    const $filter = $("#req-col-filter");
+    if (!$filter) return;
+    for (const b of document.querySelectorAll("#tome-table [data-filter-open]")) b.setAttribute("aria-expanded", String(b.dataset.filterOpen === column));
+    filterColumn = column;
+    if (!column) {
+        $filter.hidden = true;
+        return;
+    }
+    const label = REQ_COLUMNS.find(c => c[0] === column)[1];
+    filterDraft = new Set(filterInfo[column].map(v => v.value).filter(v => !hiddenOf(column).has(v)));
+    $filter.setAttribute("aria-label", `Filtre de la colonne ${label}`);
+    $filter.innerHTML = `<input type="search" class="col-filter-search" placeholder="Rechercher" aria-label="Rechercher une valeur" spellcheck="false">
+      <div class="col-filter-list"></div>
+      <div class="col-filter-buttons"><button type="button" class="small" data-filter-ok>OK</button>
+        <button type="button" class="small" data-filter-cancel>Annuler</button></div>`;
+    renderColumnFilterList();
+    const at = $(`#tome-table [data-filter-open="${column}"]`).getBoundingClientRect();
+    $filter.hidden = false;
+    $filter.style.top = `${at.bottom + 4}px`;
+    $filter.style.left = `${Math.max(8, Math.min(at.left - 8, innerWidth - $filter.offsetWidth - 8))}px`;
+    $filter.querySelector(".col-filter-search").focus();
+}
+
+// Les cases du filtre ouvert, d'après sa recherche : « (Sélectionner tout) » coche ou décoche les valeurs montrées.
+function renderColumnFilterList() {
+    const $filter = $("#req-col-filter");
+    const words = fold($filter.querySelector(".col-filter-search").value).split(" ").filter(Boolean);
+    const listed = filterInfo[filterColumn].filter(v => words.every(w => fold(v.value).includes(w)));
+    const picked = listed.filter(v => filterDraft.has(v.value)).length;
+    $filter.querySelector(".col-filter-list").innerHTML = listed.length ? `<label class="check all"><input type="checkbox" data-filter-all ${picked && picked === listed.length ? "checked" : ""}> (Sélectionner tout)</label>`
+        + listed.map(v => `<label class="check"${v.title ? ` title="${escapeHtml(v.title)}"` : ""}><input type="checkbox" data-filter-pick="${escapeHtml(v.value)}" ${filterDraft.has(v.value) ? "checked" : ""}> ${escapeHtml(v.value)} <span class="n">(${v.count})</span></label>`).join("")
+        : `<span class="hint">Aucune valeur ne correspond.</span>`;
+    const $all = $filter.querySelector("[data-filter-all]");
+    if ($all) $all.indeterminate = picked > 0 && picked < listed.length;
+    // OK n'est possible qu'avec au moins une valeur cochée (comme Excel).
+    $filter.querySelector("[data-filter-ok]").disabled = filterDraft.size === 0;
+}
+
+$("#tome-table").addEventListener("click", e => {
+    const open = e.target.closest("[data-filter-open]");
+    if (open) openColumnFilter(filterColumn === open.dataset.filterOpen ? null : open.dataset.filterOpen);
+    else if (e.target.closest("[data-filter-cancel]")) openColumnFilter(null);
+    else if (e.target.closest("[data-filter-ok]")) {
+        reqHidden[filterColumn] = new Set(filterInfo[filterColumn].map(v => v.value).filter(v => !filterDraft.has(v)));
+        openColumnFilter(null);
+        renderTomes();
+    }
+});
+$("#tome-table").addEventListener("change", e => {
+    if (e.target.matches("[data-filter-all]")) {
+        for (const box of document.querySelectorAll("#req-col-filter [data-filter-pick]")) {
+            if (e.target.checked) filterDraft.add(box.dataset.filterPick); else filterDraft.delete(box.dataset.filterPick);
+        }
+    } else if (e.target.matches("[data-filter-pick]")) {
+        if (e.target.checked) filterDraft.add(e.target.dataset.filterPick); else filterDraft.delete(e.target.dataset.filterPick);
+    } else return;
+    renderColumnFilterList();
+});
+// La recherche du filtre (elle ne filtre que sa liste de valeurs) ; Entrée vaut OK.
+$("#tome-table").addEventListener("input", e => {
+    if (e.target.matches(".col-filter-search")) renderColumnFilterList();
+});
+$("#tome-table").addEventListener("keydown", e => {
+    if (e.target.matches(".col-filter-search") && e.key === "Enter") $("#req-col-filter [data-filter-ok]:not(:disabled)")?.click();
+});
+document.addEventListener("click", e => {
+    if (filterColumn && !e.target.closest("#req-col-filter, [data-filter-open]")) openColumnFilter(null);
+});
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && filterColumn) openColumnFilter(null);
+});
+document.addEventListener("scroll", e => {
+    if (filterColumn && !e.target.closest?.("#req-col-filter")) openColumnFilter(null);
+}, true);
 
 // ==================================================================================================================
 // 11. PAGE STATISTIQUES : barres par tome et par plateforme, onglet Couverture
@@ -1483,10 +1655,7 @@ function shareBars(rows, {row = () => "", segment = () => "", label = p => p.lab
 // Une barre des statistiques ouvre son tome dans la page Exigences ou Plans d'acceptation.
 $("#tome-share").addEventListener("click", e => {
     const seg = e.target.closest("[data-tome-tab]");
-    if (!seg) return;
-    tomeTab = seg.dataset.tomeTab;
-    document.querySelector('.nav-item[data-tab="requirements"]').click();
-    renderTomes();
+    if (seg) showTomeOnly(seg.dataset.tomeTab);
 });
 // Onglets de la page Statistiques : Tomes, Plateformes, Fiches, Résultats ou Couverture ; le dernier ouvert est mémorisé dans ce navigateur.
 const STATS_TAB_KEY = "nexus-v-stats-tab";
@@ -1520,31 +1689,13 @@ $("#stats-tabs").addEventListener("click", e => {
 
 $("#platform-tomes").addEventListener("click", e => {
     const seg = e.target.closest("[data-tome-tab]");
-    if (!seg) return;
-    tomeTab = seg.dataset.tomeTab;
-    document.querySelector('.nav-item[data-tab="requirements"]').click();
-    renderTomes();
+    if (seg) showTomeOnly(seg.dataset.tomeTab);
 });
 $("#plan-deleg").addEventListener("click", e => {
     const seg = e.target.closest("[data-plan-tab]");
-    if (!seg) return;
-    tomeTab = seg.dataset.planTab;
-    document.querySelector('.nav-item[data-tab="requirements"]').click();
-    renderTomes();
+    if (seg) showTomeOnly(seg.dataset.planTab);
 });
 
-// Un onglet, ou un segment de la barre cumulée, montre son tome.
-const chooseTome = e => {
-    const tab = e.target.closest("[data-tome-tab]");
-    if (!tab) return;
-    tomeTab = tab.dataset.tomeTab;
-    try {
-        localStorage.setItem(TOME_TAB_KEY, tomeTab);
-    } catch { /* stockage indisponible */
-    }
-    renderTomes();
-};
-$("#tome-tabs").addEventListener("click", chooseTome);
 
 // Faits techniques d'une exigence, associés ou retirés un à un dans sa ligne ; ftEntry : l'exigence dont le champ
 // « associer un fait » est ouvert.
@@ -1567,15 +1718,15 @@ async function linkFait(reqId, number, action) {
     }
 }
 
-// Modifications à la main des exigences du tome ouvert (écrasées par le prochain import du tome).
+// Modifications à la main des exigences (écrasées par le prochain import de leur tome).
 let reqEdit = null;      // { tome, id } de la ligne en cours de modification ; id null : nouvelle exigence
 let reqConfirm = null;   // ID dont la suppression attend une confirmation
 
 // Envoie une modification à la main d'une exigence, puis recharge tout.
-async function saveRequirementChange(body) {
+async function saveRequirementChange(tome, body) {
     const $reqStatus = $("#req-status");
     try {
-        await store.editRequirement({tome: tomeTab, ...body});
+        await store.editRequirement({tome, ...body});
         $reqStatus.textContent = "";
         reqEdit = null;
         reqConfirm = null;
@@ -1586,7 +1737,7 @@ async function saveRequirementChange(body) {
 }
 
 $("#req-add").addEventListener("click", () => {
-    reqEdit = {tome: tomeTab, id: null};
+    reqEdit = {tome: null, id: null};
     reqConfirm = null;
     $("#req-status").textContent = "";
     renderTomes();
@@ -1604,7 +1755,7 @@ function showEditedRow(selector) {
 $("#tome-table").addEventListener("click", e => {
     const row = e.target.closest("tr[data-req]");
     if (!row) return;
-    const id = row.dataset.req;
+    const id = row.dataset.req, tome = row.dataset.tome;
     if (e.target.closest("[data-req-trace]")) return;   // traçabilité : gestionnaire commun (traceLink)
     if (e.target.matches("[data-ft-add]")) {
         ftEntry = id;
@@ -1623,7 +1774,7 @@ $("#tome-table").addEventListener("click", e => {
         return;
     }
     if (e.target.matches("[data-req-edit]")) {
-        reqEdit = {tome: tomeTab, id};
+        reqEdit = {tome, id};
         reqConfirm = null;
         renderTomes();
         showEditedRow(`#tome-table tr[data-req="${CSS.escape(id)}"]`);
@@ -1635,15 +1786,15 @@ $("#tome-table").addEventListener("click", e => {
     } else if (e.target.matches("[data-req-delete]")) {
         reqConfirm = id;
         renderTomes();
-    } else if (e.target.matches("[data-req-delete-ok]")) void saveRequirementChange({
+    } else if (e.target.matches("[data-req-delete-ok]")) void saveRequirementChange(tome, {
         action: "delete",
         id
-    }); else if (e.target.matches("[data-req-restore]")) void saveRequirementChange({
+    }); else if (e.target.matches("[data-req-restore]")) void saveRequirementChange(tome, {
         action: "restore",
         id
     }); else if (e.target.matches("[data-req-save]")) {
         const value = f => row.querySelector(`[data-field=${f}]`).value;
-        void saveRequirementChange({
+        void saveRequirementChange(reqEdit.id === null ? value("tome") : tome, {
             action: reqEdit.id === null ? "add" : "update", id: reqEdit.id, requirement: {
                 id: value("id"),
                 title: value("title"),
@@ -1659,7 +1810,7 @@ $("#tome-table").addEventListener("click", e => {
 // Entrée enregistre, Échap annule, dans la ligne en cours de modification.
 // Un fait choisi dans la liste « associer un fait » est associé aussitôt.
 $("#tome-table").addEventListener("change", e => {
-    if (!e.target.matches("[data-ft-input]") || !e.target.value) return;
+    if (!e.target.matches("[data-ft-input]") || !e.target.value) return;   // (filtre des tomes : plus haut)
     void linkFait(e.target.closest("tr[data-req]").dataset.req, e.target.value, "add");
 });
 $("#tome-table").addEventListener("keydown", e => {
@@ -3165,7 +3316,22 @@ $("#lost-filter").addEventListener("change", e => {
 $("#export").addEventListener("click", exportReport);
 $("#save-releve").addEventListener("click", saveReleve);
 // Le serveur écrit le classeur des exigences, une feuille par plateforme ; le navigateur l'enregistre.
-$("#req-export").addEventListener("click", () => location.assign("api/requirements/export"));
+// Export Excel par plateforme : toutes les exigences, ou celles du filtre de la page (envoyées au serveur, le fichier
+// reçu est enregistré sous le nom qu'il donne).
+$("#req-export").addEventListener("click", async () => {
+    if (!reqExport) return location.assign("api/requirements/export");
+    const $status = $("#req-status");
+    try {
+        const response = await request("api/requirements/export", jsonOptions("POST", {requirements: reqExport}));
+        const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "NEXUS-V_exigences.xlsx";
+        const link = Object.assign(document.createElement("a"), {href: URL.createObjectURL(await response.blob()), download: name});
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        $status.textContent = "";
+    } catch (e) {
+        $status.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+    }
+});
 const $storeWarning = $("#store-warning");
 $("#backup-sql").addEventListener("click", () => location.assign("api/backup"));
 
@@ -3793,7 +3959,6 @@ brandHeight();
         // Montre où le serveur range réellement les fichiers.
         const info = await request("api/info").then(r => r.json());
         renderStorage(info);
-        if (info.requirements) $("#requirements-path").textContent = info.requirements;
     } catch {
         // Rien n'est utilisable sans le serveur : seul le message reste.
         $storeWarning.hidden = false;

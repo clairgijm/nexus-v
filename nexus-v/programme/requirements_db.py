@@ -327,13 +327,14 @@ class RequirementsDatabase:
                             {**(colors or {}), qualified: qualified_color, out: out_color},
                             order=[qualified] + codes + [out])
 
-    def export_by_platform(self, facts=None, config=None):
+    def export_by_platform(self, facts=None, config=None, keep=None):
         """(nom de fichier, octets) de l'export Excel des exigences par plateforme : une feuille par plateforme de
         délégation, dans l'ordre alphabétique (fct2 avant fct10), plus une feuille « Sans délégation » s'il y en a ;
         dans chaque feuille, les exigences non supprimées, par tome puis par numéro, les lignes hors scope en orange
         clair et les qualifiées en vert clair, comme dans la page. `facts` : {numéro d'exigence : [numéros de faits
-        techniques]}. ValueError quand il n'y a aucune exigence."""
-        rows = [r for r in self._requirements() if not r["deleted"]]
+        techniques]}. `keep` : les seules exigences à exporter, {(tome, numéro)} (celles que montre le filtre de la
+        page Exigences), toutes sinon. ValueError quand il n'y a aucune exigence."""
+        rows = [r for r in self._requirements() if not r["deleted"] and (keep is None or (r["tome"], r["id"]) in keep)]
         if not rows:
             raise ValueError("aucune exigence à exporter")
         moc = uses_moc(config)   # sans MOC utilisé, pas de colonne MOC

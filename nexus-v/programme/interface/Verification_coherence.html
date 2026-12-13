@@ -301,42 +301,33 @@
     </div>
 
     <!-- ==============================================================================================================
-         4. PAGE EXIGENCES PAR TOME
+         4. PAGE EXIGENCES
          ============================================================================================================== -->
     <div data-panel="requirements" hidden>
         <section>
             <div class="page-head">
-                <h2>Exigences par tome</h2>
-                <p class="hint">Contenu des fichiers d'Exigences importés, rangé par tome dans
-                    <code id="requirements-path">nexus-v.db</code>. C'est sur ces exigences que porte la vérification.
-                </p>
-                <div class="subtabs" id="tome-tabs" role="tablist"></div>
+                <h2>Exigences</h2>
+                <div class="req-head-line">
+                    <p class="hint">Les listes ▾ choisissent les valeurs montrées (comme les filtres d'Excel) et les
+                        champs recherchent dans leur colonne.</p>
+                    <!-- Colonnes montrées à l'ouverture, cachées par leur interrupteur (non mémorisé). -->
+                    <label class="check"><input type="checkbox" data-show-column="iadt"> IADT</label>
+                    <label class="check moc-col"><input type="checkbox" data-show-column="moc"> MOC</label>
+                </div>
             </div>
             <p class="hint" id="tome-hint"></p>
             <div class="tome-toolbar" id="req-filters" hidden>
-                <input type="search" id="req-search"
-                       placeholder="Filtrer : numéro, titre, IADT, MOC, délégation, validation"
-                       aria-label="Filtrer les exigences" spellcheck="false">
-                <select id="req-state" aria-label="État des exigences">
-                    <option value="">Tous les états</option>
-                    <option value="imported">Importées, non modifiées</option>
-                    <option value="added">Ajoutées à la main</option>
-                    <option value="modified">Modifiées à la main</option>
-                    <option value="deleted">Supprimées à la main</option>
-                </select>
-                <button class="small" id="req-filter-clear" hidden>Effacer le filtre</button>
                 <span class="hint" id="req-filter-count"></span>
-                <button class="small" id="req-export"
-                        title="Toutes les exigences non supprimées, tous tomes confondus : une feuille par plateforme de délégation, dans l'ordre alphabétique">
-                    Exporter par plateforme (Excel)
-                </button>
             </div>
+            <!-- L'export suit le filtre du tableau (les exigences affichées), ou prend toutes les exigences sans filtre. -->
             <div class="tome-toolbar" id="tome-toolbar" hidden>
                 <button class="small" id="req-add">Ajouter une exigence</button>
                 <span class="hint">En rouge : exigences hors scope ; en vert : déjà qualifiées. En bleu : exigences
           ajoutées ou modifiées à la main ; barrées : supprimées (ignorées par la vérification). Le prochain import du
           tome écrase ces modifications.</span>
                 <span class="cfg-status ko" id="req-status"></span>
+                <button class="small" id="req-export"
+                        title="Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique">Exporter par plateforme (Excel)</button>
             </div>
             <div class="tablewrap">
                 <table id="tome-table"></table>

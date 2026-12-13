@@ -718,7 +718,7 @@ button:disabled {
 }
 
 /* Boutons d'annulation : couleur atténuée ; le fond de la page garde le texte lisible dans les deux thèmes. */
-#cfg-cancel, #diff-cancel, #plan-cancel, #import-cancel, #conflict-cancel, #files-delete-cancel {
+#cfg-cancel, #diff-cancel, #plan-cancel, #import-cancel, #conflict-cancel, #files-delete-cancel, button[data-tome-cancel] {
     background: var(--muted);
     border-color: var(--muted);
     color: var(--surface);
@@ -1943,6 +1943,211 @@ tr.req-deleted td.actions .absent {
     white-space: nowrap;
 }
 
+/* Page Exigences : la ligne de recherche sous les titres reste visible au défilement, sous la ligne des titres. */
+#tome-table thead tr.col-search th {
+    top: 34px;
+    padding-top: 0;
+    font-weight: normal;
+}
+
+/* Champ de recherche d'une colonne : une loupe tant qu'il est vide. */
+#tome-table thead tr.col-search input[data-col-search] {
+    width: 100%;
+    min-width: 50px;
+    padding: 3px 6px 3px 22px;
+    font-size: .8rem;
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='6.5'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") no-repeat 6px center / 12px 12px;
+}
+
+/* Colonnes étroites (tome, IADT, MOC) : juste la largeur de leur contenu. */
+#tome-table th.narrow {
+    width: 1%;
+}
+
+#tome-table thead tr.col-search th.narrow input[data-col-search] {
+    min-width: 0;
+    width: 64px;
+}
+
+/* La ligne des titres passe devant celle des recherches : la liste des tomes, ouverte depuis un titre, n'est pas
+   cachée par les champs. */
+#tome-table thead tr:first-child th {
+    z-index: 3;
+}
+
+/* Vraies cases à cocher dans la liste des tomes (pas d'interrupteurs). */
+.col-filter input[type=checkbox] {
+    appearance: auto;
+    -webkit-appearance: checkbox;
+    width: 15px;
+    height: 15px;
+    margin: 0 6px 0 0;
+    border-radius: 0;
+    background: none;
+    vertical-align: middle;
+    accent-color: var(--brand-dark);
+}
+
+.col-filter input[type=checkbox]::before {
+    content: none;
+}
+
+/* Bouton du filtre des tomes, à la place du champ de recherche de la colonne Tome et de la même taille ; plein quand
+   des tomes sont masqués. */
+.col-filter-open {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 64px;
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: .8rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+/* Dans une colonne large (Délégation, Validation), le bouton prend la largeur de la colonne. */
+#tome-table th:not(.narrow) .col-filter-open {
+    width: 100%;
+    min-width: 90px;
+}
+
+.col-filter-open .arrow {
+    font-size: .7rem;
+}
+
+.col-filter-open.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+/* Liste des tomes à cocher, sous le bouton ▾ (placée par toggleTomeFilter), comme le filtre d'une colonne Excel. */
+.col-filter {
+    position: fixed;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: max-content;
+    min-width: 220px;
+    max-width: 360px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+    font-weight: normal;
+}
+
+.col-filter[hidden] {
+    display: none;
+}
+
+/* Champs de recherche de la page Exigences (colonnes et listes des filtres) : le texte et le fond du thème, lisibles
+   en thème sombre. */
+#tome-table input[type=search] {
+    font: inherit;
+    color: var(--text);
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+#tome-table input[type=search]::placeholder {
+    color: var(--muted);
+}
+
+#tome-table .col-filter-search {
+    width: 100%;
+    padding: 4px 8px;
+    font-size: .85rem;
+}
+
+/* La liste des cases, dans un cadre qui défile, comme celle d'Excel. */
+.col-filter-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface-2);
+}
+
+.col-filter label.check {
+    margin: 0;
+    white-space: nowrap;
+    font-size: .85rem;
+}
+
+.col-filter-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Entonnoir du bouton quand le filtre est actif. */
+.col-filter-open svg {
+    width: 11px;
+    height: 11px;
+    vertical-align: -1px;
+}
+
+.col-filter .n {
+    color: var(--muted);
+}
+
+#req-add, #req-export, #req-filter-clear {
+    white-space: nowrap;
+}
+
+/* Export Excel : complètement à droite de la barre, après le bouton d'ajout et l'aide. */
+#tome-toolbar #req-export {
+    margin-left: auto;
+}
+
+/* En-tête de la page Exigences : l'aide, puis les interrupteurs des colonnes IADT et MOC. */
+.req-head-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+}
+
+.req-head-line .hint {
+    margin: 0;
+    flex: 1 1 auto;   /* l'aide prend la place : les interrupteurs sont collés à droite de la ligne */
+}
+
+.req-head-line label.check {
+    margin: 0;
+    white-space: nowrap;
+}
+
+/* Colonnes IADT et MOC de la page Exigences : montrées à l'ouverture, cachées par leur interrupteur (leurs valeurs restent dans la
+   ligne en modification). */
+#tome-table:not(.show-iadt) .col-iadt,
+#tome-table:not(.show-moc) .col-moc {
+    display: none;
+}
+
+#tome-table thead th.actions {
+    text-align: right;
+}
+
+#tome-table td.empty {
+    color: var(--muted);
+    text-align: center;
+}
+
 #tome-table td.actions {
     white-space: nowrap;
     text-align: right;
@@ -1991,11 +2196,6 @@ tr.req-deleted td.actions .absent {
 
 #req-filters button, #req-filter-count {
     white-space: nowrap;
-}
-
-/* Export Excel des exigences par plateforme : à droite de la barre de filtre. */
-#req-filters #req-export {
-    margin-left: auto;
 }
 
 tr.diff-added td {
