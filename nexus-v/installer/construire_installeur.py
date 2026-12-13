@@ -11,7 +11,7 @@
 Elle contient installeur.py (son point d'entrée, __main__.py), migrations.py (les migrations de la base), les
 images de la fenêtre (images/), le programme à installer (nexus-v/programme, avec son
 nexus-v-schema.sql, et nexus-v/nexus-v.py), les fichiers d'exemple (base-test/, le dossier voisin de nexus-v, installés
-seulement sur demande), la documentation (documentation/ : manuel, architecture, présentation ; installée par défaut)
+seulement sur demande), la documentation (documentation/ : manuel, architecture, exigences, présentation ; installée par défaut)
 et livraison.json (version de la base, commit, date).
 
 Règles de construction :
@@ -57,7 +57,7 @@ import note_livraison   # à côté de ce fichier
 HERE = Path(__file__).resolve().parent         # installer/
 ROOT = HERE.parent                             # le dossier de NEXUS-V : programme/, nexus-v.py
 PROGRAM = ROOT / "programme"
-DOCS = ROOT / "documentation"                  # manuel, architecture, présentation
+DOCS = ROOT / "documentation"                  # manuel, architecture, exigences, présentation
 TESTS = ROOT.parent / "base-test"              # les fichiers d'exemple, à côté du dossier de NEXUS-V
 OUT = HERE / "livraison"
 LAST = HERE / "derniere-livraison.json"         # la dernière livraison : version, commit, date, précédente

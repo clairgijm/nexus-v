@@ -19,7 +19,7 @@ sans tkinter, ou avec --console, le même déroulé se fait en mode texte. Optio
     --oui                mode texte : ne pas demander de confirmation ;
     --references         mode texte : sauvegarder aussi les fichiers de références importés ;
     --sans-documentation mode texte : ne pas installer la documentation (installée par défaut dans le dossier
-                         documentation : manuel, architecture, présentation ; ces fichiers sont remplacés) ;
+                         documentation : manuel, architecture, exigences, présentation ; ces fichiers sont remplacés) ;
     --exemples      mode texte : installer aussi les fichiers d'exemple (dossier base-test du dossier de NEXUS-V,
                          remplacé s'il existe) ;
     --essai              tester sans installer : contrôles, sauvegarde et migration sur des copies, rien n'est modifié
@@ -1208,7 +1208,7 @@ def window(args):
                 w.destroy()
             ttk.Label(options_box, text="Options", style="H.TLabel").pack(anchor="w")
             ttk.Checkbutton(options_box, variable=docs,
-                            text=f"Installer la documentation (manuel, architecture, présentation) dans le dossier "
+                            text=f"Installer la documentation (manuel, architecture, exigences, présentation) dans le dossier "
                                  f"{DOCS}" + (" (ses fichiers seront remplacés)" if (t / DOCS).exists() else "")
                             ).pack(anchor="w", pady=(4, 0))
             count = new.get("tests")
