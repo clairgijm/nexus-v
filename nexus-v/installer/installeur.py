@@ -1316,9 +1316,34 @@ def window(args):
             log.insert("1.0", journal_text)
             log.pack(fill="both", expand=True)
             button("Fermer", root.destroy, side="left")
+
             def for_real():
-                trial.set(False)   # après l'essai, la vraie installation
-                check_page()
+                """Après un essai réussi, la vraie installation, sans repasser par les pages : les contrôles sont
+                refaits en arrière-plan (NEXUS-V a pu être relancé entre-temps), puis l'installation démarre ; si un
+                contrôle bloque, la page des contrôles l'affiche."""
+                trial.set(False)
+                clear()
+                ttk.Label(body, text="Contrôles avant l'installation…", style="H.TLabel").pack(anchor="w")
+                ttk.Label(body, text="Rien n'est modifié pendant les contrôles.", style="Sub.TLabel").pack(anchor="w")
+                bar = ttk.Progressbar(body, mode="indeterminate")
+                bar.pack(fill="x", pady=(8, 0))
+                bar.start(12)
+                found: "queue.Queue" = queue.Queue()
+                threading.Thread(target=lambda: found.put(checks(t)), daemon=True).start()
+
+                def wait():
+                    try:
+                        result = found.get_nowait()
+                    except queue.Empty:
+                        root.after(100, wait)
+                        return
+                    bar.stop()
+                    if any(state == "bloquant" for _, state, _ in result):
+                        check_page()
+                    else:
+                        progress_page()
+
+                wait()
 
             button("Mettre à jour maintenant" if data["update"] else "Installer maintenant", for_real, accent=True)
         elif ok:
