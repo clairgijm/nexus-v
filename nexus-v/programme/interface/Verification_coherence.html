@@ -285,7 +285,20 @@
 
         <div id="results" hidden>
             <section>
-                <h2>2. Statistiques</h2>
+                <!-- À droite du titre, un interrupteur par camembert : les réglages show_*_chart de la configuration
+                     (Configuration > Général), enregistrés aussitôt. -->
+                <div class="stats-head">
+                    <h2>2. Statistiques</h2>
+                    <div class="chart-switches" id="chart-switches">
+                        <span class="hint">Camemberts :</span>
+                        <label class="check"><input type="checkbox" data-chart-show="show_platform_chart"> plateformes</label>
+                        <label class="check"><input type="checkbox" data-chart-show="show_iadt_chart"> IADT</label>
+                        <label class="check moc-col"><input type="checkbox" data-chart-show="show_moc_chart"> MOC</label>
+                        <label class="check"><input type="checkbox" data-chart-show="show_coverage_chart"> couverture</label>
+                        <label class="check"><input type="checkbox" data-chart-show="show_results_chart"> résultats globaux</label>
+                        <label class="check"><input type="checkbox" data-chart-show="show_system_results_chart"> <span id="chart-switch-system">résultats niveau système</span></label>
+                    </div>
+                </div>
                 <div class="tiles" id="tiles"></div>
                 <!-- Le message des incohérences, entre les chiffres et les camemberts. -->
                 <div class="verdict" id="verdict"></div>
@@ -1132,20 +1145,20 @@
             <p class="slogan">Le fil d’Ariane de la traçabilité, de la spécification à l'essai</p>
         </div>
     </div>
-    <pre id="about-text" class="about-text">Chargement…</pre>
-    <!-- Documentation livrée avec NEXUS-V : un bouton par document, ouvert sur le poste (Word, PowerPoint). -->
+    <!-- Juste sous le logo NEXUS-V, la documentation livrée avec NEXUS-V : un bouton par document, ouvert sur le poste (Word, PowerPoint). -->
     <div class="about-docs" id="about-docs"></div>
-    <!-- Signature : le logo à gauche (version claire ou sombre selon le thème), le copyright à droite. -->
-    <div class="about-company">
-        <img class="logo-light" src="images/SMS-avatar.png" alt="Simone &amp; Marcel Software">
-        <img class="logo-dark" src="images/SMS-avatar-dark.png" alt="Simone &amp; Marcel Software">
-        <p class="hint">Copyright © 2026 Simone &amp; Marcel Software.<br>Tous droits réservés.</p>
-    </div>
+    <pre id="about-text" class="about-text">Chargement…</pre>
     <div class="toolbar dialog-actions">
         <button id="about-copy">Copier</button>
         <button id="about-note">Note de livraison</button>
         <span class="cfg-status" id="about-status"></span>
         <button class="primary" id="about-close">Fermer</button>
+    </div>
+    <!-- Pied de la fenêtre, sous les boutons : le logo à gauche (version claire ou sombre selon le thème), le copyright à droite. -->
+    <div class="about-company">
+        <img class="logo-light" src="images/SMS-avatar.png" alt="Simone &amp; Marcel Software">
+        <img class="logo-dark" src="images/SMS-avatar-dark.png" alt="Simone &amp; Marcel Software">
+        <p class="hint">Copyright © 2026 Simone &amp; Marcel Software.<br>Tous droits réservés.</p>
     </div>
 </dialog>
 

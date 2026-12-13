@@ -326,6 +326,34 @@ const isPlatform = name => state.config.platforms.some(p => fold(p) === fold(nam
 // Demande au serveur la vérification des releases sélectionnées ; la page ne fait qu'en montrer le résultat (classe
 // Verification).
 let checkTicket = 0;   // seule la dernière demande compte
+// Interrupteurs des camemberts, à droite du titre « 2. Statistiques » : les réglages show_*_chart de la configuration.
+function renderChartSwitches() {
+    for (const box of document.querySelectorAll("[data-chart-show]")) box.checked = state.config?.[box.dataset.chartShow] !== false;
+    const system = state.config?.system_platform;
+    $("#chart-switch-system").textContent = system ? `résultats ${system}` : "résultats niveau système";
+}
+
+// Un interrupteur change le réglage dans config.json (comme Configuration > Général, qui le montre aussitôt), puis la
+// vérification est redemandée : le serveur ne renvoie que les camemberts montrés.
+$("#chart-switches").addEventListener("change", async e => {
+    const name = e.target.dataset.chartShow;
+    if (!name) return;
+    const values = {[name]: e.target.checked};
+    state.config = {...state.config, ...values};
+    if (state.draft) {
+        state.draft.vars[name] = values[name];
+        renderConfig();
+    }
+    try {
+        state.config = await store.saveConfig(values);
+        await check();
+    } catch (err) {
+        e.target.checked = !e.target.checked;
+        state.config = {...state.config, [name]: e.target.checked};
+        showMessage("Choix non enregistré : " + (err.message || err));
+    }
+});
+
 async function check() {
     const $results = $("#results");
     $("#msg").hidden = true;
@@ -363,7 +391,7 @@ const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte d
 // Icône de chaque étape dans son chevron : celle de sa page dans le menu ; le plan d'acceptation n'a plus de page.
 // Plan d'acceptation : un sceau de validation, la rosette cochée (icône « rosette-discount-check » de Tabler Icons,
 // licence MIT) réduite, avec deux rubans en dessous.
-const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(3.6 -0.6) scale(0.7)" stroke-width="2.86"><path d="M5 7.2a2.2 2.2 0 0 1 2.2-2.2h1a2.2 2.2 0 0 0 1.55-.64l.7-.7a2.2 2.2 0 0 1 3.12 0l.7.7c.412.41.97.64 1.55.64h1a2.2 2.2 0 0 1 2.2 2.2v1c0 .58.23 1.138.64 1.55l.7.7a2.2 2.2 0 0 1 0 3.12l-.7.7a2.2 2.2 0 0 0-.64 1.55v1a2.2 2.2 0 0 1-2.2 2.2h-1a2.2 2.2 0 0 0-1.55.64l-.7.7a2.2 2.2 0 0 1-3.12 0l-.7-.7a2.2 2.2 0 0 0-1.55-.64h-1a2.2 2.2 0 0 1-2.2-2.2v-1a2.2 2.2 0 0 0-.64-1.55l-.7-.7a2.2 2.2 0 0 1 0-3.12l.7-.7a2.2 2.2 0 0 0 .64-1.55v-1"/><path d="M9 12l2 2 4-4"/></g><path d="M9 15.6 7.5 22l4.5-2.2 4.5 2.2-1.5-6.4"/></svg>';
+const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(2.4 -1.1) scale(0.8)" stroke-width="2.5"><path d="M5 7.2a2.2 2.2 0 0 1 2.2-2.2h1a2.2 2.2 0 0 0 1.55-.64l.7-.7a2.2 2.2 0 0 1 3.12 0l.7.7c.412.41.97.64 1.55.64h1a2.2 2.2 0 0 1 2.2 2.2v1c0 .58.23 1.138.64 1.55l.7.7a2.2 2.2 0 0 1 0 3.12l-.7.7a2.2 2.2 0 0 0-.64 1.55v1a2.2 2.2 0 0 1-2.2 2.2h-1a2.2 2.2 0 0 0-1.55.64l-.7.7a2.2 2.2 0 0 1-3.12 0l-.7-.7a2.2 2.2 0 0 0-1.55-.64h-1a2.2 2.2 0 0 1-2.2-2.2v-1a2.2 2.2 0 0 0-.64-1.55l-.7-.7a2.2 2.2 0 0 1 0-3.12l.7-.7a2.2 2.2 0 0 0 .64-1.55v-1"/><path d="M9 12l2 2 4-4"/></g><path d="M8.6 14.8 7 23l5-2.4 5 2.4-1.6-8.2"/></svg>';
 const STEP_TABS = {EX: "requirements", ST: "stdhl", RB: "robot", FE: "fiches"};
 // Couleur d'un chevron selon l'état de l'étape (variables du thème, écrites en entier).
 const CHEV_COLORS = {todo: "var(--chev-todo)", doing: "var(--chev-doing)", done: "var(--chev-done)"};
@@ -517,6 +545,7 @@ function showResults() {
         const same = c.column && columns.find(col => col.name === c.column);
         if (same) same.pies.push(pie); else columns.push({name: c.column, pies: [pie]});
     });
+    renderChartSwitches();
     $("#charts").innerHTML = columns.map(col => col.pies.length > 1 ? `<div class="chart-column">${col.pies.join("")}</div>` : col.pies[0]).join("");
     $("#charts").style.setProperty("--chart-columns", String(columns.length || 1));   // tous sur une ligne
     // Page Statistiques : couverture et état des tests de chaque plateforme, en barres.

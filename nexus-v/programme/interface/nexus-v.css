@@ -2139,13 +2139,13 @@ tr.req-deleted td.actions .absent {
     gap: 6px;
 }
 
-/* Boutons de la documentation, dans la fenêtre À propos : une ligne sous les versions. */
+/* Boutons de la documentation, dans la fenêtre À propos : une ligne sous le logo NEXUS-V, avant les versions. */
 .about-docs {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin: 10px 0 4px;
+    margin: 0 0 12px;
 }
 
 .about-docs:empty {
@@ -2175,6 +2175,32 @@ tr.req-deleted td.actions .absent {
 }
 
 /* En-tête de la page Exigences : l'aide, puis les interrupteurs des colonnes IADT et MOC. */
+/* Titre « 2. Statistiques » de l'accueil, avec les interrupteurs des camemberts à droite. */
+.stats-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-bottom: 12px;
+}
+
+.stats-head h2 {
+    margin: 0;
+    flex: 1 1 auto;
+}
+
+.chart-switches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+}
+
+.chart-switches label.check {
+    margin: 0;
+    white-space: nowrap;
+}
+
 .req-head-line {
     display: flex;
     align-items: center;
@@ -3025,11 +3051,14 @@ dialog::backdrop {
 }
 
 /* Signature : le logo à gauche (version du thème en cours, voir .logo-light et .logo-dark), le copyright à droite. */
+/* Pied de la fenêtre À propos, sous les boutons, séparé par un filet. */
 .about-company {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 14px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
 }
 
 .about-company img {
