@@ -3064,32 +3064,3 @@ dialog::backdrop {
     color: var(--accent);
     background: rgba(5, 105, 163, .1);
 }
-
-/* Logo de Robot Framework (icône de l'étape Robot) : noir en thème clair, sa version blanche en thème sombre. Il n'est
-   jamais recoloré (licence de Robot Framework). */
-.rf-logo .rf-dark {
-    display: none;
-}
-
-:root[data-theme="dark"] .rf-logo .rf-light {
-    display: none;
-}
-
-:root[data-theme="dark"] .rf-logo .rf-dark {
-    display: inline;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .rf-logo .rf-light {
-        display: none;
-    }
-
-    :root:not([data-theme="light"]) .rf-logo .rf-dark {
-        display: inline;
-    }
-}
-
-.about-trademark {
-    margin-top: 8px;
-    font-size: .75rem;
-}

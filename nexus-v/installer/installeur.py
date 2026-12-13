@@ -72,6 +72,8 @@ TESTS = "base-test"                          # les fichiers d'exemple, dans l'ar
 BASE_FOLDER = Path("fichiers-references") / "base"
 DATABASE_NAME, CONFIG_NAME, SCHEMA_NAME, LOG_NAME = "nexus-v.db", "config.json", "nexus-v-schema.sql", "nexus-v.log"
 BACKUPS = "sauvegardes"
+CHECK_TITLES = ("Python", "SQLite", "openpyxl", "Dossier", "NEXUS-V arrêté", "Base fermée", "Versions",
+                "Place sur le disque")   # titres des contrôles (largeur de leur colonne dans la fenêtre)
 PORTS = range(8000, 8100)    # ports où chercher un NEXUS-V en marche (et celui de la configuration)
 MIN_PYTHON, MIN_SQLITE = (3, 9), (3, 24, 0)
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW : pas de console pour les sous-processus
@@ -359,7 +361,9 @@ def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pau
             out.append(("Versions", "bloquant", f"la base est en version {dbv}, plus récente que celle livrée "
                                                 f"({new.get('version')}) : installer un programme plus récent"))
         else:
-            out.append(("Versions", "ok", f"base {dbv or 'absente'} → {new.get('version')} ; programme "
+            base_text = (f"base déjà en {dbv}, aucune migration" if dbv == new.get("version") else
+                         f"base {dbv or 'absente'} → {new.get('version')}")
+            out.append(("Versions", "ok", f"{base_text} ; programme "
                                           f"{state['commit'] or 'commit inconnu'} → {new.get('commit')}"))
     # Place : la sauvegarde et l'essai copient la base deux fois.
     announce("place sur le disque")
@@ -515,6 +519,14 @@ def touched_files(before: dict, after: dict, label: str) -> list:
         if names:
             lines.append(f"{label} : {len(names)} fichier(s) {what} : " + ", ".join(names))
     return lines or [f"{label} : inchangé"]
+
+
+def step_names(db_version, new_version) -> list:
+    """Les libellés des étapes ; base déjà à la version livrée : pas de migration, seulement une vérification."""
+    if db_version and db_version == new_version:
+        return [STEPS[0], "Vérification de la base sur une copie", STEPS[2],
+                f"Vérification de la base (déjà en {db_version}, aucune migration)", STEPS[4]]
+    return list(STEPS)
 
 
 STEPS = ["Sauvegarde", "Essai de la migration sur une copie", "Installation du programme", "Migration de la base",
@@ -863,14 +875,15 @@ def console(args) -> int:
     new = delivery()
     log.info(f"NEXUS-V — installation et mise à jour (base {new.get('version')}, {new.get('commit')})")
     log.info(f"Dossier : {target}")
+    names = step_names(installed(target)["db_version"], new.get("version"))
 
     def report(kind, *a):
         if kind == "step":
             n, status = a
             if status == "échec":
-                log.error(f"[{status}] {STEPS[n]}")
+                log.error(f"[{status}] {names[n]}")
             elif status != "en cours":
-                log.info(f"[{status}] {STEPS[n]}")
+                log.info(f"[{status}] {names[n]}")
         else:
             log.info(f"    {a[0]}")
 
@@ -928,6 +941,7 @@ def bring_to_front(root):
 def window(args):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
+    from tkinter import font as tkfont
 
     blue, green, red, orange, grey = "#0d6efd", "#198754", "#c62828", "#b26a00", "#6c757d"
     icons = {"ok": ("✔", green), "attention": ("⚠", orange), "bloquant": ("✖", red),
@@ -1115,6 +1129,10 @@ def window(args):
         bar.start(12)
         grid = ttk.Frame(body)
         grid.pack(fill="x")
+        # La colonne des titres a d'emblée la largeur du plus long : elle ne s'élargit pas au fil des contrôles.
+        heading = tkfont.Font(font=("Segoe UI", 11, "bold"))
+        grid.columnconfigure(0, minsize=heading.measure("✔") + 12)
+        grid.columnconfigure(1, minsize=max(heading.measure(t) for t in CHECK_TITLES) + 16)
         button("Quitter", root.destroy, side="left")
         button("< Précédent", home, side="left")
         go = button("Suivant >", summary_page, accent=True, state="disabled")
@@ -1171,14 +1189,18 @@ def window(args):
         update = s["exists"]
         trial_banner()
         ttk.Label(body, text="Mise à jour" if update else "Nouvelle installation", style="H.TLabel").pack(anchor="w")
+        same = s["db_version"] == new.get("version")   # base déjà à la version livrée : rien à migrer
         text = ([f"Programme : {s['commit'] or 'commit inconnu'}  →  {new.get('commit')}",
+                 f"Base : version {s['db_version']}, déjà à jour : aucune migration" if same else
                  f"Base : version {s['db_version'] or 'absente'}  →  {new.get('version')}", "",
                  "Étapes :",
                  f"  1. sauvegarde dans un fichier zip du dossier {BACKUPS} : programme, config.json, base et, si "
                  "l'option est choisie, les fichiers de références ;",
-                 "  2. essai de la migration sur une copie de la base (rien n'est changé s'il échoue) ;",
+                 ("  2. vérification de la base sur une copie, ouverte par le nouveau programme ;" if same else
+                  "  2. essai de la migration sur une copie de la base (rien n'est changé s'il échoue) ;"),
                  "  3. installation du nouveau programme ;",
-                 "  4. migration de la base, notée dans le journal nexus-v.log ;",
+                 ("  4. vérification de la base par le nouveau programme (aucune migration) ;" if same else
+                  "  4. migration de la base, notée dans le journal nexus-v.log ;"),
                  "  5. nettoyage" + (f" (l'ancien {SCHEMA_NAME} du dossier base est retiré : il est maintenant "
                                     "livré avec le programme)" if s["old_schema"] else "") + ".", "",
                  "En cas d'échec à l'étape 3 ou 4, la sauvegarde est remise automatiquement."]
@@ -1217,7 +1239,8 @@ def window(args):
         grid = ttk.Frame(body, padding=(0, 4))
         grid.pack(fill="x")
         rows, times = [], []
-        for k, name in enumerate(STEPS):
+        names = step_names(installed(t)["db_version"], new.get("version"))
+        for k, name in enumerate(names):
             icon = tk.Label(grid, text=icons["attente"][0], fg=icons["attente"][1], font=("Segoe UI", 11, "bold"))
             icon.grid(row=k, column=0, sticky="w", padx=(0, 8))
             ttk.Label(grid, text=name).grid(row=k, column=1, sticky="w")
@@ -1250,7 +1273,7 @@ def window(args):
                         if ev[2] == "en cours":
                             running["step"] = ev[1]
                             started["at"] = time.monotonic()
-                            current.configure(text=f"{STEPS[ev[1]]}…")
+                            current.configure(text=f"{names[ev[1]]}…")
                         elif running["step"] == ev[1]:
                             took = time.monotonic() - started["at"]
                             times[ev[1]].configure(text=f"{took:.0f} s" if took >= 1 else "")
