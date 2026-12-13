@@ -117,16 +117,11 @@
         <span class="count" id="stdhl-count"></span>
     </button>
     <button class="nav-item" data-tab="robot" title="Robot" aria-label="Robot">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-             stroke-linejoin="round" aria-hidden="true">
-            <rect x="4" y="8" width="16" height="12" rx="2"/>
-            <path d="M12 8V4"/>
-            <circle cx="12" cy="3" r="1"/>
-            <circle cx="9" cy="13" r="1.2"/>
-            <circle cx="15" cy="13" r="1.2"/>
-            <path d="M9 17h6"/>
-            <path d="M2 13v3"/>
-            <path d="M22 13v3"/>
+        <!-- Le logo de Robot Framework, tel quel (sa licence interdit de le recolorer) : noir en thème clair, sa
+             version blanche en thème sombre. Recopié par les cases de l'accueil, les chevrons et le processus. -->
+        <svg class="rf-logo" viewBox="0 0 24 24" aria-hidden="true">
+            <image class="rf-light" href="robot-framework.svg" width="24" height="24"/>
+            <image class="rf-dark" href="robot-framework-white.png" width="24" height="24"/>
         </svg>
         <span class="count" id="robot-count"></span>
     </button>
@@ -1136,6 +1131,9 @@
         <img src="SMS-avatar.png" alt="Simone &amp; Marcel Software">
         <p class="hint">Copyright © 2026 Simone &amp; Marcel Software.<br>Tous droits réservés.</p>
     </div>
+    <!-- Mention demandée par la licence du logo de Robot Framework. -->
+    <p class="hint about-trademark">Robot Framework® et son identité visuelle sont des marques déposées de Robot
+        Framework ry (Robot Framework Foundation), utilisées avec permission.</p>
     <div class="toolbar dialog-actions">
         <button id="about-copy">Copier</button>
         <button id="about-note" hidden>Note de livraison</button>

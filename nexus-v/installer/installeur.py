@@ -23,7 +23,7 @@ sans tkinter, ou avec --console, le même déroulé se fait en mode texte. Optio
     --exemples      mode texte : installer aussi les fichiers d'exemple (dossier base-test du dossier de NEXUS-V,
                          remplacé s'il existe) ;
     --essai              tester sans installer : contrôles, sauvegarde et migration sur des copies, rien n'est modifié
-                         (bouton « Tester sans installer » dans la fenêtre) ;
+                         (case « Tester sans installer » de la page d'accueil dans la fenêtre) ;
     --revenir [NOM]      remettre une sauvegarde (la plus récente sans NOM) au lieu d'installer.
 
 Déroulé d'une mise à jour, sans rien toucher tant qu'une étape échoue :
@@ -946,6 +946,8 @@ def window(args):
     style.configure("H.TLabel", font=("Segoe UI", 11, "bold"))
     style.configure("TLabel", font=("Segoe UI", 10))
     style.configure("Accent.TButton", font=("Segoe UI", 10, "bold"))
+    style.configure("Trial.TCheckbutton", font=("Segoe UI", 10, "bold"), foreground=red)
+    style.configure("Trial.TLabel", font=("Segoe UI", 11, "bold"), foreground=red)
 
     images = {}   # gardées ici : Tk n'affiche plus une image que Python a libérée
 
@@ -995,6 +997,12 @@ def window(args):
     def clear():
         for w in body.winfo_children() + foot.winfo_children():
             w.destroy()
+
+    def trial_banner():
+        """En mode essai, un bandeau rouge en tête de chaque étape : rien ne sera installé."""
+        if trial.get():
+            ttk.Label(body, text="ESSAI — rien n'est installé ni modifié dans le dossier", style="Trial.TLabel"
+                      ).pack(anchor="w", pady=(0, 8))
 
     def button(text, command, accent=False, side: Literal["left", "right"] = "right", state="normal"):
         b = ttk.Button(foot, text=text, command=command, style="Accent.TButton" if accent else "TButton",
@@ -1072,6 +1080,16 @@ def window(args):
                                 ).pack(anchor="w", pady=(4, 0))
             else:
                 references.set(False)
+
+            def trial_look():
+                """Cochée, la case de l'essai passe en rouge gras : on voit tout de suite que rien ne sera installé."""
+                dry_box.configure(style="Trial.TCheckbutton" if trial.get() else "TCheckbutton")
+
+            dry_box = ttk.Checkbutton(options_box, variable=trial, command=trial_look,
+                                      text="Tester sans installer : contrôles, sauvegarde et migration sur des "
+                                           "copies, rien n'est modifié dans le dossier")
+            dry_box.pack(anchor="w", pady=(4, 0))
+            trial_look()
             back.configure(state="normal" if s["backups"] else "disabled")
 
         entry.bind("<FocusOut>", describe)
@@ -1079,17 +1097,13 @@ def window(args):
         button("Fermer", root.destroy, side="left")
         back = button("Revenir à une sauvegarde…", restore_page, side="left")
 
-        def start(dry):
-            trial.set(dry)
-            check_page()
-
-        button("Suivant >", lambda: start(False), accent=True)
-        button("Tester sans installer", lambda: start(True))
+        button("Suivant >", check_page, accent=True)
         describe()
 
     # ---- 2. Contrôles
     def check_page():
         clear()
+        trial_banner()
         ttk.Label(body, text="Contrôles", style="H.TLabel").pack(anchor="w")
         ttk.Label(body, text="Rien n'est modifié pendant les contrôles.", style="Sub.TLabel").pack(anchor="w",
                                                                                                   pady=(2, 10))
@@ -1155,6 +1169,7 @@ def window(args):
         t = Path(target.get())
         s = installed(t)
         update = s["exists"]
+        trial_banner()
         ttk.Label(body, text="Mise à jour" if update else "Nouvelle installation", style="H.TLabel").pack(anchor="w")
         text = ([f"Programme : {s['commit'] or 'commit inconnu'}  →  {new.get('commit')}",
                  f"Base : version {s['db_version'] or 'absente'}  →  {new.get('version')}", "",
@@ -1179,23 +1194,18 @@ def window(args):
         ttk.Label(body, text="Options : " + (", ".join(chosen) if chosen else "aucune")
                   + " (à changer sur la page d'accueil)", style="Sub.TLabel", wraplength=720).pack(anchor="w",
                                                                                               pady=(10, 0))
-        if trial.get():
-            ttk.Label(body, text="Essai : tout est fait sur des copies, rien n'est modifié dans le dossier.",
-                      foreground=blue).pack(anchor="w", pady=(10, 0))
         button("Quitter", root.destroy, side="left")
         button("< Précédent", check_page, side="left")
-        act = "Mettre à jour" if update else "Installer"
         if trial.get():
             button("Lancer l'essai", lambda: progress_page(dry=True), accent=True)
-            button(act, progress_page)
         else:
-            button(act, progress_page, accent=True)
-            button("Tester sans installer", lambda: progress_page(dry=True))
+            button("Mettre à jour" if update else "Installer", progress_page, accent=True)
 
     # ---- 4. Avancement
     def progress_page(dry=False):
         clear()
         t = Path(target.get())
+        trial_banner()
         ttk.Label(body, text="Essai en cours (rien n'est modifié)…" if dry else "Installation en cours…",
                   style="H.TLabel").pack(anchor="w")
         # Ce qui se fait en ce moment, toujours visible : le dernier message de l'installeur.
@@ -1268,6 +1278,7 @@ def window(args):
         root.protocol("WM_DELETE_WINDOW", root.destroy)
         clear()
         t = Path(target.get())
+        trial_banner()
         if ok and data["dry"]:
             r = data["result"]
             ttk.Label(body, text="Essai réussi : la mise à jour passera", style="H.TLabel",
@@ -1282,8 +1293,11 @@ def window(args):
             log.insert("1.0", journal_text)
             log.pack(fill="both", expand=True)
             button("Fermer", root.destroy, side="left")
-            button("Mettre à jour maintenant" if data["update"] else "Installer maintenant", check_page,
-                   accent=True)
+            def for_real():
+                trial.set(False)   # après l'essai, la vraie installation
+                check_page()
+
+            button("Mettre à jour maintenant" if data["update"] else "Installer maintenant", for_real, accent=True)
         elif ok:
             r = data["result"]
             ttk.Label(body, text="NEXUS-V est " + ("à jour" if data["update"] else "installé"), style="H.TLabel",
