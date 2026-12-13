@@ -227,6 +227,19 @@ h2 {
     margin-bottom: 10px;
 }
 
+/* Icône de la page devant son titre, deux fois la taille du texte, de sa couleur, centrée sur la ligne du titre. */
+h2:has(> .page-icon) {
+    display: flex;
+    align-items: center;
+    gap: .45em;
+}
+
+h2 .page-icon {
+    width: 2em;
+    height: 2em;
+    flex: none;
+}
+
 .sub {
     color: var(--muted);
     margin: 2px 0 0;

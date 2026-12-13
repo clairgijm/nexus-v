@@ -370,6 +370,17 @@ const CHEV_COLORS = {todo: "var(--chev-todo)", doing: "var(--chev-doing)", done:
 const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", robot: "RB", xml: "FE"};   // boîte de l'accueil → étape
 const stepIcon = code => code === "PL" ? PLAN_ICON : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
 
+// Titre de chaque page (sauf Vérification, aux titres numérotés) précédé de l'icône de la page dans la barre latérale,
+// à la taille et à la couleur du texte.
+for (const panel of document.querySelectorAll('[data-panel]:not([data-panel="check"])')) {
+    const title = panel.querySelector(":scope > section > h2:first-child, :scope > section > .page-head > h2");
+    const icon = document.querySelector(`.nav-item[data-tab="${panel.dataset.panel}"] svg`);
+    if (!title || !icon || title.querySelector(".page-icon")) continue;
+    const copy = icon.cloneNode(true);
+    copy.classList.add("page-icon");
+    title.prepend(copy);
+}
+
 function renderTomeStates(states) {
     const steps = TOME_STEPS.filter(([, , , , key]) => !key || state.config?.[key]);
     // Légende : trois couleurs, les mêmes pour toutes les étapes (un rejet s'ouvre par le bouton Rapport de sa boîte).
@@ -1593,22 +1604,20 @@ function renderStats() {
     renderCoverage();
 }
 
-// Onglet Couverture : les barres par tome de la plateforme choisie (mémorisée dans ce navigateur). Le serveur donne
-// une liste plate, chaque barre avec sa plateforme : le rang de la barre dans la liste sert à lister une part.
-const COVERAGE_PLATFORM_KEY = "nexus-v-coverage-platform";
+// Onglet Couverture : les barres par tome de la plateforme choisie, par défaut la plateforme de niveau système (le
+// choix n'est pas mémorisé). Le serveur donne une liste plate, chaque barre avec sa plateforme : le rang de la barre
+// dans la liste sert à lister une part.
+try {
+    localStorage.removeItem("nexus-v-coverage-platform");   // choix mémorisé par la version précédente
+} catch { /* stockage indisponible */
+}
 
 function renderCoverage() {
     const all = state.result?.platform_tome_charts ?? [];
     const platforms = [...new Set(all.map(c => c.platform))];
     const $select = $("#coverage-platform");
-    const saved = (() => {
-        try {
-            return localStorage.getItem(COVERAGE_PLATFORM_KEY);
-        } catch {
-            return null;
-        }
-    })();
-    const current = platforms.includes($select.value) ? $select.value : platforms.includes(saved) ? saved : platforms[0] ?? "";
+    const system = state.config?.system_platform;
+    const current = platforms.includes($select.value) ? $select.value : platforms.includes(system) ? system : platforms[0] ?? "";
     $select.innerHTML = platforms.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(state.config?.platform_labels?.[p] ? `${p} (${state.config.platform_labels[p]})` : p)}</option>`).join("");
     $select.value = current;
     $select.hidden = !platforms.length;
@@ -1621,13 +1630,7 @@ function renderCoverage() {
     $("#coverage-tomes").innerHTML = shareBars(rows, {segment: p => `data-part="${p.part}"`}) || `<p class="hint">Aucune fiche d'essai chargée.</p>`;
 }
 
-$("#coverage-platform").addEventListener("change", e => {
-    try {
-        localStorage.setItem(COVERAGE_PLATFORM_KEY, e.target.value);
-    } catch { /* stockage indisponible */
-    }
-    renderCoverage();
-});
+$("#coverage-platform").addEventListener("change", () => renderCoverage());
 
 // Barres cumulées d'une vue de la page Statistiques, une ligne par élément [{name, total, parts: [{label, count,
 // percent, color}]}] : nom, barre, total, puis la légende. `row` et `segment` donnent les attributs d'une barre et
@@ -3610,7 +3613,9 @@ function renderEvolution() {
     hiddenSeries = new Set(config.evolution_hidden_tomes ?? []);
     // Le titre nomme la plateforme suivie : celle de niveau système, sinon celle du dernier relevé.
     const followed = config.system_platform || releves[releves.length - 1]?.platform || "";
-    $("#evolution-title").textContent = `Évolution de la couverture${followed ? ` · plateforme ${followed}` : ""}`;
+    // Le texte seul : l'icône de la page, placée devant, reste.
+    const $title = $("#evolution-title");
+    $title.replaceChildren(...$title.querySelectorAll(".page-icon"), `Évolution de la couverture${followed ? ` · plateforme ${followed}` : ""}`);
     // Réglages de la page, d'après la configuration.
     $("#evolution-toolbar").hidden = !releves.length;
     $("#evolution-months").value = String(config.evolution_months ?? 0);
