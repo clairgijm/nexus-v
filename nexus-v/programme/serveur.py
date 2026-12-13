@@ -190,6 +190,7 @@ def release_note():
 DOCS_DIR = ROOT.parent / "documentation"
 DOCUMENTS = {"manuel": ("Manuel", "manuel-NEXUS-V.docx"),
              "architecture": ("Architecture", "architecture-NEXUS-V.docx"),
+             "exigences": ("Exigences", "exigences-NEXUS-V.docx"),
              "presentation": ("Présentation", "presentation-NEXUS-V.pptx")}
 
 
