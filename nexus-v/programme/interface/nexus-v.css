@@ -617,6 +617,23 @@ input[type=checkbox]:focus-visible {
     outline-offset: 2px;
 }
 
+/* Gestion des fichiers : la sélection pour suppression se fait avec de vraies cases à cocher, pas des interrupteurs
+   (cocher n'active rien, cela choisit des lignes). */
+#files-table input[type=checkbox] {
+    appearance: auto;
+    -webkit-appearance: checkbox;
+    width: 15px;
+    height: 15px;
+    border-radius: 0;
+    background: none;
+    vertical-align: middle;
+    accent-color: var(--brand-dark);
+}
+
+#files-table input[type=checkbox]::before {
+    content: none;
+}
+
 .hint {
     font-size: .8rem;
     color: var(--muted);
