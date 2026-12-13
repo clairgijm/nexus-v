@@ -468,7 +468,9 @@ function showResults() {
     $verdict.textContent = verdict.text;
 
     $("#tiles").style.gridTemplateColumns = `repeat(${tiles.length}, 1fr)`;   // une tuile par étape retenue
-    $("#tiles").innerHTML = tiles.map(t => t.waiting ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">—<small> à charger</small></div></div>` : t.expected === undefined ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">${t.value}</div></div>` : `<div class="tile ${t.value < t.expected ? "ko" : ""}"><div class="lbl">${escapeHtml(t.label)}</div>
+    // Une tuile d'étape en défaut (moins d'OK que d'attendues) est cliquable : elle liste les exigences en cause
+    // (showStage) ; la tuile k (après celle des exigences) est l'étape names[k - 1].
+    $("#tiles").innerHTML = tiles.map((t, k) => t.waiting ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">—<small> à charger</small></div></div>` : t.expected === undefined ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">${t.value}</div></div>` : `<div class="tile ${t.value < t.expected ? `ko clickable" data-stage="${k - 1}" role="button" tabindex="0" title="Voir les ${t.expected - t.value} exigences en défaut à cette étape` : ""}"><div class="lbl">${escapeHtml(t.label)}</div>
         <div class="val">${t.value}<small> / ${t.expected}</small> <small class="pct">${t.percent} %</small></div></div>`).join("");
 
     // Une colonne par camembert ; ceux qui ont la même « column » (IADT et MOC) sont empilés dans la même colonne.
@@ -535,6 +537,32 @@ function resultTag(r, platform) {
     return `<span class="tag ${value.toLowerCase().replace(/[ _]/g, "-")}" title="${escapeHtml(detail)}">${escapeHtml(value.replace("_", " "))}</span>`;
 }
 
+// Les exigences d'une étape qui ne sont pas OK alors qu'elles y sont attendues (tuile cliquée) : manquantes, test
+// manquant, plan à recharger, sans document... ; les qualifiées, hors scope, d'une autre plateforme et à charger n'y
+// sont pas, comme dans le calcul de la tuile.
+const NOT_IN_TILE = new Set(["ok", "qualified", "scope", "other", "wait"]);
+
+function showStage(k) {
+    const {names, rows} = state.result ?? {};
+    if (!names?.[k]) return;
+    const shown = rows.filter(r => !NOT_IN_TILE.has(r.statuses[k])).sort((a, b) => byName(a.id, b.id));
+    const expected = rows.filter(r => !["qualified", "scope", "other"].includes(r.statuses[k])).length;
+    showRequirements(`${names[k]} — exigences en défaut`,
+        `${plural(shown.length, "exigence")} sur ${expected} attendues (${expected ? Math.round(100 * shown.length / expected) : 0} %)`, shown);
+}
+
+document.addEventListener("click", e => {
+    const tile = e.target.closest("#tiles .tile[data-stage]");
+    if (tile) showStage(Number(tile.dataset.stage));
+});
+document.addEventListener("keydown", e => {
+    const tile = e.target.closest?.("#tiles .tile[data-stage]");
+    if (tile && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        showStage(Number(tile.dataset.stage));
+    }
+});
+
 // Les exigences d'une part d'un camembert (cliquée sur le camembert ou dans la légende), avec leur état dans la chaîne.
 function showPart(at) {
     const [list, chart, index] = at.split(":");
@@ -542,28 +570,36 @@ function showPart(at) {
     // La part telle qu'elle est montrée : son pourcentage sur les parts montrées (qualifiées et hors scope masquables).
     const p = c && visibleParts(c.parts).find(x => x.at === Number(index));
     if (!p) return;
-    const byId = new Map(state.result.rows.map(r => [r.id, r]));
-    const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
     // Une barre ou un camembert d'une plateforme la porte : le titre la nomme (s'il ne le fait pas déjà), et la colonne
     // du résultat des tests ne donne que celui de cette plateforme.
     const named = c.platform && c.title !== `Plateforme ${c.platform}`;
-    $("#part-title").textContent = `${c.title}${named ? ` — plateforme ${c.platform}` : ""} — ${p.label}`;
-    $("#part-summary").textContent = `${plural(p.count, "exigence")} (${p.percent} %)`;
+    const byId = new Map(state.result.rows.map(r => [r.id, r]));
+    showRequirements(`${c.title}${named ? ` — plateforme ${c.platform}` : ""} — ${p.label}`,
+        `${plural(p.count, "exigence")} (${p.percent} %)`, [...p.ids].sort(byName).map(id => byId.get(id)).filter(Boolean),
+        c.platform);
+}
+
+// La fenêtre d'une liste d'exigences (part de camembert, tuile en défaut) : titre, résumé, et une ligne par exigence
+// avec son état dans la chaîne ; avec `platform`, la colonne du résultat des tests ne donne que celui de cette
+// plateforme.
+function showRequirements(title, summary, rows, platform) {
+    const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
+    $("#part-title").textContent = title;
+    $("#part-summary").textContent = summary;
     // Faits techniques de chaque exigence (une exigence à qualifier qui en a est hors scope) : la colonne n'est montrée
-    // que si au moins une exigence de la part en a.
+    // que si au moins une exigence de la liste en a.
     const facts = new Map((state.faitsDb?.faits ?? []).map(f => [f.id, f]));
     const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.get(id)).filter(Boolean)
         .sort((a, b) => byName(a.number, b.number));
-    const rows = [...p.ids].sort(byName).map(id => byId.get(id)).filter(Boolean);
     const withFacts = rows.some(r => factsOf(r).length);
     $("#part-body").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Tome</th>
-    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${c.platform ? `Résultat des tests (${escapeHtml(c.platform)})` : "Résultat des tests"}</th></tr></thead>
+    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${platform ? `Résultat des tests (${escapeHtml(platform)})` : "Résultat des tests"}</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
       <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}
       <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
       ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
-      <td class="c">${resultTag(r, c.platform)}</td></tr>`).join("")}</tbody></table></div>`;
+      <td class="c">${resultTag(r, platform)}</td></tr>`).join("")}</tbody></table></div>`;
     $("#part-dialog").showModal();
 }
 
