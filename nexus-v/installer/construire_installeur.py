@@ -17,7 +17,8 @@ et livraison.json (version de la base, commit, date).
 Règles de construction :
   - tout doit être commité : git status ne doit montrer aucun fichier modifié ni non suivi dans programme/, installer/
     nexus-v.py, documentation/ et ../base-test (hors fichiers que le .pyz ne livre pas : compilés, quarantaine de l'antivirus, livraison/,
-    commit.txt) ; sinon la construction s'arrête en listant les fichiers ;
+    commit.txt, et ce que le constructeur écrit lui-même : notes-de-livraison/, derniere-livraison.json) ; sinon la
+    construction s'arrête en listant les fichiers ;
   - programme/config_default.json (config.json d'une installation neuve) doit donner chaque réglage, sans release ni
     plateforme de niveau système, toutes les options à true et aucune courbe masquée (configuration.creation_problems) ;
   - la note de livraison est rédigée puis approuvée dans deux fenêtres (note_livraison.py) : les commits depuis la
@@ -67,7 +68,8 @@ IGNORED = shutil.ignore_patterns(*NOT_DELIVERED)
 # Ce que le contrôle des commits regarde, et ce qu'il laisse de côté (ce qui n'est pas livré, et ce qui est produit).
 CHECKED = ("programme", "installer", "nexus-v.py", "documentation", "../base-test")
 NOT_CHECKED = [f":(exclude,glob)**/{p}" for p in NOT_DELIVERED] + [f":(exclude,glob)**/{p}/**" for p in NOT_DELIVERED] \
-    + [":(exclude)installer/livraison"]
+    + [":(exclude)installer/livraison", ":(exclude)installer/notes-de-livraison",
+       ":(exclude)installer/derniere-livraison.json"]   # produits par le constructeur lui-même
 
 
 def use_colors() -> bool:
