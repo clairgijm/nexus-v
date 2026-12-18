@@ -84,7 +84,7 @@ PIECE = 65536          # taille des morceaux d'une réponse, en octets
 KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "robot": "Fiche Robot",
                "fiches": "Fiches d'essai"}
 FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validation", "iadt": "IADT", "moc": "MOC",
-               "delegation": "délégation"}
+               "delegation": "délégation", "is_key": "clé", "is_special": "spéciale"}
 SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "robot": "fiche Robot",
                "xml": "fiches d'essai"}
 # Refus d'un STDHL (vérification ou chargement) quand la plateforme de niveau système n'est pas réglée.
@@ -1108,7 +1108,9 @@ class Handler(SimpleHTTPRequestHandler):
         rétablissement."""
         fields = lambda r: {"numéro": r.get("id"), "titre": r.get("title"), "releases": r.get("releases"),
                             "IADT": r.get("iadt"), "MOC": r.get("moc"), "délégation": r.get("delegation"),
-                            "validation": VALIDATION_STATES.get(r.get("validation"), r.get("validation"))}
+                            "validation": VALIDATION_STATES.get(r.get("validation"), r.get("validation")),
+                            "clé": "oui" if r.get("is_key") else "non",
+                            "spéciale": "oui" if r.get("is_special") else "non"}
         if action == "add" and req:
             journal.info("EXIGENCE", f"{req['id']} ajoutée ({tome})\n"
                                      + "\n".join(f"{k} : {journal.text_of(v)}" for k, v in fields(req).items()))

@@ -36,7 +36,8 @@ _config_copy = Path(tempfile.mkdtemp()) / "config.json"
 shutil.copyfile("../fichiers-references/base/config.json", _config_copy)
 cfg = Configuration(_config_copy)   # lecture seule
 RELEASE, SYSTEM = "A", "TOP"
-HEADER_REQ = ["ID", "Titre de l'exigence", "Specification releases", "IADT", "MOC", "Délégation", "Validation releases"]
+HEADER_REQ = ["ID", "Titre de l'exigence", "Specification releases", "IADT", "MOC", "Délégation", "Validation releases",
+              "Clé", "Spéciale"]
 HEADER_PLAN = ["Exigence", "Méthodes de test V&V", "IADT", "MOC", "Délégation", "Validation"]
 HEADER_STDHL = ["Description du test", "Résultat attendu", "Exigences associées"]
 PLAN_TEXT = {"to_qualify": cfg.get("plan_validation_to_qualify"), "qualified": cfg.get("plan_validation_qualified"),
@@ -54,7 +55,7 @@ def case(kind, name, what, severity, expected, platform=""):
 
 # ====================================================================== données du jeu de test
 def rows_of(k):
-    """Les lignes du fichier d'exigences de fctk, telles qu'écrites (liste de 7 valeurs)."""
+    """Les lignes du fichier d'exigences de fctk, telles qu'écrites (une valeur par colonne de HEADER_REQ)."""
     ws = openpyxl.load_workbook(BASE / "exigences" / f"2026-01-01-fct{k}.xlsx").active
     return [list(r) for r in ws.iter_rows(min_row=2, values_only=True)]
 

@@ -15,7 +15,7 @@ Un import dans un tome qui existe déjà est soit un remplacement (le tome reço
 un complément (les nouvelles exigences sont ajoutées, celles déjà présentes sont mises à jour).
 
 Lecture d'un fichier d'exigences (read_excel) : une ligne d'en-tête, puis les colonnes repérées par leur en-tête (ID,
-titre, Specification releases, Validation releases, IADT, MOC, délégation). Le fichier est la référence de
+titre, Specification releases, Validation releases, IADT, MOC, délégation, clé, spéciale). Le fichier est la référence de
 chaque exigence : un code IADT, un code MOC et une délégation (plateforme), valeurs de la configuration ; la
 délégation est obligatoire. Une ligne avec une délégation vide, un code IADT ou MOC inconnu de la configuration,
 plusieurs valeurs, ou un MOC que les règles IADT / MOC n'attendent pas pour l'IADT refuse le fichier ; une délégation
@@ -30,6 +30,8 @@ feuilles, exigences, exigences hors release, différences avec le tome), puis, u
 enregistrement du fichier et de ses exigences (import_file). Les lignes sans la release de la base (autre release, ou
 aucune) sont montrées à l'utilisateur groupées par releases : elles sont rejetées à l'import (jamais forcées dans la
 release de la base).
+Les colonnes « Clé » et « Spéciale » (champs is_key et is_special) valent vrai quand la cellule contient « oui » (casse
+ignorée), faux sinon ; elles sont facultatives : sans la colonne, le champ est faux pour toutes les exigences du fichier.
 Avant l'import, l'utilisateur règle les conflits : la ligne gardée pour un numéro présent sur plusieurs lignes du
 fichier, la version gardée pour un numéro déjà dans un autre tome de la base.
 
@@ -41,7 +43,7 @@ Pour la page, les exigences sont données par tome (to_dict) :
 
     {"tomes": {"fct1": {"description": "...", "files": [3, 7],
                         "requirements": [{"id", "title", "releases", "iadt", "moc", "delegation", "validation",
-                                          "file_id", "manual", "deleted"}, ...]}}}
+                                          "is_key", "is_special", "file_id", "manual", "deleted"}, ...]}}}
 """
 import io
 import re
@@ -51,13 +53,16 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 from typing import Any, Optional
 
-from configuration import DEFAULT_CONFIG, fold, headers_in_use, match_header, plural, uses_moc
+from configuration import (DEFAULT_CONFIG, OPTIONAL_HEADER_FIELDS, fold, headers_in_use, match_header, plural,
+                           uses_moc)
 from plans_db import natural_key
 
 MODES = ("replace", "complement")
 
 # Champs comparés entre les exigences d'un tome et celles d'un fichier.
-DIFF_FIELDS = ("title", "releases", "validation", "iadt", "moc", "delegation")
+DIFF_FIELDS = ("title", "releases", "validation", "iadt", "moc", "delegation", "is_key", "is_special")
+FLAGS = ("is_key", "is_special")   # champs vrai / faux : exigence clé, exigence spéciale
+YES = "oui"   # la valeur d'une cellule qui met un de ces champs à vrai ; toute autre valeur (vide comprise) : faux
 QUALIFIED = "QUALIFIE"   # valeur de « Validation releases » : l'exigence est qualifiée
 # Validation d'une exigence dans la release de la base (champ validation), et son libellé.
 VALIDATION_STATES = {"to_qualify": "à qualifier", "qualified": "qualifiée", "out_of_scope": "hors scope"}
@@ -116,7 +121,7 @@ class RequirementsDatabase:
     """Exigences, par tome, dans la base SQL.
 
     Une exigence est un dict : id (str), title (str), releases (liste de str), iadt, moc, delegation (str),
-    validation (str), file_id (int ou None : numéro du fichier importé d'où elle vient).
+    validation (str), is_key, is_special (bool), file_id (int ou None : numéro du fichier importé d'où elle vient).
     """
 
     def __init__(self, sql):
@@ -145,6 +150,7 @@ class RequirementsDatabase:
             # Validation dans la release de la base (voir validation_state).
             "validation": req.get("validation") if req.get("validation") in VALIDATION_STATES else "out_of_scope",
             **{f: str(req.get(f) or "").strip() for f, _, _ in REFERENCE},
+            **{f: req.get(f) is True for f in FLAGS},
             "file_id": file_id if file_id is not None else (int(req["file_id"]) if req.get("file_id") is not None else None),
         }
 
@@ -176,9 +182,9 @@ class RequirementsDatabase:
         for r in reqs:
             db.execute(
                 "INSERT INTO requirements (req_id, file_id, tome_id, title, iadt_id, moc_id, delegation_id, "
-                "validation) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "validation, is_key, is_special) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (r["id"], r["file_id"], tome_id, r["title"], *RequirementsDatabase._reference_ids(db, r),
-                 r["validation"]))
+                 r["validation"], *(int(r[f]) for f in FLAGS)))
 
     @staticmethod
     def keep_facts(db, tome):
@@ -211,6 +217,7 @@ class RequirementsDatabase:
         rows = self.sql.query(
             f"""SELECT t.name AS tome, r.id, r.req_id, r.title, r.file_id, r.manual, r.deleted,
                        i.code AS iadt, m.code AS moc, p.name AS delegation, r.validation,
+                       r.is_key, r.is_special,
                        (SELECT COUNT(*) FROM exi_ft x WHERE x.requirement_id = r.id) AS facts
                 FROM requirements r JOIN list_tomes t ON t.id = r.tome_id
                 LEFT JOIN list_iadt i ON i.id = r.iadt_id LEFT JOIN list_moc m ON m.id = r.moc_id
@@ -222,7 +229,7 @@ class RequirementsDatabase:
                  # La validation enregistrée ; « facts » : nombre de faits techniques associés (voir
                  # effective_validation).
                  "validation": r["validation"], "facts": r["facts"],
-                 "delegation": r["delegation"] or "",
+                 "delegation": r["delegation"] or "", **{f: bool(r[f]) for f in FLAGS},
                  "file_id": r["file_id"], "manual": r["manual"], "deleted": bool(r["deleted"]),
                  "tome": r["tome"]} for r in rows]
 
@@ -348,10 +355,11 @@ class RequirementsDatabase:
         for platform in sorted(by_platform, key=lambda p: (not p, natural_key(p))):
             ws = write_sheet(workbook, sheet_title(platform or NO_DELEGATION, taken), [
                 ["Exigence", "Titre", "Tome", "IADT", *(["MOC"] if moc else []), "Délégation", "Validation",
-                 "Faits techniques"],
+                 "Clé", "Spéciale", "Faits techniques"],
                 *([r["id"], r["title"], r["tome"], r["iadt"], *([r["moc"]] if moc else []), r["delegation"],
                    # La validation qui compte : hors scope tant qu'un fait technique est associé.
                    VALIDATION_STATES.get(effective_validation(r), r["validation"] or ""),
+                   *(YES if r[f] else "" for f in FLAGS),
                    ", ".join((facts or {}).get(r["id"], []))] for r in by_platform[platform])])
             ws.auto_filter.ref = ws.dimensions
             for line, r in enumerate(by_platform[platform], 2):
@@ -402,9 +410,10 @@ class RequirementsDatabase:
     @classmethod
     def read_excel(cls, content, sheet=None, config=None, rows=None) -> dict[str, Any]:
         """Lit un classeur d'exigences (octets). Renvoie {"sheets" : noms, "sheet" : feuille lue, "requirements" :
-        [{id, title, releases, iadt, moc, delegation, row}], "releases" : releases nommées dans le fichier,
+        [{id, title, releases, iadt, moc, delegation, is_key, is_special, row}], "releases" : releases nommées dans le fichier,
         "repeated" : [{id, rows: [{row, title, releases}], chosen}] numéros trouvés sur plusieurs lignes,
-        "rejected_numbers" : numéros hors du format des exigences (requirement_regex), laissés de côté}.
+        "rejected_numbers" : numéros hors du format des exigences (requirement_regex), laissés de côté,
+        "absent_columns" : textes des colonnes facultatives (clé, spéciale) absentes du fichier}.
 
         La ligne 1 est l'en-tête : elle doit contenir chaque texte attendu (configuration headers_requirements, texte
         -> champ) ; les colonnes des champs id, title, releases, validation, iadt, moc, delegation y sont
@@ -429,6 +438,8 @@ class RequirementsDatabase:
             first = next(workbook[name].iter_rows(max_row=1, values_only=True), ())
             cells = [cls._cell_text(v) for v in first]
             cols, missing = match_header(cells, headers)
+            absent = [m for m in missing if headers[m] in OPTIONAL_HEADER_FIELDS]
+            missing = [m for m in missing if m not in absent]
             if missing:
                 # L'erreur dite directement : les colonnes attendues introuvables en ligne 1 (les colonnes sont trouvées
                 # par leur nom, n'importe où).
@@ -455,6 +466,7 @@ class RequirementsDatabase:
                         {"id": req_id, "title": title.strip(), "releases": list(dict.fromkeys(rels)),
                          "iadt": iadt.strip(), "moc": moc.strip(),
                          "delegation": delegation.strip(), "row": number,
+                         **{f: fold(value(f)).strip() == YES for f in FLAGS},
                          # « Validation releases » telle qu'elle est écrite ; le champ validation est fixé par
                          # check_reference.
                          "validation_releases": cls.validation_values(validation, get("release_separator_regex"))})
@@ -469,7 +481,7 @@ class RequirementsDatabase:
                     repeated.append({"id": req_id, "chosen": (chosen or {}).get("row"),
                                      "rows": [{f: v[f] for f in ("row", "title", "releases")} for v in versions]})
             return {"sheets": names, "sheet": name, "requirements": requirements, "releases": list(releases),
-                    "rejected_numbers": list(dict.fromkeys(rejected)),
+                    "rejected_numbers": list(dict.fromkeys(rejected)), "absent_columns": absent,
                     "repeated": repeated}
         finally:
             workbook.close()
@@ -552,7 +564,7 @@ class RequirementsDatabase:
         """Différences entre les exigences `current` d'un tome (celles supprimées à la main laissées de côté) et celles
         d'un fichier : {"added" : [exigence], "updated" : [{"id", "changes": [{"field", "before", "after"}]}],
         "removed" : [exigence] (remplacement seulement)}. Les valeurs sont en texte : les releases jointes, la
-        validation par son libellé. Utilisé par la fenêtre d'import et par le rapport d'import."""
+        validation par son libellé, clé et spéciale par « oui » ou « non ». Utilisé par la fenêtre d'import et par le rapport d'import."""
         # Comparées champ par champ ; dans un complément, rien n'est retiré.
         old = {r["id"]: r for r in current or () if not r.get("deleted")}
 
@@ -560,6 +572,8 @@ class RequirementsDatabase:
             v = r.get(f)
             if f == "validation":
                 return VALIDATION_STATES.get(v, v or "")
+            if f in FLAGS:
+                return YES if v else "non"
             return ", ".join(v) if isinstance(v, list) else (v or "")
 
         added, updated, fresh = [], [], {}
@@ -813,7 +827,7 @@ class RequirementsDatabase:
             if existing is not None:
                 # Un champ de la référence non envoyé par la page garde sa valeur.
                 before = self._requirements("WHERE r.id = ?", (existing["id"],))[0]
-                for field in [f for f, _, _ in REFERENCE] + ["validation"]:
+                for field in [f for f, _, _ in REFERENCE] + ["validation", *FLAGS]:
                     if field not in (requirement or {}) or (field == "validation"
                                                             and requirement[field] not in VALIDATION_STATES):
                         req[field] = before[field]
@@ -825,9 +839,10 @@ class RequirementsDatabase:
                 # exigence importée ne devienne pas « modified ».
                 current = self._requirements("WHERE r.id = ?", (existing["id"],))[0]
                 if (current["id"], current["title"], sorted(current["releases"]),
-                        current["iadt"], current["moc"], current["delegation"], current["validation"]) == \
+                        current["iadt"], current["moc"], current["delegation"], current["validation"],
+                        *(current[f] for f in FLAGS)) == \
                         (req["id"], req["title"], sorted(req["releases"]),
-                         req["iadt"], req["moc"], req["delegation"], req["validation"]):
+                         req["iadt"], req["moc"], req["delegation"], req["validation"], *(req[f] for f in FLAGS)):
                     return current
             if not req["releases"]:
                 raise ValueError("une exigence doit s'appliquer à au moins une release")
@@ -848,12 +863,13 @@ class RequirementsDatabase:
                 if existing is None:   # action « add »
                     db.execute(
                         "INSERT INTO requirements (req_id, tome_id, title, iadt_id, moc_id, delegation_id, "
-                        "validation, manual) VALUES (?, ?, ?, ?, ?, ?, ?, 'added')",
-                        (req["id"], tome_id, req["title"], *reference, req["validation"]))
+                        "validation, is_key, is_special, manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'added')",
+                        (req["id"], tome_id, req["title"], *reference, req["validation"],
+                         *(int(req[f]) for f in FLAGS)))
                 else:
                     db.execute("UPDATE requirements SET req_id = ?, title = ?, iadt_id = ?, moc_id = ?, "
-                               "delegation_id = ?, validation = ?, manual = ? WHERE id = ?",
-                               (req["id"], req["title"], *reference, req["validation"],
+                               "delegation_id = ?, validation = ?, is_key = ?, is_special = ?, manual = ? WHERE id = ?",
+                               (req["id"], req["title"], *reference, req["validation"], *(int(req[f]) for f in FLAGS),
                                 "added" if existing["manual"] == "added" else "modified", existing["id"]))
             return req
 

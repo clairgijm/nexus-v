@@ -143,10 +143,55 @@ def replace_setting(folder, part, key, old, new):
     return True
 
 
+# Colonnes du fichier d'exigences ajoutées en 1.6 : {texte d'en-tête: champ}.
+HEADERS_1_6 = {"Clé": "is_key", "Spéciale": "is_special"}
+
+
+def add_headers(folder, part, key, headers):
+    """Dans le config.json du dossier de la base, ajoute à la fin du réglage d'en-têtes `key` de la partie `part` les
+    colonnes de `headers` ({texte: champ}) dont le champ manque ; une colonne de même texte (casse ignorée), vérifiée ou
+    seulement documentée jusque-là, prend le champ. Renvoie True si le réglage a changé."""
+    path = Path(folder) / CONFIG_NAME
+    if not path.is_file():
+        return False
+    data = json.loads(path.read_text(encoding="utf-8"))
+    values = data.get(part) if isinstance(data, dict) else None
+    current = values.get(key) if isinstance(values, dict) else None
+    if not isinstance(current, dict):
+        return False   # réglage absent : le programme écrira sa valeur par défaut
+    changed = False
+    for text, field in headers.items():
+        if field not in current.values():
+            same = next((t for t in current if t.strip().casefold() == text.casefold()), text)
+            current[same] = field
+            changed = True
+    if changed:
+        # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+    return changed
+
+
 def migrate_1_5(db: sqlite3.Connection, schema: str, folder: Path) -> str:
-    """1.5 -> 1.6. Aucune table ne change. config.json : le format des numéros d'exigence (requirement_regex) prend la
+    """1.5 -> 1.6. Tables : requirements reçoit les colonnes is_key et is_special (exigence clé, exigence spéciale),
+    à 0 (faux) pour les exigences déjà enregistrées. config.json : les colonnes « Clé » et « Spéciale » sont ajoutées aux
+    en-têtes du fichier d'exigences (headers_requirements), et le format des numéros d'exigence (requirement_regex) prend la
     valeur par défaut de la 1.6 quand il a encore celle de la 1.5 ; une expression modifiée sur le poste est gardée.
-    Renvoie la nouvelle version."""
+    Renvoie la nouvelle version. ValueError quand les colonnes ne peuvent pas être ajoutées : la base est alors laissée
+    telle qu'avant."""
+    db.commit()
+    try:
+        # En une transaction : les deux colonnes, ou aucune.
+        db.execute("BEGIN")
+        for column in ("is_key", "is_special"):
+            db.execute(f"ALTER TABLE requirements ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+        db.execute("COMMIT")
+    except sqlite3.Error as e:
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+        raise ValueError(f"migration 1.5 -> 1.6 : {e}") from None
+    add_headers(folder, "requirements", "headers_requirements", HEADERS_1_6)
     replace_setting(folder, "requirements", "requirement_regex", REQUIREMENT_REGEX_1_5, REQUIREMENT_REGEX_1_6)
     return "1.6"
 

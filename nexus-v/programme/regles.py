@@ -42,7 +42,8 @@ li { margin: 3px 0; }
 BADGES = {"Bloquant": "bloquant", "À régler": "regler", "Rejeté": "rejete", "À vérifier": "verifier",
           "Information": "info"}
 FIELDS = {"id": "numéro de l'exigence", "title": "titre", "releases": "releases de la spécification",
-          "validation": "validation", "iadt": "code IADT", "moc": "code MOC", "delegation": "délégation (plateforme)"}
+          "validation": "validation", "iadt": "code IADT", "moc": "code MOC", "delegation": "délégation (plateforme)",
+          "is_key": "exigence clé (facultative)", "is_special": "exigence spéciale (facultative)"}
 
 
 def requirements_rules_html(config) -> str:
@@ -76,8 +77,8 @@ est choisi à l'import (un tome existant, ou un nouveau tome). Si une exigence e
 
 <h2>Les colonnes</h2>
 <p>Les colonnes sont trouvées par leur en-tête, dans n'importe quel ordre : un en-tête est reconnu quand la cellule
-contient le texte attendu, sans tenir compte des majuscules ni des accents. Chaque colonne ci-dessous est obligatoire ;
-une autre colonne est ignorée. Les textes se règlent dans Configuration &gt; Exigences.</p>
+contient le texte attendu, sans tenir compte des majuscules ni des accents. Chaque colonne ci-dessous est obligatoire,
+sauf celles marquées facultatives ; une autre colonne est ignorée. Les textes se règlent dans Configuration &gt; Exigences.</p>
 <table><thead><tr><th>En-tête attendu</th><th>Contenu</th></tr></thead><tbody>"""]
     for field, label in FIELDS.items():
         texts = by_field.get(field) or []
@@ -119,6 +120,9 @@ la qualification de cette façon :
   (aujourd'hui : {e(", ".join(platforms)) or "aucune"}) est ajoutée à l'import, et signalée. Les exigences déléguées à
   la plateforme de niveau système ({e(get("system_platform") or "non réglée")}) sont celles que les STDHL doivent
   citer.</li>
+<li><strong>Clé</strong> et <strong>Spéciale</strong> : facultatives. L'exigence est clé (ou spéciale) quand la cellule
+  contient {code("oui")}, quelle que soit sa casse ; elle ne l'est pas pour une cellule vide ou toute autre valeur, ni
+  quand la colonne est absente du fichier (signalé à la vérification).</li>
 </ul>
 
 
@@ -169,12 +173,14 @@ la qualification de cette façon :
         ("À vérifier", "Nouvelle plateforme : une délégation absente de la configuration.",
          "Vérifier son nom : elle est ajoutée à la configuration à l'import."),
         ("À vérifier", "Exigences sans titre.", "Renseigner la colonne Titre."),
+        ("À vérifier", "Colonne « Clé » ou « Spéciale » absente du fichier.",
+         "La valeur est « non » pour toutes ses exigences ; ajouter la colonne si certaines sont clés ou spéciales."),
         ("À vérifier", "En remplacement : exigences du tome absentes du fichier.",
          "Elles seront retirées de la base, avec leur couverture ; les ajouter au fichier si elles doivent rester."),
         ("Information", "Classeur de plusieurs feuilles : la feuille vérifiée est nommée.",
          "À l'import, choisir la même feuille."),
         ("Information", "Exigences nouvelles (absentes de la base) ; exigences de la base modifiées (titre, release, "
-                        + ("IADT, MOC, " if moc else "IADT, ") + "délégation, validation), par champ.", "—"),
+                        + ("IADT, MOC, " if moc else "IADT, ") + "délégation, validation, clé, spéciale), par champ.", "—"),
     ]
     out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
     out.append(f"""</tbody></table>

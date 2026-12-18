@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS requirements (
         CHECK (validation IN ('to_qualify', 'qualified', 'out_of_scope')),  -- à qualifier, qualifiée, hors scope
     manual TEXT CHECK (manual IN ('added', 'modified')),     -- Modifiée à la main depuis le dernier import
     deleted INTEGER NOT NULL DEFAULT 0,                      -- Supprimée à la main : affichée barrée, non vérifiée
+    is_key INTEGER NOT NULL DEFAULT 0,                       -- Exigence clé (colonne « Clé » : oui)
+    is_special INTEGER NOT NULL DEFAULT 0,                   -- Exigence spéciale (colonne « Spéciale » : oui)
     UNIQUE (req_id)
 );
 CREATE INDEX IF NOT EXISTS requirements_file ON requirements (file_id);

@@ -60,10 +60,10 @@ MODE_LABELS = {"replace": "Si le fichier écrase la base (import en remplacement
                "complement": "Si le fichier modifie la base (import en complément)"}
 MODE_SHORT = {"replace": "écrase la base", "complement": "modifie la base"}
 FIELD_LABELS = {"title": "titre", "releases": "release", "validation": "validation", "iadt": "IADT", "moc": "MOC",
-                "delegation": "délégation"}
+                "delegation": "délégation", "is_key": "champ Clé", "is_special": "champ Spéciale"}
 # Les champs d'une exigence, comme la fenêtre d'import les nomme (différences avec le tome).
 DIFF_LABELS = {"title": "Titre", "releases": "Releases", "validation": "Validation", "iadt": "IADT", "moc": "MOC",
-               "delegation": "Délégation"}
+               "delegation": "Délégation", "is_key": "Clé", "is_special": "Spéciale"}
 # Champs de la référence d'une exigence, comptés dans le résumé du rapport des exigences.
 # Validation d'une exigence au singulier et au pluriel, pour les récapitulatifs du rapport (les autres libellés de
 # VALIDATION_STATES, « à qualifier » et « hors scope », ne changent pas au pluriel).
@@ -248,6 +248,13 @@ class FileCheck:
                                        f"« {sheet} » a été vérifiée",
                                  "à l'import, choisir la même feuille"))
             reqs = data["requirements"]
+            absent = data.get("absent_columns") or []
+            if absent:
+                several = len(absent) > 1
+                p.append(problem(CHECK, f"colonne{'s' if several else ''} facultative{'s' if several else ''} absente"
+                                        f"{'s' if several else ''} du fichier : " + ", ".join(f"« {c} »" for c in absent)
+                                        + " : la valeur sera « non » pour toutes ses exigences",
+                                 "ajouter la colonne en ligne 1 si des exigences du fichier sont clés ou spéciales"))
             outside = [r for g in data["outside"] for r in g["requirements"]]
             states = {s: sum(r["validation"] == s for r in data["requirements"]) for s in VALIDATION_STATES}
             # « 90 exigences en release A : 80 à qualifier, 4 qualifiées, 6 hors scope ».

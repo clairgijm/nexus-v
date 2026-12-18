@@ -6,7 +6,9 @@
   suivent iadt_moc_rules de la configuration. Délégation : TOP (plateforme de niveau système) pour environ 40 %, la
   plateforme du tome PLTk_N-1 pour la plupart des autres, quelques-unes à PLT11_N-1 à PLT14_N-1. Validation dans la
   release A : environ 8 % déjà qualifiées (QUALIFIE), 8 % hors scope (sans A), les autres à qualifier ;
-  (ces parts reprennent celles des anciens fichiers d'exigences de test)
+  (ces parts reprennent celles des anciens fichiers d'exigences de test). Colonnes « Clé » et « Spéciale » : oui pour
+  2 % et 3 % des exigences de la release A, vide pour les autres ; une exigence clé a 20 % de chances d'être aussi
+  spéciale (tirage à part : le reste du jeu de test n'en dépend pas)
 - plans/2026-01-01_PA_FCTk_A-plan.docx : le plan d'acceptation de chaque tome, identique à ses exigences importées ;
 - stdhl/perTome/2026-01-01_TEST_STDHL_FCTk_rev1.docx (format 1, tableaux) : les tests demandés pour les exigences de
   TOP à qualifier de chaque tome, sauf une ou deux laissées de côté (STDHL MANQUANT), plus quelques exigences de TOP
@@ -76,6 +78,8 @@ RELEASE = "A"
 TOMES = range(1, 11)
 SYSTEM = "TOP"
 PLATFORMS = [SYSTEM] + [f"PLT{k}_N-1" for k in range(1, 15)]
+KEY_SHARE, SPECIAL_SHARE = 0.02, 0.03          # part des exigences importées clés, et spéciales
+KEY_AND_SPECIAL = 0.20                        # chance qu'une exigence clé soit aussi spéciale
 TWO_TESTS = 0.15                              # règle des tests : part des exigences dans deux tests
 PARTIAL_NOT_RUN, PARTIAL_FAILED = 0.10, 0.05  # résultats des fiches partielles, par test case (les autres PASSED)
 COVERAGE_MIN, COVERAGE_MAX = 0.50, 0.90       # couverture partielle d'une plateforme, tirée dans cet intervalle
@@ -178,7 +182,25 @@ def make_requirements():
                          "iadt": iadt, "moc": rng.choice(rules[iadt]), "delegation": delegation,
                          "validation": validation, "imported": imported, "state": state})
         tomes[k] = reqs
+    mark_key_special([r for reqs in tomes.values() for r in reqs])
     return tomes
+
+
+def mark_key_special(reqs):
+    """Donne à chaque exigence ses champs is_key et is_special, sur l'ensemble des tomes : KEY_SHARE et SPECIAL_SHARE des
+    exigences importées (arrondi, au moins une) ; chaque exigence clé est aussi spéciale avec la chance
+    KEY_AND_SPECIAL, les autres spéciales sont prises parmi les exigences non clés. Tirage à part."""
+    draw = random.Random(20261218)
+    for r in reqs:
+        r["is_key"] = r["is_special"] = False
+    pool = [r for r in reqs if r["imported"]]
+    count = lambda share: max(1, round(share * len(pool)))
+    keys = draw.sample(pool, count(KEY_SHARE))
+    for r in keys:
+        r["is_key"], r["is_special"] = True, draw.random() < KEY_AND_SPECIAL
+    others = [r for r in pool if not r["is_key"]]
+    for r in draw.sample(others, max(0, count(SPECIAL_SHARE) - sum(r["is_special"] for r in keys))):
+        r["is_special"] = True
 
 
 def write_requirements(tomes):
@@ -189,10 +211,11 @@ def write_requirements(tomes):
         ws = wb.active
         ws.title = "Exigences"
         ws.append(["ID", "Titre de l'exigence", "Specification releases", "IADT", "MOC", "Délégation",
-                   "Validation releases"])
+                   "Validation releases", "Clé", "Spéciale"])
         for r in reqs:
-            ws.append([r["id"], r["title"], r["releases"], r["iadt"], r["moc"], r["delegation"], r["validation"]])
-        for col, width in zip("ABCDEFG", (20, 90, 22, 8, 9, 13, 22)):
+            ws.append([r["id"], r["title"], r["releases"], r["iadt"], r["moc"], r["delegation"], r["validation"],
+                       "oui" if r["is_key"] else None, "oui" if r["is_special"] else None])
+        for col, width in zip("ABCDEFGHI", (20, 90, 22, 8, 9, 13, 22, 8, 10)):
             ws.column_dimensions[col].width = width
         save_workbook(wb, folder / f"2026-01-01-fct{k}.xlsx")
 
@@ -504,6 +527,7 @@ def complete_without_second(tests, rate, draw, avoid):
 # ====================================================================== génération
 tomes = make_requirements()
 TITLES = {r["id"]: r["title"] for reqs in tomes.values() for r in reqs}
+KEY_IDS, SPECIAL_IDS = ([r["id"] for reqs in tomes.values() for r in reqs if r[f]] for f in ("is_key", "is_special"))
 write_requirements(tomes)
 write_plans(tomes)
 imported = {k: [r for r in reqs if r["imported"]] for k, reqs in tomes.items()}
@@ -814,7 +838,9 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "PLT14_N-1, processus avec plan d'acceptation et STDHL.", "",
          "## Contenu", "",
          f"- `exigences/` : 10 tomes, {n_imported} exigences importées ; {n_rejected} lignes sans la release A sont "
-         "rejetées à l'import.",
+         "rejetées à l'import. " + f"{len(KEY_IDS)} exigences clés, {len(SPECIAL_IDS)} spéciales, dont "
+         f"{len(set(KEY_IDS) & set(SPECIAL_IDS))} les deux ({100 * KEY_SHARE:g} % et {100 * SPECIAL_SHARE:g} % des exigences importées ; une exigence clé a "
+         f"{100 * KEY_AND_SPECIAL:g} % de chances d'être aussi spéciale).",
          "- `plans/` : un plan par tome, identique à ses exigences.",
          "- `stdhl/perTome/` : un STDHL par tome (format 1). Il cite les exigences de TOP à qualifier, sauf "
          f"{sum(len(v) for v in left_out.values())} laissées de côté (STDHL MANQUANT), et quelques exigences de TOP "
@@ -913,6 +939,7 @@ lines += ["", "Les colonnes PASSED, FAILED et NOT RUN comptent des test cases.",
 lines += [f"| {n} | {pl} | {own} | {nt} | {c['PASSED']} | {c['FAILED']} |" for n, pl, own, c, nt in complete_rows]
 write_html(BASE / "generateurs" / "LISEZMOI.html", lines)
 print(f"{n_imported} exigences importées, {n_rejected} rejetées ; TOP à qualifier : {top_expected}")
+print(f"clés : {len(KEY_IDS)}, spéciales : {len(SPECIAL_IDS)}, les deux : {len(set(KEY_IDS) & set(SPECIAL_IDS))}")
 for key, s in STATS.items():
     if key.startswith("STDHL"):
         print(f"{key} : {s['requirements']} exigences, {s['tests']} tests, {s['cases']} test cases, deux tests "

@@ -286,8 +286,8 @@
 
         <div id="results" hidden>
             <section>
-                <!-- À droite du titre, un interrupteur par camembert : les réglages show_*_chart de la configuration
-                     (Configuration > Général), enregistrés aussitôt. -->
+                <!-- À droite du titre, un interrupteur par camembert : les réglages show_*_chart de config.json,
+                     enregistrés aussitôt. -->
                 <div class="stats-head">
                     <h2>2. Statistiques</h2>
                     <div class="chart-switches" id="chart-switches">
@@ -329,9 +329,14 @@
                 <div class="req-head-line">
                     <p class="hint">Les listes ▾ choisissent les valeurs montrées (comme les filtres d'Excel) et les
                         champs recherchent dans leur colonne.</p>
-                    <!-- Colonnes montrées à l'ouverture, cachées par leur interrupteur (non mémorisé). -->
+                    <!-- Colonnes montrées ou cachées par leur interrupteur : réglages requirements_show_* de config.json,
+                         enregistrés aussitôt. -->
                     <label class="check"><input type="checkbox" data-show-column="iadt"> IADT</label>
                     <label class="check moc-col"><input type="checkbox" data-show-column="moc"> MOC</label>
+                    <label class="check"><input type="checkbox" data-show-column="is_key"> Clé</label>
+                    <label class="check"><input type="checkbox" data-show-column="is_special"> Spéciale</label>
+                    <label class="check"><input type="checkbox" data-show-column="faits"> Faits techniques</label>
+                    <label class="check" title="Résultat des tests"><input type="checkbox" data-show-column="result"> Statut</label>
                 </div>
             </div>
             <p class="hint" id="tome-hint"></p>
@@ -736,8 +741,6 @@
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="robot">Robot</button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Fiches d'Essai
                     </button>
-                    <button class="subtab" role="tab" aria-selected="false" data-config-tab="evolution">Évolution
-                    </button>
                 </div>
             </div>
 
@@ -772,21 +775,6 @@
                         montré.<br>
                         Décoché, la colonne MOC n'est pas recherchée.<br>
                         Se décoche à tout moment ; ne se coche que tant qu'aucune exigence n'est chargée.</label>
-                </div>
-
-                <h3>Camemberts de la page d'accueil</h3>
-                <p class="hint">Les camemberts montrés sur la page d'accueil.</p>
-                <div class="home-charts">
-                    <label class="check"><input type="checkbox" data-var="show_platform_chart"> Exigences par plateforme</label>
-                    <label class="check"><input type="checkbox" data-var="show_iadt_chart"> Exigences par IADT</label>
-                    <label class="check moc-col"><input type="checkbox" data-var="show_moc_chart"> Exigences par
-                        MOC</label>
-                    <label class="check"><input type="checkbox" data-var="show_coverage_chart"> Couverture par les
-                        fiches</label>
-                    <label class="check"><input type="checkbox" data-var="show_results_chart"> Résultats globaux (toutes
-                        plateformes)</label>
-                    <label class="check"><input type="checkbox" data-var="show_system_results_chart"> Résultats de la
-                        plateforme de niveau système</label>
                 </div>
 
                 <h3>Autres paramètres</h3>
@@ -1043,40 +1031,6 @@
                         déléguée à une autre plateforme ne fait plus refuser le fichier : ses données sont ignorées,
                         avec une information dans le rapport. <br>Décoché, le fichier est refusé.</label>
                 </div>
-            </div>
-
-            <div data-config-pane="evolution" hidden>
-                <p class="hint">Choix d'affichage de la page Évolution : ils se changent aussi dans la page, où chaque
-                    changement est enregistré aussitôt.</p>
-                <div class="params">
-                    <label>Période montrée
-                        <select data-var="evolution_months">
-                            <option value="0">Tous les relevés</option>
-                            <option value="1">Le dernier mois</option>
-                            <option value="3">Les 3 derniers mois</option>
-                            <option value="6">Les 6 derniers mois</option>
-                            <option value="12">Les 12 derniers mois</option>
-                            <option value="24">Les 24 derniers mois</option>
-                        </select></label>
-                </div>
-                <h3>Graphiques montrés</h3>
-                <div class="params">
-                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-                        <input type="checkbox" data-var="evolution_show_stdhl"> Couverture des tomes par le
-                        STDHL</label>
-                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-                        <input type="checkbox" data-var="evolution_show_fiches"> Couverture des tomes par les fiches
-                        Robot</label>
-                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-                        <input type="checkbox" data-var="evolution_show_tests"> Nombre de fiches Robot (tests)</label>
-                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-                        <input type="checkbox" data-var="evolution_show_test_cases"> Nombre de test cases des fiches Robot</label>
-                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-                        <input type="checkbox" data-var="evolution_show_results"> Résultats des tests (PASSED, PARTIALLY
-                        PASSED, FAILED, NOT RUN, non couverte)</label>
-                </div>
-                <h3>Courbes montrées dans les graphiques de couverture</h3>
-                <div class="evo-cfg-tomes" id="cfg-evolution-tomes"></div>
             </div>
 
             <div data-config-pane="platforms" hidden>

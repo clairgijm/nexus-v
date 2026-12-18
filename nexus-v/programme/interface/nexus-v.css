@@ -1980,7 +1980,28 @@ tr.req-deleted td.actions .absent {
     background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='6.5'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") no-repeat 6px center / 12px 12px;
 }
 
-/* Colonnes étroites (tome, IADT, MOC) : juste la largeur de leur contenu. */
+/* Page Exigences : douze colonnes, cellules resserrées pour laisser sa place au titre. */
+#tome-table :is(th, td) {
+    padding-left: 5px;
+    padding-right: 5px;
+}
+
+/* Statut (résultat des tests) : « PARTIALLY PASSED » sur deux lignes, pour une colonne étroite. */
+#tome-table .col-result .tag {
+    display: inline-block;
+    border-radius: 10px;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.3;
+}
+
+#tome-table th.narrow .col-filter-open {
+    width: 58px;
+    padding: 3px 4px;
+    gap: 4px;
+}
+
+/* Colonnes étroites (tome, IADT, MOC, clé, spéciale, statut) : juste la largeur de leur contenu. */
 :is(#tome-table, #stdhl-table) th.narrow {
     width: 1%;
 }
@@ -2210,7 +2231,8 @@ tr.req-deleted td.actions .absent {
 
 .req-head-line .hint {
     margin: 0;
-    flex: 1 1 auto;   /* l'aide prend la place : les interrupteurs sont collés à droite de la ligne */
+    flex: 1 1 0;   /* l'aide prend la place qui reste : les interrupteurs sont collés à droite de la ligne */
+    min-width: 260px;
 }
 
 .req-head-line label.check {
@@ -2218,10 +2240,14 @@ tr.req-deleted td.actions .absent {
     white-space: nowrap;
 }
 
-/* Colonnes IADT et MOC de la page Exigences : montrées à l'ouverture, cachées par leur interrupteur (leurs valeurs restent dans la
-   ligne en modification). */
+/* Colonnes IADT, MOC, Clé, Spéciale, Faits techniques et Statut de la page Exigences : cachées par leur
+   interrupteur (leurs valeurs restent dans la ligne en modification). */
 #tome-table:not(.show-iadt) .col-iadt,
 #tome-table:not(.show-moc) .col-moc,
+#tome-table:not(.show-is_key) .col-is_key,
+#tome-table:not(.show-is_special) .col-is_special,
+#tome-table:not(.show-faits) .col-faits,
+#tome-table:not(.show-result) .col-result,
 #stdhl-table:not(.show-doc) .col-doc {
     display: none;
 }
@@ -2849,17 +2875,6 @@ table.journal .cat {
     color: var(--muted);
 }
 
-/* Onglet Général : les camemberts de la page d'accueil, sur trois colonnes. */
-.home-charts {
-    display: grid;
-    grid-template-columns: repeat(3, max-content);
-    column-gap: 32px;
-}
-
-.home-charts label.check {
-    margin: 6px 0;
-}
-
 /* Éditeur de configuration */
 .cfg-list {
     display: flex;
@@ -2961,16 +2976,6 @@ table.journal .cat {
 /* MOC non utilisé (onglet Général) : tout ce qui le concerne est masqué. */
 body.no-moc .moc-col {
     display: none !important;
-}
-
-.evo-cfg-tomes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 18px;
-}
-
-.evo-cfg-tomes label.check {
-    margin: 0;
 }
 
 /* ================================================================================================================

@@ -272,7 +272,8 @@ class Verification:
             links += [[x["key"], c["key"]] for c in cases if c["test"] == x["test"]]
         coded_tests = {x["test"] for x in coded}
         links += [[o, c["key"]] for c in cases if c["test"] not in asked_tests | coded_tests for o in origins]
-        return {"requirement": {k: r.get(k) for k in ("id", "title", "tome", "iadt", "moc", "delegation", "validation")},
+        return {"requirement": {k: r.get(k) for k in ("id", "title", "tome", "iadt", "moc", "delegation", "validation",
+                                                  "is_key", "is_special")},
                 "statuses": [{"stage": s, "status": code, "label": STATUS_LABELS[code]}
                              for s, code in zip(stages, row["statuses"])
                              if (use_stdhl or s != STAGE_STDHL) and (use_robot or s != STAGE_ROBOT)],
@@ -662,7 +663,7 @@ class Verification:
             labels = configured + sorted({r[field] for r in rows if r[field]} - set(configured), key=by_name)
             return [(label, [r for r in rows if r[field] == label]) for label in labels]
 
-        # Chaque camembert peut être masqué (Configuration > Général, show_*_chart) : (réglage, camembert),
+        # Chaque camembert peut être masqué (interrupteurs de la page d'accueil, show_*_chart) : (réglage, camembert),
         # ceux masqués retirés à la fin.
         charts = []
         if rows:

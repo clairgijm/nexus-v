@@ -49,8 +49,16 @@
       "Validation releases": "validation",
       "IADT": "iadt",
       "MOC": "moc",
-      "Délégation": "delegation"
-    }
+      "Délégation": "delegation",
+      "Clé": "is_key",
+      "Spéciale": "is_special"
+    },
+    "show_iadt": true,
+    "show_moc": true,
+    "show_key": true,
+    "show_special": true,
+    "show_facts": true,
+    "show_results": true
   },
   "plan": {
     "folder": "plans",

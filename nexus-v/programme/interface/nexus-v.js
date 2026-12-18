@@ -167,7 +167,6 @@ const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").repla
  * @property {Object<string, *>} vars  réglages simples (SCALAR_VARS)
  * @property {Object<string, Array<*>>} headers  en-têtes de tableaux (HEADER_SETTINGS)
  * @property {Array<*>} rules  règles : IADT, liste des MOC attendus
- * @property {string[]} hiddenTomes  courbes masquées de la page Évolution
  */
 const state = {
     records: [],         // fichiers connus du magasin, voir la section du magasin
@@ -180,7 +179,7 @@ const state = {
     stdhlDb: {stdhl: {}},   // contenu des STDHL, par n° de fichier (voir stdhl_db.py)
     robotDb: {robot: {}},   // contenu des fiches Robot, par n° de fichier (voir robot_db.py)
     fichesDb: {fiches: {}}, // numéros d'exigence des fichiers de fiches, par n° de fichier (voir fiches_db.py)
-    requirements: [],    // chaque exigence de la base : { id, title, releases, iadt, moc, delegation, validation, tome }
+    requirements: [],    // chaque exigence de la base : { id, title, releases, iadt, moc, delegation, validation, is_key, is_special, tome }
     plans: [],           // plans d'acceptation utilisés : { name, text, rows }
     stdhl: [],           // documents STDHL utilisés : { name, tome, rows, issues }
     robot: [],           // fiches Robot : { id, name, test, platform, cases, rows, issues }
@@ -333,17 +332,12 @@ function renderChartSwitches() {
     $("#chart-switch-system").textContent = system ? `résultats ${system}` : "résultats niveau système";
 }
 
-// Un interrupteur change le réglage dans config.json (comme Configuration > Général, qui le montre aussitôt), puis la
-// vérification est redemandée : le serveur ne renvoie que les camemberts montrés.
+// Un interrupteur change le réglage dans config.json, où il est seul à le régler, puis la vérification est redemandée : le serveur ne renvoie que les camemberts montrés.
 $("#chart-switches").addEventListener("change", async e => {
     const name = e.target.dataset.chartShow;
     if (!name) return;
     const values = {[name]: e.target.checked};
     state.config = {...state.config, ...values};
-    if (state.draft) {
-        state.draft.vars[name] = values[name];
-        renderConfig();
-    }
     try {
         state.config = await store.saveConfig(values);
         await check();
@@ -366,10 +360,12 @@ async function check() {
         result = await store.getVerification([...selectedReleases]);
     } catch (e) {
         $results.hidden = $("#export-bar").hidden = true;
+        showTestResults([]);
         return showMessage("Vérification indisponible : " + (e.message || e));
     }
     if (ticket !== checkTicket) return;
     renderTomeStates(result.tome_states ?? []);
+    showTestResults(result.rows ?? []);
     if (!result.rows) {
         $results.hidden = $("#export-bar").hidden = true;
         return result.message && showMessage(result.message);
@@ -1058,7 +1054,8 @@ async function confirmNewPlatforms(fileName, found) {
 
 // Différences entre les exigences d'un tome et celles d'un fichier, pour un import « complement » ou « replace ».
 const DIFF_FIELDS = {
-    title: "Titre", releases: "Releases", validation: "Validation", iadt: "IADT", moc: "MOC", delegation: "Délégation"
+    title: "Titre", releases: "Releases", validation: "Validation", iadt: "IADT", moc: "MOC", delegation: "Délégation",
+    is_key: "Clé", is_special: "Spéciale"
 };
 
 
@@ -1346,34 +1343,59 @@ document.addEventListener("click", e => {
     window.open(button.dataset.open, "_blank", "noopener");
 }, true);
 
-// Page « Exigences » : un seul tableau, tous tomes. Les colonnes Tome, IADT, MOC, Délégation et Validation ont un
-// filtre comme celui d'une colonne Excel (valeurs à cocher) ; les autres, un champ de recherche. Rien n'est mémorisé :
-// à chaque ouverture de la page, toutes les colonnes sont montrées et aucun filtre n'est actif.
-const REQ_FILTERS = ["tome", "iadt", "moc", "delegation", "validation"];
+// Page « Exigences » : un seul tableau, tous tomes. Les colonnes Tome, IADT, MOC, Délégation, Validation, Clé,
+// Spéciale et Statut (résultat des tests) ont un filtre comme celui d'une colonne Excel (valeurs à cocher) ; les autres, un champ
+// de recherche. Les filtres et les recherches ne sont pas mémorisés ; les colonnes montrées le sont, dans config.json.
+const REQ_FILTERS = ["tome", "iadt", "moc", "delegation", "validation", "is_key", "is_special", "result"];
 const EMPTY_VALUE = "(Vides)";                 // libellé d'une valeur vide dans un filtre, comme Excel
 let reqHidden = {};                            // colonne -> valeurs décochées
 const hiddenOf = column => reqHidden[column] ??= new Set();
-// Colonnes IADT et MOC montrées (un interrupteur chacune dans l'en-tête) ; montrées à l'ouverture.
-const OPTIONAL_COLUMNS = ["iadt", "moc"];
-let reqShown = new Set(OPTIONAL_COLUMNS);
+// Colonnes IADT, MOC, Clé, Spéciale, Faits techniques et Statut, montrées ou cachées par un interrupteur
+// chacune dans l'en-tête : colonne -> réglage de config.json (requirements_show_*).
+const COLUMN_SETTINGS = {
+    iadt: "requirements_show_iadt", moc: "requirements_show_moc", is_key: "requirements_show_key",
+    is_special: "requirements_show_special", faits: "requirements_show_facts",
+    result: "requirements_show_results"
+};
+const OPTIONAL_COLUMNS = Object.keys(COLUMN_SETTINGS);
+const columnShown = k => !(k in COLUMN_SETTINGS) || state.config?.[COLUMN_SETTINGS[k]] !== false;
 // Réglages mémorisés par les versions précédentes de la page : effacés.
 try {
     for (const key of ["nexus-v-req-hidden", "nexus-v-req-hidden-tomes", "nexus-v-req-shown-columns"]) localStorage.removeItem(key);
 } catch { /* stockage indisponible */
 }
-// Filtres appliqués : ceux d'IADT et de MOC seulement quand leur colonne est montrée.
-const activeFilters = () => REQ_FILTERS.filter(k => !OPTIONAL_COLUMNS.includes(k) || reqShown.has(k));
+// Filtres appliqués : ceux de ces colonnes seulement quand elles sont montrées.
+const activeFilters = () => REQ_FILTERS.filter(columnShown);
 const reqSearch = {};      // colonne -> texte recherché
 let reqExport = null;      // [[tome, numéro]] des exigences à exporter (filtre actif), null : toutes
 let filterInfo = {};       // colonne -> [{value, count, title}] : les valeurs de chaque filtre (renderTomes)
 const FUNNEL_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
 
-// Colonnes du tableau des exigences : [clé, titre, classe] ; la clé nomme aussi le champ de recherche de la colonne.
-// Les colonnes « narrow » (tome, IADT, MOC) ne prennent que la largeur de leur contenu.
-// IADT et MOC (classes col-iadt et col-moc) sont cachées sauf si leur interrupteur, dans l'en-tête, est mis.
+// Colonnes du tableau des exigences : [clé, titre, classe, info-bulle du titre] ; la clé nomme aussi le champ de recherche de la colonne.
+// Les colonnes « narrow » (tome, IADT, MOC, clé, spéciale, statut) ne prennent que la largeur de leur contenu.
+// IADT, MOC, Clé, Spéciale, Faits techniques et Statut (classes col-…) sont cachées sauf si leur
+// interrupteur, dans l'en-tête, est mis.
 const REQ_COLUMNS = [["tome", "Tome", "narrow"], ["id", "Exigence", ""], ["title", "Titre", ""], ["iadt", "IADT", "col-iadt narrow"],
     ["moc", "MOC", "col-moc moc-col narrow"], ["delegation", "Délégation", ""], ["validation", "Validation", ""],
-    ["faits", "Faits techniques", ""]];
+    ["is_key", "Clé", "col-is_key narrow"], ["is_special", "Spéciale", "col-is_special narrow"], ["faits", "Faits techniques", "col-faits"],
+    ["result", "Statut", "col-result narrow", "Résultat des tests"]];
+
+// Résultat des tests de chaque exigence, donné par la dernière vérification (le même que sur l'accueil et dans le
+// rapport) : "tome, numéro" -> ligne de la vérification. Vide pour une exigence qu'aucune fiche ne couvre, qualifiée,
+// hors scope ou supprimée.
+let testResults = new Map();
+const resultKey = r => `${r.tome}\n${r.id}`;
+const testResultOf = r => testResults.get(resultKey(r)) ?? {};
+
+// Reprend les lignes d'une vérification dans la page Exigences. Pendant une saisie dans le tableau, seules les cellules
+// du résultat changent : la saisie n'est pas perdue.
+function showTestResults(rows) {
+    testResults = new Map(rows.map(r => [resultKey(r), r]));
+    if (!reqEdit && ftEntry === null) return renderTomes();
+    for (const tr of document.querySelectorAll("#tome-table tr[data-req]")) {
+        tr.querySelector(".col-result").innerHTML = resultTag(testResultOf({tome: tr.dataset.tome, id: tr.dataset.req}));
+    }
+}
 
 // Montre la page Exigences sur un seul tome (barre des statistiques cliquée).
 function showTomeOnly(tome) {
@@ -1407,12 +1429,17 @@ function renderTomes() {
     const byFact = r => r.validation === "to_qualify" && factsOf(r).length > 0;
     const shownValidation = r => byFact(r) ? "out_of_scope" : r.validation;
     const shownLabel = r => validationLabel(shownValidation(r)) + (byFact(r) ? " (FT)" : "");
+    // Exigence clé, exigence spéciale : « oui », ou rien.
+    const yes = v => v ? "oui" : "";
     // Texte de chaque colonne pour sa recherche : tous les mots saisis doivent s'y trouver.
     const columnText = {
         tome: r => r.tome, id: r => r.id, title: r => r.title, iadt: r => r.iadt, moc: r => r.moc,
-        delegation: r => r.delegation, validation: shownLabel, faits: r => factsOf(r).map(f => f.number).join(" ")
+        delegation: r => r.delegation, validation: shownLabel,
+        is_key: r => yes(r.is_key), is_special: r => yes(r.is_special), faits: r => factsOf(r).map(f => f.number).join(" "),
+        result: r => testResultOf(r).fiche_result ?? ""
     };
-    const searches = Object.entries(reqSearch).map(([k, v]) => [k, fold(v).split(" ").filter(Boolean)]).filter(([, w]) => w.length);
+    // La recherche d'une colonne cachée ne compte pas.
+    const searches = Object.entries(reqSearch).filter(([k]) => columnShown(k)).map(([k, v]) => [k, fold(v).split(" ").filter(Boolean)]).filter(([, w]) => w.length);
     // Valeur d'une exigence dans un filtre (vide : « (Vides) ») ; valeurs de chaque filtre, avec leur nombre
     // d'exigences (non supprimées) : les tomes dans leur ordre, les autres par nom, « (Vides) » à la fin.
     const valueOf = (k, r) => columnText[k](r) || EMPTY_VALUE;
@@ -1431,8 +1458,8 @@ function renderTomes() {
         && searches.every(([k, words]) => words.every(w => fold(columnText[k](r)).includes(w))));
     const filtering = searches.length > 0 || activeFilters().some(active);
     for (const k of OPTIONAL_COLUMNS) {
-        $("#tome-table").classList.toggle(`show-${k}`, reqShown.has(k));
-        $(`[data-show-column="${k}"]`).checked = reqShown.has(k);
+        $("#tome-table").classList.toggle(`show-${k}`, columnShown(k));
+        $(`[data-show-column="${k}"]`).checked = columnShown(k);
     }
     $("#req-filters").hidden = $("#tome-toolbar").hidden = !tomes.length;
     $("#req-filter-count").textContent = filtering ? `${plural(shown.length, "exigence affichée", "exigences affichées")} sur ${all.length}` : "";
@@ -1455,7 +1482,9 @@ function renderTomes() {
       <td class="col-moc moc-col"><select data-field="moc" aria-label="MOC">${choices(Object.keys(state.config.mocs ?? {}), r.moc ?? "")}</select></td>
       <td><select data-field="delegation" aria-label="Délégation">${choices(sortedNames(state.config.platforms ?? []), r.delegation ?? "")}</select></td>
       <td><select data-field="validation" aria-label="Validation" ${factsOf(r).length ? `disabled
-        title="Exigence associée à un fait technique : retirer ses faits techniques pour changer sa validation"` : ""}>${choices(Object.keys(state.reqDb.validation_states ?? {}), r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select>${byFact(r) ? `<div class="hint">hors scope (FT)</div>` : ""}</td>`;
+        title="Exigence associée à un fait technique : retirer ses faits techniques pour changer sa validation"` : ""}>${choices(Object.keys(state.reqDb.validation_states ?? {}), r.validation ?? "to_qualify", state.reqDb.validation_states ?? {})}</select>${byFact(r) ? `<div class="hint">hors scope (FT)</div>` : ""}</td>
+      <td class="col-is_key"><select data-field="is_key" aria-label="Clé">${choices(["", "oui"], yes(r.is_key))}</select></td>
+      <td class="col-is_special"><select data-field="is_special" aria-label="Spéciale">${choices(["", "oui"], yes(r.is_special))}</select></td>`;
     // Ligne en cours de modification (ou d'ajout) : champs de saisie.
     // Nouvelle exigence : son tome est choisi (le premier tome montré par défaut) ; une exigence modifiée garde le sien.
     const editRow = r => `<tr class="req-manual" data-req="${escapeHtml(r.id ?? "")}" data-tome="${escapeHtml(r.tome ?? "")}">
@@ -1463,7 +1492,8 @@ function renderTomes() {
       <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
       <td><input type="text" data-field="title" value="${escapeHtml(r.title ?? "")}" placeholder="Titre"></td>
 ${referenceCells(r)}
-      <td class="ft-list">${factsOf(r).map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</td>
+      <td class="col-faits ft-list">${factsOf(r).map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</td>
+      <td class="col-result">${resultTag(testResultOf(r))}</td>
       <td class="actions"><button class="small icon ok" data-req-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
     const viewRow = r => {
@@ -1480,13 +1510,15 @@ ${referenceCells(r)}
       <td class="wrap">${escapeHtml(r.title)}</td>
       <td class="col-iadt">${escapeHtml(r.iadt ?? "")}</td><td class="col-moc moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
       <td${byFact(r) ? ` title="À qualifier dans le fichier ; hors scope tant qu'un fait technique lui est associé"` : ""}>${escapeHtml(shownLabel(r))}</td>
-      <td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
+      <td class="col-is_key">${yes(r.is_key)}</td><td class="col-is_special">${yes(r.is_special)}</td>
+      <td class="col-faits ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
         type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
         aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id ? `<span class="ft-entry">${(() => {
             // Les faits techniques pas encore associés à l'exigence : le choix d'un fait l'associe aussitôt.
             const free = facts.filter(f => !factsOf(r).includes(f)).sort((a, b) => byName(a.number, b.number));
             return free.length ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)}${f.title ? " — " + escapeHtml(f.title) : ""}</option>`).join("")}</select>` : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
         })()}<button class="small icon ko" data-ft-cancel title="Fermer" aria-label="Fermer">✕</button></span>` : `<button type="button" class="ft-add" data-ft-add title="Associer un fait technique" aria-label="Associer un fait technique">+</button>`}</td>
+      <td class="col-result">${resultTag(testResultOf(r))}</td>
       <td class="actions">${actions}</td></tr>`;
     };
     // En-tête : titres (le filtre des tomes dans celui de la colonne Tome) et une ligne de champs de recherche ; refait
@@ -1496,7 +1528,7 @@ ${referenceCells(r)}
         $table.dataset.tomes = tomes.join("\n");
         // Colonnes à filtre (comme Excel) : un bouton à la place du champ de recherche ; la liste des valeurs, une pour
         // tout le tableau, s'ouvre sous le bouton.
-        $table.innerHTML = `<thead><tr>${REQ_COLUMNS.map(([, label, cls]) => `<th class="${cls}">${label}</th>`).join("")}<th></th></tr>
+        $table.innerHTML = `<thead><tr>${REQ_COLUMNS.map(([, label, cls, title]) => `<th class="${cls}"${title ? ` title="${title}"` : ""}>${label}</th>`).join("")}<th></th></tr>
           <tr class="col-search">${REQ_COLUMNS.map(([key, label, cls]) => `<th class="${cls}">${REQ_FILTERS.includes(key) ? `<button type="button" class="col-filter-open" data-filter-open="${key}"
           aria-haspopup="true" aria-expanded="false"></button>${key === "tome" ? `<div class="col-filter" id="req-col-filter" role="dialog" hidden></div>` : ""}` : `<input type="search" data-col-search="${key}" value="${escapeHtml(reqSearch[key] ?? "")}"
           title="Rechercher dans la colonne ${label}" aria-label="Rechercher dans la colonne ${label}" spellcheck="false">`}</th>`).join("")}<th class="actions"><button type="button" class="small" id="req-filter-clear" hidden title="Tous les filtres et toutes les recherches du tableau effacés">Effacer</button></th></tr></thead><tbody></tbody>`;
@@ -1597,7 +1629,7 @@ $("#faits-table").addEventListener("keydown", e => {
 // Filtres de la page Exigences : la recherche de chaque colonne, appliquée pendant la saisie.
 // Interrupteurs IADT et MOC de l'en-tête : montrent ou cachent leur colonne.
 for (const box of document.querySelectorAll("[data-show-column]")) box.addEventListener("change", () => {
-    if (box.checked) reqShown.add(box.dataset.showColumn); else reqShown.delete(box.dataset.showColumn);
+    void savePageSettings({[COLUMN_SETTINGS[box.dataset.showColumn]]: box.checked}, $("#req-status"));
     renderTomes();
 });
 $("#tome-table").addEventListener("input", e => {
@@ -1957,7 +1989,9 @@ $("#tome-table").addEventListener("click", e => {
                 iadt: value("iadt"),
                 moc: value("moc"),
                 delegation: value("delegation"),
-                validation: value("validation")
+                validation: value("validation"),
+                is_key: value("is_key") === "oui",
+                is_special: value("is_special") === "oui"
             }
         });
     }
@@ -3167,22 +3201,10 @@ const SCALAR_VARS = {
     stdhl_skip_other_platform: "bool",
     robot_skip_unknown: "bool",
     robot_skip_other_platform: "bool",
-    show_platform_chart: "bool",
-    show_iadt_chart: "bool",
-    show_moc_chart: "bool",
-    show_coverage_chart: "bool",
-    show_results_chart: "bool",
-    show_system_results_chart: "bool",
     qualified_color: "str",
     out_of_scope_color: "str",
     show_qualified: "bool",
-    show_out_of_scope: "bool",
-    evolution_months: "int",
-    evolution_show_stdhl: "bool",
-    evolution_show_fiches: "bool",
-    evolution_show_tests: "bool",
-    evolution_show_test_cases: "bool",
-    evolution_show_results: "bool"
+    show_out_of_scope: "bool"
 };
 
 // Réglages des en-têtes de tableaux de la configuration : réglage -> { title, hint }. Les champs que NEXUS-V
@@ -3191,6 +3213,8 @@ const SCALAR_VARS = {
 // être ajoutées ou retirées.
 // Champs lus dans les colonnes d'un réglage d'en-têtes, avec leur libellé (données par le serveur).
 const fieldsOf = name => state.config?.header_fields?.[name] ?? {};
+// Colonnes lues qui peuvent manquer dans le fichier importé (valeur « non » pour toutes ses exigences).
+const OPTIONAL_HEADERS = ["is_key", "is_special"];
 const HEADER_SETTINGS = {
     headers_requirements: {
         title: "Fichier d'Exigences (Excel, ligne 1)",
@@ -3224,9 +3248,7 @@ function toDraft(config) {
         mocs: rows(config.mocs),
         vars: Object.fromEntries(Object.keys(SCALAR_VARS).map(name => [name, config[name]])),
         headers: Object.fromEntries(Object.keys(HEADER_SETTINGS).map(name => [name, Object.entries(config[name])])),
-        rules: Object.entries(config.iadt_moc_rules ?? {}).map(([iadt, mocs]) => [iadt, [...mocs]]),
-        // Courbes masquées de la page Évolution (noms de tome, TOTAL_SERIES pour l'ensemble des tomes).
-        hiddenTomes: [...(config.evolution_hidden_tomes ?? [])]
+        rules: Object.entries(config.iadt_moc_rules ?? {}).map(([iadt, mocs]) => [iadt, [...mocs]])
     };
 }
 
@@ -3315,7 +3337,7 @@ function fromDraft(draft) {
         iadt: codes(draft.iadt, "IADT"),
         mocs: codes(draft.mocs, "MOC"),
         iadt_moc_rules: rules,
-        evolution_hidden_tomes: draft.hiddenTomes, ...scalarsFromDraft(draft.vars), ...headers
+        ...scalarsFromDraft(draft.vars), ...headers
     };
 }
 
@@ -3380,7 +3402,7 @@ function renderConfig() {
     <div class="cfg-list">${d.headers[name].map(([text, field], i) => `
       <div class="cfg-row two${field === "moc" ? " moc-col" : ""}">
         <input type="text" data-header="${name}:${i}" value="${escapeHtml(text)}" placeholder="Texte de l'en-tête">
-        ${field in fieldsOf(name) ? `<span class="hint">colonne lue : ${escapeHtml(fieldsOf(name)[field])} (obligatoire)</span>` : `<label class="check"><input type="checkbox" data-header-check="${name}:${i}" ${field !== "ignore" ? "checked" : ""}>
+        ${field in fieldsOf(name) ? `<span class="hint">colonne lue : ${escapeHtml(fieldsOf(name)[field])} (${OPTIONAL_HEADERS.includes(field) ? "facultative" : "obligatoire"})</span>` : `<label class="check"><input type="checkbox" data-header-check="${name}:${i}" ${field !== "ignore" ? "checked" : ""}>
                prise en compte pour valider le tableau</label>
              <button class="small" data-header-remove="${name}:${i}" title="Retirer cette colonne">✕</button>`}
       </div>`).join("")}</div>
@@ -3389,9 +3411,6 @@ function renderConfig() {
     // déléguées.
     $("#cfg-system-platform").innerHTML = `<option value="">— non définie —</option>` + sortedNames(state.config.system_platforms ?? [])
         .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
-    // Courbes de la page Évolution : l'ensemble des tomes, puis chaque tome ; cochée, la courbe est montrée.
-    $("#cfg-evolution-tomes").innerHTML = [[TOTAL_SERIES, TOTAL_NAME], ...d.tomes.map(([n]) => [n.trim(), n.trim()]).filter(([n]) => n)]
-        .map(([key, name]) => `<label class="check"><input type="checkbox" data-evo-tome="${escapeHtml(key)}" ${d.hiddenTomes.includes(key) ? "" : "checked"}> ${escapeHtml(name)}</label>`).join("");
     for (const field of document.querySelectorAll("[data-var]")) {
         const value = d.vars[field.dataset.var];
         if (field.type === "checkbox") field.checked = !!value; else field.value = value ?? "";
@@ -3424,9 +3443,6 @@ $("[data-panel=config]").addEventListener("input", e => {
     } else if (target.dataset.edit) {
         const [list, i, k] = target.dataset.edit.split(":");
         state.draft[list][Number(i)][Number(k)] = target.value;
-    } else if (target.dataset.evoTome) {
-        const hidden = state.draft.hiddenTomes, key = target.dataset.evoTome;
-        if (target.checked) hidden.splice(hidden.indexOf(key), 1); else if (!hidden.includes(key)) hidden.push(key);
     } else if (target.dataset.var) {
         state.draft.vars[target.dataset.var] = target.type === "checkbox" ? target.checked : target.value;
     } else if (target.dataset.header) {
@@ -3934,26 +3950,20 @@ function renderEvolutionOf(releves, total) {
     }).join("")}</tbody>`;
 }
 
-// Choix d'affichage de la page Évolution : enregistrés aussitôt dans config.json (partie « evolution »), puis repris
-// dans le brouillon de la page Configuration pour qu'un enregistrement de celle-ci ne les écrase pas.
+// Choix d'affichage réglés dans une page (Exigences, Évolution) : enregistrés aussitôt dans config.json. La page
+// Configuration ne les montre pas et ne les envoie pas : son enregistrement ne les écrase pas.
 // Les choix sont appliqués aussitôt (un second clic rapide part du premier), puis enregistrés l'un après l'autre ;
 // seule la réponse du dernier enregistrement remplace la configuration.
-let evolutionSaves = Promise.resolve(), evolutionSeq = 0;
+// `$status` : l'élément de la page où un échec est signalé.
+let pageSaves = Promise.resolve(), pageSeq = 0;
 
-function saveEvolution(values) {
+function savePageSettings(values, $status) {
     state.config = {...state.config, ...values};
-    if (state.draft) {
-        for (const name of Object.keys(values)) {
-            if (name === "evolution_hidden_tomes") state.draft.hiddenTomes = [...values[name]]; else state.draft.vars[name] = values[name];
-        }
-        renderConfig();   // l'onglet Évolution de la Configuration montre aussitôt le nouveau choix
-    }
-    renderEvolution();
-    const seq = ++evolutionSeq, $status = $("#evolution-status");
-    evolutionSaves = evolutionSaves.then(async () => {
+    const seq = ++pageSeq;
+    pageSaves = pageSaves.then(async () => {
         try {
             const saved = await store.saveConfig(values);
-            if (seq !== evolutionSeq) return;
+            if (seq !== pageSeq) return;
             state.config = saved;
             $status.textContent = "";
         } catch (e) {
@@ -3961,7 +3971,13 @@ function saveEvolution(values) {
             $status.textContent = "Choix non enregistré : " + (e.message || e);
         }
     });
-    return evolutionSaves;
+    return pageSaves;
+}
+
+function saveEvolution(values) {
+    const saved = savePageSettings(values, $("#evolution-status"));
+    renderEvolution();
+    return saved;
 }
 
 // Légende des courbes : un clic montre ou masque la courbe d'un tome, dans les deux graphiques de couverture.
@@ -4055,7 +4071,7 @@ async function openTrace(reqId) {
     const reqBox = `<div class="tr-node req ${ended ? "ended" : ""}" data-node="req"><div class="mono">${escapeHtml(r.id)}</div>
       <div>${escapeHtml(r.title ?? "")}</div>
       <div class="hint">Tome ${escapeHtml(r.tome ?? "")} — IADT ${escapeHtml(r.iadt || "—")}${state.config.use_moc === false ? "" : `, ${escapeHtml(r.moc || "MOC —")}`},
-        délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb.validation_states?.[r.validation] ?? r.validation ?? "")}</div>
+        délégation ${escapeHtml(r.delegation || "—")}, ${escapeHtml(state.reqDb.validation_states?.[r.validation] ?? r.validation ?? "")}${r.is_key ? ", clé" : ""}${r.is_special ? ", spéciale" : ""}</div>
       <div style="margin-top: 4px">${t.statuses.filter(s => s.stage !== "Plan d'acceptation").map(status).join("")}</div></div>`;
     const stdhlBox = s => `<div class="tr-node ${s.found ? "" : ended ? "ended" : "missing"}" data-node="${s.key}">
       <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>

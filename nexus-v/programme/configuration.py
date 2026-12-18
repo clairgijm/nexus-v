@@ -43,15 +43,15 @@ Variables :
   out_of_scope_color              les camemberts (réglées dans Configuration > Exigences)
   show_qualified,                 parts des exigences qualifiées et hors scope montrées dans tous les affichages
   show_out_of_scope               (statistiques, camemberts ; réglées dans Configuration > Exigences)
-  show_*_chart                    camemberts montrés sur la page d'accueil (Configuration > Général) :
+  show_*_chart                    camemberts montrés sur la page d'accueil, réglés par les interrupteurs de la page :
     show_platform_chart           « Exigences par plateforme »
     show_iadt_chart               « Exigences par IADT »
     show_moc_chart                « Exigences par MOC » (seulement quand le MOC est utilisé, use_moc)
     show_coverage_chart           « Couverture par les fiches »
     show_results_chart            « Résultats globaux » (toutes plateformes)
     show_system_results_chart     « Résultats » de la plateforme de niveau système
-  evolution_*                     choix d'affichage de la page Évolution, réglés dans la page elle-même ou dans
-                                  Configuration > Évolution (partie « evolution » du fichier) :
+  evolution_*                     choix d'affichage de la page Évolution, réglés dans la page elle-même (partie
+                                  « evolution » du fichier) :
     evolution_months              période montrée : les relevés des N derniers mois (0 : tous)
     evolution_hidden_tomes        courbes masquées dans les graphiques de couverture : noms de tome, et
                                   EVOLUTION_TOTAL pour la courbe de l'ensemble des tomes
@@ -60,6 +60,11 @@ Variables :
     evolution_show_tests,         nombre de test cases, résultats des tests
     evolution_show_test_cases,
     evolution_show_results
+  requirements_show_*             colonnes montrées dans la page Exigences, réglées par les interrupteurs de la page
+                                  (partie « requirements » du fichier, show_*) : requirements_show_iadt,
+                                  requirements_show_moc, requirements_show_key, requirements_show_special,
+                                  requirements_show_facts (faits techniques), requirements_show_results (statut :
+                                  résultat des tests)
   requirement_regex               forme d'un numéro d'exigence
   fiche_regex                     nom d'une fiche (test) dans un paragraphe d'un STDHL
   stdhl2_*                        STDHL de format 2 (un document, sans tableau STDHL) :
@@ -128,8 +133,9 @@ Variables :
   headers_stdhl                   en-têtes attendus dans les tableaux des STDHL
                                   Chacun est une liste ordonnée « texte d'en-tête -> champ » : le champ
                                   que NEXUS-V lit dans la colonne (HEADER_FIELDS : id, title, releases, validation,
-                                  stdhl, iadt, moc, delegation ; exigence, iadt, moc, delegation ; requirements) ; ces
-                                  colonnes sont obligatoires.
+                                  iadt, moc, delegation, is_key, is_special ; exigence, iadt, moc, delegation ;
+                                  requirements) ; ces colonnes sont obligatoires, sauf celles de
+                                  OPTIONAL_HEADER_FIELDS (clé, spéciale), qui peuvent manquer dans le fichier.
                                   Les autres colonnes sont « check » (vérifiées pour valider le tableau) ou « ignore »
                                   (seulement documentées) ; elles peuvent être ajoutées ou retirées. Un en-tête est
                                   reconnu quand il contient le texte attendu, casse et accents ignorés.
@@ -159,13 +165,20 @@ DEFAULT_CONFIG = {
     # (Configuration > Exigences).
     "show_qualified": True,
     "show_out_of_scope": True,
-    # Camemberts montrés sur la page d'accueil (Configuration > Général).
+    # Camemberts montrés sur la page d'accueil (interrupteurs de la page).
     "show_platform_chart": True,
     "show_iadt_chart": True,
     "show_moc_chart": True,
     "show_coverage_chart": True,
     "show_results_chart": True,
     "show_system_results_chart": True,
+    # Colonnes montrées dans la page Exigences (interrupteurs de la page).
+    "requirements_show_iadt": True,
+    "requirements_show_moc": True,
+    "requirements_show_key": True,
+    "requirements_show_special": True,
+    "requirements_show_facts": True,
+    "requirements_show_results": True,
     # Page Évolution : période montrée en mois (0 : tous les relevés), courbes masquées (noms de tome, et
     # EVOLUTION_TOTAL pour l'ensemble des tomes), graphiques montrés.
     "evolution_months": 0,
@@ -251,7 +264,7 @@ DEFAULT_CONFIG = {
     # Une cellule d'en-tête doit contenir le texte (casse et accents ignorés).
     "headers_requirements": {"ID": "id", "Titre": "title", "Specification releases": "releases",
                              "Validation releases": "validation", "IADT": "iadt", "MOC": "moc",
-                             "Délégation": "delegation"},
+                             "Délégation": "delegation", "Clé": "is_key", "Spéciale": "is_special"},
     "headers_plan": {"Exigence": "exigence", "Méthode": "ignore", "IADT": "iadt", "MOC": "moc", "Délégation": "delegation",
                      "Validation": "validation"},
     "headers_stdhl": {"Description du test": "check", "Résultat attendu": "check", "Exigences associées": "requirements"},
@@ -269,11 +282,15 @@ HEADER_FIELDS = {
         "iadt": "IADT",
         "moc": "MOC",
         "delegation": "Délégation",
+        "is_key": "Exigence clé (oui ; non sinon)",
+        "is_special": "Exigence spéciale (oui ; non sinon)",
     },
     "headers_plan": {"exigence": "numéros d'exigence (le titre n'est pas lu)", "iadt": "IADT", "moc": "MOC",
                      "delegation": "Délégation", "validation": "Validation (à qualifier, déjà qualifiée ou hors scope)"},
     "headers_stdhl": {"requirements": "Exigences associées"},
 }
+# Champs dont la colonne peut manquer dans le fichier importé : ils sont alors faux pour toutes ses exigences.
+OPTIONAL_HEADER_FIELDS = ("is_key", "is_special")
 
 # Parties du fichier et leurs variables, toujours écrites : le fichier montre chaque réglage, et toutes les règles pour
 # décoder les fichiers importés. Les autres variables (réglages de l'installation) restent à la racine du fichier.
@@ -292,7 +309,9 @@ SECTIONS = {
     "requirements": {"folder": "requirements_folder",
                      **{n: n for n in ("requirement_regex", "release_separator_regex",
                                        "iadt_moc_rules",
-                                       "headers_requirements")}},
+                                       "headers_requirements")},
+                     **{n: f"requirements_{n}" for n in ("show_iadt", "show_moc", "show_key", "show_special",
+                                                         "show_facts", "show_results")}},
     "plan": {"folder": "plan_folder",
              **{n: n for n in ("code_separator_regex",
                                "plan_validation_to_qualify", "plan_validation_qualified",
