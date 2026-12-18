@@ -25,7 +25,7 @@
   },
   "requirements": {
     "folder": "exigences",
-    "requirement_regex": "\\b(?:SSS_(?:T\\d+_)?[A-Za-z0-9_-]+?_REQ_\\d+|HQ1/2_WF_\\d+(?:_REQ_\\d+)?)\\b",
+    "requirement_regex": "\\b(?:SSS_(?:T\\d+_)?[A-Za-z0-9_-]+?_REQ_\\d+|SOL_PREPA_ER_[EN]_\\d+|HQ1/2_WF_\\d+(?:_REQ_\\d+)?)\\b",
     "release_separator_regex": ",",
     "iadt_moc_rules": {
       "D": [

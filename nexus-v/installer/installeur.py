@@ -12,7 +12,7 @@ construire_installeur.py : l'archive contient aussi migrations.py (les migration
 le programme), les images de la fenêtre, tout le programme à installer (dossier nexus-v/ : programme/ et nexus-v.py)
 et livraison.json (version de la base, commit, date). Rien d'autre n'est à copier sur le poste.
 
-Lancement : double-clic sur le .pyz, ou « py installeur-nexus-v-1.5.pyz ». Une fenêtre (tkinter) guide l'installation ;
+Lancement : double-clic sur le .pyz, ou « py installeur-nexus-v-1.6.pyz ». Une fenêtre (tkinter) guide l'installation ;
 sans tkinter, ou avec --console, le même déroulé se fait en mode texte. Options :
     --console            mode texte ;
     --dossier DOSSIER    le dossier de NEXUS-V (celui de nexus-v.py) ;

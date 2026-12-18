@@ -14,7 +14,7 @@ upgrade(chemin de la base, schéma) fait passer une base d'une version plus anci
 d'une version sans migration connue est refusée sans être touchée.
 
 Pour une nouvelle version : écrire migrate_<version d'avant> ici, l'ajouter à MIGRATIONS, et changer SCHEMA_VERSION et
-le schéma du programme. Les postes déployés sont en 1.4.
+le schéma du programme. Les postes déployés sont en 1.4 ou 1.5.
 
 Bibliothèque standard seulement, compatible Python 3.9 (le Python du poste).
 """
@@ -118,9 +118,42 @@ def migrate_1_4(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     return "1.5"
 
 
+# Format des numéros d'exigence (config.json, partie requirements, requirement_regex) : la valeur par défaut de la 1.5,
+# et celle de la 1.6, qui reconnaît aussi SOL_PREPA_ER_E_nnn et SOL_PREPA_ER_N_nnn.
+REQUIREMENT_REGEX_1_5 = r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|HQ1/2_WF_\d+(?:_REQ_\d+)?)\b"
+REQUIREMENT_REGEX_1_6 = r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|SOL_PREPA_ER_[EN]_\d+|HQ1/2_WF_\d+(?:_REQ_\d+)?)\b"
+
+
+def replace_setting(folder, part, key, old, new):
+    """Dans le config.json du dossier de la base, remplace le réglage `key` de la partie `part` par `new` quand il vaut
+    `old` (la valeur par défaut d'avant) ; une valeur modifiée sur le poste est gardée. Renvoie True s'il a été
+    remplacé."""
+    path = Path(folder) / CONFIG_NAME
+    if not path.is_file():
+        return False
+    data = json.loads(path.read_text(encoding="utf-8"))
+    values = data.get(part) if isinstance(data, dict) else None
+    if not isinstance(values, dict) or values.get(key) != old:
+        return False
+    values[key] = new
+    # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+    return True
+
+
+def migrate_1_5(db: sqlite3.Connection, schema: str, folder: Path) -> str:
+    """1.5 -> 1.6. Aucune table ne change. config.json : le format des numéros d'exigence (requirement_regex) prend la
+    valeur par défaut de la 1.6 quand il a encore celle de la 1.5 ; une expression modifiée sur le poste est gardée.
+    Renvoie la nouvelle version."""
+    replace_setting(folder, "requirements", "requirement_regex", REQUIREMENT_REGEX_1_5, REQUIREMENT_REGEX_1_6)
+    return "1.6"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}, appelées pas à pas jusqu'à la version du schéma.
-MIGRATIONS: dict[str, Callable[[sqlite3.Connection, str, Path], str]] = {"1.4": migrate_1_4}
+MIGRATIONS: dict[str, Callable[[sqlite3.Connection, str, Path], str]] = {"1.4": migrate_1_4, "1.5": migrate_1_5}
 
 
 def upgrade(path, schema):

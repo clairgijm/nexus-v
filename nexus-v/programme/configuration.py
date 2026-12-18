@@ -177,7 +177,7 @@ DEFAULT_CONFIG = {
     "evolution_show_results": True,
     # Deux formes, regroupées pour que \b borne les deux : SSS_[T<n°>_]<fonctionnalités>_REQ_<n°> (la partie T<n°>_
     # facultative), et HQ1/2_WF_<n°>[_REQ_<n°>] (la barre oblique fait partie du nom).
-    "requirement_regex": r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|HQ1/2_WF_\d+(?:_REQ_\d+)?)\b",
+    "requirement_regex": r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|SOL_PREPA_ER_[EN]_\d+|HQ1/2_WF_\d+(?:_REQ_\d+)?)\b",
     # STDHL : fiche de test SYS_<type>_<fonctionnalités>_<n°> en début de paragraphe (éventuellement après une
     # numérotation), paragraphe TEST CASE, et nom du STDHL dans [date]_[texte]_STDHL_[Nom du STDHL]_rev[texte].docx.
     "fiche_regex": r"^\s*(?:[\d.]+\s+)?(SYS_[A-Za-z0-9-]+_[A-Za-z0-9_-]+?_\d+)(?![A-Za-z0-9_])",

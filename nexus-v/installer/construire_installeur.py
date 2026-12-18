@@ -6,7 +6,7 @@
 # (__d_b__)   (___d_b___)  All rights reserved.
 
 """Fabrique le fichier unique d'installation et de mise à jour de NEXUS-V : installer/livraison/installeur-nexus-v-
-<version>.pyz, une archive que Python exécute directement (py installeur-nexus-v-1.5.pyz, ou double-clic).
+<version>.pyz, une archive que Python exécute directement (py installeur-nexus-v-1.6.pyz, ou double-clic).
 
 Elle contient installeur.py (son point d'entrée, __main__.py), migrations.py (les migrations de la base), les
 images de la fenêtre (images/), le programme à installer (nexus-v/programme, avec son

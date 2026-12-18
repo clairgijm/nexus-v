@@ -180,7 +180,7 @@ def clean_config(folder):
 # nexus-v-schema.sql (SCHEMA_PATH, dans le dossier programme, livré avec le code). Le programme ne migre pas : une base
 # d'une autre version est refusée, et l'installeur (installer/installeur.py, migrations dans installer/migrations.py)
 # la migre, après l'avoir sauvegardée et l'avoir essayée sur une copie.
-SCHEMA_VERSION = "1.5"
+SCHEMA_VERSION = "1.6"
 SCHEMA_PATH = Path(__file__).resolve().parent / SCHEMA_NAME
 
 
