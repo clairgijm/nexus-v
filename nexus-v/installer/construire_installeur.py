@@ -12,20 +12,23 @@ Elle contient installeur.py (son point d'entrée, __main__.py), migrations.py (l
 images de la fenêtre (images/), le programme à installer (nexus-v/programme, avec son
 nexus-v-schema.sql, et nexus-v/nexus-v.py), les fichiers d'exemple (base-test/, le dossier voisin de nexus-v, installés
 seulement sur demande), la documentation (documentation/ : manuel, architecture, exigences, présentation ; installée par défaut)
-et livraison.json (version de la base, commit, date).
+livraison.json (version de la base, commit, date, empreintes des fichiers livrés) et empreintes.json (celles des
+livraisons précédentes).
 
 Règles de construction :
   - tout doit être commité : git status ne doit montrer aucun fichier modifié ni non suivi dans programme/, installer/
     nexus-v.py, documentation/ et ../base-test (hors fichiers que le .pyz ne livre pas : compilés, quarantaine de l'antivirus, livraison/,
-    commit.txt, et ce que le constructeur écrit lui-même : notes-de-livraison/, derniere-livraison.json) ; sinon la
-    construction s'arrête en listant les fichiers ;
+    commit.txt, et ce que le constructeur écrit lui-même : notes-de-livraison/, derniere-livraison.json,
+    empreintes.json) ; sinon la construction s'arrête en listant les fichiers ;
   - programme/config_default.json (config.json d'une installation neuve) doit donner chaque réglage, sans release ni
     plateforme de niveau système, toutes les options à true et aucune courbe masquée (configuration.creation_problems) ;
   - la note de livraison est rédigée puis approuvée dans deux fenêtres (note_livraison.py) : les commits depuis la
     livraison précédente (derniere-livraison.json) servent de matière ; elle est rangée dans
     installer/notes-de-livraison/ et livrée dans programme/note-de-livraison.txt (fenêtre À propos). Une note déjà
     approuvée pour le même commit peut être reprise telle quelle. Sans approbation, la construction s'arrête ;
-  - après la construction, derniere-livraison.json reçoit cette livraison (à commiter avec la note) ;
+  - après la construction, derniere-livraison.json reçoit cette livraison, et empreintes.json les empreintes de ses
+    fichiers Python et de ses documents (à commiter avec la note). empreintes.json est livré dans l'installeur suivant,
+    qui y retrouve les fichiers modifiés sur un poste depuis la livraison installée ;
   - commit.txt (hash du commit, branche, date d'écriture) est écrit dans programme/ et dans le programme livré ; la
     fenêtre À propos de NEXUS-V le montre (serveur.code_commit). Il remplace programme/ecrire_commit.py.
 
@@ -61,6 +64,7 @@ DOCS = ROOT / "documentation"                  # manuel, architecture, exigences
 TESTS = ROOT.parent / "base-test"              # les fichiers d'exemple, à côté du dossier de NEXUS-V
 OUT = HERE / "livraison"
 LAST = HERE / "derniere-livraison.json"         # la dernière livraison : version, commit, date, précédente
+PRINTS = HERE / "empreintes.json"               # les empreintes des fichiers de chaque livraison, par version
 NOTES = HERE / "notes-de-livraison"             # les notes de livraison, une par version
 # Ce qui n'est pas livré : fichiers compilés, quarantaine de l'antivirus, commit.txt (réécrit).
 # Les fichiers et dossiers cachés (.git, .gitignore, .gitattributes, .idea…) ne sont jamais livrés.
@@ -70,7 +74,8 @@ IGNORED = shutil.ignore_patterns(*NOT_DELIVERED)
 CHECKED = ("programme", "installer", "nexus-v.py", "documentation", "../base-test")
 NOT_CHECKED = [f":(exclude,glob)**/{p}" for p in NOT_DELIVERED] + [f":(exclude,glob)**/{p}/**" for p in NOT_DELIVERED] \
     + [":(exclude)installer/livraison", ":(exclude)installer/notes-de-livraison",
-       ":(exclude)installer/derniere-livraison.json"]   # produits par le constructeur lui-même
+       ":(exclude)installer/derniere-livraison.json",
+       ":(exclude)installer/empreintes.json"]   # produits par le constructeur lui-même
 
 
 def use_colors() -> bool:
@@ -277,14 +282,36 @@ def release_note(version: str, code: str, yes: bool, with_git: bool = True) -> P
 
 def fingerprints(stage: Path) -> dict:
     """Les empreintes (md5) des fichiers Python livrés (nexus-v.py, programme/) et des documents (documentation/),
-    par chemin relatif au dossier de NEXUS-V : l'installeur les garde sur le poste (programme/livraison.json) et
-    s'en sert à la livraison suivante pour signaler les fichiers modifiés sur place."""
+    par chemin relatif au dossier de NEXUS-V : gardées dans installer/empreintes.json (record_prints) et sur le poste
+    (programme/livraison.json), l'installeur suivant s'en sert pour signaler les fichiers modifiés sur place."""
     out = {}
     for folder, prefix, python_only in ((stage / "nexus-v", "", True), (stage / "documentation", "documentation/", False)):
         for path in sorted(folder.rglob("*")):
             if path.is_file() and (path.suffix == ".py" or not python_only):
                 out[prefix + path.relative_to(folder).as_posix()] = hashlib.md5(path.read_bytes()).hexdigest()
     return out
+
+
+def delivered_before() -> dict:
+    """Le contenu d'empreintes.json : {version: {commit, date, empreintes: {fichier: md5}}}, vide s'il n'existe pas."""
+    if not PRINTS.is_file():
+        log.warning(f"{PRINTS.name} absent : les empreintes des livraisons précédentes ne seront pas dans l'installeur")
+        return {}
+    try:
+        data = json.loads(PRINTS.read_text(encoding="utf-8"))
+        if not all(isinstance(d["empreintes"], dict) and d["commit"] for d in data.values()):
+            raise ValueError("une livraison n'a pas ses empreintes ou son commit")
+        return data
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        fail(f"{PRINTS.name} illisible ({e}) : il donne les empreintes des livraisons précédentes")
+
+
+def record_prints(before: dict, version: str, code: str, date: str, prints: dict):
+    """Ajoute les empreintes de cette livraison à empreintes.json ; une nouvelle livraison de la même version remplace
+    la précédente."""
+    data = {**before, version: {"commit": code.split()[0], "date": date, "empreintes": prints}}
+    PRINTS.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    log.info(f"{PRINTS.name} mis à jour : {len(prints)} empreintes de la livraison {version}")
 
 
 def record_delivery(version: str, code: str, date: str):
@@ -325,6 +352,7 @@ def main():
         fail(f"{TESTS} manque : les fichiers d'exemple sont livrés avec l'installeur")
     date = datetime.date.today().isoformat()
     check_creation_file()
+    before = delivered_before()
     if args.sans_git:
         text = f"essai non livrable du {datetime.date.today():%d/%m/%Y}"   # pas de commit connu sans git
         log.warning("--sans-git : ni contrôle des commits ni commit.txt ; le fichier produit est NON LIVRABLE")
@@ -368,12 +396,15 @@ def main():
                                                           "files": files, "docs": docs, "tests": tests,
                                                           "empreintes": prints},
                                                          ensure_ascii=False, indent=2), encoding="utf-8")
+        (stage / PRINTS.name).write_text(json.dumps(before, ensure_ascii=False, indent=2), encoding="utf-8")
+        log.info(f"  {PRINTS.name} : livraisons précédentes " + (", ".join(before) or "aucune"))
         OUT.mkdir(exist_ok=True)
         log.info(f"Écriture de l'archive : {target}")
         zipapp.create_archive(stage, target, compressed=True)
     if not args.sans_git:
         record_delivery(version, code, date)
-        log.warning(f"À commiter : {LAST.name} et notes-de-livraison/{note.name}")
+        record_prints(before, version, code, date, prints)
+        log.warning(f"À commiter : {LAST.name}, {PRINTS.name} et notes-de-livraison/{note.name}")
     log.info(f"Terminé : {target.name}, base {version}, programme {code}, {files} fichiers, "
           f"{target.stat().st_size // 1024} Ko")
 

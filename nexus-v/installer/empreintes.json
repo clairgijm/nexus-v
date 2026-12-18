@@ -1,0 +1,29 @@
+{
+  "1.5": {
+    "commit": "f0331d1",
+    "date": "2026-12-14",
+    "empreintes": {
+      "nexus-v.py": "e8a0f7481caeee8a7a1664f9c9e6b1e5",
+      "programme/configuration.py": "e3b2dc5cc56f0aa585dfdc9ab7f959d5",
+      "programme/faits_db.py": "65b0016a339a93acf39d5a3d4982fb41",
+      "programme/fiches_db.py": "4706f2861ddc90ad6d7ab31e2e1b8ac5",
+      "programme/file_check.py": "b7d6f4ec9ca003229679f3f269a9e34a",
+      "programme/file_database.py": "34f964c3d4f043fc4da9e141d2e94979",
+      "programme/journal.py": "c3c0f5931010a733dd60312cfdd5e9c0",
+      "programme/nexus_db.py": "be588f548230aa495054583f016785cd",
+      "programme/plans_db.py": "e3b24da0d4263f47da55ada97aca130c",
+      "programme/regles.py": "883c511f3e0c331e917d722cee09cbf4",
+      "programme/releves_db.py": "ad9a3203c302cc638bfab53b2e6dd3d9",
+      "programme/requirements_db.py": "97264f29c173fedd51d3a4ab88605bb7",
+      "programme/robot_db.py": "c02b66b90607a77cf119855e2becfe56",
+      "programme/serveur.py": "11cecef10c67d3f80055b5db41543cef",
+      "programme/stdhl_db.py": "8270c795d829cf4983ca9f22b5cfe863",
+      "programme/verif_coherence.py": "c1e7d800dc0107a64dddbaf6e74f4b57",
+      "programme/verification.py": "6dc6eb0da5e0d564e1c33e855b23c77b",
+      "documentation/architecture-NEXUS-V.docx": "0890fe871b26ff70b32b76da7f0d1caa",
+      "documentation/exigences-NEXUS-V.docx": "8f70d718156f967e54b473803bae2e6f",
+      "documentation/manuel-NEXUS-V.docx": "0dcc06ded25b6ddef5ba0ec0cb12061a",
+      "documentation/presentation-NEXUS-V.pptx": "26df34ea4a79265444eee8333d5a9eb0"
+    }
+  }
+}

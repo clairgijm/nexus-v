@@ -10,7 +10,8 @@
 Ce fichier est le point d'entrée (__main__.py) du fichier unique installeur-nexus-v-<version>.pyz, que fabrique
 construire_installeur.py : l'archive contient aussi migrations.py (les migrations de la base, faites ici et jamais par
 le programme), les images de la fenêtre, tout le programme à installer (dossier nexus-v/ : programme/ et nexus-v.py)
-et livraison.json (version de la base, commit, date). Rien d'autre n'est à copier sur le poste.
+livraison.json (version de la base, commit, date) et empreintes.json (empreintes des livraisons précédentes). Rien
+d'autre n'est à copier sur le poste.
 
 Lancement : double-clic sur le .pyz, ou « py installeur-nexus-v-1.6.pyz ». Une fenêtre (tkinter) guide l'installation ;
 sans tkinter, ou avec --console, le même déroulé se fait en mode texte. Options :
@@ -36,8 +37,9 @@ Déroulé d'une mise à jour, sans rien toucher tant qu'une étape échoue :
   6. nettoyage : l'ancien programme et l'ancien nexus-v-schema.sql du dossier base (le schéma est maintenant livré
      dans programme) sont retirés ; ils restent dans la sauvegarde.
 Avant l'installation, les fichiers Python et les documents sont comparés : ceux modifiés sur le poste depuis la
-livraison précédente (son empreinte, programme/livraison.json) sont signalés, ils vont être écrasés ; les fichiers en
-trop (sur le poste, pas dans la livraison) sont proposés à la suppression, chacun coché par défaut (décocher pour le garder).
+livraison installée (ses empreintes : empreintes.json de l'archive, sinon programme/livraison.json du poste) sont
+signalés, ils vont être écrasés ; les fichiers en trop (sur le poste, pas dans la livraison) sont proposés à la
+suppression, chacun coché par défaut (décocher pour le garder).
 Un échec aux étapes 4 ou 5 remet automatiquement la sauvegarde. Une nouvelle installation (dossier sans nexus-v.py)
 suit le même déroulé, sans sauvegarde : la base et config.json sont créés par le programme.
 
@@ -498,6 +500,29 @@ def file_hash(path: Path) -> Optional[str]:
 
 
 FINGERPRINT = "livraison.json"   # dans programme/ : le livraison.json de la dernière livraison installée
+PRINTS = "empreintes.json"       # dans l'archive : les empreintes des livraisons précédentes (installer/empreintes.json)
+
+
+def previous_prints(target: Path) -> Optional[dict]:
+    """Les empreintes de la livraison installée sur le poste : celles d'empreintes.json pour le même commit
+    (programme/commit.txt), sinon celles gardées sur le poste (programme/livraison.json) ; None sans l'une ni l'autre."""
+    try:
+        commit = (target / "programme" / "commit.txt").read_text(encoding="utf-8").split()[0]
+        if zipfile.is_zipfile(ARCHIVE):
+            with zipfile.ZipFile(ARCHIVE) as z:
+                known = json.loads(z.read(PRINTS).decode("utf-8"))
+        else:
+            known = json.loads((ARCHIVE / PRINTS).read_text(encoding="utf-8"))
+        for d in known.values():
+            if d["commit"] == commit and isinstance(d["empreintes"], dict):
+                return d["empreintes"]
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        pass
+    try:
+        prints = json.loads((target / "programme" / FINGERPRINT).read_text(encoding="utf-8")).get("empreintes")
+        return prints if isinstance(prints, dict) else None
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def delivered_prints(new: dict) -> dict:
@@ -544,14 +569,11 @@ def local_prints(target: Path, docs: bool) -> dict:
 
 def file_review(target: Path, new: dict, docs: bool) -> dict:
     """Comparaison avant installation, pour les fichiers Python et les documents :
-    modified : fichiers modifiés sur le poste depuis la livraison précédente (son empreinte, programme/livraison.json),
+    modified : fichiers modifiés sur le poste depuis la livraison installée (ses empreintes, previous_prints),
                qui vont être écrasés par la nouvelle livraison ;
     extra    : fichiers en trop, présents sur le poste mais pas dans la nouvelle livraison (à supprimer, au choix) ;
-    previous : False quand le poste n'a pas d'empreinte (installé avant qu'elles existent) : modified est alors vide."""
-    try:
-        previous = json.loads((target / "programme" / FINGERPRINT).read_text(encoding="utf-8")).get("empreintes")
-    except (OSError, ValueError, AttributeError):
-        previous = None
+    previous : False quand les empreintes de la livraison installée sont inconnues : modified est alors vide."""
+    previous = previous_prints(target)
     delivered = {k: v for k, v in delivered_prints(new).items() if docs or not k.startswith(DOCS + "/")}
     here = local_prints(target, docs)
     modified = sorted(k for k, h in (previous or {}).items()
