@@ -722,6 +722,8 @@ $("#check-input").addEventListener("change", async e => {
     const files = [...e.target.files];
     const step = e.target.dataset.check;
     if (!files.length) return;
+    // La release (et pour un STDHL ou une fiche Robot la plateforme de niveau système) est demandée d'abord.
+    if (await ensureSettings(step)) return;
     $("#check-title").textContent = `Vérification avant import — fichiers ${CHECKS[step].what}`;
     $("#check-platforms").hidden = step !== "fiches";
     $("#check-sheets").hidden = true;
@@ -939,6 +941,119 @@ function choosePlatform(fileName, previous, slot) {
         dialog.addEventListener("close", () => resolve(result), {once: true});
         dialog.showModal();
     });
+}
+
+// Fenêtre d'un réglage (#setting-dialog) : titre, explication, contenu et libellés des boutons. `read(fail)` lit le
+// choix (fail(message) le refuse : message dans la fenêtre, qui reste ouverte), `save` l'enregistre (une erreur du
+// serveur s'affiche dans la fenêtre). Résout en true si l'utilisateur valide, false s'il annule.
+function askSetting({title, hint, body, ok, cancel, columns = false, read = () => true, save = async () => undefined}) {
+    const dialog = $("#setting-dialog");
+    const $status = $("#setting-status");
+    const $body = $("#setting-body");
+    $("#setting-title").textContent = title;
+    $("#setting-hint").textContent = hint;
+    $body.innerHTML = body;
+    $body.classList.toggle("two-columns", columns);
+    $("#setting-ok").textContent = ok;
+    $("#setting-cancel").textContent = cancel;
+    $status.textContent = "";
+    const fail = message => {
+        $status.textContent = message;
+        return null;
+    };
+    return new Promise(resolve => {
+        let done = false;
+        $("#setting-ok").onclick = async () => {
+            const value = read(fail);
+            if (value === null) return;
+            try {
+                await save(value);
+            } catch (e) {
+                fail(e.message || String(e));
+                return;
+            }
+            done = true;
+            dialog.close();
+        };
+        $("#setting-cancel").onclick = () => dialog.close();
+        dialog.addEventListener("close", () => resolve(done), {once: true});
+        dialog.showModal();
+        $body.querySelector("input[type=text]")?.focus();
+    });
+}
+
+// Réglages de la configuration enregistrés depuis une fenêtre de chargement : la page et l'onglet Configuration les
+// reprennent.
+async function saveSettings(values) {
+    state.config = await store.saveConfig(values);
+    state.draft = toDraft(state.config);
+    renderConfig();
+    renderReleasePicker();   // l'en-tête montre aussitôt la release définie
+}
+
+// Réglages sans lesquels rien ne se charge, demandés au premier chargement au lieu d'un refus du serveur : la release de
+// la base (chaque exigence importée et chaque fichier chargé lui appartiennent), puis, pour un STDHL ou une fiche Robot,
+// la plateforme de niveau système, choisie parmi les plateformes auxquelles les exigences importées sont déléguées.
+// `step` : la boîte (requirements, plan, stdhl, robot, xml) ou l'étape vérifiée (requirements, plans, stdhl, robot,
+// fiches). Résout en "" quand tout est réglé, sinon en la raison de l'annulation.
+async function ensureSettings(step) {
+    if (!state.config.release && !await askSetting({
+        title: "Release de la base",
+        hint: "Aucune release n'est encore définie. Chaque exigence importée et chaque fichier chargé appartiennent à la " +
+            "release de la base : la saisir avant le premier chargement. Elle ne pourra plus changer tant que des " +
+            "fichiers seront chargés (Configuration > Général).",
+        body: `<label class="release-row"><strong>Release</strong><input type="text" id="setting-release" autocomplete="off"
+            placeholder="Nom de la release (sans espace, virgule ni point-virgule)"></label>`,
+        ok: "Définir la release",
+        cancel: "Annuler le chargement",
+        read: fail => {
+            const release = $("#setting-release").value.trim().toUpperCase();
+            if (!release) return fail("Saisir le nom de la release.");
+            if (/[\s,;]/.test(release)) return fail("Le nom de la release ne peut contenir ni espace, ni virgule, ni point-virgule.");
+            return release;
+        },
+        save: release => saveSettings({release})
+    })) return "release non définie : chargement annulé";
+    const platforms = sortedNames(state.config.system_platforms ?? []);
+    // Sans exigence déléguée, aucune plateforme à proposer : le refus du serveur dit d'importer d'abord les exigences.
+    if (["stdhl", "robot"].includes(step) && !state.config.system_platform && platforms.length && !await askSetting({
+        title: "Plateforme de niveau système",
+        hint: "Aucune plateforme de niveau système n'est encore définie. Un STDHL spécifie les exigences de cette " +
+            "plateforme et une fiche Robot la teste : la choisir parmi les plateformes auxquelles les exigences " +
+            "importées sont déléguées (modifiable ensuite dans Configuration > Général).",
+        body: platforms.map(p => `<label class="release-row"><input type="radio" name="setting-platform"
+            value="${escapeHtml(p)}" ${platforms.length === 1 ? "checked" : ""}><strong>${escapeHtml(p)}</strong></label>`).join(""),
+        columns: platforms.length > 5,
+        ok: "Définir la plateforme",
+        cancel: "Annuler le chargement",
+        read: fail => document.querySelector("[name=setting-platform]:checked")?.value ?? fail("Choisir la plateforme."),
+        save: platform => saveSettings({system_platform: platform})
+    })) return "plateforme de niveau système non définie : chargement annulé";
+    return "";
+}
+
+// Nouvelles plateformes des délégations d'un fichier d'exigences ({nom: [numéros]}) : chacune est confirmée avant d'être
+// ajoutée à la liste des plateformes. Résout en la liste des plateformes acceptées, ou null dès qu'une est refusée
+// (l'import est alors annulé : ses exigences n'auraient pas de délégation valable).
+async function confirmNewPlatforms(fileName, found) {
+    const names = sortedNames(Object.keys(found ?? {}));
+    const accepted = [];
+    for (const [k, name] of names.entries()) {
+        const ids = found[name];
+        const shown = ids.slice(0, 20).join(", ") + (ids.length > 20 ? ", …" : "");
+        const ok = await askSetting({
+            title: `Nouvelle plateforme dans ${fileName}` + (names.length > 1 ? ` (${k + 1}/${names.length})` : ""),
+            hint: `La plateforme « ${name} » n'est pas dans la liste des plateformes (Configuration > Plateformes) : ` +
+                `${plural(ids.length, "exigence")} du fichier ${ids.length > 1 ? "lui sont déléguées" : "lui est déléguée"}. ` +
+                "L'ajouter à la liste, ou refuser : l'import est alors annulé (corriger la délégation dans le fichier).",
+            body: `<div class="release-row setting-platform"><strong>${escapeHtml(name)}</strong><span class="hint">${escapeHtml(shown)}</span></div>`,
+            ok: "Ajouter la plateforme",
+            cancel: "Refuser et annuler l'import"
+        });
+        if (!ok) return null;
+        accepted.push(name);
+    }
+    return accepted;
 }
 
 // Différences entre les exigences d'un tome et celles d'un fichier, pour un import « complement » ou « replace ».
@@ -2568,6 +2683,13 @@ async function loadFiles(slot, files) {
         state.errors[slot] = "importer d'abord les exigences";
         return refresh();
     }
+    // Premier chargement : la release de la base, et pour un STDHL ou une fiche Robot la plateforme de niveau système,
+    // sont demandées ici plutôt que refusées par le serveur.
+    const missing = await ensureSettings(slot);
+    if (missing) {
+        state.errors[slot] = missing;
+        return refresh();
+    }
     let platformChoice = null;   // plateforme du fichier de fiches précédent, proposée à nouveau pour le suivant
     const release = state.config.release;   // tout fichier est chargé dans la release de la base
     // Plans : un tome concerné par plusieurs plans de la même sélection les fait tous refuser, comme dans la
@@ -2634,6 +2756,14 @@ async function loadFiles(slot, files) {
                 }
                 Object.assign(choices, picked);
                 if (Object.keys(choices).length) analysis = await store.analyseRequirements(buffer, params, choices);
+                // Chaque nouvelle plateforme des délégations est confirmée avant d'être ajoutée à la liste ; le serveur
+                // refuse l'import si l'une n'a pas été acceptée.
+                const platforms = await confirmNewPlatforms(file.name, analysis.new_platforms);
+                if (!platforms) {
+                    errors.push(`${file.name} — nouvelle plateforme refusée : import annulé (corriger la délégation dans le fichier)`);
+                    continue;
+                }
+                if (platforms.length) choices.platforms = platforms;
                 if (!await approveImport(file.name, extra, analysis)) {
                     errors.push(`${file.name} — import annulé`);
                     continue;

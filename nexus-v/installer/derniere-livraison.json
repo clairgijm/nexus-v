@@ -1,5 +1,10 @@
 {
-  "version": "1.4",
-  "commit": "002d6bf8",
-  "date": ""
+  "version": "1.5",
+  "commit": "f0331d1",
+  "date": "2026-12-14",
+  "precedente": {
+    "version": "1.4",
+    "commit": "002d6bf8",
+    "date": ""
+  }
 }

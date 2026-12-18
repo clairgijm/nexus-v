@@ -739,7 +739,7 @@ button:disabled {
 }
 
 /* Boutons d'annulation : couleur atténuée ; le fond de la page garde le texte lisible dans les deux thèmes. */
-#cfg-cancel, #diff-cancel, #plan-cancel, #import-cancel, #conflict-cancel, #files-delete-cancel, button[data-tome-cancel] {
+#cfg-cancel, #diff-cancel, #plan-cancel, #import-cancel, #conflict-cancel, #setting-cancel, #files-delete-cancel, button[data-tome-cancel] {
     background: var(--muted);
     border-color: var(--muted);
     color: var(--surface);
@@ -3173,14 +3173,26 @@ dialog::backdrop {
     padding: 4px 8px;
 }
 
-/* Plateformes du chargement de fiches : sur deux colonnes au-delà de 5. */
-#plan-platforms {
+/* Plateformes du chargement de fiches et de la plateforme de niveau système : sur deux colonnes au-delà de 5. */
+#plan-platforms, #setting-body {
     display: grid;
     grid-template-columns: 1fr;
     gap: 6px;
 }
 
-#plan-platforms.two-columns {
+#setting-dialog {
+    max-width: 640px;
+}
+
+/* Nouvelle plateforme : son nom, puis les exigences qui lui sont déléguées, sur des lignes à part. */
+.setting-platform {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+#plan-platforms.two-columns, #setting-body.two-columns {
     grid-template-columns: 1fr 1fr;
 }
 

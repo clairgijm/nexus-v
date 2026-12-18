@@ -820,9 +820,11 @@ class Handler(SimpleHTTPRequestHandler):
                                             tome=query["tome"].strip())
                 # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
                 stdhl_marks = stdhl.marks()
+                # Choix toujours donnés depuis la page ({} sans choix) : une nouvelle plateforme non acceptée refuse
+                # l'import.
                 summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
                                                    query.get("mode", "replace"), query.get("sheet") or None,
-                                                   configuration, selected, choices)
+                                                   configuration, selected, choices or {})
                 if report:
                     database.save_report(summary["file_id"], report)
                 summary["report"] = bool(report)   # la page propose de l'ouvrir

@@ -1,0 +1,66 @@
+NEXUS-V 1.5 — note de livraison
+===============================
+
+Version de la base : 1.5
+Programme : f0331d1 (branche main)
+Date : 14/12/2026
+Livraison précédente : 1.4 (002d6bf8)
+Approuvée le 14/12/2026 à 00:10
+
+Résumé
+------
+Création d'un installeur automatique
+Ajout du support des fiches robot
+Simplification des pages
+
+Nouveautés
+----------
+- installeur avec migration entre la release actuelle et la livraison
+  - mise à jour d'un environnement NEXUS-V déjà présent
+  - Création d'un nouvel environnement
+  - Vérification d'un environnement modifié
+- support fiche robot avec import et cohérence avec les exigences
+- Ajout du logo S&M Soft
+- Ajout de la page About et des informations de la base GIT
+- Refonte des pages pour plus de facilité pour l'analyse
+- Ajout de la spécification des exigences de NEXUS-V
+
+Corrections
+-----------
+- Nettoyage des erreurs des linters (python, css, javascript, html)
+
+Base et configuration
+---------------------
+- Migration de la base 1.4 → 1.5 (faite par l'installeur), réglages ajoutés ou retirés.
+
+Commits depuis la livraison 1.4 (29)
+------------------------------------
+- 2026-12-12 db9dd49 Mise à jour de la documentation
+- 2026-12-12 7de0d09 Séparation du css et du javascript du code HTML
+- 2026-12-12 7228f82 Ajout d'une entête Simone & Marcel Software
+- 2026-12-12 ff68122 Nettoyage des erreurs de lint
+- 2026-12-12 6183f72 Ajout de la page About et de l'utilisation du logo dans la documentation
+- 2026-12-13 bc7cf59 Ajout de la phase Robot
+- 2026-12-13 8ace528 nettoyage des migrations pré 1.4 création d'un installeur
+- 2026-12-13 1798918 Ajout de l'installation de fichiers d'exemple Affichage via le logger python Ajout de la création de la note de livraison
+- 2026-12-13 1db300d Note de livraison non bloquante
+- 2026-12-13 035cb73 correction option fenètre installeur
+- 2026-12-13 6838e68 ajout d'un abandon à chaque étape de l'installeur Possibilité de ne pas afficher des commits dans la note de version
+- 2026-12-13 4f8c168 temps entre deux affichages de la page de vérification
+- 2026-12-13 7c4a3ba Ajout du mode test de l'installeur Utilisation du logo robot framework
+- 2026-12-13 84755d3 icone robot affichage plus lisible des étapes de vérification de l'installeur
+- 2026-12-13 ef71ce3 Redesign de la page d'accueil, affichage plus lisible, accès facilité aux rapports d'import...
+- 2026-12-13 288c324 Mettre des checkbox au lieu de switch dans la page fichier.
+- 2026-12-13 feff481 Ajustement de la taille des tableaux à la largeur de la page
+- 2026-12-13 5cf3518 Déplacement des fichiers images sous interface/images
+- 2026-12-13 9c26089 mise à jour des statistiques de la page de l'évolution
+- 2026-12-13 f4b0b14 Sur la page d'accueil, affichage des exigences en erreur dès le statistiques sous les boites de chargement Générateur pour avoir des partially passed
+- 2026-12-13 d031c1d Refonte de la vue exigences pour n'avoir qu'un seul tableau Améliorer le filtrage et la recherche
+- 2026-12-13 8268c67 Refonte de la vue STDHL pour n'avoir qu'un seul tableau Améliorer le filtrage et la recherche Amélioration des icones
+- 2026-12-13 ac7b222 Ajouter les icônes sur les pages
+- 2026-12-13 1fc7c92 installation après vérification pour test
+- 2026-12-13 d28a45c contenu de la fenètre About Icone des plans agrandit switch sur la page d'accueil
+- 2026-12-13 7588896 mise à jour du générateur de fichiers d'exemple mise à jour des documents
+- 2026-12-13 b243885 ajout de l'installeur dans la documentation ajout de la table des tableaux
+- 2026-12-14 6b0beff ajout d'une vérification des fichiers de la base installée avant d'effectuer une mise à jour
+- 2026-12-14 f0331d1 ajout de la spécification des exigences de NEXUS-v

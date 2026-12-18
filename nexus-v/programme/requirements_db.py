@@ -658,12 +658,22 @@ class RequirementsDatabase:
         """Importe un fichier d'exigences dans un tome : le fichier est enregistré (FileDatabase `files`), puis ses
         exigences ; si l'import échoue, le fichier enregistré est retiré. Un remplacement retire les fichiers
         importés auparavant dans le tome. Les exigences hors des `releases` sélectionnées sont rejetées. Les conflits
-        doivent être réglés par `choices` (voir _resolve), sinon ValueError. Renvoie le résumé de
+        doivent être réglés par `choices` (voir _resolve), sinon ValueError ; avec des `choices`, chaque nouvelle
+        plateforme des délégations doit y être acceptée (« platforms »), sinon ValueError. Renvoie le résumé de
         import_requirements, plus « removed_files », « rejected » (hors release), « rejected_numbers » (hors format),
         « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier)."""
         data = self.read_excel(content, sheet, config, (choices or {}).get("row"))
         selected, outside = self.filter_releases(data["requirements"], releases)
         new_platforms = self.check_reference(selected, config)
+        # Avec des choix (la page), chaque nouvelle plateforme doit avoir été acceptée par l'utilisateur
+        # (choices["platforms"]) ; sans choix (verif_coherence), elles sont ajoutées.
+        if choices is not None:
+            accepted = {fold(p) for p in choices.get("platforms") or ()}
+            refused = [p for p in new_platforms if fold(p) not in accepted]
+            if refused:
+                raise ValueError(f"{plural(len(refused), 'nouvelle plateforme non acceptée', 'nouvelles plateformes non '
+                                 'acceptées')} ({', '.join(refused)}) : fichier non importé ; accepter chaque nouvelle "
+                                 "plateforme ou corriger la délégation dans le fichier")
         found = {**self.conflicts(selected, tome, mode), "repeated": data["repeated"]}
         self.refuse_other_tomes(found, tome)
         reqs = self.resolve(selected, found, True)

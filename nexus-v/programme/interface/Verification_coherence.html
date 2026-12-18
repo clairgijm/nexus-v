@@ -44,7 +44,8 @@
      21. Fenêtre : vérification avant import
      22. Fenêtre : lignes de plan à confirmer
      23. Fenêtre : choix du tome et de la feuille d'un import
-     24. Code de la page
+     24. Fenêtre : réglage demandé au premier chargement ou nouvelle plateforme
+     25. Code de la page
 -->
 <!-- Icônes : Feather (licence MIT), intégrées. -->
 
@@ -1374,7 +1375,21 @@
 </dialog>
 
 <!-- ==============================================================================================================
-     24. CODE DE LA PAGE
+     24. FENÊTRE : RÉGLAGE DEMANDÉ AU PREMIER CHARGEMENT (release, plateforme de niveau système) OU NOUVELLE PLATEFORME
+     ============================================================================================================== -->
+<dialog id="setting-dialog" aria-labelledby="setting-title">
+    <h2 id="setting-title"></h2>
+    <p class="hint" id="setting-hint"></p>
+    <div id="setting-body"></div>
+    <div class="toolbar dialog-actions">
+        <button class="primary" id="setting-ok"></button>
+        <button id="setting-cancel"></button>
+        <span class="cfg-status ko" id="setting-status"></span>
+    </div>
+</dialog>
+
+<!-- ==============================================================================================================
+     25. CODE DE LA PAGE
      ============================================================================================================== -->
 <script src="nexus-v.js"></script>
 </body>
