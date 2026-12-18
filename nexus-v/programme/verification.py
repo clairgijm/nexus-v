@@ -280,12 +280,14 @@ class Verification:
                 "use_stdhl": use_stdhl, "use_robot": use_robot}
 
     @staticmethod
-    def tome_steps(result):
+    def tome_steps(result, loaded=None):
         """Étapes validées de chaque tome d'après le résultat de run() : {tome: [étapes]}, parmi plan, stdhl, robot
         et fiches (celles du processus retenu). Chaque étape est jugée seule, d'après les exigences du tome : plan quand
         toutes sont dans un plan à jour, stdhl quand toutes celles de la plateforme de niveau système sont citées par
         un STDHL (les autres ne sont pas attendues), fiches quand toutes celles à qualifier sont couvertes par les
-        fiches. Une étape n'attend pas la précédente."""
+        fiches. Une étape n'attend pas la précédente. `loaded` : les étapes qui ont au moins un fichier chargé (None :
+        toutes) ; une étape sans fichier n'est jamais validée, même quand aucune exigence du tome n'y est attendue
+        (plateforme de niveau système non réglée, exigences toutes qualifiées ou hors scope)."""
         names = result.get("names") or STAGES   # les étapes du processus retenu, dans l'ordre
         passed = {STAGE_PLAN: (OK,), STAGE_STDHL: (OK, *NOT_EXPECTED, OTHER), STAGE_ROBOT: (OK, *NOT_EXPECTED, OTHER),
                   STAGE_FICHES: (OK, *NOT_EXPECTED)}
@@ -293,7 +295,8 @@ class Verification:
         by_tome = {}
         for r in result.get("rows") or []:
             by_tome.setdefault(r["tome"], []).append(dict(zip(names, r["statuses"])))
-        return {tome: [keys[name] for name in names if all(s[name] in passed[name] for s in rows)]
+        return {tome: [keys[name] for name in names if all(s[name] in passed[name] for s in rows)
+                       and (loaded is None or keys[name] in loaded)]
                 for tome, rows in by_tome.items()}
 
     def stages(self):

@@ -445,7 +445,10 @@ class Handler(SimpleHTTPRequestHandler):
                 result = verification.run(selected)
                 # Les étapes validées de chaque tome, calculées à chaque vérification : tous les tomes du référentiel,
                 # dans son ordre, ceux sans exigence compris (has_requirements faux).
-                steps = verification.tome_steps(result)
+                # Une étape sans aucun fichier chargé n'est jamais validée (chevron vert sans rien de chargé sinon).
+                step_of = {"plan": "plan", "stdhl": "stdhl", "robot": "robot", "xml": "fiches"}
+                loaded = {step_of[f["slot"]] for f in database.list() if f.get("slot") in step_of}
+                steps = verification.tome_steps(result, loaded)
                 result["tome_states"] = [{"tome": name, "has_requirements": name in steps, "done": steps.get(name, [])}
                                          for name in configuration.get("tomes")]
                 self.send_json(result)
