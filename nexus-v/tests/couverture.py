@@ -1,12 +1,14 @@
-"""Couverture des exigences par les tests unitaires : un classeur Excel écrit à la fin de la suite complète.
+"""Couverture des exigences par les tests unitaires : un classeur Excel écrit à la fin de la suite complète, et le
+rapport d'exécution de la suite (HTML), joint à chaque livraison avec ce classeur.
 
 Les exigences et leur méthode de vérification sont lues dans documentation/exigences-NEXUS-V.docx ; les exigences d'un
 test sont celles que cite sa docstring. Le classeur dit quelles exigences ont un test et avec quel résultat. Un test qui
 cite une exigence n'en vérifie pas forcément tout le texte.
 
-Exigence : NXV_CONC_REQ_033.
+Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033.
 """
 import html
+import platform
 import re
 import zipfile
 from collections import Counter
@@ -14,12 +16,16 @@ from datetime import datetime
 from pathlib import Path
 
 import openpyxl
+import pytest
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 ROOT = Path(__file__).resolve().parent.parent
 SPECIFICATION = ROOT / "documentation" / "exigences-NEXUS-V.docx"
 WORKBOOK = ROOT / "tests" / "couverture-des-exigences.xlsx"
+
+COUNTS_NAME = "couverture.json"     # les nombres de la synthèse, pour la fenêtre À propos de la livraison (--preuves)
+REPORT_NAME = "rapport-des-tests-unitaires.html"     # le rapport d'exécution, écrit avec l'option --preuves
 
 REQUIREMENT = re.compile(r"NXV_[A-Z]+_REQ_\d+")
 TITLE = re.compile(r"(NXV_[A-Z]+_REQ_\d+) — ([^:]*)")
@@ -31,6 +37,19 @@ OUTCOMES = (FAILED, GAP, PASSED, SKIPPED)
 UNTESTED = "Sans test"
 STATUSES = (*OUTCOMES, UNTESTED)
 COLOURS = {FAILED: "F8CBAD", GAP: "FFE5C7", PASSED: "C6E9CF", SKIPPED: "E3E6EB", UNTESTED: "E3E6EB"}
+
+PAGE = """<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>{title}</title><style>
+body {{ font: 14px "Segoe UI", Arial, sans-serif; margin: 24px; color: #1d2b36; }}
+h1 {{ font-size: 22px; }} h2 {{ font-size: 16px; margin-top: 28px; }}
+table {{ border-collapse: collapse; width: 100%; }}
+th, td {{ border: 1px solid #c9d3da; padding: 4px 8px; text-align: left; vertical-align: top; }}
+th {{ background: #d9e8f2; }} td.n {{ text-align: right; }}
+</style></head><body>
+<h1>{title}</h1>
+{body}
+</body></html>
+"""
 
 
 def read_requirements(path):
@@ -141,6 +160,40 @@ class Coverage:
                     cell.alignment = Alignment(vertical="top", wrap_text=True)
         book.save(path)
         return Counter(row[3] for row in rows if "Test" in row[2])
+
+    def write_report(self, path, delivery=""):
+        """Écrit le rapport d'exécution de la suite, une page HTML autonome : la livraison, la date, les versions, les
+        nombres de cas par résultat, les écarts prévus, puis chaque test avec son résultat.
+        Exigence : NXV_CONC_REQ_028."""
+        text = html.escape
+        cases = Counter(o for test in self.tests.values() for o in test["cases"].values())
+        lines = [f"<p>{text(label)} : <b>{text(value)}</b></p>" for label, value in (
+            ("Livraison", delivery), ("Suite complète lancée le", f"{datetime.now():%d/%m/%Y à %H:%M}"),
+            ("Versions", f"Python {platform.python_version()}, pytest {pytest.__version__}, "
+                         f"{platform.system()} {platform.release()}")) if value]
+        numbers = [*(cases[o] for o in OUTCOMES), sum(cases.values())]
+        lines.append("<h2>Résultat</h2><table><tr>" + "".join(f"<th>{o}</th>" for o in (*OUTCOMES, "Total"))
+                     + "</tr><tr>" + "".join(f'<td class="n">{n}</td>' for n in numbers) + "</tr></table>")
+        planned = [(name, reason) for name, test in self.tests.items() for reason in test["reasons"]]
+        if planned:
+            lines.append("<h2>Écarts prévus</h2><p>Le programme ne suit pas encore la spécification : chaque écart est "
+                         "prévu dans un lot.</p><table><tr><th>Test</th><th>Écart</th></tr>")
+            lines += [f"<tr><td>{text(name)}</td><td>{text(reason)}</td></tr>" for name, reason in planned]
+            lines.append("</table>")
+        current = None
+        for name, test in self.tests.items():
+            file, _, short = name.partition("::")
+            if file != current:
+                lines.append(("</table>" if current else "") + f"<h2>{text(file)}</h2><table><tr><th>Test</th>"
+                             "<th>Ce qu'il vérifie</th><th>Exigences</th><th>Cas</th><th>Résultat</th></tr>")
+                current = file
+            state = status(test["cases"].values())
+            lines.append(f"<tr><td>{text(short)}</td><td>{text(test['summary'])}</td>"
+                         f"<td>{', '.join(test['requirements'])}</td><td class=\"n\">{len(test['cases'])}</td>"
+                         f'<td style="background: #{COLOURS[state]}">{state}</td></tr>')
+        lines.append("</table>" if current else "")
+        page = PAGE.format(title="NEXUS-V — Rapport d'exécution des tests unitaires", body="\n".join(lines))
+        Path(path).write_bytes(page.encode("utf-8"))
 
     @staticmethod
     def _summary(sheet, rows):

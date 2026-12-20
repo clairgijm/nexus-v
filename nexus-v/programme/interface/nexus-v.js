@@ -2920,13 +2920,13 @@ async function showReject(fileName, url) {
 $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
 
 /**
- * Fenêtre À propos : les versions données par le serveur (base, Python, SQLite, système, paquets) et le navigateur,
- * en texte simple pour être copiées telles quelles dans un message.
+ * Fenêtre À propos : les versions données par le serveur (programme, base, Python, SQLite, système, paquets), le
+ * navigateur et la couverture de test de la livraison, en texte simple pour être copiées telles quelles dans un message.
  */
 // Icône d'un document (page cornée) des boutons de documentation.
 const DOC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>';
 
-// Exigences : NXV_GEN_REQ_011, NXV_GEN_REQ_012.
+// Exigences : NXV_GEN_REQ_011, NXV_GEN_REQ_012, NXV_GEN_REQ_022, NXV_GEN_REQ_023, NXV_GEN_REQ_024.
 async function openAbout() {
     $("#about-docs").innerHTML = "";
     $("#about-status").className = "cfg-status";
@@ -2937,7 +2937,14 @@ async function openAbout() {
         const a = await request("api/about").then(r => r.json());
         const width = 22;
         const line = (label, value) => `${label.padEnd(width)}${value}`;
+        // Les chiffres de la livraison installée ; une copie de développement n'en a pas.
+        const coverage = a.test_coverage ? [
+            `Couverture de test (${a.test_coverage.total} exigences à vérifier par Test) :`,
+            ...a.test_coverage.statuses.map(s => line(`  ${s.label}`,
+                `${String(s.count).padStart(4)}   ${s.percent.toLocaleString("fr-FR", {minimumFractionDigits: 1})} %`)),
+        ] : [line("Couverture de test", "non disponible")];
         $("#about-text").textContent = [
+            line("Programme NEXUS-V", `version ${a.program_version}`),
             line("Base NEXUS-V", `version ${a.base_version}`),
             line("Commit du code", a.commit),
             line("Python", a.python),
@@ -2947,6 +2954,8 @@ async function openAbout() {
             "",
             "Paquets Python :",
             ...a.packages.map(p => line(`  ${p.name}`, p.version)),
+            "",
+            ...coverage,
         ].join("\n");
         // Un bouton par document ; un document absent du dossier documentation reste grisé.
         $("#about-docs").innerHTML = `<span class="hint">Documentation :</span>` + (a.documents ?? []).map(d => `<button type="button" class="small with-icon" data-doc="${escapeHtml(d.key)}" ${d.available ? `title="Ouvrir ${escapeHtml(d.file)}"` : `disabled title="${escapeHtml(d.file)} absent du dossier documentation"`}>${DOC_ICON}${escapeHtml(d.label)}</button>`).join("");

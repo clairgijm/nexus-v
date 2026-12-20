@@ -2,13 +2,14 @@
 les commits depuis la livraison précédente à ajouter d'un clic), puis fenêtre de revue (la note mise en forme, à
 approuver ou à rééditer). La note est un fichier texte :
 
-    NEXUS-V 1.5 — note de livraison
-    ===============================
+    NEXUS-V 1.6.0 — note de livraison
+    =================================
 
-    Version de la base : 1.5
+    Version du programme : 1.6.0
+    Version de la base : 1.6
     Programme : 0f973cc (branche main)
     Date : 13/12/2026
-    Livraison précédente : 1.4 (002d6bf8)
+    Livraison précédente : 1.5 (f0331d1)
     Approuvée le 13/12/2026 à 15:30               (ou « Statut : brouillon, à approuver »)
 
     Résumé
@@ -70,7 +71,8 @@ def compose(info: dict, parts: dict, found: list, with_commits: bool, struck: "s
     title = f"NEXUS-V {info['version']} — note de livraison"
     lines = underlined(title, "=") + [
         "",
-        f"Version de la base : {info['version']}",
+        f"Version du programme : {info['version']}",
+        f"Version de la base : {info['base']}",
         f"Programme : {info['head']}",
         f"Date : {info['date']}",
         f"Livraison précédente : {info['previous']} ({info['since']})",

@@ -10,10 +10,10 @@
 Ce fichier est le point d'entrée (__main__.py) du fichier unique installeur-nexus-v-<version>.pyz, que fabrique
 construire_installeur.py : l'archive contient aussi migrations.py (les migrations de la base, faites ici et jamais par
 le programme), les images de la fenêtre, tout le programme à installer (dossier nexus-v/ : programme/ et nexus-v.py)
-livraison.json (version de la base, commit, date) et empreintes.json (empreintes des livraisons précédentes). Rien
+livraison.json (versions de la base et du programme, commit, date) et empreintes.json (empreintes des livraisons précédentes). Rien
 d'autre n'est à copier sur le poste.
 
-Lancement : double-clic sur le .pyz, ou « py installeur-nexus-v-1.6.pyz ». Une fenêtre (tkinter) guide l'installation ;
+Lancement : double-clic sur le .pyz, ou « py installeur-nexus-v-1.6.0.pyz ». Une fenêtre (tkinter) guide l'installation ;
 sans tkinter, ou avec --console, le même déroulé se fait en mode texte. Options :
     --console            mode texte ;
     --dossier DOSSIER    le dossier de NEXUS-V (celui de nexus-v.py) ;
@@ -91,7 +91,7 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW : pas de c
 # --------------------------------------------------------------------------- #
 
 def delivery() -> dict:
-    """livraison.json de l'archive : version (de la base), commit, date. Lancé hors archive : lu à côté.
+    """livraison.json de l'archive : version (de la base), programme (sa version), commit, date. Lancé hors archive : lu à côté.
     Exigence : NXV_LIVR_REQ_003."""
     try:
         if zipfile.is_zipfile(ARCHIVE):
@@ -100,6 +100,14 @@ def delivery() -> dict:
         return json.loads((ARCHIVE / "livraison.json").read_text(encoding="utf-8"))
     except (OSError, KeyError, ValueError):
         return {"version": "?", "commit": "inconnu", "date": ""}
+
+
+def program_text(info: dict) -> str:
+    """Le programme livré (delivery) ou installé (installed) : sa version et son commit, « 1.6.0, abc1234 (branche
+    main) » ; le commit seul pour une livraison d'avant la 1.6.0, qui n'a pas de version du programme.
+    Exigence : NXV_LIVR_REQ_005."""
+    commit = info.get("commit") or "commit inconnu"
+    return f"{info['programme']}, {commit}" if info.get("programme") else commit
 
 
 def extract_payload(target: Path):
@@ -224,12 +232,16 @@ def db_version(path: Path) -> Optional[str]:
 
 
 def installed(target: Path) -> dict:
-    """Ce qui est installé dans `target` : programme (version attendue, commit), base (version), sauvegardes."""
+    """Ce qui est installé dans `target` : programme (version, version de base attendue, commit), base (version),
+    sauvegardes."""
     prog = target / "programme"
-    version, commit = None, None
+    version, program, commit = None, None, None
     try:
-        m = re.search(r'^SCHEMA_VERSION = "([^"]+)"', (prog / "nexus_db.py").read_text(encoding="utf-8"), re.M)
+        code = (prog / "nexus_db.py").read_text(encoding="utf-8")
+        m = re.search(r'^SCHEMA_VERSION = "([^"]+)"', code, re.M)
         version = m[1] if m else "?"
+        revision = re.search(r"^REVISION = (\d+)$", code, re.M)
+        program = f"{version}.{revision[1]}" if revision else None
     except OSError:
         pass
     try:
@@ -238,7 +250,7 @@ def installed(target: Path) -> dict:
     except (OSError, IndexError):
         commit = None
     return {"exists": (target / "nexus-v.py").is_file() or prog.is_dir(), "program_version": version,
-            "commit": commit, "db_version": db_version(base_dir(target) / DATABASE_NAME),
+            "programme": program, "commit": commit, "db_version": db_version(base_dir(target) / DATABASE_NAME),
             "old_schema": (base_dir(target) / SCHEMA_NAME).is_file(), "backups": backups(target)}
 
 
@@ -365,7 +377,7 @@ def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pau
     announce("versions du programme et de la base")
     state, new = installed(target), delivery()
     if not state["exists"]:
-        out.append(("Versions", "ok", f"nouvelle installation, base {new.get('version')}"))
+        out.append(("Versions", "ok", f"nouvelle installation, programme {program_text(new)}, base {new.get('version')}"))
     else:
         dbv = state["db_version"]
         if dbv == "illisible":
@@ -377,7 +389,7 @@ def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pau
             base_text = (f"base déjà en {dbv}, aucune migration" if dbv == new.get("version") else
                          f"base {dbv or 'absente'} → {new.get('version')}")
             out.append(("Versions", "ok", f"{base_text} ; programme "
-                                          f"{state['commit'] or 'commit inconnu'} → {new.get('commit')}"))
+                                          f"{program_text(state)} → {program_text(new)}"))
     # Place : la sauvegarde et l'essai copient la base deux fois.
     announce("place sur le disque")
     try:
@@ -752,7 +764,7 @@ class Installer:
             # L'empreinte de cette livraison, pour repérer à la prochaine les fichiers modifiés sur le poste.
             (t / "programme" / FINGERPRINT).write_text(json.dumps(self.new, ensure_ascii=False, indent=2),
                                                        encoding="utf-8")
-            self.log(f"programme installé : {self.new.get('commit')}")
+            self.log(f"programme installé : {program_text(self.new)}")
             self.report("step", step, "fait")
             # 4. Migration de la vraie base (ou création d'une base neuve)
             step = 3
@@ -814,11 +826,11 @@ class Installer:
         Exigence : NXV_INSTALL_REQ_018."""
         t, base, r = self.target, base_dir(self.target), self.result
         steps = ", ".join(f"base migrée de la version {a} à la version {b}" for a, b in r.get("migrations", []))
-        head = (f"mise à jour par l'installeur : programme {self.new.get('commit')}"
-                + (f" (avant : {self.before['commit']})" if self.before["commit"] else "")
+        head = (f"mise à jour par l'installeur : programme {program_text(self.new)}"
+                + (f" (avant : {program_text(self.before)})" if self.before["commit"] else "")
                 + (f", {steps}" if steps else f", base déjà en version {r.get('version')}")
                 if update else
-                f"installation par l'installeur : programme {self.new.get('commit')}, base créée en version "
+                f"installation par l'installeur : programme {program_text(self.new)}, base créée en version "
                 f"{r.get('version')}")
         lines = [head, "fichiers touchés :"]
         lines += touched_files(prog_before, tree_hashes(t / "programme"), "programme")
@@ -863,7 +875,7 @@ class Installer:
         références (dossier references du zip).
         Exigence : NXV_INSTALL_REQ_011."""
         t, base = self.target, base_dir(self.target)
-        name = f"{self.stamp}_avant-{self.new.get('version')}"
+        name = f"{self.stamp}_avant-{self.new.get('programme') or self.new.get('version')}"
         stage = Path(tempfile.mkdtemp(prefix="nexus-v-sauvegarde-"))
         try:
             self.log("sauvegarde : copie du programme, de la configuration et de la base…")
@@ -1033,7 +1045,7 @@ def console(args) -> int:
     log = console_logger()
     target = Path(args.dossier or default_target()).resolve()
     new = delivery()
-    log.info(f"NEXUS-V — installation et mise à jour (base {new.get('version')}, {new.get('commit')})")
+    log.info(f"NEXUS-V — installation et mise à jour (programme {program_text(new)}, base {new.get('version')})")
     log.info(f"Dossier : {target}")
     names = step_names(installed(target)["db_version"], new.get("version"))
 
@@ -1158,7 +1170,7 @@ def window(args):
     titles = ttk.Frame(head)
     titles.pack(side="left", fill="x")
     ttk.Label(titles, text="NEXUS-V", style="Title.TLabel").pack(anchor="w")
-    ttk.Label(titles, text=f"Installation et mise à jour — base {new.get('version')}, programme {new.get('commit')}"
+    ttk.Label(titles, text=f"Installation et mise à jour — programme {program_text(new)}, base {new.get('version')}"
                            + (f", livré le {new.get('date')}" if new.get("date") else ""),
               style="Sub.TLabel").pack(anchor="w")
     ttk.Separator(root).pack(fill="x")
@@ -1239,10 +1251,10 @@ def window(args):
             t = Path(target.get())
             s = installed(t)
             if s["exists"]:
-                lines = [("Installation trouvée", f"programme : {s['commit'] or 'commit inconnu'} (base attendue "
+                lines = [("Installation trouvée", f"programme : {program_text(s)} (base attendue "
                                                   f"{s['program_version'] or '?'})"),
                          ("Base", f"version {s['db_version'] or 'absente'}"),
-                         ("Après la mise à jour", f"programme {new.get('commit')}, base {new.get('version')}"),
+                         ("Après la mise à jour", f"programme {program_text(new)}, base {new.get('version')}"),
                          ("Sauvegardes", f"{len(s['backups'])} dans le dossier {BACKUPS}" if s["backups"] else "aucune")]
             else:
                 lines = [("Nouvelle installation", f"NEXUS-V sera installé dans {t}")]
@@ -1368,7 +1380,7 @@ def window(args):
         trial_banner()
         ttk.Label(body, text="Mise à jour" if update else "Nouvelle installation", style="H.TLabel").pack(anchor="w")
         same = s["db_version"] == new.get("version")   # base déjà à la version livrée : rien à migrer
-        text = ([f"Programme : {s['commit'] or 'commit inconnu'}  →  {new.get('commit')}",
+        text = ([f"Programme : {program_text(s)}  →  {program_text(new)}",
                  f"Base : version {s['db_version']}, déjà à jour : aucune migration" if same else
                  f"Base : version {s['db_version'] or 'absente'}  →  {new.get('version')}", "",
                  "Étapes :",
@@ -1383,7 +1395,7 @@ def window(args):
                                     "livré avec le programme)" if s["old_schema"] else "") + ".", "",
                  "En cas d'échec à l'étape 3 ou 4, la sauvegarde est remise automatiquement."]
                 if update else
-                [f"Programme : {new.get('commit')}", f"Base : version {new.get('version')}, "
+                [f"Programme : {program_text(new)}", f"Base : version {new.get('version')}, "
                  "créée vide avec sa configuration par défaut", "",
                  "Les fichiers à importer (exigences, plans, STDHL, fiches) se chargent ensuite depuis la page de "
                  "NEXUS-V."])
@@ -1567,7 +1579,7 @@ def window(args):
             r = data["result"]
             ttk.Label(body, text="NEXUS-V est " + ("à jour" if data["update"] else "installé"), style="H.TLabel",
                       foreground=green).pack(anchor="w")
-            lines = [f"Programme : {data['new'].get('commit')}",
+            lines = [f"Programme : {program_text(data['new'])}",
                      "Base : " + (", ".join(f"migrée de {a} à {b}" for a, b in r.get("migrations", [])) or
                                   ("créée" if r.get("created") else "déjà à jour")) + f" — version {r.get('version')}"]
             if data["backup"]:

@@ -2,6 +2,7 @@
 
 Exigence : NXV_CONC_REQ_033.
 """
+import re
 from types import SimpleNamespace
 
 import openpyxl
@@ -77,3 +78,22 @@ def test_the_workbook_gives_the_coverage(tmp_path):
         [f"{UNKNOWN} : a.py::quatre", "a.py::cinq"]
     totals = [r for r in book["Synthèse"].iter_rows(values_only=True) if r[0] == "Total"]
     assert [r[1:8] for r in totals] == [(5, 1, 1, 1, 0, 2, 0.6), (4, 1, 1, 1, 0, 1, 0.75)]
+
+
+def test_the_report_gives_every_test_and_its_result(tmp_path):
+    """Le rapport d'exécution donne la livraison, les nombres de cas, les écarts prévus et le résultat de chaque test.
+    Exigence : NXV_CONC_REQ_028."""
+    coverage = Coverage()
+    coverage.collect([item("a.py::un[1]", f"Vérifie <ceci>.\n    Exigence : {TESTED}."), item("a.py::un[2]", ""),
+                      item("b.py::deux", f"Exigence : {PLANNED}."), item("b.py::trois", None)])
+    for line in (report("a.py::un[1]", "passed"), report("a.py::un[2]", "passed"),
+                 report("b.py::deux", "skipped", wasxfail="lot 1 : à faire"), report("b.py::trois", "failed")):
+        coverage.record(line)
+    coverage.write_report(tmp_path / "rapport.html", "1.6, abc1234")
+    page = (tmp_path / "rapport.html").read_text(encoding="utf-8")
+    assert "Livraison : <b>1.6, abc1234</b>" in page and "Vérifie &lt;ceci&gt;." in page and TESTED in page
+    assert re.findall(r'<td class="n">(\d+)</td>', page)[:5] == ["1", "1", "2", "0", "4"]
+    assert re.findall(r"<tr><td>(\w+)</td>.*>([^<]+)</td></tr>", page) == \
+        [("un", PASSED), ("deux", GAP), ("trois", FAILED)]
+    assert "<td>b.py::deux</td><td>lot 1 : à faire</td>" in page
+    assert page.count("<table>") == page.count("</table>") == 4

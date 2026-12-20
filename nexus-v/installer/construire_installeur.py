@@ -6,22 +6,29 @@
 # (__d_b__)   (___d_b___)  All rights reserved.
 
 """Fabrique le fichier unique d'installation et de mise à jour de NEXUS-V : installer/livraison/installeur-nexus-v-
-<version>.pyz, une archive que Python exécute directement (py installeur-nexus-v-1.6.pyz, ou double-clic).
+<version>.pyz, une archive que Python exécute directement (py installeur-nexus-v-1.6.0.pyz, ou double-clic).
 
 Elle contient installeur.py (son point d'entrée, __main__.py), migrations.py (les migrations de la base), les
 images de la fenêtre (images/), le programme à installer (nexus-v/programme, avec son
 nexus-v-schema.sql, et nexus-v/nexus-v.py), les fichiers d'exemple (base-test/, le dossier voisin de nexus-v, installés
 seulement sur demande), la documentation (documentation/ : manuel, architecture, exigences, présentation ; installée par défaut)
-livraison.json (version de la base, commit, date, empreintes des fichiers livrés) et empreintes.json (celles des
-livraisons précédentes).
+livraison.json (versions de la base et du programme, commit, date, couverture de test, empreintes des
+fichiers livrés) et empreintes.json (celles des livraisons précédentes).
+
+La version du programme est celle de la base suivie d'un indice de révision (nexus_db.REVISION, à augmenter avant une
+nouvelle livraison de la même version de base) : 1.6.0, puis 1.6.1. Elle nomme l'installeur, la note et la livraison.
 
 Règles de construction :
-  - tout doit être commité : git status ne doit montrer aucun fichier modifié ni non suivi dans programme/, installer/
-    nexus-v.py, documentation/ et ../base-test (hors fichiers que le .pyz ne livre pas : compilés, quarantaine de l'antivirus, livraison/,
-    commit.txt, et ce que le constructeur écrit lui-même : notes-de-livraison/, derniere-livraison.json,
+  - tout doit être commité : git status ne doit montrer aucun fichier modifié ni non suivi dans programme/, installer/,
+    nexus-v.py, documentation/, ../base-test, tests/ et pytest.ini (hors fichiers que le .pyz ne livre pas :
+    compilés, quarantaine de l'antivirus, livraison/, commit.txt, et ce que le constructeur écrit lui-même : notes-de-livraison/, derniere-livraison.json,
     empreintes.json) ; sinon la construction s'arrête en listant les fichiers ;
   - programme/config_default.json (config.json d'une installation neuve) doit donner chaque réglage, sans release ni
     plateforme de niveau système, toutes les options à true et aucune courbe masquée (configuration.creation_problems) ;
+  - tous les tests unitaires doivent réussir : la suite complète est lancée avec le Python de .venv-tests (voir
+    tests/requirements.txt) ; un test en échec, une suite incomplète ou cet environnement absent arrête la construction.
+    Un écart prévu dans un lot (planned_gap) ne l'arrête pas ; leur nombre est affiché. Le classeur de couverture des
+    exigences et le rapport d'exécution de cette suite sont livrés dans documentation/tests/ (PROOFS) ;
   - la note de livraison est rédigée puis approuvée dans deux fenêtres (note_livraison.py) : les commits depuis la
     livraison précédente (derniere-livraison.json) servent de matière ; elle est rangée dans
     installer/notes-de-livraison/ et livrée dans programme/note-de-livraison.txt (fenêtre À propos). Une note déjà
@@ -35,13 +42,14 @@ Règles de construction :
 Usage (depuis n'importe où) : python installer/construire_installeur.py
     Quand le fichier à produire existe déjà, son écrasement est demandé (o/n) avant tout le reste.
     --oui        écrase sans demander
-    --sans-git   pour un essai seulement : ni contrôle ni commit.txt (git n'est pas lancé) ; la note de livraison
+    --sans-git   pour un essai seulement : ni contrôle ni commit.txt (git n'est pas lancé) ; les tests unitaires
+                 sont lancés, mais un échec est seulement signalé ; la note de livraison
                  est rédigée et approuvée sans la liste des commits ; le fichier produit s'appelle
                  installeur-nexus-v-<version>-NON-LIVRABLE.pyz.
     --sans-note  avec --sans-git seulement : pas de note de livraison (essais automatiques).
 Ne demande que la bibliothèque standard (Python 3.9 ou plus récent) et git.
 
-Exigences : NXV_CONC_REQ_003, NXV_LIVR_REQ_001.
+Exigences : NXV_CONC_REQ_003, NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_LIVR_REQ_001, NXV_LIVR_REQ_005.
 """
 import argparse
 import datetime
@@ -64,6 +72,13 @@ ROOT = HERE.parent                             # le dossier de NEXUS-V : program
 PROGRAM = ROOT / "programme"
 DOCS = ROOT / "documentation"                  # manuel, architecture, exigences, présentation
 TESTS = ROOT.parent / "base-test"              # les fichiers d'exemple, à côté du dossier de NEXUS-V
+UNIT_TESTS = ROOT / "tests"                    # les tests unitaires, jamais livrés
+TEST_PYTHONS = (ROOT / ".venv-tests/Scripts/python.exe", ROOT / ".venv-tests/bin/python")   # Windows, autres systèmes
+# Les preuves que la suite écrit (tests/conftest.py), livrées dans documentation/tests/. Exigence : NXV_CONC_REQ_028.
+PROOFS = ("couverture-des-exigences.xlsx", "rapport-des-tests-unitaires.html")
+# Écrit par la même suite : le nombre d'exigences à vérifier par Test de chaque statut, mis dans livraison.json pour la
+# fenêtre À propos. Exigence : NXV_GEN_REQ_024.
+COUNTS = "couverture.json"
 OUT = HERE / "livraison"
 LAST = HERE / "derniere-livraison.json"         # la dernière livraison : version, commit, date, précédente
 PRINTS = HERE / "empreintes.json"               # les empreintes des fichiers de chaque livraison, par version
@@ -75,7 +90,7 @@ NOTES = HERE / "notes-de-livraison"             # les notes de livraison, une pa
 NOT_DELIVERED = ("__pycache__", "*.pyc", "_avast_", "commit.txt", ".*", "~$*")
 IGNORED = shutil.ignore_patterns(*NOT_DELIVERED)
 # Ce que le contrôle des commits regarde, et ce qu'il laisse de côté (ce qui n'est pas livré, et ce qui est produit).
-CHECKED = ("programme", "installer", "nexus-v.py", "documentation", "../base-test")
+CHECKED = ("programme", "installer", "nexus-v.py", "documentation", "../base-test", "tests", "pytest.ini")
 NOT_CHECKED = [f":(exclude,glob)**/{p}" for p in NOT_DELIVERED] + [f":(exclude,glob)**/{p}/**" for p in NOT_DELIVERED] \
     + [":(exclude)installer/livraison", ":(exclude)installer/notes-de-livraison",
        ":(exclude)installer/derniere-livraison.json",
@@ -162,6 +177,15 @@ def schema_version():
     return m[1]
 
 
+def program_version(base: str) -> str:
+    """La version du programme : celle de la base suivie de l'indice de révision (nexus_db.REVISION).
+    Exigence : NXV_LIVR_REQ_005."""
+    m = re.search(r"^REVISION = (\d+)$", (PROGRAM / "nexus_db.py").read_text(encoding="utf-8"), re.M)
+    if not m:
+        fail("REVISION introuvable dans programme/nexus_db.py")
+    return f"{base}.{m[1]}"
+
+
 def git(*args):
     """Sortie d'une commande git lancée à la racine de NEXUS-V ; arrêt avec le message de git en cas d'échec."""
     try:
@@ -203,11 +227,52 @@ def check_creation_file():
     log.info("  conforme")
 
 
+def run_unit_tests(delivery: str) -> tuple:
+    """Lance la suite complète des tests unitaires ; renvoie (ce qui empêche de livrer, ou un texte vide, les preuves
+    écrites : {nom du fichier: contenu}). `delivery` est nommée dans le rapport d'exécution.
+    Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_034."""
+    python = next((p for p in TEST_PYTHONS if p.is_file()), None)
+    if python is None:
+        return f"Tests unitaires impossibles : .venv-tests manque (installation : {UNIT_TESTS}/requirements.txt)", {}
+    # PYTEST_ADDOPTS pourrait réduire la suite : la variable est retirée.
+    env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
+    with tempfile.TemporaryDirectory(prefix="nexus-v-preuves-") as folder:
+        done = subprocess.run([str(python), "-m", "pytest", "-q", "--color=no", f"--preuves={folder}",
+                               f"--livraison={delivery}"], cwd=ROOT, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
+                              env={**env, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"})
+        proofs = {name: (Path(folder) / name).read_bytes() for name in (*PROOFS, COUNTS)
+                  if (Path(folder) / name).is_file()}
+    lines = [line for line in done.stdout.splitlines() if line.strip()]
+    result = lines[-1].strip("= ") if lines else "aucun résultat"
+    if done.returncode == 0:
+        log.info(f"  {result}")
+        missing = [name for name in (*PROOFS, COUNTS) if name not in proofs]
+        return f"Preuves des tests unitaires non écrites : {', '.join(missing)}" if missing else "", proofs
+    failed = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
+    details = failed or done.stderr.strip().splitlines()[-15:] or lines[-15:]
+    return (f"Tests unitaires non réussis (pytest, code {done.returncode}) : {result}\n"
+            + "\n".join(f"  {line}" for line in details)), proofs
+
+
+def check_unit_tests(delivery: str, trial: bool) -> dict:
+    """Arrête la construction quand un test unitaire échoue ou que la suite ne peut pas être lancée. Pour un essai non
+    livrable (--sans-git), le problème est seulement signalé. Renvoie les preuves à livrer : {nom du fichier: contenu}.
+    Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_LIVR_REQ_002."""
+    log.info("Tests unitaires (suite complète)…")
+    problem, proofs = run_unit_tests(delivery)
+    if problem and trial:
+        log.warning(problem + "\nEssai non livrable : la construction continue")
+    elif problem:
+        fail(problem)
+    return proofs
+
+
 def commit_text():
     """Le texte de commit.txt, lu par la fenêtre À propos : hash, branche et date d'écriture, par exemple
     0f973cc (branche main) — écrit le 12/12/2026 15:30
     (tout est commité : check_committed passe avant).
-    Exigences : NXV_GEN_REQ_011, NXV_LIVR_REQ_003."""
+    Exigences : NXV_GEN_REQ_022, NXV_LIVR_REQ_003."""
     sha = git("rev-parse", "--short=7", "HEAD").strip()
     branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
     where = f"branche {branch}" if branch != "HEAD" else "HEAD détachée"
@@ -251,7 +316,7 @@ def previous_delivery(version: str) -> tuple:
         fail(f"{LAST.name} illisible ({e}) : il donne la version et le commit de la livraison précédente")
 
 
-def release_note(version: str, code: str, yes: bool, with_git: bool = True) -> Path:
+def release_note(version: str, base: str, code: str, yes: bool, with_git: bool = True) -> Path:
     """Rédaction et approbation de la note de livraison ; renvoie son fichier. Une note déjà approuvée pour ce même
     commit peut être reprise telle quelle (sans question avec --oui).
     Exigence : NXV_LIVR_REQ_004."""
@@ -280,8 +345,8 @@ def release_note(version: str, code: str, yes: bool, with_git: bool = True) -> P
     except ImportError:
         fail("tkinter manque à ce Python : il faut les fenêtres de rédaction et de revue de la note de livraison")
     log.info("Ouverture de la fenêtre de rédaction de la note (puis de sa revue)…")
-    info = {"version": version, "head": code, "date": f"{datetime.date.today():%d/%m/%Y}", "previous": previous,
-            "since": since}
+    info = {"version": version, "base": base, "head": code, "date": f"{datetime.date.today():%d/%m/%Y}",
+            "previous": previous, "since": since}
     if not note_livraison.prepare(note, info, found):
         fail("la note de livraison n'est pas approuvée : construction abandonnée"
              + (f" (brouillon gardé : {note})" if note.exists() else ""))
@@ -356,8 +421,10 @@ def main():
     log.info(f"Construction de l'installeur de NEXUS-V depuis {ROOT}")
     version = schema_version()
     log.info(f"Version de la base : {version} (nexus_db.SCHEMA_VERSION, identique à programme/nexus-v-schema.sql)")
+    program = program_version(version)
+    log.info(f"Version du programme : {program} (indice de révision : nexus_db.REVISION)")
     suffix = "-NON-LIVRABLE" if args.sans_git else ""
-    target = OUT / f"installeur-nexus-v-{version}{suffix}.pyz"
+    target = OUT / f"installeur-nexus-v-{program}{suffix}.pyz"
     confirm_overwrite(target, args.oui)
     if not DOCS.is_dir():
         fail(f"{DOCS} manque : la documentation est livrée avec l'installeur")
@@ -369,17 +436,21 @@ def main():
     if args.sans_git:
         text = f"essai non livrable du {datetime.date.today():%d/%m/%Y}"   # pas de commit connu sans git
         log.warning("--sans-git : ni contrôle des commits ni commit.txt ; le fichier produit est NON LIVRABLE")
+        proofs = check_unit_tests(f"{program}, {text}", trial=True)
     else:
         check_committed()
         text = commit_text()
+        # Sur les fichiers commités, avant d'écrire quoi que ce soit.
+        proofs = check_unit_tests(f"{program}, {text.split(' — ')[0]}", trial=False)
         (PROGRAM / "commit.txt").write_text(text + "\n", encoding="utf-8")
         log.info(f"commit.txt écrit : {text}")
+    coverage = json.loads(proofs.pop(COUNTS, b"null"))
     code = text.split(" — ")[0]   # hash et branche, sans la date d'écriture
     if args.sans_note:
         log.warning("--sans-note : aucune note de livraison livrée")
         note = None
     else:
-        note = release_note(version, code, args.oui, with_git=not args.sans_git)
+        note = release_note(program, version, code, args.oui, with_git=not args.sans_git)
     with tempfile.TemporaryDirectory(prefix="nexus-v-livraison-") as tmp:
         stage = Path(tmp)
         log.info("Copie de l'installeur : installeur.py (point d'entrée), migrations.py, images/")
@@ -396,6 +467,9 @@ def main():
         log.info(f"  {files} fichiers livrés")
         log.info(f"Copie de la documentation : {DOCS}")
         shutil.copytree(DOCS, stage / "documentation", ignore=IGNORED)
+        for name, content in proofs.items():   # les preuves de la suite lancée pour cette livraison
+            (stage / "documentation" / "tests").mkdir(exist_ok=True)
+            (stage / "documentation" / "tests" / name).write_bytes(content)
         docs = sum(1 for p in (stage / "documentation").rglob("*") if p.is_file())
         log.info(f"  {docs} documents : " + ", ".join(p.name for p in sorted((stage / "documentation").rglob("*"))
                                                     if p.is_file()))
@@ -405,7 +479,8 @@ def main():
         log.info(f"  {tests} fichiers d'exemple")
         prints = fingerprints(stage)
         log.info(f"  empreintes : {len(prints)} fichiers Python et documents (comparées à la livraison suivante)")
-        (stage / "livraison.json").write_text(json.dumps({"version": version, "commit": code, "date": date,
+        (stage / "livraison.json").write_text(json.dumps({"version": version, "programme": program,
+                                                          "commit": code, "date": date, "couverture": coverage,
                                                           "files": files, "docs": docs, "tests": tests,
                                                           "empreintes": prints},
                                                          ensure_ascii=False, indent=2), encoding="utf-8")
@@ -415,10 +490,10 @@ def main():
         log.info(f"Écriture de l'archive : {target}")
         zipapp.create_archive(stage, target, compressed=True)
     if not args.sans_git:
-        record_delivery(version, code, date)
-        record_prints(before, version, code, date, prints)
+        record_delivery(program, code, date)
+        record_prints(before, program, code, date, prints)
         log.warning(f"À commiter : {LAST.name}, {PRINTS.name} et notes-de-livraison/{note.name}")
-    log.info(f"Terminé : {target.name}, base {version}, programme {code}, {files} fichiers, "
+    log.info(f"Terminé : {target.name}, programme {program} ({code}), base {version}, {files} fichiers, "
           f"{target.stat().st_size // 1024} Ko")
 
 

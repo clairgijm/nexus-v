@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from nexus_db import SCHEMA_VERSION, random_platform_color
+from nexus_db import PROGRAM_VERSION, random_platform_color
 
 try:
     from configuration import FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold, plural, storage_path
@@ -180,7 +180,9 @@ COMMIT_FILE = ROOT / "commit.txt"
 # montrée par la fenêtre À propos. Une copie de développement ne l'a pas : la note de la version en cours, dans
 # installer/notes-de-livraison, la remplace si elle existe.
 RELEASE_NOTE = ROOT / "note-de-livraison.txt"
-DEV_RELEASE_NOTE = ROOT.parent / "installer" / "notes-de-livraison" / f"note-de-livraison-{SCHEMA_VERSION}.txt"
+DEV_RELEASE_NOTE = ROOT.parent / "installer" / "notes-de-livraison" / f"note-de-livraison-{PROGRAM_VERSION}.txt"
+# Écrit par l'installeur à chaque installation ; une copie de développement ne l'a pas.
+DELIVERY_FILE = ROOT / "livraison.json"
 
 
 def release_note():
@@ -201,7 +203,7 @@ def open_document(key):
     """Ouvre un document de la documentation avec l'application du poste (Word, PowerPoint) : NEXUS-V tourne sur le
     poste de l'utilisateur. KeyError pour une clé inconnue, FileNotFoundError s'il manque, OSError si l'ouverture
     échoue.
-    Exigence : NXV_GEN_REQ_012."""
+    Exigences : NXV_GEN_REQ_012, NXV_GEN_REQ_023."""
     path = DOCS_DIR / DOCUMENTS[key][1]
     if not path.is_file():
         raise FileNotFoundError(f"{path.name} absent du dossier {DOCS_DIR}")
@@ -215,7 +217,7 @@ def open_document(key):
 def code_commit() -> str:
     """Commit du code : celui de commit.txt (copie déployée), sinon branche et hash (7 premiers caractères) lus dans
     le dossier .git le plus proche au-dessus de programme/ (sans lancer git), sinon « inconnu ».
-    Exigence : NXV_GEN_REQ_011."""
+    Exigence : NXV_GEN_REQ_022."""
     try:
         written = COMMIT_FILE.read_text(encoding="utf-8").strip()
         if written:
@@ -245,17 +247,36 @@ def code_commit() -> str:
     return "inconnu"
 
 
+def test_coverage():
+    """Couverture de test de la livraison installée, comptée par la suite de tests lancée pendant sa construction
+    (« couverture » de livraison.json) : le nombre d'exigences à vérifier par Test et, pour chaque statut, leur nombre et
+    leur pourcentage. None quand le programme ne vient pas d'une livraison, ou d'une livraison sans ces chiffres.
+    Exigence : NXV_GEN_REQ_024."""
+    try:
+        counts = json.loads(DELIVERY_FILE.read_text(encoding="utf-8"))["couverture"]
+        total = sum(counts.values())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    if not total:
+        return None
+    return {"total": total,
+            "statuses": [{"label": label, "count": count, "percent": round(100 * count / total, 1)}
+                         for label, count in counts.items()]}
+
+
 def about_info():
-    """Versions pour la fenêtre À propos : base, Python, SQLite, système et paquets utilisés ; release_note dit si la
+    """Versions pour la fenêtre À propos : programme, base, Python, SQLite, système et paquets utilisés ; release_note dit si la
     note de livraison est là (api/release-note).
-    Exigence : NXV_GEN_REQ_011."""
+    Exigences : NXV_GEN_REQ_022, NXV_GEN_REQ_023, NXV_GEN_REQ_024, NXV_LIVR_REQ_005."""
     packages = []
     for name in PACKAGES:
         try:
             packages.append({"name": name, "version": metadata.version(name)})
         except metadata.PackageNotFoundError:
             packages.append({"name": name, "version": "non installé"})
-    return {"base_version": sql.version,
+    return {"program_version": PROGRAM_VERSION,
+            "base_version": sql.version,
+            "test_coverage": test_coverage(),
             "commit": code_commit(),
             "python": f"{system_info.python_version()} ({system_info.python_implementation()}, "
                       f"{system_info.architecture()[0]})",
@@ -1334,8 +1355,8 @@ def main():
         sys.exit(f"Le port {port} est déjà utilisé : un serveur NEXUS-V tourne sans doute déjà. Fermer sa fenêtre, "
                  "ou choisir un autre port avec --port.")
     url = f"http://localhost:{port}/"
-    journal.info("SERVEUR", f"démarrage : base {base_dir} (schéma {sql.version}), fichiers importés {files_dir}, "
-                            f"port {port}, release {configuration.get('release') or '(non réglée)'}")
+    journal.info("SERVEUR", f"démarrage : programme {PROGRAM_VERSION}, base {base_dir} (schéma {sql.version}), "
+                            f"fichiers importés {files_dir}, port {port}, release {configuration.get('release') or '(non réglée)'}")
     print(f"NEXUS-V — {configuration.get('slogan')}\n"
           f"Interface : {url}\nBase : {base_dir}\nFichiers importés : {files_dir}\nCtrl+C pour arrêter.", flush=True)
     if configuration.get("open_browser") and not args.no_browser:

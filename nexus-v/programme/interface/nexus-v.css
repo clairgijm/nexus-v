@@ -3049,7 +3049,7 @@ dialog::backdrop {
 .about-text {
     margin: 0 0 14px;
     padding: 10px 12px;
-    max-height: 40vh;
+    max-height: 50vh;
     overflow: auto;
     border-radius: 6px;
     background: var(--surface-2);

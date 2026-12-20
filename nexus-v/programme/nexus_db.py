@@ -188,6 +188,11 @@ def clean_config(folder):
 # d'une autre version est refusée, et l'installeur (installer/installeur.py, migrations dans installer/migrations.py)
 # la migre, après l'avoir sauvegardée et l'avoir essayée sur une copie.
 SCHEMA_VERSION = "1.6"
+# Version du programme : celle de la base, suivie d'un indice de révision. L'indice augmente de 1 à chaque livraison qui
+# garde la même version de base (1.6.0, puis 1.6.1), et revient à 0 quand la version de la base change. Le constructeur
+# et l'installeur lisent ces deux lignes sans exécuter le programme. Exigence : NXV_LIVR_REQ_005.
+REVISION = 0
+PROGRAM_VERSION = f"{SCHEMA_VERSION}.{REVISION}"
 SCHEMA_PATH = Path(__file__).resolve().parent / SCHEMA_NAME
 
 

@@ -1,0 +1,201 @@
+"""Tests de l'outil de construction (installer/construire_installeur.py) : arrêt quand un test unitaire échoue, et
+contenu de la livraison. Ni git, ni la vraie suite de tests, ni les fenêtres de la note ne sont lancés.
+Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_035, NXV_LIVR_REQ_002."""
+import importlib
+import json
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from couverture import COUNTS_NAME, REPORT_NAME, WORKBOOK
+from nexus_db import PROGRAM_VERSION, SCHEMA_VERSION
+
+INSTALLER = Path(__file__).resolve().parent.parent / "installer"
+FAILING = "FAILED tests/metier/test_a.py::test_un - assert 1 == 2\n1 failed, 3 passed in 0.10s\n"
+
+
+@pytest.fixture
+def builder(tmp_path, monkeypatch):
+    """Le constructeur, dont tout ce qu'il écrit va dans un dossier temporaire."""
+    monkeypatch.syspath_prepend(str(INSTALLER))
+    module = importlib.import_module("construire_installeur")
+    python = tmp_path / "python.exe"
+    python.touch()
+    monkeypatch.setattr(module, "TEST_PYTHONS", (tmp_path / "absent.exe", python))
+    monkeypatch.setattr(module, "OUT", tmp_path / "livraison")
+    for name, folder in (("DOCS", "documentation"), ("TESTS", "base-test")):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "exemple.txt").write_text("contenu", encoding="utf-8")
+        monkeypatch.setattr(module, name, tmp_path / folder)
+    return module
+
+
+@pytest.fixture
+def suite(builder, monkeypatch):
+    """Remplace le lancement de la suite : suite(code, sortie, erreurs, preuves) règle son résultat et renvoie les
+    appels."""
+    def prepare(code, stdout="", stderr="", proofs=(*builder.PROOFS, builder.COUNTS)):
+        calls = []
+
+        def run(command, **options):
+            calls.append((command, options))
+            folder = next(Path(a.partition("=")[2]) for a in command if a.startswith("--preuves="))
+            for name in proofs:
+                text = '{"Réussi": 3, "Sans test": 1}' if name == builder.COUNTS else f"preuve {name}"
+                (folder / name).write_text(text, encoding="utf-8")
+            return subprocess.CompletedProcess(command, code, stdout, stderr)
+        monkeypatch.setattr(builder.subprocess, "run", run)
+        return calls
+    return prepare
+
+
+@pytest.fixture
+def steps(builder, monkeypatch):
+    """Les étapes de main qui précèdent l'écriture, remplacées ; renvoie l'ordre de leurs appels."""
+    done = []
+    monkeypatch.setattr(builder, "check_creation_file", lambda: done.append("configuration"))
+    monkeypatch.setattr(builder, "check_committed", lambda: done.append("commits"))
+    monkeypatch.setattr(builder, "git", lambda *args: pytest.fail("git ne doit pas être lancé"))
+    return done
+
+
+def test_a_successful_suite_lets_the_construction_go_on(builder, suite, monkeypatch):
+    """Suite réussie : elle est lancée en entier, par le Python de .venv-tests, et la construction continue.
+    Exigences : NXV_CONC_REQ_033, NXV_CONC_REQ_034."""
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k rien")
+    calls = suite(0, "....\n504 passed, 31 xfailed in 19.11s\n")
+    assert list(builder.check_unit_tests("1.6, abc1234", trial=False)) == [*builder.PROOFS, builder.COUNTS]
+    (command, options), = calls
+    assert command[:5] == [str(builder.TEST_PYTHONS[1]), "-m", "pytest", "-q", "--color=no"]
+    assert command[5].startswith("--preuves=") and command[6:] == ["--livraison=1.6, abc1234"]
+    assert options["cwd"] == builder.ROOT and "PYTEST_ADDOPTS" not in options["env"]
+
+
+# Échec, interruption, erreur interne, mauvais appel, aucun test trouvé (codes de pytest).
+@pytest.mark.parametrize("code", [1, 2, 3, 4, 5])
+def test_an_unsuccessful_suite_stops_the_construction(builder, suite, code):
+    """Tout autre résultat que la réussite arrête la construction.
+    Exigences : NXV_CONC_REQ_033, NXV_LIVR_REQ_002."""
+    suite(code, FAILING)
+    with pytest.raises(SystemExit) as stopped:
+        builder.check_unit_tests("1.6", trial=False)
+    assert stopped.value.code == 1
+
+
+@pytest.mark.parametrize("missing", [0, 1, 2])
+def test_a_delivery_without_its_proofs_is_stopped(builder, suite, missing):
+    """Suite réussie, mais classeur de couverture, rapport d'exécution ou nombres non écrits : la construction s'arrête.
+    Exigences : NXV_CONC_REQ_028, NXV_GEN_REQ_024."""
+    names = [*builder.PROOFS, builder.COUNTS]
+    lost = names.pop(missing)
+    suite(0, "504 passed", proofs=names)
+    assert lost in builder.run_unit_tests("1.6")[0]
+    with pytest.raises(SystemExit):
+        builder.check_unit_tests("1.6", trial=False)
+
+
+def test_the_proofs_are_those_the_suite_writes(builder):
+    """Les noms des preuves sont les mêmes dans l'outil de construction et dans la suite.
+    Exigence : NXV_CONC_REQ_028."""
+    assert (*builder.PROOFS, builder.COUNTS) == (WORKBOOK.name, REPORT_NAME, COUNTS_NAME)
+
+
+def test_the_program_version_is_the_base_version_and_a_revision(builder, monkeypatch, tmp_path):
+    """La version du programme est celle de la base suivie d'un indice : 1.6.0, puis 1.6.1 ; sans indice, arrêt.
+    Exigences : NXV_LIVR_REQ_001, NXV_LIVR_REQ_005."""
+    assert builder.program_version(builder.schema_version()) == PROGRAM_VERSION
+    assert re.fullmatch(re.escape(SCHEMA_VERSION) + r"\.\d+", PROGRAM_VERSION)
+    monkeypatch.setattr(builder, "PROGRAM", tmp_path)
+    (tmp_path / "nexus_db.py").write_text("REVISION = 1\n", encoding="utf-8")
+    assert builder.program_version("1.6") == "1.6.1"
+    (tmp_path / "nexus_db.py").write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        builder.program_version("1.6")
+
+
+def test_the_release_note_gives_both_versions(builder):
+    """La note de livraison donne la version du programme et celle de la base.
+    Exigences : NXV_LIVR_REQ_005, NXV_LIVR_REQ_006."""
+    info = {"version": "1.6.1", "base": "1.6", "head": "abc1234", "date": "20/12/2026", "previous": "1.6.0",
+            "since": "0123456"}
+    text = builder.note_livraison.compose(info, {}, [], False)
+    assert text.startswith("NEXUS-V 1.6.1 — note de livraison\n")
+    assert "\nVersion du programme : 1.6.1\nVersion de la base : 1.6\n" in text
+
+
+def test_the_failed_tests_are_named(builder, suite):
+    """Le message nomme chaque test en échec et donne le résultat de la suite. Exigence : NXV_CONC_REQ_033."""
+    suite(1, "du texte avant\n" + FAILING)
+    problem, _ = builder.run_unit_tests("1.6")
+    assert "tests/metier/test_a.py::test_un" in problem and "1 failed, 3 passed" in problem
+    assert "du texte avant" not in problem
+
+
+def test_a_suite_that_does_not_start_gives_its_error(builder, suite):
+    """Sans test en échec à nommer, le message donne l'erreur de Python. Exigence : NXV_CONC_REQ_033."""
+    suite(1, "", "No module named pytest\n")
+    assert "No module named pytest" in builder.run_unit_tests("1.6")[0]
+
+
+def test_without_the_tests_environment_the_construction_stops(builder, suite, monkeypatch, tmp_path):
+    """.venv-tests absent : la construction s'arrête en disant où trouver son installation.
+    Exigences : NXV_CONC_REQ_033, NXV_CONC_REQ_034."""
+    calls = suite(0)
+    monkeypatch.setattr(builder, "TEST_PYTHONS", (tmp_path / "absent.exe",))
+    assert "requirements.txt" in builder.run_unit_tests("1.6")[0]
+    with pytest.raises(SystemExit):
+        builder.check_unit_tests("1.6", trial=False)
+    assert not calls
+
+
+def test_a_delivery_is_stopped_before_anything_is_written(builder, suite, steps, monkeypatch):
+    """Livraison : les commits sont contrôlés, puis les tests ; un échec arrête avant commit.txt et la note.
+    Exigences : NXV_CONC_REQ_033, NXV_LIVR_REQ_002."""
+    monkeypatch.setattr(builder, "commit_text", lambda: "abc1234 (branche main) — écrit le 20/12/2026 15:00")
+    before = (builder.PROGRAM / "commit.txt").read_bytes() if (builder.PROGRAM / "commit.txt").exists() else None
+    for name in ("release_note", "record_delivery", "record_prints"):
+        monkeypatch.setattr(builder, name, lambda *_, _name=name, **__: pytest.fail(f"{_name} appelé"))
+    monkeypatch.setattr(sys, "argv", ["construire_installeur.py", "--oui"])
+    suite(1, FAILING)
+    with pytest.raises(SystemExit) as stopped:
+        builder.main()
+    assert stopped.value.code == 1
+    assert steps == ["configuration", "commits"]
+    assert not builder.OUT.exists()
+    assert before == ((builder.PROGRAM / "commit.txt").read_bytes() if before is not None else None)
+
+
+def test_the_tests_must_be_committed(builder, monkeypatch):
+    """Les tests unitaires et leurs réglages font partie des fichiers à commiter avant une livraison.
+    Exigences : NXV_LIVR_REQ_002, NXV_CONC_REQ_028."""
+    asked = []
+    monkeypatch.setattr(builder, "git", lambda *args: asked.extend(args) or " M tests/chain.py\n")
+    with pytest.raises(SystemExit):
+        builder.check_committed()
+    assert {"tests", "pytest.ini", "programme", "installer"} <= set(asked)
+
+
+def test_a_trial_goes_on_and_contains_no_unit_test(builder, suite, steps, monkeypatch):
+    """Essai (--sans-git) : un échec est seulement signalé ; l'installeur contient les preuves, aucun test unitaire.
+    Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_035, NXV_LIVR_REQ_002."""
+    monkeypatch.setattr(sys, "argv", ["construire_installeur.py", "--sans-git", "--sans-note"])
+    suite(1, FAILING)
+    builder.main()
+    target, = builder.OUT.iterdir()
+    assert target.name == f"installeur-nexus-v-{PROGRAM_VERSION}-NON-LIVRABLE.pyz"
+    with zipfile.ZipFile(target) as archive:
+        names = archive.namelist()
+        delivery = json.loads(archive.read("livraison.json"))
+        for name in builder.PROOFS:
+            assert archive.read(f"documentation/tests/{name}").decode("utf-8") == f"preuve {name}"
+            assert f"documentation/tests/{name}" in delivery["empreintes"]
+    assert delivery["docs"] == 1 + len(builder.PROOFS)
+    assert (delivery["version"], delivery["programme"]) == (SCHEMA_VERSION, PROGRAM_VERSION)
+    assert delivery["couverture"] == {"Réussi": 3, "Sans test": 1}
+    assert {"__main__.py", "nexus-v/nexus-v.py", "nexus-v/programme/verification.py"} <= set(names)
+    assert not [n for n in names if n.startswith(("tests/", "nexus-v/tests"))
+                or any(word in n for word in ("pytest", ".venv", "conftest", "test_"))]
