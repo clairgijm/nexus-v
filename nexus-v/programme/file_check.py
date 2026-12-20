@@ -748,9 +748,12 @@ class FileCheck:
                     p.append(problem(CHECK, f"{plural(len(group), 'exigence')} de {default} du tome {t} "
                                             + text.format(s=s_) + " : " + listed(group), fix.format(d=default)))
         between = self._between_stdhl(contents)
+        # L'hypothèse suit l'option d'import (NXV_IMPORT_REQ_041, NXV_CONF_REQ_012).
+        unknown_rule = ("n'est pas importée (dérogation)" if self.config.get("stdhl_skip_unknown")
+                        else "refuse le fichier")
         return self._result("stdhl", results, between, self.requirements, self.plans,
                             "le fichier s'ajoute aux STDHL de la base, sans tome ; un fichier STDHL de même nom est "
-                            "remplacé ; une exigence inconnue de la base refuse le fichier ; format unique : la "
+                            f"remplacé ; une exigence inconnue de la base {unknown_rule} ; format unique : la "
                             "couverture d'un test est l'ensemble des exigences de ses test cases",
                             stdhl=StdhlInMemory(docs))
 
