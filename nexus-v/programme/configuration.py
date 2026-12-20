@@ -151,6 +151,7 @@ from typing import Any, Optional
 
 from nexus_db import OBSOLETE_SETTINGS
 
+# Les mêmes valeurs que config_default.json, le fichier d'une installation neuve (NXV_CONF_REQ_014).
 DEFAULT_CONFIG = {
     "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à l'essai",
     "server_port": 8000,
@@ -201,13 +202,13 @@ DEFAULT_CONFIG = {
     "stdhl2_test_case_regex": r"(?i)^\s*TEST CASE\s*#\s*\d+",
     # STDHL format 2 : coché, un écart entre les exigences associées d'un test et celles de ses test cases ne refuse
     # plus le fichier ; il est signalé (Dérogation), le test couvrant les exigences de ses test cases.
-    "stdhl2_skip_gaps": False,
+    "stdhl2_skip_gaps": True,
     # STDHL des deux formats : coché, une exigence citée qui n'est pas dans la base ne refuse plus le fichier ; elle est
     # signalée (Dérogation) et n'est pas importée.
-    "stdhl_skip_unknown": False,
+    "stdhl_skip_unknown": True,
     # STDHL des deux formats : coché, une exigence citée déléguée à une autre plateforme que celle de niveau système ne
     # refuse plus le fichier ; elle est signalée (Dérogation) et n'est pas importée.
-    "stdhl_skip_other_platform": False,
+    "stdhl_skip_other_platform": True,
     # Fiches Robot : le nom du test est celui du fichier (une date en tête laissée de côté) ; les exigences sont
     # listées par la balise @requirements: de la documentation de chaque test case, en clair ou par des variables
     # ${nom} de la section des variables. Une exigence inconnue ou d'une autre plateforme est signalée et ignorée.
@@ -244,19 +245,19 @@ DEFAULT_CONFIG = {
     "result_property": "RunResult",
     "system_platform": "",
     # Processus retenu pour la release : les étapes Plan d'acceptation, STDHL et Robot sont facultatives (Exigences et
-    # Fiches d'essai toujours là). Non retenues par défaut.
-    "process_plan": False,
+    # Fiches d'essai toujours là). Retenues par défaut.
+    "process_plan": True,
     "use_moc": True,
-    "process_stdhl": False,
-    "process_robot": False,
+    "process_stdhl": True,
+    "process_robot": True,
     # Exigences non déléguées : cochée, une exigence déléguée à une autre plateforme que celle d'un fichier de fiches
     # ne le refuse plus ; ses données sont ignorées (signalées Dérogation dans le rapport).
-    "skip_non_delegated_req": False,
+    "skip_non_delegated_req": True,
     # La release sur laquelle travaille la base : chaque exigence importée et chaque fichier chargé lui appartient.
     "release": "",
     "tomes": [],
     # Les méthodes de test s'écrivent « V&V [PLATEFORME] : ... ».
-    "platforms": ["TOP"],
+    "platforms": [],
     "iadt": {"I": "Inspection", "A": "Analyse", "D": "Démonstration", "T": "Test"},
     "mocs": {f"MOC{i}": "" for i in range(10)},
     # En-têtes attendus des tableaux, dans l'ordre : texte d'en-tête → champ lu (« check » = colonne seulement

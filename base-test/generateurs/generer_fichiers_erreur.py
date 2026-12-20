@@ -340,7 +340,7 @@ case("stdhl", f"format2-ecart/{LOADED1}", f"format 2, à la place du STDHL de fc
      f"omet {ids[-1]}, citée dans un test case, et ajoute {extra}, citée dans aucun test case", "Bloquant",
      ["absente des exigences associées", "citée dans aucun test case"])
 # Le STDHL de fct1 au format 2 (chaque test : ses exigences dans la liste et dans un test case), avec une erreur dans
-# son premier test. Options stdhl_skip_unknown et stdhl_skip_other_platform décochées (défaut) : Bloquant ; cochées,
+# son premier test. Options stdhl_skip_unknown et stdhl_skip_other_platform décochées : Bloquant ; cochées (défaut),
 # ces exigences sont signalées (Dérogation) et non importées.
 for folder, added, what, message in (
         ("format2-inconnue", ["SSS_FCT1_REQ_990"], "SSS_FCT1_REQ_990, absente de la base", "exigence inconnue"),
@@ -405,13 +405,15 @@ lines = ["# Fichiers erronés", "",
          "Générés par `generateurs/generer_fichiers_erreur.py` à partir du jeu de test : un fichier par erreur, pour "
          "essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet. Prérequis : le "
          "scénario de couverture partielle chargé (exigences des 10 tomes, plans, STDHL par tome, fiches de "
-         "`fiches/plateformes/`).", "",
+         "`fiches/plateformes/`), et les six options d'import décochées (Configuration > STDHL, Robot et Fiches "
+         "d'Essai : « Ne pas bloquer sur un écart » et « Ignorer… ») ; cochées, comme au départ, elles donnent une "
+         "Dérogation au lieu de Bloquant.", "",
          "Vérifier chaque fichier avec la loupe de sa boîte (une fiche avec la plateforme indiquée) : le rapport "
          "doit donner l'erreur avec la sévérité attendue. Un fichier Bloquant est refusé à l'import, et son "
          "rapport de rejet s'affiche aussitôt ; un fichier qui n'est pas Bloquant n'est pas refusé.", "",
          f"Les fichiers STDHL rangés dans un sous-dossier sont des révisions du STDHL de fct1 chargé et portent son nom "
          f"({LOADED1}) : ils le remplacent, et le rapport ne porte que sur leur erreur.", "",
-         "Vérification automatique, sur un serveur où le scénario est chargé : `python "
+         "Vérification automatique, sur un serveur où le scénario est chargé et ces options décochées : `python "
          "../../base-test/generateurs/verifier_fichiers_erreur.py http://127.0.0.1:8000/api ../../base-test`.", ""]
 for kind, label in labels.items():
     lines += [f"## {label}", "", "| Fichier | Erreur | Sévérité | Message attendu dans le rapport |",
