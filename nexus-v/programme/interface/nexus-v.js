@@ -1948,7 +1948,7 @@ async function linkFait(reqId, number, action) {
     }
 }
 
-// Modifications à la main des exigences (écrasées par le prochain import de leur tome).
+// Modifications à la main des exigences (un import en remplacement les écrase ; un complément, seulement celles que le fichier contient).
 let reqEdit = null;      // { tome, id } de la ligne en cours de modification ; id null : nouvelle exigence
 let reqConfirm = null;   // ID dont la suppression attend une confirmation
 

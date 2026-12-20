@@ -36,8 +36,9 @@ Avant l'import, l'utilisateur règle les conflits : la ligne gardée pour un num
 fichier, la version gardée pour un numéro déjà dans un autre tome de la base.
 
 Une exigence peut être modifiée, ajoutée ou supprimée à la main (edit) : elle est alors marquée (manual = « added » /
-« modified », deleted = 1 : montrée barrée et laissée de côté par la vérification, elle peut être rétablie). Le
-prochain import du tome écrase ces changements : le fichier reste la référence.
+« modified », deleted = 1 : montrée barrée et laissée de côté par la vérification, elle peut être rétablie). Un import
+en complément n'écrase que les exigences présentes dans le fichier et garde les autres changements ; un remplacement
+les écrase tous : le tome devient le fichier.
 
 Pour la page, les exigences sont données par tome (to_dict) :
 
@@ -185,7 +186,9 @@ class RequirementsDatabase:
 
     @staticmethod
     def _write_tome(db, tome, reqs):
-        """Remplace les exigences d'un tome (dans une transaction)."""
+        """Remplace les exigences d'un tome (dans une transaction) ; celles gardées par un complément gardent leur
+        marque de changement à la main (manual, deleted).
+        Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_007."""
         tome_id = db.execute("SELECT id FROM list_tomes WHERE name = ?", (tome,)).fetchone()[0]
         # Supprimées puis réécrites : les lignes des plans, STDHL et fiches qui pointaient vers elles sont retirées par
         # la cascade et reconstruites par le serveur, qui relit ces documents après un import.
@@ -193,9 +196,9 @@ class RequirementsDatabase:
         for r in reqs:
             db.execute(
                 "INSERT INTO requirements (req_id, file_id, tome_id, title, iadt_id, moc_id, delegation_id, "
-                "validation, is_key, is_special) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "validation, is_key, is_special, manual, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (r["id"], r["file_id"], tome_id, r["title"], *RequirementsDatabase._reference_ids(db, r),
-                 r["validation"], *(int(r[f]) for f in FLAGS)))
+                 r["validation"], *(int(r[f]) for f in FLAGS), r.get("manual"), int(bool(r.get("deleted")))))
 
     @staticmethod
     def keep_facts(db, tome):
@@ -780,7 +783,7 @@ class RequirementsDatabase:
                 self.restore_facts(db, facts)
             return {"tome": tome, "mode": "replace" if current is None else mode, "created": current is None,
                     "added": len(plan["added"]), "updated": len(plan["updated"]), "removed": len(plan["removed"]),
-                    "total": len(merged)}
+                    "total": sum(not r.get("deleted") for r in merged)}
 
     @staticmethod
     def changed_fields(old, new):
@@ -793,11 +796,12 @@ class RequirementsDatabase:
     def merge(cls, current, requirements, mode, file_id=None):
         """Ce que fait l'import de `requirements` dans un tome, sans la base : `current` les exigences du tome (None
         : un nouveau tome). Remplacement : le tome devient exactement le fichier ; complément : les exigences du
-        fichier remplacent celles de même ID, les autres sont ajoutées à la fin ; les exigences supprimées à la main
-        sont abandonnées dans les deux cas (le fichier est la référence). Renvoie {"merged" : les exigences du tome
+        fichier remplacent celles de même ID, même changées ou supprimées à la main, les nouvelles sont ajoutées à la
+        fin ; les exigences absentes du fichier sont gardées telles quelles, avec leur marque de changement à la main
+        ou de suppression. Renvoie {"merged" : les exigences du tome
         après import, "added", "updated" (même ID, un champ changé : {numéro: [champs]}), "removed" : numéros}.
         Utilisé par l'import et par la vérification avant import.
-        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_007."""
+        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_006, NXV_EXIG_REQ_007."""
         new = {}
         # Chaque exigence validée ; un ID présent deux fois garde sa première ligne, comme à la lecture du fichier.
         for r in requirements:
@@ -808,14 +812,16 @@ class RequirementsDatabase:
             merged = list(new.values())
             removed = [i for i in old if i not in new]
         else:
-            merged = [new.get(i, r) for i, r in old.items()] + [r for i, r in new.items() if i not in old]
+            kept = {r["id"]: r for r in current}   # celles supprimées à la main comprises
+            merged = [new.get(i, r) for i, r in kept.items()] + [r for i, r in new.items() if i not in kept]
             removed = []
         updated = {i: cls.changed_fields(old[i], r) for i, r in new.items() if i in old}
         return {"merged": merged, "added": [i for i in new if i not in old], "removed": removed,
                 "updated": {i: f for i, f in updated.items() if f}}
 
     def edit(self, tome, action, old_id=None, requirement=None, config=None):
-        """Modification à la main d'une exigence d'un tome (le prochain import du tome l'écrase).
+        """Modification à la main d'une exigence d'un tome (écrasée par un import du tome en
+        remplacement, ou en complément si le fichier contient l'exigence).
 
         action « add » : nouvelle exigence (file_id None : « saisie manuelle »), à la fin du tome, marquée « added »
         ;

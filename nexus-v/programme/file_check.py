@@ -426,7 +426,7 @@ class FileCheck:
             # La base en mémoire après ce fichier, telle que l'import la laisse : le tome importé devient la fusion ; un
             # fichier refusé (exigences d'un autre tome) la laisse telle quelle.
             if not conflicts["duplicates"]:
-                tomes[target] = {r["id"]: {**r, "manual": None, "deleted": False} for r in plan["merged"]}
+                tomes[target] = {r["id"]: {"manual": None, "deleted": False, **r} for r in plan["merged"]}
             touched_all |= set(touched) | {target}
         replaced = {t: list(tomes.get(t, {}).values()) for t in touched_all}
         between = self._between_requirements(results, files, mode)

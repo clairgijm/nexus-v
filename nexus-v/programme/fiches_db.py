@@ -139,7 +139,7 @@ class FichesDatabase:
         return {"ids": len(data["ids"]), "format": data["format"], "to_confirm": [],
                 **{k: v for k, v in found.items() if k != "rows"}}
 
-    def screen(self, data, tome=None, config=None, platform=""):
+    def screen(self, data, tome=None, config=None, platform="", reread=False):
         """Les règles de l'import sur les lignes lues dans un fichier de fiches XML : {"rows" : les lignes à
         enregistrer [(test, test case, [numéros], résultat)], "unknown" : numéros absents de la base (du `tome`),
         ignorés ; "untitled" : test cases sans titre, ignorés ; "unasked_tests" : tests qu'aucun STDHL ne demande
@@ -150,7 +150,9 @@ class FichesDatabase:
         lignes sont chargées)}. Les règles du
         STDHL (tests et test cases demandés, exigence dans aucun STDHL) s'appliquent à une fiche de la plateforme de
         niveau système (system_platform), sur les exigences qui lui sont déléguées.
-        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049."""
+        Une exigence supprimée à la main est inconnue pour un nouvel import ; à la relecture d'un fichier importé
+        (`reread`), ses lignes restent : elle peut être rétablie avec ses résultats.
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049, NXV_EXIG_REQ_010."""
         # Les STDHL spécifient les tests de leur plateforme (configuration system_platform) : ses fiches sont vérifiées
         # par rapport à eux.
         system_platform = (config.get("system_platform") if config is not None else "") or ""
@@ -159,7 +161,7 @@ class FichesDatabase:
         with_stdhl = use_stdhl and bool(platform) and platform.casefold() == system_platform.casefold()
         tome_of = {r["req_id"]: r["tome"] for r in self.sql.query(
             "SELECT q.req_id, t.name AS tome FROM requirements q JOIN list_tomes t ON t.id = q.tome_id"
-            + (" WHERE t.name = ?" if tome else ""), (tome,) if tome else ())}
+            " WHERE (q.deleted = 0 OR ?)" + (" AND t.name = ?" if tome else ""), (reread, tome) if tome else (reread,))}
         asked = {r["name"] for r in self.sql.query(
             "SELECT DISTINCT t.name FROM stdhl_exi x JOIN fe_tests t ON t.id = x.test_id WHERE x.deleted = 0")}
         # Test cases demandés par les STDHL « unique » (un STDHL « par tome » n'en a pas : ses tests sont vérifiés
@@ -270,11 +272,7 @@ class FichesDatabase:
             else:
                 db.executemany("INSERT OR IGNORE INTO fiches_essai (file_id, requirement_id, test_id, result) "
                                "VALUES (?, ?, ?, ?)", [(file_id, known[i], test_id, result) for i in ids if i in known])
-        db.executemany("UPDATE fiches_essai SET result = ? WHERE id IN (SELECT x.id FROM fiches_essai x "
-                       "JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
-                       "LEFT JOIN fe_test_case c ON c.id = x.test_case_id "
-                       "WHERE x.file_id = ? AND q.req_id = ? AND t.name = ? AND COALESCE(c.test_case, '') = ?)",
-                       [(result, file_id, req, test, case) for req, test, case, result in kept])
+        FichesDatabase._put_results(db, [(file_id, *line) for line in kept])
 
     # Signature commune aux bases de fichiers : tome et decisions ne servent pas pour des fiches.
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None, platform=""):
@@ -335,6 +333,33 @@ class FichesDatabase:
             raise ValueError(f"test case introuvable dans ce fichier : {test} / {test_case or 'sans test case'}")
         return previous
 
+    def marks(self):
+        """Les résultats enregistrés, par noms : [(file_id, numéro d'exigence, test, test case, résultat)]. Un import
+        d'exigences recrée les exigences (les lignes qui les citent partent en cascade) : les résultats, dont ceux
+        changés à la main, sont mis de côté avant, puis remis (restore_marks).
+        Exigence : NXV_RESULT_REQ_005."""
+        return [(r["file_id"], r["req_id"], r["test"], r["test_case"], r["result"]) for r in self.sql.query(
+            "SELECT x.file_id, q.req_id, t.name AS test, COALESCE(c.test_case, '') AS test_case, x.result "
+            "FROM fiches_essai x JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
+            "LEFT JOIN fe_test_case c ON c.id = x.test_case_id")]
+
+    def restore_marks(self, marks):
+        """Remet les résultats mis de côté par marks() sur les lignes relues de même fichier, exigence, test et test
+        case ; ceux d'une ligne disparue sont perdus.
+        Exigence : NXV_RESULT_REQ_005."""
+        with self.sql.transaction() as db:
+            self._put_results(db, marks)
+
+    @staticmethod
+    def _put_results(db, marks):
+        """Écrit des résultats [(file_id, numéro d'exigence, test, test case, résultat)] (dans une transaction).
+        Exigence : NXV_RESULT_REQ_005."""
+        db.executemany("UPDATE fiches_essai SET result = ? WHERE id IN (SELECT x.id FROM fiches_essai x "
+                       "JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
+                       "LEFT JOIN fe_test_case c ON c.id = x.test_case_id "
+                       "WHERE x.file_id = ? AND q.req_id = ? AND t.name = ? AND COALESCE(c.test_case, '') = ?)",
+                       [(result, file_id, req, test, case) for file_id, req, test, case, result in marks])
+
     def read_missing(self, files, config=None, again=False):
         """Lit et enregistre le contenu des fichiers de fiches qui n'ont encore aucune ligne, et de tous avec `again`
         (réglages de lecture ou exigences changés). Renvoie les noms lus ; un fichier illisible garde son contenu
@@ -351,7 +376,7 @@ class FichesDatabase:
                 # Relu : les mêmes règles (une exigence citée par aucun STDHL reste chargée).
                 found = self.screen(data, record["tome"], config, self.sql.scalar(
                     "SELECT l.name FROM files f JOIN list_plateformes l ON l.id = f.platform_id WHERE f.id = ?",
-                    (record["id"],)) or "")
+                    (record["id"],)) or "", reread=True)
                 with self.sql.transaction() as db:
                     self._write(db, record["id"], data, [x for x in found["rows"] if x[2]])
                 done.append(record["name"])

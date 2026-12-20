@@ -838,7 +838,8 @@ class Handler(SimpleHTTPRequestHandler):
                 # (NXV_IMPORT_REQ_011, NXV_CONC_REQ_013).
                 with sql.transaction():
                     # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
-                    stdhl_marks = stdhl.marks()
+                    # De même pour les résultats des fiches (NXV_RESULT_REQ_005).
+                    stdhl_marks, result_marks = stdhl.marks(), fiches.marks()
                     # Choix toujours donnés depuis la page ({} sans choix) : une nouvelle plateforme non acceptée refuse
                     # l'import.
                     summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
@@ -846,7 +847,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                        configuration, selected, choices or {})
                     # Les documents ne gardent que des exigences de la base : relus, avec les changements faits à la
                     # main dans les STDHL.
-                    self.reread_documents(summary["tome"], stdhl_marks)
+                    self.reread_documents(summary["tome"], stdhl_marks, result_marks)
                 if report:
                     database.save_report(summary["file_id"], report)
                 summary["report"] = bool(report)   # la page propose de l'ouvrir
@@ -1083,17 +1084,19 @@ class Handler(SimpleHTTPRequestHandler):
         return
 
     @staticmethod
-    def reread_documents(tome, stdhl_marks=()):
+    def reread_documents(tome, stdhl_marks=(), result_marks=()):
         """Les exigences d'un tome ont changé (import ou saisie à la main) : son plan d'acceptation est à recharger, et
         les documents enregistrés sont relus depuis leur copie. `stdhl_marks` : les changements faits à la main dans
-        les STDHL, à remettre avant de relire les fiches. Appelé dans la transaction qui change les exigences.
-        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_036, NXV_EXIG_REQ_011."""
+        les STDHL, à remettre avant de relire les fiches ; `result_marks` : les résultats des fiches, à remettre après.
+        Appelé dans la transaction qui change les exigences.
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_036, NXV_EXIG_REQ_011, NXV_RESULT_REQ_005."""
         plans.mark_stale([tome])
         plans.read_missing(database, configuration, again=True)
         stdhl.read_missing(database, configuration, again=True)
         stdhl.restore_marks(stdhl_marks)
         robot.read_missing(database, configuration, again=True)
         fiches.read_missing(database, configuration, again=True)
+        fiches.restore_marks(result_marks)
 
     @staticmethod
     def reread_fiches():

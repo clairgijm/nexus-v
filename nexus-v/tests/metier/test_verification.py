@@ -650,6 +650,16 @@ def test_report_colors_the_results(chain):
     assert (passed, failed) == ("C6EFCE", "FFC7CE")
 
 
+def test_report_colors_the_statuses(chain):
+    """Dans le rapport, un statut OK est sur fond vert, une exigence absente des résultats sur fond rouge.
+    Exigence : NXV_EXPORT_REQ_003."""
+    chain.add_requirements(R1, R2)
+    chain.add_results((T1, "cas 1", [R1], "PASSED"))
+    lines = read_report(chain)[3]
+    assert [lines[r][STAGE_FICHES].value for r in (R1, R2)] == ["OK", "MANQUANT"]
+    assert [lines[r][STAGE_FICHES].fill.fgColor.rgb[-6:] for r in (R1, R2)] == ["C6EFCE", "FFC7CE"]
+
+
 @planned_gap(7, "NXV_EXPORT_REQ_003", "ces lignes ne sont pas colorées dans le rapport complet")
 @pytest.mark.parametrize("validation", ["qualified", "out_of_scope"])
 def test_report_colors_ended_requirements(chain, validation):
