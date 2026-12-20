@@ -11,6 +11,7 @@ import pytest
 from configuration import Configuration
 from faits_db import FaitsTechniquesDatabase
 from fiches_db import FichesDatabase
+from file_check import FileCheck
 from file_database import FileDatabase
 from nexus_db import NexusDatabase
 from plans_db import PlansDatabase
@@ -48,6 +49,8 @@ class Chain:
         self.faits = FaitsTechniquesDatabase(self.sql)
         self.verification = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches,
                                          self.robot)
+        self.file_check = FileCheck(self.config, self.requirements, self.plans, self.stdhl, self.fiches, self.sql,
+                                    self.robot)
 
     def close(self):
         """Ferme la base temporaire."""

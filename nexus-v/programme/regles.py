@@ -142,8 +142,9 @@ la qualification de cette façon :
   exactement le fichier : ses exigences absentes du fichier sont retirées, avec leur couverture) ou le
   <strong>complément</strong> (les exigences du fichier sont ajoutées ou mises à jour, rien n'est retiré). Les
   différences sont montrées avant d'approuver l'import.</li>
-<li>Les exigences supprimées ou modifiées à la main dans la page Exigences par tome sont remplacées par le fichier, qui
-  reste la référence ; les faits techniques associés aux exigences sont gardés.</li>
+<li>Les corrections faites à la main dans la page Exigences (exigence ajoutée, modifiée ou supprimée) : un remplacement
+  les écrase toutes ; un complément n'écrase que celles des exigences présentes dans le fichier et garde les autres. Les
+  faits techniques associés aux exigences qui restent dans le tome sont gardés.</li>
 <li>Après l'import, le plan d'acceptation du tome est à recharger, et les STDHL et les fiches d'essai sont relus.</li>
 </ul>
 
