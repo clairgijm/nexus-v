@@ -240,6 +240,8 @@ class FileCheck:
             if not r["deleted"]:
                 tomes.setdefault(r["tome"], {})[r["id"]] = {k: v for k, v in r.items() if k != "tome"}
         results, touched_all = [], set()
+        # Les plans de la base, et les tomes où un fichier est importé : leur plan sera à réimporter (NXV_IMPORT_REQ_036).
+        plans, imported = [dict(q) for q in self.plans.plans(config=self.config)], set()
         for name, content, *chosen in files:
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
@@ -343,10 +345,11 @@ class FileCheck:
             plan = RequirementsDatabase.merge(list(tomes[target].values()) if target in tomes else None, resolved, mode)
             # Les différences avec le tome, comme la fenêtre d'import les montre (un tome qui a déjà des exigences, un
             # fichier qui n'est pas refusé pour des exigences d'un autre tome).
-            if target in tomes and not conflicts["duplicates"]:
+            refused = bool(conflicts["duplicates"]) or not reqs
+            if target in tomes and not refused:
                 found["diff"] = RequirementsDatabase.diff_of(list(tomes[target].values()), resolved, mode)
                 found["diff_tome"] = target
-            added, removed, changes = plan["added"], plan["removed"], plan["updated"]
+            added, removed, changes = plan["added"], plan["removed"] if reqs else [], plan["updated"]
             changes = {i: [f for f in fields if f in FIELD_LABELS] for i, fields in changes.items()}
             changes = {i: fields for i, fields in changes.items() if fields}
             unchanged = len([i for i in fresh if i in before]) - len(changes)
@@ -372,9 +375,8 @@ class FileCheck:
                     rejected[k]["text"] += f" ; dont {len(known)} déjà en base, {fate}"
             # Le bilan de l'import, en tête du fichier dans le rapport : les exigences importées (dans quel tome) et
             # celles qui ne le sont pas, avec la raison. Un fichier refusé n'importe rien.
-            refused = bool(conflicts["duplicates"])
             not_imported = []
-            if refused:
+            if conflicts["duplicates"]:
                 not_imported.append(("fichier refusé : il contient des exigences d'un autre tome de la base",
                                      [r["id"] for r in resolved] + sorted(elsewhere)))
             for group in data["outside"]:
@@ -424,13 +426,18 @@ class FileCheck:
                                  "couverture ; les ajouter au fichier si elles doivent rester"))
 
             # La base en mémoire après ce fichier, telle que l'import la laisse : le tome importé devient la fusion ; un
-            # fichier refusé (exigences d'un autre tome) la laisse telle quelle.
-            if not conflicts["duplicates"]:
+            # fichier refusé (exigences d'un autre tome, ou aucune de la release) la laisse telle quelle.
+            if not refused:
+                imported.add(target)
+                waiting: list[str] = [str(q["name"]) for q in plans if q["tome"] == target]
+                if waiting and self.config.get("process_plan"):
+                    found["facts"].append(f"plan du tome {target} à réimporter après cet import : {', '.join(waiting)}")
                 tomes[target] = {r["id"]: {"manual": None, "deleted": False, **r} for r in plan["merged"]}
             touched_all |= set(touched) | {target}
         replaced = {t: list(tomes.get(t, {}).values()) for t in touched_all}
         between = self._between_requirements(results, files, mode)
-        return {"results": results, "between": between, "plans": self.plans,
+        plans = [{**q, "stale": q["stale"] or q["tome"] in imported} for q in plans]
+        return {"results": results, "between": between, "plans": PlansInMemory(plans),
                 "requirements": RequirementsInMemory(self.requirements, replaced)}
 
     def _between_requirements(self, results, files, mode="replace"):
@@ -482,9 +489,9 @@ class FileCheck:
         Exigences : NXV_IMPORT_REQ_031, NXV_IMPORT_REQ_034."""
         reqs = [r for r in self.requirements.requirements() if not r["deleted"]]
         tome_of = {r["id"]: r["tome"] for r in reqs}
-        # Les plans de la base ; chaque plan accepté à son tour y remplace ceux de son tome.
+        # Les plans de la base ; ceux acceptés y remplacent ceux de leur tome une fois tous les fichiers jugés.
         plans = [dict(q) for q in self.plans.plans(config=self.config)]
-        results, contents = [], []
+        results, contents, accepted = [], [], []
         for k, (name, content) in enumerate(files, 1):
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
@@ -561,9 +568,12 @@ class FileCheck:
                 replaced: list[str] = [str(q["name"]) for q in plans if q["tome"] == tome]
                 if replaced:
                     p.append(problem(INFO, f"remplace le plan du tome {tome} déjà chargé : {', '.join(replaced)}"))
-                plans = [q for q in plans if q["tome"] != tome] + [
-                    {"file_id": -k, "name": name, "tome": tome, "stale": False, "releases": [self.config.get("release")]}]
+                accepted.append((found, {"file_id": -k, "name": name, "tome": tome, "stale": False,
+                                         "releases": [self.config.get("release")]}))
         between = self._between_plans(results, contents)
+        for found, plan in accepted:   # un plan refusé, seul ou avec un autre du même tome, laisse la base telle quelle
+            if not self._refused(found["problems"]):
+                plans = [q for q in plans if q["tome"] != plan["tome"]] + [plan]
         return self._result("plans", results, between, self.requirements, PlansInMemory(plans),
                             "chaque plan accepté remplace les plans de son tome ; un plan refusé ne change rien")
 
@@ -740,12 +750,15 @@ class FileCheck:
             specified_before = {i for d in docs for row in d["rows"] for i in row["requirements"]}
             # Les STDHL après ce fichier, comme à l'import : un fichier STDHL de même nom laisse la place, le fichier
             # s'ajoute (sans tome : il vaut pour toutes les exigences qu'il cite).
-            docs = [d for d in docs if d["name"] != name]
-            docs.append({"file_id": -k, "name": name, "tome": None, "releases": [release], "issues": [],
-                         "rows": [{"requirements": [i], "test": test} for i, test in kept]})
+            after = [d for d in docs if d["name"] != name]
+            after.append({"file_id": -k, "name": name, "tome": None, "releases": [release], "issues": [],
+                          "rows": [{"requirements": [i], "test": test} for i, test in kept]})
             # Exigences de la plateforme de niveau système citées par aucun STDHL : celles qui ne l'étaient déjà pas,
             # et celles qui ne le sont plus (le fichier remplace un fichier de même nom qui les citait).
-            specified = {i for d in docs for row in d["rows"] for i in row["requirements"]}
+            specified = {i for d in after for row in d["rows"] for i in row["requirements"]}
+            # Un fichier refusé ne change rien : ses problèmes sont donnés, mais la base reste telle quelle.
+            if not self._refused(p):
+                docs = after
             # Les exigences attendues dans un STDHL : celles de la plateforme de niveau système, à qualifier (une
             # exigence qualifiée ou hors scope n'est pas attendue).
             top = sorted(i for i in tome_of if i not in other and i not in ended)
@@ -814,6 +827,7 @@ class FileCheck:
         docs: list[dict[str, Any]] = [{**d, "rows": list(d["rows"])}
                                       for d in (self.robot.documents() if self.robot is not None else [])]
         coded_before = {i for d in docs for row in d["rows"] for i in row["requirements"]}
+        cited_by_refused = set()   # exigences citées par des fiches refusées : elles ne manquent pas dans ces fichiers
         results, contents = [], []
         for k, (name, content) in enumerate(files, 1):
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
@@ -893,13 +907,16 @@ class FileCheck:
             found["tome"] = ", ".join(found["tomes"]) or "aucun"
             if touched:
                 found["facts"].append(concerned_tomes(touched))
+            if self._refused(p):   # refusée, elle ne change rien
+                cited_by_refused |= set(kept)
+                continue
             # Les fiches Robot après ce fichier, comme à l'import : la fiche du même test laisse la place.
             docs = [d for d in docs if d["name"] != name and fold(d["test"]) != fold(test)]
             docs.append({"file_id": -k, "name": name, "tome": None, "releases": [release], "issues": [],
                          "platform": default, "test": test, "cases": plural(len(data["cases"]), "test case"),
                          "rows": [{"requirements": [i], "test": test, "test_cases": ""} for i in kept]})
         # Exigences à qualifier de la plateforme de niveau système citées par aucune fiche Robot après l'import.
-        coded = {i for d in docs for row in d["rows"] for i in row["requirements"]}
+        coded = {i for d in docs for row in d["rows"] for i in row["requirements"]} | cited_by_refused
         top = [i for i in tome_of if i not in other and i not in ended]
         for ids, text, fix in (
                 ([i for i in top if i not in coded and i not in coded_before],
@@ -1081,6 +1098,12 @@ class FileCheck:
     # ------------------------------------------------------------------ #
     # Résultat et rapport
     # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def _refused(problems):
+        """Un problème bloquant fait refuser le fichier : l'import ne changerait rien.
+        Exigences : NXV_VERIF_REQ_005, NXV_IMPORT_REQ_011."""
+        return any(x["severity"] == BLOCKING for x in problems)
 
     @staticmethod
     def _verdict(problems):
@@ -1283,7 +1306,8 @@ rien n'a été importé</p>"""]
                        'le fichier serait refusé ; les lignes concernées sont en orange clair ci-dessous.</p>')
         out.append("<table><thead><tr><th>Fichier</th><th>Tomes de la base concernés</th>"
                    + (mode_head if modes else "<th>Résultat</th>")
-                   + "<th>Bloquants</th><th>Dérogations</th><th>À régler</th><th>Rejetés</th><th>À vérifier</th></tr></thead><tbody>")
+                   + "<th>Bloquants</th><th>Dérogations</th><th>À régler</th><th>Rejetés</th><th>À vérifier</th>"
+                   "<th>Informations</th></tr></thead><tbody>")
         for k, r in enumerate(results):
             cells = ("".join(f"<td>{verdict(r.get('verdicts', {}).get(m, r['verdict']))}</td>" for m in modes)
                      if modes else f"<td>{verdict(r['verdict'])}</td>")
@@ -1291,7 +1315,8 @@ rien n'a été importé</p>"""]
                        f'<td class="n">{r["counts"][BLOCKING]}</td>'
                        f'<td class="n{" waived" if r["counts"][WAIVED] else ""}">{r["counts"][WAIVED]}</td>'
                        f'<td class="n">{r["counts"][SETTLE]}</td>'
-                       f'<td class="n">{r["counts"][REJECTED]}</td><td class="n">{r["counts"][CHECK]}</td></tr>')
+                       f'<td class="n">{r["counts"][REJECTED]}</td><td class="n">{r["counts"][CHECK]}</td>'
+                       f'<td class="n">{r["counts"][INFO]}</td></tr>')
         out.append("</tbody></table>")
         if tiles:
             after_head = "".join(f"<th>Après import, s'il {e(MODE_SHORT[m])}</th>" for m in modes) or "<th>Après import</th>"
