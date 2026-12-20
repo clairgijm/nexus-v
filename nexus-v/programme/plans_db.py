@@ -41,7 +41,8 @@ VALIDATION_SETTINGS = {"to_qualify": "plan_validation_to_qualify", "qualified": 
 
 
 def natural_key(text):
-    """Clé de tri qui met VS2 avant VS10."""
+    """Clé de tri qui met VS2 avant VS10.
+    Exigence : NXV_GEN_REQ_008."""
     return [int(t) if t.isdigit() else t.casefold() for t in re.split(r"(\d+)", str(text))]
 
 
@@ -51,7 +52,8 @@ def unique(values):
 
 
 class PlansDatabase:
-    """Plans d'acceptation : lecture, comparaison avec les exigences, fichiers chargés."""
+    """Plans d'acceptation : lecture, comparaison avec les exigences, fichiers chargés.
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
         """sql : la NexusDatabase partagée."""
@@ -82,7 +84,8 @@ class PlansDatabase:
 
     def traces(self, req_id=None) -> list[dict[str, Any]]:
         """Traçabilité des plans (table plan_exi) : [{requirement, file_id, name, places, stale}], d'une exigence ou de
-        toutes, dans l'ordre des plans."""
+        toutes, dans l'ordre des plans.
+        Exigence : NXV_IMPORT_REQ_032."""
         where, params = ("WHERE q.req_id = ?", (req_id,)) if req_id is not None else ("", ())
         return [{"requirement": r["req_id"], "file_id": r["file_id"], "name": r["name"], "places": r["places"],
                  "stale": bool(r["stale"])}
@@ -102,7 +105,8 @@ class PlansDatabase:
         return {"plans": {str(p["file_id"]): p for p in self.plans()}}
 
     def mark_stale(self, tomes):
-        """Les plans des tomes donnés sont à recharger : leurs exigences ont changé."""
+        """Les plans des tomes donnés sont à recharger : leurs exigences ont changé.
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_036."""
         tomes = [t for t in tomes if t]
         if tomes:
             with self.sql.transaction() as db:
@@ -149,7 +153,8 @@ class PlansDatabase:
         """Lit un plan d'acceptation (octets .docx). Renvoie {"rows" : [lignes], "platforms" : plateformes nommées
         dans les délégations, "skipped" : tableaux de plan laissés de côté parce qu'il manque une colonne attendue à
         leur en-tête}. Un tel tableau n'arrête pas la lecture. Les numéros de tableau et de ligne commencent à 1, la
-        ligne d'en-tête comprise."""
+        ligne d'en-tête comprise.
+        Exigence : NXV_IMPORT_REQ_034."""
         headers, regex = cls._settings(config)
         separator = (config.get if config is not None else DEFAULT_CONFIG.get)("code_separator_regex")
         document = WordDocument(content)
@@ -176,7 +181,8 @@ class PlansDatabase:
     @classmethod
     def readable(cls, content, config=None) -> dict[str, Any]:
         """Contenu d'un plan lisible : refusé (ValueError) seulement quand aucun tableau de plan valide n'est trouvé ;
-        les tableaux à l'en-tête incomplet sont sautés."""
+        les tableaux à l'en-tête incomplet sont sautés.
+        Exigences : NXV_IMPORT_REQ_034, NXV_IMPORT_REQ_059."""
         headers, _ = cls._settings(config)
         data = cls.read_docx(content, config)
         if not data["rows"]:
@@ -215,7 +221,8 @@ class PlansDatabase:
     @staticmethod
     def validation_of(text, config):
         """Validation (to_qualify, qualified, out_of_scope) écrite dans une cellule Validation d'un plan, d'après les
-        valeurs de la configuration (casse et accents ignorés) ; None pour une valeur inconnue."""
+        valeurs de la configuration (casse et accents ignorés) ; None pour une valeur inconnue.
+        Exigence : NXV_IMPORT_REQ_034."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         return next((state for state, name in VALIDATION_SETTINGS.items() if fold(get(name)) == fold(text)), None)
 
@@ -226,7 +233,8 @@ class PlansDatabase:
         "field", "plan", "expected", "places"}]. kind « unknown » : numéro qui n'est pas une exigence du tome ;
         « missing » : exigence du tome absente du plan ; « duplicate » : exigence citée plus d'une fois (plusieurs
         lignes, ou deux fois dans une cellule), quelles que soient ses valeurs ; « field » : un champ différent
-        (plusieurs valeurs comprises). Chaque différence refuse le plan."""
+        (plusieurs valeurs comprises). Chaque différence refuse le plan.
+        Exigences : NXV_IMPORT_REQ_034, NXV_FT_REQ_007."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         reference = {r["id"]: r for r in requirements}
         found, cited = [], set()
@@ -299,7 +307,8 @@ class PlansDatabase:
     def other_tomes(diffs, tome_of):
         """Les différences d'un plan, un numéro d'un autre tome distingué d'un numéro inconnu de la base : un plan a
         toutes les exigences d'un tome et uniquement de ce tome, une exigence d'un autre tome le refuse toujours
-        (kind « other_tome », expected : son tome), comme un numéro qui n'est pas une exigence de la base."""
+        (kind « other_tome », expected : son tome), comme un numéro qui n'est pas une exigence de la base.
+        Exigence : NXV_IMPORT_REQ_031."""
         return [{**d, "kind": "other_tome", "expected": tome_of[d["requirement"]]}
                 if d["kind"] == "unknown" and d["requirement"] in tome_of else d for d in diffs]
 
@@ -307,7 +316,8 @@ class PlansDatabase:
     def cited_tome(entries, tome_of):
         """Le tome d'un plan : celui des exigences qu'il cite (`tome_of` : {numéro: tome} des exigences de la base), le
         plus cité quand il y en a plusieurs ; None quand il n'en cite aucune. Le même calcul à l'import et dans la
-        vérification avant import."""
+        vérification avant import.
+        Exigences : NXV_IMPORT_REQ_031, NXV_IMPORT_REQ_033."""
         counts = {}
         for e in entries:
             if e["requirement"] in tome_of:
@@ -321,7 +331,8 @@ class PlansDatabase:
             "WHERE q.deleted = 0")}
 
     def tome_of_content(self, content, config=None):
-        """Le tome d'un fichier de plan (voir cited_tome) ; "" quand il est illisible ou ne cite aucune exigence."""
+        """Le tome d'un fichier de plan (voir cited_tome) ; "" quand il est illisible ou ne cite aucune exigence.
+        Exigence : NXV_IMPORT_REQ_033."""
         try:
             entries = self.entries(self.readable(content, config)["rows"])
         except ValueError:
@@ -333,7 +344,8 @@ class PlansDatabase:
         """Ce que ferait le chargement d'un fichier de plan : le nombre d'exigences lues, les plateformes nommées, les
         tableaux sautés, son tome (celui des exigences qu'il cite, voir cited_tome ; `tome` n'est pas utilisé) et les
         différences avec les exigences de ce tome. Refusé (ValueError) quand le document est illisible ou n'a aucun
-        tableau de plan valide."""
+        tableau de plan valide.
+        Exigence : NXV_IMPORT_REQ_034."""
         data = self.readable(content, config)
         entries = self.entries(data["rows"])
         tome_of = self.base_tomes()
@@ -357,7 +369,8 @@ class PlansDatabase:
     def _write(cls, db, file_id, entries, tome):
         """Remplace la traçabilité d'un plan (dans une transaction) : une ligne de plan_exi par exigence du `tome` (non
         supprimée) que le plan cite, avec ses lignes dans le document. Un autre numéro n'est pas enregistré (un plan
-        accepté n'en a pas ; un plan relu après un changement des exigences peut en avoir)."""
+        accepté n'en a pas ; un plan relu après un changement des exigences peut en avoir).
+        Exigence : NXV_IMPORT_REQ_032."""
         db.execute("DELETE FROM plan_exi WHERE file_id = ?", (file_id,))
         known = {r[0]: r[1] for r in db.execute(
             "SELECT q.req_id, q.id FROM requirements q JOIN list_tomes t ON t.id = q.tome_id "
@@ -386,7 +399,8 @@ class PlansDatabase:
 
     @classmethod
     def refusal(cls, diffs):
-        """Message du refus d'un plan qui diffère des exigences de son tome."""
+        """Message du refus d'un plan qui diffère des exigences de son tome.
+        Exigence : NXV_IMPORT_REQ_034."""
         texts = [cls.difference_text(d) for d in diffs]
         return (f"{plural(len(diffs), 'différence')} avec les exigences du tome (voir le rapport) : "
                 + " ; ".join(texts))
@@ -397,7 +411,8 @@ class PlansDatabase:
         pas utilisé : le tome ne se choisit qu'à l'import des exigences). Il est comparé à toutes les exigences de ce
         tome (differences) et refusé (ValueError) à la moindre différence. Accepté, son fichier est enregistré
         (FileDatabase `files`) avec sa traçabilité (plan_exi : chaque exigence et ses lignes), et remplace les autres
-        plans du tome."""
+        plans du tome.
+        Exigences : NXV_IMPORT_REQ_033, NXV_IMPORT_REQ_034, NXV_IMPORT_REQ_035."""
         files.check_requirements(requirements)
         data = self.readable(content, config)
         # Un tableau de plan incomplet (une colonne attendue manque à son en-tête) refuse le plan.

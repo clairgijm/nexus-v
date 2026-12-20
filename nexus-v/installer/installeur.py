@@ -44,6 +44,8 @@ Un échec aux étapes 4 ou 5 remet automatiquement la sauvegarde. Une nouvelle i
 suit le même déroulé, sans sauvegarde : la base et config.json sont créés par le programme.
 
 Compatible Python 3.9 et bibliothèque standard seulement : le poste n'a que son Python et ses bibliothèques.
+
+Exigences : NXV_CONC_REQ_003, NXV_INSTALL_REQ_001.
 """
 import argparse
 import base64
@@ -89,7 +91,8 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW : pas de c
 # --------------------------------------------------------------------------- #
 
 def delivery() -> dict:
-    """livraison.json de l'archive : version (de la base), commit, date. Lancé hors archive : lu à côté."""
+    """livraison.json de l'archive : version (de la base), commit, date. Lancé hors archive : lu à côté.
+    Exigence : NXV_LIVR_REQ_003."""
     try:
         if zipfile.is_zipfile(ARCHIVE):
             with zipfile.ZipFile(ARCHIVE) as z:
@@ -100,7 +103,8 @@ def delivery() -> dict:
 
 
 def extract_payload(target: Path):
-    """Copie le programme livré (programme/ et nexus-v.py) dans `target`."""
+    """Copie le programme livré (programme/ et nexus-v.py) dans `target`.
+    Exigence : NXV_CONC_REQ_010."""
     if zipfile.is_zipfile(ARCHIVE):
         with zipfile.ZipFile(ARCHIVE) as z:
             for info in z.infolist():
@@ -116,7 +120,8 @@ def extract_payload(target: Path):
 
 def extract_folder(target: Path, name: str, replace: bool) -> int:
     """Installe un dossier livré (documentation, base-test) dans target/<name> ; replace : le dossier est d'abord
-    retiré, sinon seuls les fichiers livrés sont remplacés. Renvoie le nombre de fichiers installés."""
+    retiré, sinon seuls les fichiers livrés sont remplacés. Renvoie le nombre de fichiers installés.
+    Exigence : NXV_INSTALL_REQ_017."""
     folder = target / name
     if replace and folder.exists():
         shutil.rmtree(folder)
@@ -190,7 +195,8 @@ def references_size(target: Path) -> int:
 
 
 def journal(target: Path, message):
-    """Une ligne dans le journal de NEXUS-V (nexus-v.log, dans le dossier base), au même format que lui."""
+    """Une ligne dans le journal de NEXUS-V (nexus-v.log, dans le dossier base), au même format que lui.
+    Exigence : NXV_INSTALL_REQ_018."""
     try:
         base_dir(target).mkdir(parents=True, exist_ok=True)
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -237,7 +243,8 @@ def installed(target: Path) -> dict:
 
 
 def backups(target: Path) -> list:
-    """Les sauvegardes de `target` (fichiers zip), la plus récente d'abord : [(fichier, infos)]."""
+    """Les sauvegardes de `target` (fichiers zip), la plus récente d'abord : [(fichier, infos)].
+    Exigence : NXV_INSTALL_REQ_022."""
     out = []
     folder = target / BACKUPS
     for f in sorted(folder.glob("*.zip"), reverse=True) if folder.is_dir() else []:
@@ -302,7 +309,8 @@ def same_path(a, b) -> bool:
 def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pause: float = 0.0) -> list:
     """Les contrôles avant installation : [(libellé, état, détail)], état « ok », « attention » ou « bloquant ».
     step(message, résultats déjà obtenus) est appelé avant chaque contrôle (la fenêtre montre ce qui se fait) ;
-    pause : secondes d'attente après chacun, pour qu'on ait le temps de le voir."""
+    pause : secondes d'attente après chacun, pour qu'on ait le temps de le voir.
+    Exigences : NXV_INSTALL_REQ_004, NXV_INSTALL_REQ_005, NXV_INSTALL_REQ_024."""
     out = []
 
     def announce(message):
@@ -395,7 +403,8 @@ def version_key(version) -> tuple:
 
 def table_counts(path: Path) -> dict:
     """{table: nombre de lignes} d'une base ; {} sans base. Connexion ordinaire : -wal et -shm retirés à la
-    fermeture."""
+    fermeture.
+    Exigence : NXV_INSTALL_REQ_012."""
     if not path.is_file():
         return {}
     c = sqlite3.connect(path)
@@ -431,7 +440,8 @@ print("RESULTAT " + json.dumps(out))
 def migrate(prog: Path, base: Path) -> dict:
     """Migre la base de `base` jusqu'à la version du schéma du programme `prog` (migrations.upgrade), puis l'ouvre
     avec ce programme et la vérifie : intégrité, liens, aucune ligne perdue. RuntimeError en cas d'échec, avec la
-    raison."""
+    raison.
+    Exigences : NXV_INSTALL_REQ_012, NXV_INSTALL_REQ_014."""
     path = base / DATABASE_NAME
     before = table_counts(path)
     try:
@@ -505,7 +515,8 @@ PRINTS = "empreintes.json"       # dans l'archive : les empreintes des livraison
 
 def previous_prints(target: Path) -> Optional[dict]:
     """Les empreintes de la livraison installée sur le poste : celles d'empreintes.json pour le même commit
-    (programme/commit.txt), sinon celles gardées sur le poste (programme/livraison.json) ; None sans l'une ni l'autre."""
+    (programme/commit.txt), sinon celles gardées sur le poste (programme/livraison.json) ; None sans l'une ni l'autre.
+    Exigences : NXV_INSTALL_REQ_006, NXV_INSTALL_REQ_007."""
     try:
         commit = (target / "programme" / "commit.txt").read_text(encoding="utf-8").split()[0]
         if zipfile.is_zipfile(ARCHIVE):
@@ -527,7 +538,8 @@ def previous_prints(target: Path) -> Optional[dict]:
 
 def delivered_prints(new: dict) -> dict:
     """Les empreintes des fichiers Python et des documents livrés : celles de livraison.json ; à défaut (livraison
-    plus ancienne, lancement hors archive), calculées sur les fichiers livrés."""
+    plus ancienne, lancement hors archive), calculées sur les fichiers livrés.
+    Exigence : NXV_INSTALL_REQ_006."""
     if isinstance(new.get("empreintes"), dict):
         return new["empreintes"]
     import hashlib
@@ -549,12 +561,14 @@ def delivered_prints(new: dict) -> dict:
 
 
 def tracked(key: str) -> bool:
-    """Les fichiers suivis par empreinte : Python (nexus-v.py, programme/) et documents (documentation/)."""
+    """Les fichiers suivis par empreinte : Python (nexus-v.py, programme/) et documents (documentation/).
+    Exigence : NXV_INSTALL_REQ_006."""
     return (key.startswith(DOCS + "/") or key.endswith(".py")) and "__pycache__" not in key.split("/")
 
 
 def local_prints(target: Path, docs: bool) -> dict:
-    """Les empreintes des fichiers suivis présents dans `target` (documentation seulement avec `docs`)."""
+    """Les empreintes des fichiers suivis présents dans `target` (documentation seulement avec `docs`).
+    Exigence : NXV_INSTALL_REQ_006."""
     out = {}
     folders = [(target / "programme", "programme/")] + ([(target / DOCS, DOCS + "/")] if docs else [])
     for folder, prefix in folders:
@@ -572,7 +586,8 @@ def file_review(target: Path, new: dict, docs: bool) -> dict:
     modified : fichiers modifiés sur le poste depuis la livraison installée (ses empreintes, previous_prints),
                qui vont être écrasés par la nouvelle livraison ;
     extra    : fichiers en trop, présents sur le poste mais pas dans la nouvelle livraison (à supprimer, au choix) ;
-    previous : False quand les empreintes de la livraison installée sont inconnues : modified est alors vide."""
+    previous : False quand les empreintes de la livraison installée sont inconnues : modified est alors vide.
+    Exigences : NXV_INSTALL_REQ_006, NXV_INSTALL_REQ_007, NXV_INSTALL_REQ_009."""
     previous = previous_prints(target)
     delivered = {k: v for k, v in delivered_prints(new).items() if docs or not k.startswith(DOCS + "/")}
     here = local_prints(target, docs)
@@ -599,7 +614,8 @@ def settings_of(path: Path) -> dict[str, object]:
 
 
 def touched_files(before: dict, after: dict, label: str) -> list:
-    """Les lignes du journal pour un dossier comparé avant et après (tree_hashes)."""
+    """Les lignes du journal pour un dossier comparé avant et après (tree_hashes).
+    Exigence : NXV_INSTALL_REQ_018."""
     added: list[str] = sorted(str(k) for k in set(after) - set(before))
     removed: list[str] = sorted(str(k) for k in set(before) - set(after))
     changed: list[str] = sorted(str(k) for k in set(before) & set(after) if before[k] != after[k])
@@ -650,7 +666,9 @@ class Installer:
     def run(self, dry=False) -> dict:
         """Le déroulé complet ; renvoie un compte rendu. RuntimeError en cas d'échec (la sauvegarde a été remise
         quand le programme ou la base avaient commencé à changer). Avec `dry` (essai) : sauvegarde dans un dossier
-        temporaire et essai de la migration sur une copie, puis arrêt ; rien n'est écrit dans le dossier de NEXUS-V."""
+        temporaire et essai de la migration sur une copie, puis arrêt ; rien n'est écrit dans le dossier de NEXUS-V.
+        Exigences : NXV_INSTALL_REQ_011, NXV_INSTALL_REQ_012, NXV_INSTALL_REQ_013, NXV_INSTALL_REQ_014,
+        NXV_INSTALL_REQ_015, NXV_INSTALL_REQ_016, NXV_INSTALL_REQ_020."""
         t, base = self.target, base_dir(self.target)
         update = self.before["exists"]
         tmp = Path(tempfile.mkdtemp(prefix="nexus-v-installation-"))
@@ -792,7 +810,8 @@ class Installer:
                 "result": self.result, "dry": False}
 
     def write_journal(self, update, prog_before, launcher_before, settings_before, schema_removed):
-        """La mise à jour dans le journal de NEXUS-V, avec les fichiers touchés."""
+        """La mise à jour dans le journal de NEXUS-V, avec les fichiers touchés.
+        Exigence : NXV_INSTALL_REQ_018."""
         t, base, r = self.target, base_dir(self.target), self.result
         steps = ", ".join(f"base migrée de la version {a} à la version {b}" for a, b in r.get("migrations", []))
         head = (f"mise à jour par l'installeur : programme {self.new.get('commit')}"
@@ -841,7 +860,8 @@ class Installer:
     def save(self, into: Optional[Path] = None) -> Path:
         """Sauvegarde datée, un fichier zip dans <dossier>/sauvegardes (ou dans `into`, essai) : programme,
         nexus-v.py, config.json, ancien schéma, base (copie SQLite) et, avec self.references, les fichiers de
-        références (dossier references du zip)."""
+        références (dossier references du zip).
+        Exigence : NXV_INSTALL_REQ_011."""
         t, base = self.target, base_dir(self.target)
         name = f"{self.stamp}_avant-{self.new.get('version')}"
         stage = Path(tempfile.mkdtemp(prefix="nexus-v-sauvegarde-"))
@@ -890,7 +910,8 @@ class Installer:
 
     def restore(self, archive: Path, keep_program=False):
         """Remet une sauvegarde (fichier zip) : programme et nexus-v.py (sauf keep_program), config.json, schéma,
-        base et, si elle les contient, les fichiers de références (remis par-dessus ceux du dossier)."""
+        base et, si elle les contient, les fichiers de références (remis par-dessus ceux du dossier).
+        Exigences : NXV_INSTALL_REQ_015, NXV_INSTALL_REQ_022, NXV_INSTALL_REQ_027."""
         t, base = self.target, base_dir(self.target)
         folder = Path(tempfile.mkdtemp(prefix="nexus-v-retour-"))
         try:
@@ -920,7 +941,8 @@ class Installer:
 
 def go_back(target: Path, archive: Path, report: Callable[..., None], references=False):
     """Remet la sauvegarde `archive` dans `target`, après en avoir fait une de l'état actuel ; noté dans le
-    journal de NEXUS-V."""
+    journal de NEXUS-V.
+    Exigences : NXV_INSTALL_REQ_022, NXV_INSTALL_REQ_027."""
     inst = Installer(target, report, references)
     inst.new = {"version": "retour"}
     current = inst.save()
@@ -1006,6 +1028,7 @@ def ask(question: str, default=False) -> bool:
     return default if not answer else answer in ("o", "oui")
 
 
+# Exigences : NXV_INSTALL_REQ_003, NXV_INSTALL_REQ_010.
 def console(args) -> int:
     log = console_logger()
     target = Path(args.dossier or default_target()).resolve()
@@ -1089,6 +1112,7 @@ def bring_to_front(root):
     root.after(50, root.focus_force)
 
 
+# Exigence : NXV_INSTALL_REQ_002.
 def window(args):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -1165,7 +1189,8 @@ def window(args):
             w.destroy()
 
     def trial_banner():
-        """En mode essai, un bandeau rouge en tête de chaque étape : rien ne sera installé."""
+        """En mode essai, un bandeau rouge en tête de chaque étape : rien ne sera installé.
+        Exigence : NXV_INSTALL_REQ_020."""
         if trial.get():
             ttk.Label(body, text="ESSAI — rien n'est installé ni modifié dans le dossier", style="Trial.TLabel"
                       ).pack(anchor="w", pady=(0, 8))
@@ -1267,6 +1292,7 @@ def window(args):
         describe()
 
     # ---- 2. Contrôles
+    # Exigences : NXV_INSTALL_REQ_004, NXV_INSTALL_REQ_005.
     def check_page():
         clear()
         trial_banner()
@@ -1412,6 +1438,7 @@ def window(args):
             ttk.Checkbutton(inner, text=key, variable=removal[key]).pack(anchor="w")
 
     # ---- 4. Avancement
+    # Exigences : NXV_INSTALL_REQ_019, NXV_INSTALL_REQ_020.
     def progress_page(dry=False):
         clear()
         t = Path(target.get())
@@ -1486,6 +1513,7 @@ def window(args):
         poll()
 
     # ---- 5. Compte rendu
+    # Exigence : NXV_INSTALL_REQ_021.
     def end_page(ok, data, journal_text):
         root.protocol("WM_DELETE_WINDOW", root.destroy)
         clear()
@@ -1572,6 +1600,7 @@ def window(args):
             button("Revenir aux contrôles", check_page)
 
     # ---- Retour à une sauvegarde
+    # Exigence : NXV_INSTALL_REQ_022.
     def restore_page():
         clear()
         t = Path(target.get())
@@ -1622,6 +1651,7 @@ def window(args):
     root.mainloop()
 
 
+# Exigence : NXV_INSTALL_REQ_003.
 def main():
     parser = argparse.ArgumentParser(description="NEXUS-V — installation et mise à jour")
     parser.add_argument("--console", action="store_true", help="mode texte")

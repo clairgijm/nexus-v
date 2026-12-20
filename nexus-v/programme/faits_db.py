@@ -21,7 +21,8 @@ from configuration import fold, plural
 
 
 class FaitsTechniquesDatabase:
-    """Les faits techniques et leurs associations aux exigences, dans la base SQL."""
+    """Les faits techniques et leurs associations aux exigences, dans la base SQL.
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
         """sql : la NexusDatabase partagée."""
@@ -51,7 +52,8 @@ class FaitsTechniquesDatabase:
     def edit(self, action, fact_id=None, number="", title=""):
         """Ajoute (action « add »), modifie (« update ») ou supprime (« delete », ses associations avec) un fait
         technique. Le numéro est obligatoire et unique (casse et accents ignorés). Renvoie l'id du fait (None pour une
-        suppression) ; ValueError quand la saisie est refusée."""
+        suppression) ; ValueError quand la saisie est refusée.
+        Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003."""
         if action not in ("add", "update", "delete"):
             raise ValueError(f"action inconnue : {action}")
         with self.sql.lock:
@@ -85,7 +87,8 @@ class FaitsTechniquesDatabase:
 
     def assign(self, req_id, fact_ids):
         """Les faits techniques de l'exigence de numéro `req_id` : exactement `fact_ids` (liste d'id). ValueError pour
-        une exigence ou un fait inconnus."""
+        une exigence ou un fait inconnus.
+        Exigence : NXV_FT_REQ_004."""
         with self.sql.lock:
             requirement_id = self.requirement(req_id)
             wanted = self.checked(fact_ids)
@@ -96,7 +99,8 @@ class FaitsTechniquesDatabase:
 
     def link(self, req_id, number, action):
         """Associe (action « add ») ou retire (« remove ») le fait technique de numéro `number` (casse et accents
-        ignorés) de l'exigence `req_id`. ValueError pour une exigence ou un fait inconnus."""
+        ignorés) de l'exigence `req_id`. ValueError pour une exigence ou un fait inconnus.
+        Exigence : NXV_FT_REQ_004."""
         if action not in ("add", "remove"):
             raise ValueError(f"action inconnue : {action}")
         number = str(number or "").strip()

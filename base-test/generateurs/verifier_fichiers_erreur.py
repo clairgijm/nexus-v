@@ -19,7 +19,8 @@ fold = lambda s: " ".join(s.casefold().split())
 
 def check(c):
     """Le rapport de la loupe pour un fichier : (ses problèmes [(sévérité, texte)], son texte), ou l'erreur du
-    serveur."""
+    serveur.
+    Exigence : NXV_JEU_REQ_018."""
     content = (BASE / "erreurs" / c["file"]).read_bytes()
     manifest = [{"name": Path(c["file"]).name, "size": len(content), "platform": c["platform"]}]
     head = json.dumps(manifest).encode("utf-8")

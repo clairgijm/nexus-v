@@ -59,7 +59,8 @@ class WordDocument:
     TEXT_PARTS = re.compile(r"word/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml")
 
     def __init__(self, content):
-        """Ouvre un .docx à partir de ses octets. ValueError quand ce n'est pas un document Word lisible."""
+        """Ouvre un .docx à partir de ses octets. ValueError quand ce n'est pas un document Word lisible.
+        Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
         try:
             self._zip = zipfile.ZipFile(io.BytesIO(content))
             self.body = ElementTree.fromstring(self._zip.read("word/document.xml"))
@@ -159,6 +160,7 @@ class FileDatabase:
 
     Un enregistrement est un dict : id (int), slot (str), name (str), stored_name (str), tome (str, ou None pour un
     fichier STDHL ou de fiches qui s'applique à tous les tomes), releases (liste : la release de la base).
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014, NXV_IMPORT_REQ_007.
     """
 
     EDITABLE = ("slot", "name")
@@ -199,17 +201,20 @@ class FileDatabase:
                 for r in rows]
 
     def report_path(self, file_id):
-        """Chemin du rapport de l'import d'un fichier : <dossier des fichiers>/rapport/<n°>_rapport.html."""
+        """Chemin du rapport de l'import d'un fichier : <dossier des fichiers>/rapport/<n°>_rapport.html.
+        Exigence : NXV_IMPORT_REQ_009."""
         return self.directory / "rapport" / f"{file_id}_rapport.html"
 
     def save_report(self, file_id, html):
-        """Écrit le rapport de l'import d'un fichier (le dossier rapport est créé au besoin)."""
+        """Écrit le rapport de l'import d'un fichier (le dossier rapport est créé au besoin).
+        Exigence : NXV_IMPORT_REQ_009."""
         path = self.report_path(file_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(html, encoding="utf-8")
 
     def report(self, file_id):
-        """Texte HTML du rapport de l'import d'un fichier, ou None s'il n'existe pas."""
+        """Texte HTML du rapport de l'import d'un fichier, ou None s'il n'existe pas.
+        Exigence : NXV_IMPORT_REQ_010."""
         path = self.report_path(file_id)
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
@@ -219,24 +224,28 @@ class FileDatabase:
         return self.directory / "rapport" / f"rejet_{kind}.html"
 
     def save_reject(self, kind, html):
-        """Écrit le rapport du rejet d'un fichier, comme dernier rejet de son type (il remplace le précédent)."""
+        """Écrit le rapport du rejet d'un fichier, comme dernier rejet de son type (il remplace le précédent).
+        Exigence : NXV_IMPORT_REQ_063."""
         path = self.reject_path(kind)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(html, encoding="utf-8")
 
     def reject(self, kind):
-        """Texte HTML du rapport du dernier rejet d'un type, ou None."""
+        """Texte HTML du rapport du dernier rejet d'un type, ou None.
+        Exigence : NXV_IMPORT_REQ_063."""
         path = self.reject_path(kind)
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
     def remove_reject(self, kind):
-        """Un fichier de ce type vient d'être chargé : le dernier rejet du type n'a plus d'objet."""
+        """Un fichier de ce type vient d'être chargé : le dernier rejet du type n'a plus d'objet.
+        Exigence : NXV_IMPORT_REQ_063."""
         self.reject_path(kind).unlink(missing_ok=True)
 
     def prune_reports(self, tomes):
         """Retire les rapports devenus sans objet : ceux des fichiers qui ne sont plus dans la base, les derniers
         rejets quand il n'y a plus aucune exigence (`tomes` : les tomes qui en ont), et les anciens rejets par tome
-        (rejet_<type>_<tome>.html, plus utilisés). Renvoie le nombre de rapports retirés."""
+        (rejet_<type>_<tome>.html, plus utilisés). Renvoie le nombre de rapports retirés.
+        Exigence : NXV_IMPORT_REQ_010."""
         folder = self.directory / "rapport"
         if not folder.is_dir():
             return 0
@@ -322,6 +331,7 @@ class FileDatabase:
         tome : tome d'un fichier d'exigences (créé s'il est nouveau), d'un plan d'acceptation, ou d'un fichier STDHL
         ou de fiches (il doit exister, l'appelant le vérifie ; None : tous les tomes) ; releases : gardé pour les
         appelants, chaque fichier appartient à la release de la base.
+        Exigence : NXV_IMPORT_REQ_007.
         """
         if slot not in SLOTS:
             raise ValueError(f"type de fichier inconnu : {slot}")
@@ -379,7 +389,8 @@ class FileDatabase:
     def skip_unknown(config, platform):
         """Vrai quand les exigences inconnues d'un fichier de fiches de `platform` sont ignorées (une information) au
         lieu de le refuser : pour toute autre plateforme que celle de niveau système. Un plan, un STDHL ou des fiches
-        de la plateforme de niveau système qui citent une exigence inconnue sont toujours refusés."""
+        de la plateforme de niveau système qui citent une exigence inconnue sont toujours refusés.
+        Exigences : NXV_IMPORT_REQ_005, NXV_CONF_REQ_012."""
         if config is None:
             return False
         return fold(platform or "") != fold(config.get("system_platform") or "")
@@ -394,7 +405,8 @@ class FileDatabase:
     @staticmethod
     def unknown_refusal(unknown, tome=None):
         """Message du refus d'un fichier qui cite des numéros qui ne sont pas des exigences de son tome (de la base
-        sans tome) : il ne serait pas utilisable tel quel ; None quand il n'y en a pas."""
+        sans tome) : il ne serait pas utilisable tel quel ; None quand il n'y en a pas.
+        Exigence : NXV_IMPORT_REQ_005."""
         if not unknown:
             return None
         where = f"du tome {tome}" if tome else "de la base"
@@ -406,14 +418,16 @@ class FileDatabase:
     def check_requirements(requirements):
         """Un plan, un STDHL ou un fichier de fiches cite des exigences : elles doivent être importées d'abord.
         ValueError sinon. Le tome ne se choisit qu'à l'import des exigences : un STDHL ou des fiches n'en ont pas, un
-        plan prend celui des exigences qu'il cite."""
+        plan prend celui des exigences qu'il cite.
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_006."""
         if not requirements.tomes():
             raise ValueError("importer d'abord les Exigences")
 
     def group(self, file_id):
         """Numéros des fichiers supprimés ensemble avec `file_id` : pour un fichier d'exigences, tous les fichiers
         d'exigences de son tome (le premier import et ses compléments, un import en remplacement retirant les
-        précédents) ; pour un autre fichier, lui seul."""
+        précédents) ; pour un autre fichier, lui seul.
+        Exigence : NXV_IMPORT_REQ_054."""
         record = self.get(file_id)
         if not record or record["slot"] != "requirements" or not record["tome"]:
             return [file_id]
@@ -423,7 +437,8 @@ class FileDatabase:
     def remove_older(self, record):
         """Retire les autres fichiers de même type et de même nom que `record` (et de même tome pour un fichier
         d'exigences ou un plan ; un fichier STDHL ou de fiches chargé à nouveau remplace l'ancien quel que soit son
-        tome). Renvoie leurs numéros."""
+        tome). Renvoie leurs numéros.
+        Exigences : NXV_IMPORT_REQ_007, NXV_IMPORT_REQ_060."""
         # Un fichier d'exigences ou un plan de même nom dans un autre tome est un autre document ; un fichier STDHL ou
         # de fiches chargé à nouveau remplace l'ancien même si son tome a changé.
         same_tome = record["slot"] in ("requirements", "plan")
@@ -437,6 +452,7 @@ class FileDatabase:
         """Retire un enregistrement (et par défaut sa copie enregistrée). Renvoie False s'il est inconnu.
 
         Les exigences importées du fichier et le contenu d'un plan sont retirés avec lui (cascade).
+        Exigences : NXV_CONC_REQ_018, NXV_IMPORT_REQ_053.
         """
         record = self.get(file_id)
         if record is None:

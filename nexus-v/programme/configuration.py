@@ -139,6 +139,8 @@ Variables :
                                   Les autres colonnes sont « check » (vérifiées pour valider le tableau) ou « ignore »
                                   (seulement documentées) ; elles peuvent être ajoutées ou retirées. Un en-tête est
                                   reconnu quand il contient le texte attendu, casse et accents ignorés.
+
+Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_011, NXV_CONF_REQ_012, NXV_CONF_REQ_013.
 """
 import copy
 import json
@@ -152,6 +154,7 @@ from typing import Any, Optional
 from nexus_db import OBSOLETE_SETTINGS
 
 # Les mêmes valeurs que config_default.json, le fichier d'une installation neuve (NXV_CONF_REQ_014).
+# Exigences : NXV_CONF_REQ_012, NXV_CONF_REQ_013, NXV_CONF_REQ_018.
 DEFAULT_CONFIG = {
     "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à l'essai",
     "server_port": 8000,
@@ -382,7 +385,8 @@ def creation_values(path=CREATION_PATH) -> dict:
 def creation_problems(path=CREATION_PATH) -> list:
     """Ce qui ne va pas dans le fichier de création ([] : rien) : réglages en trop ou manquants (par rapport à
     DEFAULT_CONFIG), type différent, release ou plateforme de niveau système remplie, option à false, courbe masquée
-    dans evolution.hidden_tomes."""
+    dans evolution.hidden_tomes.
+    Exigence : NXV_CONF_REQ_014."""
     try:
         values = creation_values(path)
     except ValueError as e:
@@ -423,7 +427,8 @@ METHOD_PLATFORM = re.compile(r"^\s*V\s*&\s*V\s*\[\s*([^]]*?)\s*]", re.I)
 
 def storage_path(config, base):
     """Dossier des fichiers importés : general.storage_dir, relatif à `base` (le dossier qui contient le dossier
-    base, fichiers-references pour NEXUS-V ; « . » est ce dossier lui-même) sauf s'il est absolu."""
+    base, fichiers-references pour NEXUS-V ; « . » est ce dossier lui-même) sauf s'il est absolu.
+    Exigence : NXV_CONF_REQ_013."""
     folder = Path(config.get("storage_dir"))
     return (folder if folder.is_absolute() else Path(base) / folder).resolve()
 
@@ -437,7 +442,8 @@ def header_column(cells, expected, taken=()):
     """Index de la cellule d'en-tête qui correspond au texte attendu (casse et accents ignorés), où qu'elle soit :
     une cellule égale à lui d'abord, sinon une cellule où il commence un mot (« Titre de l'exigence », « Releases » ;
     pas « ID » dans « Validation »), la plus courte ; les cellules `taken` par une autre colonne sont sautées. None
-    quand il n'y en a pas."""
+    quand il n'y en a pas.
+    Exigences : NXV_IMPORT_REQ_013, NXV_IMPORT_REQ_015."""
     key = fold(expected)
     folded = [fold(str(c or "")).strip() for c in cells]
     free = [i for i in range(len(folded)) if i not in taken]
@@ -453,7 +459,8 @@ def match_header(cells, headers) -> tuple[dict[str, int], list[str]]:
     """Colonnes d'une ligne d'en-tête pour un réglage d'en-têtes (texte → champ) : ({champ: index de
     colonne} pour les colonnes trouvées qui portent un champ lu, [textes attendus non trouvés]). L'ordre des
     colonnes n'importe pas : les
-    cellules égales à un texte attendu sont prises d'abord, puis les autres, chaque cellule pour une seule colonne."""
+    cellules égales à un texte attendu sont prises d'abord, puis les autres, chaque cellule pour une seule colonne.
+    Exigences : NXV_IMPORT_REQ_013, NXV_IMPORT_REQ_015, NXV_CONF_REQ_011."""
     cols, missing, taken = {}, [], set()
     wanted = [(text, field) for text, field in headers.items() if field != "ignore"]   # « ignore » : seulement documentée
     found = {}
@@ -473,14 +480,16 @@ def match_header(cells, headers) -> tuple[dict[str, int], list[str]]:
 
 
 def uses_moc(config=None) -> bool:
-    """Le MOC est utilisé (réglage use_moc ; oui sans configuration)."""
+    """Le MOC est utilisé (réglage use_moc ; oui sans configuration).
+    Exigence : NXV_PROCESS_REQ_005."""
     get = config.get if config is not None else DEFAULT_CONFIG.get
     return bool(get("use_moc", True))
 
 
 def headers_in_use(headers, config=None):
     """Les en-têtes attendus d'un tableau (texte -> champ), sans la colonne MOC quand le MOC n'est pas utilisé : elle
-    n'est alors ni recherchée ni lue."""
+    n'est alors ni recherchée ni lue.
+    Exigences : NXV_PROCESS_REQ_005, NXV_IMPORT_REQ_015."""
     return headers if uses_moc(config) else {text: field for text, field in headers.items() if field != "moc"}
 
 
@@ -529,7 +538,8 @@ def cleaned(name: str, kind: str, value: Any) -> Any:
 
 
 class Configuration:
-    """Lit, écrit, donne et fixe les variables de configuration gardées dans un fichier JSON."""
+    """Lit, écrit, donne et fixe les variables de configuration gardées dans un fichier JSON.
+    Exigence : NXV_CONF_REQ_004."""
 
     def __init__(self, path, defaults=None, database=None):
         """database : la NexusDatabase qui contient le référentiel (tomes, plateformes, iadt, mocs) ; sans elle, ils
@@ -552,7 +562,8 @@ class Configuration:
     # ------------------------------------------------------------------ #
 
     def read(self):
-        """(Re)charge depuis le disque ; un fichier absent veut dire que chaque variable a sa valeur par défaut."""
+        """(Re)charge depuis le disque ; un fichier absent veut dire que chaque variable a sa valeur par défaut.
+        Exigence : NXV_CONF_REQ_015."""
         with self._lock:
             self._values = {}
             changed = False
@@ -606,7 +617,8 @@ class Configuration:
 
     def write(self):
         """Enregistre sur le disque de façon atomique (fichier temporaire, puis renommage). Seules les variables
-        fixées sont écrites."""
+        fixées sont écrites.
+        Exigence : NXV_CONF_REQ_004."""
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             # Écrit dans un fichier temporaire puis renommé : un arrêt brutal pendant l'écriture ne laisse jamais un
@@ -620,7 +632,8 @@ class Configuration:
             os.replace(tmp, self.path)
 
     def _load_json(self):
-        """Variables du fichier JSON. ValueError quand ce n'est pas un objet JSON valide."""
+        """Variables du fichier JSON. ValueError quand ce n'est pas un objet JSON valide.
+        Exigence : NXV_CONF_REQ_015."""
         try:
             values = json.loads(self.path.read_text(encoding="utf-8"))
         except ValueError as e:
@@ -675,7 +688,8 @@ class Configuration:
 
     def system_platforms(self):
         """Les plateformes que peut être la plateforme de niveau système : celles auxquelles les exigences importées
-        sont déléguées."""
+        sont déléguées.
+        Exigence : NXV_CONF_REQ_006."""
         return self.database.requirement_platforms() if self.database is not None else []
 
     def set(self, name, value):
@@ -687,6 +701,7 @@ class Configuration:
 
         Une variable fixée à sa valeur par défaut n'est pas écrite dans le fichier, pour qu'un changement ultérieur
         de la valeur par défaut s'applique encore à elle.
+        Exigence : NXV_CONF_REQ_004.
         """
         values: dict[str, Any] = dict(values)
         # Valeurs que la page envoie en plus des variables : les renommages, les couleurs et les descriptions vont dans
@@ -772,7 +787,8 @@ class Configuration:
     @staticmethod
     def _check_rules(value):
         """Règles validées {code IADT: [codes MOC attendus]} : codes en majuscules, chaque IADT une fois, au moins un
-        MOC."""
+        MOC.
+        Exigence : NXV_CONF_REQ_008."""
         if not isinstance(value, dict):
             raise ValueError("iadt_moc_rules doit associer chaque IADT à une liste de MOC")
         rules = {}
@@ -792,7 +808,9 @@ class Configuration:
 
     def _check(self, name, value) -> Any:
         """Copie validée d'une valeur : même type que la valeur par défaut, listes de plateformes et de codes
-        nettoyées."""
+        nettoyées.
+        Exigences : NXV_IMPORT_REQ_016, NXV_IMPORT_REQ_029, NXV_CONF_REQ_006, NXV_CONF_REQ_007, NXV_CONF_REQ_009,
+        NXV_CONF_REQ_011."""
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise ValueError(f"nom de variable invalide : « {name} »")
         # Le type doit être celui de la valeur par défaut (un int est accepté pour un float).

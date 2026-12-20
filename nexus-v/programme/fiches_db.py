@@ -64,7 +64,8 @@ def properties(el):
 
 
 class FichesDatabase:
-    """Contenu des fichiers de Fiches d'Essai (tests, test cases, exigences), dans la base SQL."""
+    """Contenu des fichiers de Fiches d'Essai (tests, test cases, exigences), dans la base SQL.
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
         """sql : la NexusDatabase partagée."""
@@ -75,7 +76,8 @@ class FichesDatabase:
     def read_xml(content, config=None):
         """Lit un fichier de Fiches d'Essai (octets XML, export de l'outil de campagne ; voir le docstring du module).
         Renvoie {"rows": une ligne par test case qui a des exigences, {test, test_case, requirements: [ID], result
-        PASSED | FAILED | NOT_RUN}, "ids": numéros d'exigence testés, une fois, dans l'ordre de lecture, "format"}."""
+        PASSED | FAILED | NOT_RUN}, "ids": numéros d'exigence testés, une fois, dans l'ordre de lecture, "format"}.
+        Exigences : NXV_IMPORT_REQ_047, NXV_IMPORT_REQ_051, NXV_IMPORT_REQ_059."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         regex = re.compile(get("requirement_regex"))
         title, verified, run_result = (get(n).strip().lower() for n in
@@ -147,7 +149,8 @@ class FichesDatabase:
         "unasked_cases" : test cases que le STDHL « unique » de leur test ne demande pas (une information : leurs
         lignes sont chargées)}. Les règles du
         STDHL (tests et test cases demandés, exigence dans aucun STDHL) s'appliquent à une fiche de la plateforme de
-        niveau système (system_platform), sur les exigences qui lui sont déléguées."""
+        niveau système (system_platform), sur les exigences qui lui sont déléguées.
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049."""
         # Les STDHL spécifient les tests de leur plateforme (configuration system_platform) : ses fiches sont vérifiées
         # par rapport à eux.
         system_platform = (config.get("system_platform") if config is not None else "") or ""
@@ -210,7 +213,8 @@ class FichesDatabase:
         """Le message qui refuse un fichier de fiches de `platform` ; None sinon. Refusé : un numéro qui n'est pas
         une exigence de la base, pour la plateforme de niveau système (ailleurs, il est ignoré) ; une exigence
         déléguée à une autre plateforme que `platform`, sauf avec skip_non_delegated_req (elle est alors ignorée).
-        Une exigence citée par aucun STDHL ne refuse pas le fichier (une information)."""
+        Une exigence citée par aucun STDHL ne refuse pas le fichier (une information).
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049, NXV_CONF_REQ_012."""
         from file_database import FileDatabase
         parts = []
         if found["unknown"] and not FileDatabase.skip_unknown(config, platform):
@@ -237,7 +241,8 @@ class FichesDatabase:
         résultat PASSED ou FAILED quand le fichier en donne un (RunResult), NOT_RUN sinon ; le test pris dans le
         référentiel fe_tests et le test case dans fe_test_case (ajoutés s'ils sont nouveaux) ; seules les exigences
         de la base (du tome `tome_id` s'il est donné) sont enregistrées. Une ligne pointe toujours vers son test ;
-        avec `by_case` (fiches XML), aussi vers son test case."""
+        avec `by_case` (fiches XML), aussi vers son test case.
+        Exigence : NXV_RESULT_REQ_005."""
         from nexus_db import test_id as test_of
         # Les résultats déjà enregistrés pour ce fichier (lus, ou changés à la main dans la page) sont gardés quand il
         # est relu : la ligne de même exigence, test et test case reprend son résultat. Relevés par leurs noms : les
@@ -275,7 +280,8 @@ class FichesDatabase:
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None, platform=""):
         """Charge un fichier de fiches (XML) de la `platform` choisie. Il n'est rattaché à aucun tome (`tome` est
         ignoré) : il vaut pour toutes les exigences qu'il cite. Le fichier est enregistré, puis son contenu (le fichier
-        est retiré en cas d'échec) ; un fichier de même nom est remplacé."""
+        est retiré en cas d'échec) ; un fichier de même nom est remplacé.
+        Exigence : NXV_IMPORT_REQ_047."""
         files.check_requirements(requirements)
         tome = None   # rattaché à aucun tome : ce sont ses exigences qui le relient aux tomes
         data = self.readable(content, config)
@@ -309,7 +315,8 @@ class FichesDatabase:
     def set_result(self, file_id, test, test_case, result):
         """Change à la main le résultat (PASSED, FAILED, NOT_RUN) d'un test case d'un fichier de fiches, pour toutes
         ses exigences. Gardé quand le fichier est relu. Renvoie les résultats qu'il avait (pour le journal).
-        ValueError pour un résultat ou un test case inconnus."""
+        ValueError pour un résultat ou un test case inconnus.
+        Exigence : NXV_RESULT_REQ_004."""
         if result not in ("PASSED", "FAILED", "NOT_RUN"):
             raise ValueError(f"résultat inconnu : {result} (attendu : PASSED, FAILED ou NOT_RUN)")
         where = ("FROM fiches_essai x JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
@@ -331,7 +338,8 @@ class FichesDatabase:
     def read_missing(self, files, config=None, again=False):
         """Lit et enregistre le contenu des fichiers de fiches qui n'ont encore aucune ligne, et de tous avec `again`
         (réglages de lecture ou exigences changés). Renvoie les noms lus ; un fichier illisible garde son contenu
-        enregistré."""
+        enregistré.
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_064, NXV_RESULT_REQ_005."""
         known = {r["file_id"] for r in self.sql.query("SELECT DISTINCT file_id FROM fiches_essai")}   # déjà lus
         done = []
         for record in files.list(slot="xml"):
@@ -382,7 +390,8 @@ class FichesDatabase:
     @staticmethod
     def test_result(results):
         """Résultat d'un test d'après ceux de ses test cases : FAILED dès qu'un test case a échoué, NOT_RUN quand
-        aucun n'est exécuté (tous NOT_RUN), PASSED sinon (passés, éventuellement avec des NOT_RUN)."""
+        aucun n'est exécuté (tous NOT_RUN), PASSED sinon (passés, éventuellement avec des NOT_RUN).
+        Exigence : NXV_RESULT_REQ_003."""
         results = list(results)
         if "FAILED" in results:
             return "FAILED"
@@ -392,7 +401,8 @@ class FichesDatabase:
     def tests_of(cls, rows):
         """La structure d'un fichier de fiches pour la page : [{test, result, cases: [{test_case, result,
         requirements}]}], dans l'ordre du fichier ; le résultat d'un test vient de ceux de ses test cases. Les lignes
-        d'un même test case (une par résultat) sont réunies."""
+        d'un même test case (une par résultat) sont réunies.
+        Exigence : NXV_RESULT_REQ_002."""
         tests = {}
         for row in rows:
             cases = tests.setdefault(row["test"], {})

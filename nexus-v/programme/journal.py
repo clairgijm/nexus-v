@@ -14,6 +14,8 @@ serveur). Catégories : SERVEUR, IMPORT, FICHIER, EXIGENCE, STDHL, FICHE, FAIT, 
 
 Le fichier est découpé par taille : MAX_BYTES par fichier, BACKUPS anciens fichiers gardés (nexus-v.log.1, .2…). La page
 Journal lit les entrées par read_entries, les plus récentes d'abord.
+
+Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_004.
 """
 import logging
 import logging.handlers
@@ -37,7 +39,8 @@ ENTRY = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \| (\S+)\s*\| (\S+)\
 
 
 def open_journal(folder):
-    """Écrit désormais dans <folder>/nexus-v.log (le dossier de la base) ; un journal déjà ouvert est fermé."""
+    """Écrit désormais dans <folder>/nexus-v.log (le dossier de la base) ; un journal déjà ouvert est fermé.
+    Exigence : NXV_JOURNAL_REQ_004."""
     global _path
     for handler in list(_logger.handlers):
         _logger.removeHandler(handler)
@@ -51,7 +54,8 @@ def open_journal(folder):
 
 
 def _write(level, category, message):
-    """Une entrée ; les lignes suivantes d'un message de plusieurs lignes sont décalées de quatre espaces."""
+    """Une entrée ; les lignes suivantes d'un message de plusieurs lignes sont décalées de quatre espaces.
+    Exigences : NXV_GEN_REQ_017, NXV_JOURNAL_REQ_001."""
     text = str(message).replace("\r", "").rstrip("\n").replace("\n", "\n    ")
     # Le journal ne doit jamais empêcher une action : une erreur d'écriture est laissée de côté.
     # noinspection PyBroadException
@@ -62,18 +66,21 @@ def _write(level, category, message):
 
 
 def info(category, message):
-    """Une action faite."""
+    """Une action faite.
+    Exigence : NXV_JOURNAL_REQ_001."""
     _write(logging.INFO, category, message)
 
 
 def refus(category, message):
-    """Un fichier refusé, avec son motif."""
+    """Un fichier refusé, avec son motif.
+    Exigence : NXV_JOURNAL_REQ_001."""
     _write(REFUS, category, message)
 
 
 def erreur(category, message):
     """Une erreur inattendue, avec sa trace (à appeler pendant le traitement de l'exception) : la trace fait partie
-    du message, décalée comme lui."""
+    du message, décalée comme lui.
+    Exigences : NXV_GEN_REQ_015, NXV_JOURNAL_REQ_001."""
     _write(logging.ERROR, category, f"{message}\n{traceback.format_exc()}")
 
 
@@ -93,7 +100,8 @@ def text_of(value) -> str:
 
 def changes(before: dict, after: dict, labels: Optional[dict] = None) -> list[str]:
     """Les champs qui changent entre deux états, « champ : avant → après », dans l'ordre de `after` puis de `before`.
-    Une liste change par ses éléments ajoutés (+) et retirés (−) ; un dictionnaire, clé par clé."""
+    Une liste change par ses éléments ajoutés (+) et retirés (−) ; un dictionnaire, clé par clé.
+    Exigence : NXV_JOURNAL_REQ_001."""
     labels = labels or {}
     out = []
     for key in list(dict.fromkeys([*after, *before])):
@@ -116,7 +124,8 @@ def changes(before: dict, after: dict, labels: Optional[dict] = None) -> list[st
 # ------------------------------------------------------------------ lecture, pour la page Journal
 def read_entries(limit=5000) -> dict[str, Any]:
     """Les entrées du journal, les plus récentes d'abord (`limit` au plus, anciens fichiers compris) :
-    {"path", "entries": [{date, level, category, message}], "truncated": bool}."""
+    {"path", "entries": [{date, level, category, message}], "truncated": bool}.
+    Exigence : NXV_JOURNAL_REQ_003."""
     if _path is None:
         return {"path": "", "entries": [], "truncated": False}
     files = [_path.with_name(f"{LOG_NAME}.{k}") for k in range(BACKUPS, 0, -1)] + [_path]

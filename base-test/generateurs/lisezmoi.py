@@ -75,7 +75,8 @@ def to_html(lines):
 
 
 def write_html(path, lines):
-    """Write the HTML page of Markdown `lines` (a list of lines, or one text) at `path` (.html)."""
+    """Write the HTML page of Markdown `lines` (a list of lines, or one text) at `path` (.html).
+    Exigence : NXV_JEU_REQ_013."""
     if isinstance(lines, str):
         lines = lines.splitlines()
     Path(path).write_text(to_html(lines), encoding="utf-8")

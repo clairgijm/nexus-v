@@ -72,13 +72,15 @@ def effective_validation(r):
     """Validation qui compte pour la vérification, les statistiques et les rapports : une exigence à qualifier
     associée à au moins un fait technique (« facts ») est hors scope ; sinon sa validation enregistrée (fichier ou
     saisie). La validation enregistrée ne change pas : retirer le dernier fait la rend ; une exigence déjà qualifiée
-    le reste."""
+    le reste.
+    Exigences : NXV_FT_REQ_006, NXV_FT_REQ_007."""
     if r.get("validation") == "to_qualify" and r.get("facts"):
         return "out_of_scope"
     return r.get("validation")
 def write_sheet(workbook, title, rows):
     """Ajoute au classeur une feuille de rapport : ligne d'en-tête en gras et figée, chaque colonne aussi large que sa
-    plus longue valeur (de 12 à 60). Renvoie la feuille."""
+    plus longue valeur (de 12 à 60). Renvoie la feuille.
+    Exigences : NXV_EXPORT_REQ_003, NXV_EXPORT_REQ_004, NXV_EXPORT_REQ_008."""
     ws = workbook.create_sheet(title)
     for row in rows:
         ws.append(row)
@@ -128,6 +130,7 @@ class RequirementsDatabase:
 
     Une exigence est un dict : id (str), title (str), releases (liste de str), iadt, moc, delegation (str),
     validation (str), is_key, is_special (bool), file_id (int ou None : numéro du fichier importé d'où elle vient).
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014.
     """
 
     def __init__(self, sql):
@@ -163,7 +166,8 @@ class RequirementsDatabase:
     @staticmethod
     def validation_values(value, separator=","):
         """Valeurs de « Validation releases » (texte ou liste) : les releases en majuscules, dans l'ordre, puis
-        QUALIFIE quand il est écrit (quels que soient sa casse et son accent)."""
+        QUALIFIE quand il est écrit (quels que soient sa casse et son accent).
+        Exigence : NXV_IMPORT_REQ_029."""
         if isinstance(value, str):
             value = re.split(separator, value)
         values = [str(v).strip().upper() for v in value or () if str(v).strip()]
@@ -173,7 +177,8 @@ class RequirementsDatabase:
     @staticmethod
     def validation_state(values, release):
         """Validation d'une exigence dans `release` d'après ses « Validation releases » : qualified (QUALIFIE écrit,
-        quelles que soient les releases), to_qualify (la release est dans la liste) ou out_of_scope."""
+        quelles que soient les releases), to_qualify (la release est dans la liste) ou out_of_scope.
+        Exigences : NXV_IMPORT_REQ_023, NXV_IMPORT_REQ_030."""
         if QUALIFIED in values:
             return "qualified"
         return "to_qualify" if release and release.upper() in values else "out_of_scope"
@@ -195,7 +200,8 @@ class RequirementsDatabase:
     @staticmethod
     def keep_facts(db, tome):
         """Faits techniques des exigences que l'import va réécrire (celles du tome), par numéro : [(numéro,
-        fait_id)]. restore_facts les rattache aux exigences réécrites."""
+        fait_id)]. restore_facts les rattache aux exigences réécrites.
+        Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
         return db.execute(
             "SELECT q.req_id, x.fait_id FROM exi_ft x JOIN requirements q ON q.id = x.requirement_id "
             "WHERE q.tome_id = (SELECT id FROM list_tomes WHERE name = ?)", (tome,)).fetchall()
@@ -203,7 +209,8 @@ class RequirementsDatabase:
     @staticmethod
     def restore_facts(db, facts):
         """Rattache les faits techniques relevés par keep_facts aux exigences de même numéro ; ceux d'une exigence qui
-        n'est plus dans la base sont perdus."""
+        n'est plus dans la base sont perdus.
+        Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
         db.executemany("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id) "
                        "SELECT id, ? FROM requirements WHERE req_id = ?", [(f, n) for n, f in facts])
 
@@ -275,7 +282,8 @@ class RequirementsDatabase:
 
     def distribution(self, colors=None):
         """Part des exigences (non supprimées) dans chaque tome, pour la barre cumulée de la page Exigences : [{tome,
-        count, percent, color}] dans l'ordre des tomes ; `colors` : {tome: couleur} (configuration)."""
+        count, percent, color}] dans l'ordre des tomes ; `colors` : {tome: couleur} (configuration).
+        Exigence : NXV_STAT_REQ_011."""
         # Pourcentages à une décimale, pour que les petits tomes montrent encore une part.
         rows = self.sql.query("SELECT t.name AS tome, COUNT(q.id) AS count FROM list_tomes t "
                               "JOIN requirements q ON q.tome_id = t.id AND q.deleted = 0 GROUP BY t.id ORDER BY t.id")
@@ -288,7 +296,8 @@ class RequirementsDatabase:
         """Barres de la page Statistiques : une par valeur de `group` (dans l'ordre des lignes), découpée par la valeur
         que `part(ligne)` donne (vide : ligne laissée de côté). [{name, total, parts: [{label, count, percent,
         color}]}] ; les parts suivent `order` (liste de libellés) quand il est donné, sinon de la plus grande à la plus
-        petite ; `colors` : {libellé: couleur}."""
+        petite ; `colors` : {libellé: couleur}.
+        Exigence : NXV_STAT_REQ_011."""
         counts = {}
         for r in rows:
             label = part(r)
@@ -312,14 +321,16 @@ class RequirementsDatabase:
 
     def delegation_shares(self, colors=None):
         """Part de chaque plateforme dans les délégations des exigences (non supprimées) de chaque tome : une barre
-        par tome ; `colors` : {plateforme: couleur} (configuration)."""
+        par tome ; `colors` : {plateforme: couleur} (configuration).
+        Exigence : NXV_STAT_REQ_011."""
         rows = [r for r in self._requirements() if not r["deleted"]]
         return self._shares(rows, "tome", lambda r: r["delegation"], colors)
 
     def platform_shares(self, colors=None):
         """Part de chaque tome dans les exigences (non supprimées) déléguées à chaque plateforme : une barre par
         plateforme, dans l'ordre du référentiel, les tomes aussi dans l'ordre du référentiel (le même sur chaque
-        ligne) ; `colors` : {tome: couleur} (configuration)."""
+        ligne) ; `colors` : {tome: couleur} (configuration).
+        Exigence : NXV_STAT_REQ_011."""
         return self._shares(self._by_platform(), "delegation", lambda r: r["tome"], colors,
                             order=[r["name"] for r in self.sql.query("SELECT name FROM list_tomes ORDER BY id")])
 
@@ -329,7 +340,8 @@ class RequirementsDatabase:
         de barre, une part par code IADT pour les exigences à qualifier, puis la part « Hors scope » en gris foncé
         (champ validation, la même couleur dans toutes les vues des statistiques), quel que soit leur IADT ;
         `iadt_codes` : codes dans l'ordre de la configuration, `colors` : {code: couleur} ; `qualified_color`,
-        `out_color` : couleurs des parts Qualifiée et Hors scope (configuration, Configuration > Exigences)."""
+        `out_color` : couleurs des parts Qualifiée et Hors scope (configuration, Configuration > Exigences).
+        Exigence : NXV_STAT_REQ_011."""
         qualified = VALIDATION_STATES["qualified"].capitalize()
         out = VALIDATION_STATES["out_of_scope"].capitalize()
         # Les exigences viennent dans l'ordre des tomes ; par plateforme, dans l'ordre des plateformes.
@@ -346,7 +358,8 @@ class RequirementsDatabase:
         dans chaque feuille, les exigences non supprimées, par tome puis par numéro, les lignes hors scope en orange
         clair et les qualifiées en vert clair, comme dans la page. `facts` : {numéro d'exigence : [numéros de faits
         techniques]}. `keep` : les seules exigences à exporter, {(tome, numéro)} (celles que montre le filtre de la
-        page Exigences), toutes sinon. ValueError quand il n'y a aucune exigence."""
+        page Exigences), toutes sinon. ValueError quand il n'y a aucune exigence.
+        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_003, NXV_EXPORT_REQ_007."""
         rows = [r for r in self._requirements() if not r["deleted"] and (keep is None or (r["tome"], r["id"]) in keep)]
         if not rows:
             raise ValueError("aucune exigence à exporter")
@@ -398,7 +411,8 @@ class RequirementsDatabase:
 
     @staticmethod
     def _open(content):
-        """Ouvre un classeur à partir de ses octets. ValueError quand ce n'est pas un fichier Excel lisible."""
+        """Ouvre un classeur à partir de ses octets. ValueError quand ce n'est pas un fichier Excel lisible.
+        Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
         try:
             return openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         except Exception as e:   # pas un classeur .xlsx / .xlsm (un ancien .xls par exemple)
@@ -406,7 +420,8 @@ class RequirementsDatabase:
 
     @classmethod
     def sheet_names(cls, content):
-        """Noms des feuilles d'un classeur."""
+        """Noms des feuilles d'un classeur.
+        Exigence : NXV_IMPORT_REQ_018."""
         workbook = cls._open(content)
         try:
             return workbook.sheetnames
@@ -429,6 +444,7 @@ class RequirementsDatabase:
         plusieurs lignes garde la ligne choisie par l'utilisateur, `rows` = {numéro: numéro de ligne} ; tant qu'elle
         n'est pas choisie, sa première ligne la remplace et son « chosen » est None. La première feuille est lue
         quand `sheet` n'est pas donnée.
+        Exigences : NXV_IMPORT_REQ_013, NXV_IMPORT_REQ_014, NXV_IMPORT_REQ_020, NXV_IMPORT_REQ_024.
         """
         get = config.get if config is not None else DEFAULT_CONFIG.get
         # Sans MOC utilisé, la colonne MOC n'est ni recherchée ni lue.
@@ -498,7 +514,8 @@ class RequirementsDatabase:
         configuration (écrites comme là-bas), tous les trois obligatoires, le MOC parmi ceux que les règles IADT / MOC
         attendent ; son champ validation fixé pour la release de la base d'après ses « Validation releases » (jamais
         une erreur). ValueError qui liste les lignes sinon. Une délégation vers une plateforme absente de la
-        configuration n'est pas une erreur : renvoie ces nouvelles plateformes, {nom: [numéros]}."""
+        configuration n'est pas une erreur : renvoie ces nouvelles plateformes, {nom: [numéros]}.
+        Exigences : NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         known = {"iadt": list(get("iadt") or {}), "moc": list(get("mocs") or {}), "delegation": list(get("platforms") or [])}
         names = {"iadt": "IADT", "moc": "MOC", "delegation": "délégation"}
@@ -543,7 +560,8 @@ class RequirementsDatabase:
     def filter_releases(requirements, selected):
         """(exigences gardées, groupes rejetés) pour les releases sélectionnées (None : toutes). Une release non
         sélectionnée est retirée d'une exigence. Une exigence sans aucune release sélectionnée est rejetée à l'import
-        : groupée par ses releases ("" pour aucune), [{"key", "count", "requirements"}]."""
+        : groupée par ses releases ("" pour aucune), [{"key", "count", "requirements"}].
+        Exigence : NXV_IMPORT_REQ_020."""
         if selected is None:
             return requirements, []
         # Une exigence qui a au moins une release sélectionnée est gardée avec ces seules releases ; les autres sont
@@ -561,7 +579,8 @@ class RequirementsDatabase:
 
     # config : même signature que les autres analyses ; il ne sert pas ici.
     def diff(self, tome, requirements, mode, config=None):
-        """Différences entre les exigences d'un tome de la base et celles d'un fichier (voir diff_of)."""
+        """Différences entre les exigences d'un tome de la base et celles d'un fichier (voir diff_of).
+        Exigence : NXV_IMPORT_REQ_019."""
         current = self.get(tome)
         return self.diff_of(current["requirements"] if current else None, requirements, mode)
 
@@ -570,7 +589,8 @@ class RequirementsDatabase:
         """Différences entre les exigences `current` d'un tome (celles supprimées à la main laissées de côté) et celles
         d'un fichier : {"added" : [exigence], "updated" : [{"id", "changes": [{"field", "before", "after"}]}],
         "removed" : [exigence] (remplacement seulement)}. Les valeurs sont en texte : les releases jointes, la
-        validation par son libellé, clé et spéciale par « oui » ou « non ». Utilisé par la fenêtre d'import et par le rapport d'import."""
+        validation par son libellé, clé et spéciale par « oui » ou « non ». Utilisé par la fenêtre d'import et par le rapport d'import.
+        Exigences : NXV_IMPORT_REQ_019, NXV_VERIF_REQ_009."""
         # Comparées champ par champ ; dans un complément, rien n'est retiré.
         old = {r["id"]: r for r in current or () if not r.get("deleted")}
 
@@ -602,7 +622,8 @@ class RequirementsDatabase:
         Un fichier d'exigences ne porte qu'un tome : chacune refuse le fichier (refuse_other_tomes). Une exigence déjà
         dans le tome importé n'est pas un conflit : un remplacement ou un complément la met à jour. `existing` : les
         exigences de la base (avec leur tome), lues quand elles ne sont pas données (la vérification avant import
-        donne sa base en mémoire)."""
+        donne sa base en mémoire).
+        Exigences : NXV_IMPORT_REQ_025, NXV_IMPORT_REQ_026."""
         # Un numéro déjà dans un autre tome de la base est un conflit ; dans le tome importé, le fichier le met à jour.
         existing = {r["id"]: r for r in (self._requirements() if existing is None else existing)}
         names = {r["id"]: r["name"] for r in self.sql.query("SELECT id, name FROM files")}
@@ -619,7 +640,8 @@ class RequirementsDatabase:
     @staticmethod
     def refuse_other_tomes(found, tome):
         """ValueError quand le fichier a des exigences déjà dans un autre tome de la base que `tome` : un fichier
-        d'exigences ne porte qu'un tome."""
+        d'exigences ne porte qu'un tome.
+        Exigence : NXV_IMPORT_REQ_026."""
         duplicates = found["duplicates"]
         if duplicates:
             others: list[str] = sorted({d["existing"]["tome"] for d in duplicates})
@@ -632,7 +654,8 @@ class RequirementsDatabase:
     def resolve(requirements, found, strict):
         """Les exigences à importer, avec la ligne choisie pour un numéro répété dans le fichier ({"row" : {numéro:
         ligne du fichier}}, appliquée à la lecture par read_excel). Avec `strict`, ValueError quand une ligne reste à
-        choisir."""
+        choisir.
+        Exigence : NXV_IMPORT_REQ_025."""
         left = sum(r["chosen"] is None for r in found.get("repeated", ()))
         if strict and left:
             raise ValueError(f"{plural(left, 'conflit')} à régler avant l'import : choisir la ligne d'une exigence "
@@ -645,7 +668,8 @@ class RequirementsDatabase:
         groupes d'exigences hors de celles-ci (« outside », voir filter_releases ; rejetés à l'import), conflits à
         régler et, dans un tome qui a déjà des exigences, les différences une fois les `choices` appliqués.
         Sans feuille, un classeur de plusieurs feuilles ne donne que les noms de ses feuilles (la feuille est choisie
-        d'abord)."""
+        d'abord).
+        Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_019."""
         # Premier appel, sans feuille : un classeur de plusieurs feuilles ne renvoie que les noms de ses feuilles, la
         # page demande laquelle lire.
         if sheet is None:
@@ -681,7 +705,8 @@ class RequirementsDatabase:
         doivent être réglés par `choices` (voir _resolve), sinon ValueError ; avec des `choices`, chaque nouvelle
         plateforme des délégations doit y être acceptée (« platforms »), sinon ValueError. Renvoie le résumé de
         import_requirements, plus « removed_files », « rejected » (hors release), « rejected_numbers » (hors format),
-        « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier)."""
+        « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier).
+        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_007."""
         data = self.read_excel(content, sheet, config, (choices or {}).get("row"))
         selected, outside = self.filter_releases(data["requirements"], releases)
         new_platforms = self.check_reference(selected, config)
@@ -733,6 +758,7 @@ class RequirementsDatabase:
         mode « replace » : le tome reçoit exactement ces exigences ;
         mode « complement » : les nouvelles exigences sont ajoutées, celles déjà dans le tome sont mises à jour.
         Un nouveau tome est créé (ajouté au référentiel) quel que soit le mode.
+        Exigence : NXV_IMPORT_REQ_027.
         """
         tome = str(tome or "").strip()
         if not tome:
@@ -770,7 +796,8 @@ class RequirementsDatabase:
         fichier remplacent celles de même ID, les autres sont ajoutées à la fin ; les exigences supprimées à la main
         sont abandonnées dans les deux cas (le fichier est la référence). Renvoie {"merged" : les exigences du tome
         après import, "added", "updated" (même ID, un champ changé : {numéro: [champs]}), "removed" : numéros}.
-        Utilisé par l'import et par la vérification avant import."""
+        Utilisé par l'import et par la vérification avant import.
+        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_007."""
         new = {}
         # Chaque exigence validée ; un ID présent deux fois garde sa première ligne, comme à la lecture du fichier.
         for r in requirements:
@@ -798,6 +825,7 @@ class RequirementsDatabase:
         elle avait été ajoutée à la main ;
         action « restore » : la marque de suppression est retirée.
         Renvoie l'exigence enregistrée (None pour une suppression). ValueError quand le changement est refusé.
+        Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_009, NXV_EXIG_REQ_010.
         """
         if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")

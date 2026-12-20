@@ -8,6 +8,8 @@ erreurs/cas.json, que verifier_fichiers_erreur.py relit pour vérifier chaque ra
 génération précédente sont retirés (generateurs/fichiers-produits-erreurs.json) : ceux ajoutés à la main restent.
 
 Usage (depuis nexus-v/programme) : python ../../base-test/generateurs/generer_fichiers_erreur.py ../../base-test
+
+Exigence : NXV_JEU_REQ_016.
 """
 import json
 import re
@@ -51,7 +53,7 @@ CASES = []   # (type, fichier, erreur, sévérité, [textes attendus dans le rap
 def case(kind, name, what, severity, expected, platform=""):
     """Un fichier erroné : `expected`, les messages attendus dans le rapport, chacun avec la sévérité `severity` ou
     donné comme (message, sévérité).
-    Exigence : NXV_JEU_REQ_017."""
+    Exigences : NXV_JEU_REQ_016, NXV_JEU_REQ_017."""
     pairs = [list(e) if isinstance(e, tuple) else [e, severity] for e in expected]
     CASES.append({"type": kind, "file": f"{kind}/{name}", "what": what, "severity": severity,
                   "expected": pairs, "platform": platform})

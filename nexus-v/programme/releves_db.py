@@ -45,7 +45,8 @@ COLUMNS = ("tome", "requirements", "expected", "stdhl", "robot", "fiches", *RESU
 
 
 class RelevesDatabase:
-    """Les relevés des statistiques de la plateforme de niveau système, dans la base SQL."""
+    """Les relevés des statistiques de la plateforme de niveau système, dans la base SQL.
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
         """sql : la NexusDatabase partagée."""
@@ -77,7 +78,8 @@ class RelevesDatabase:
         """Les chiffres d'un relevé d'après le résultat de Verification.run (`result`, toute la base), les fichiers de
         fiches (FichesDatabase.documents) et les fiches Robot (RobotDatabase.documents) : {stdhl, robot, fiches, tests,
         test_cases, tomes: [...]} pour la plateforme `platform`. Les tomes suivent `tomes_order` (le référentiel),
-        puis les autres par nom ; un tome sans exigence déléguée à la plateforme n'a pas de ligne."""
+        puis les autres par nom ; un tome sans exigence déléguée à la plateforme n'a pas de ligne.
+        Exigence : NXV_EVOL_REQ_001."""
         names = result.get("names") or []
         at = {name: k for k, name in enumerate(names)}
         by_tome = {}
@@ -112,7 +114,8 @@ class RelevesDatabase:
 
     def save(self, figures, platform, release="", when=None):
         """Enregistre un relevé (chiffres de measure) à la date de `when` (time.struct_time, maintenant par défaut),
-        en remplaçant celui du même jour. Renvoie (id du relevé, True si un relevé du jour a été remplacé)."""
+        en remplaçant celui du même jour. Renvoie (id du relevé, True si un relevé du jour a été remplacé).
+        Exigences : NXV_EVOL_REQ_001, NXV_EVOL_REQ_002."""
         when = when or time.localtime()
         day, hour = time.strftime("%Y-%m-%d", when), time.strftime("%H:%M", when)
         with self.sql.transaction() as db:
@@ -129,7 +132,8 @@ class RelevesDatabase:
         return releve_id, replaced
 
     def delete(self, releve_id):
-        """Supprime un relevé et ses tomes. Renvoie sa date ; ValueError s'il n'existe pas."""
+        """Supprime un relevé et ses tomes. Renvoie sa date ; ValueError s'il n'existe pas.
+        Exigence : NXV_EVOL_REQ_008."""
         with self.sql.transaction() as db:
             row = db.execute("SELECT date FROM releves WHERE id = ?", (releve_id,)).fetchone()
             if row is None:

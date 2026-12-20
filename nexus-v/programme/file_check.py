@@ -14,6 +14,8 @@ des lignes ou laisserait une exigence non couverte est listé avec la correction
 comparés. Rien n'est écrit : la base est seulement lue, et l'effet sur la couverture est calculé en lançant
 la Verification sur les exigences, plans et STDHL de la base avec, en mémoire, le contenu des fichiers vérifiés.
 Le résultat est un rapport HTML autonome.
+
+Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_004, NXV_VERIF_REQ_005.
 """
 import base64
 import html
@@ -83,7 +85,8 @@ REFERENCE_FIELDS = (("iadt", "IADT"), ("moc", "MOC"), ("delegation", "Délégati
 
 
 def problem(severity, text, correction="", place=""):
-    """Un problème d'un fichier : sa sévérité, ce qui ne va pas, la correction à faire et où (tableau, ligne)."""
+    """Un problème d'un fichier : sa sévérité, ce qui ne va pas, la correction à faire et où (tableau, ligne).
+    Exigences : NXV_VERIF_REQ_005, NXV_VERIF_REQ_006."""
     return {"severity": severity, "text": text, "correction": correction, "place": place}
 
 
@@ -110,7 +113,8 @@ listed_ = listed   # pour les méthodes où `listed` nomme une liste
 
 class RequirementsInMemory:
     """Les exigences de la base, certains tomes remplacés par le contenu de fichiers vérifiés : ce que lit
-    Verification."""
+    Verification.
+    Exigence : NXV_VERIF_REQ_011."""
 
     def __init__(self, requirements, replaced):
         """requirements : RequirementsDatabase ; replaced : {tome: [exigences du fichier]}."""
@@ -126,7 +130,8 @@ class RequirementsInMemory:
 
 class PlansInMemory:
     """Les plans de la base tels que les laissent des fichiers de plan vérifiés (un plan accepté remplace ceux de son
-    tome) : ce que lit Verification."""
+    tome) : ce que lit Verification.
+    Exigence : NXV_VERIF_REQ_011."""
 
     def __init__(self, plans):
         """plans : sous la forme de PlansDatabase.plans."""
@@ -138,7 +143,8 @@ class PlansInMemory:
 
 
 class StdhlInMemory:
-    """Les STDHL de la base tels que les laissent des fichiers STDHL vérifiés : ce que lit Verification."""
+    """Les STDHL de la base tels que les laissent des fichiers STDHL vérifiés : ce que lit Verification.
+    Exigence : NXV_VERIF_REQ_011."""
 
     def __init__(self, documents):
         """documents : sous la forme de StdhlDatabase.documents."""
@@ -149,7 +155,8 @@ class StdhlInMemory:
 
 
 class RobotInMemory:
-    """Les fiches Robot de la base telles que les laissent des fichiers .robot vérifiés : ce que lit Verification."""
+    """Les fiches Robot de la base telles que les laissent des fichiers .robot vérifiés : ce que lit Verification.
+    Exigence : NXV_VERIF_REQ_011."""
 
     def __init__(self, documents):
         """documents : sous la forme de RobotDatabase.documents."""
@@ -160,7 +167,8 @@ class RobotInMemory:
 
 
 class FichesInMemory:
-    """Les fiches XML de la base telles que les laissent des fichiers de fiches vérifiés : ce que lit Verification."""
+    """Les fiches XML de la base telles que les laissent des fichiers de fiches vérifiés : ce que lit Verification.
+    Exigence : NXV_VERIF_REQ_011."""
 
     def __init__(self, documents):
         """documents : sous la forme de FichesDatabase.documents."""
@@ -172,7 +180,8 @@ class FichesInMemory:
 
 
 class FileCheck:
-    """Vérification de fichiers par rapport à la base, avant leur import."""
+    """Vérification de fichiers par rapport à la base, avant leur import.
+    Exigence : NXV_VERIF_REQ_001."""
 
     def __init__(self, config, requirements, plans, stdhl, fiches, sql, robot=None):
         """robot : la RobotDatabase (aucune : pas de fiche Robot)."""
@@ -186,13 +195,15 @@ class FileCheck:
     def check_requirements(self, files):
         """Vérifie des classeurs d'exigences [(nom, octets)] pour les deux imports : ce qui se passe si chaque
         fichier écrase la base (remplacement) et s'il la modifie (complément). Les problèmes trouvés dans les deux
-        sont donnés une fois, ceux d'un seul import à part ; les tuiles après import sont calculées pour chacun."""
+        sont donnés une fois, ceux d'un seul import à part ; les tuiles après import sont calculées pour chacun.
+        Exigence : NXV_VERIF_REQ_009."""
         runs = {mode: self._requirements_mode(files, mode) for mode in MODE_LABELS}
         return self._both_modes("requirements", runs)
 
     def _both_modes(self, step, runs):
         """Rapport d'une vérification lancée pour les deux imports ({mode: {results, between, requirements, plans}}) : les problèmes trouvés dans les deux donnés une fois, ceux d'un seul import à part, les tuiles
-        après chaque import."""
+        après chaque import.
+        Exigence : NXV_VERIF_REQ_009."""
         rep, comp = runs["replace"], runs["complement"]
         results = []
         for a, b in zip(rep["results"], comp["results"]):
@@ -217,7 +228,9 @@ class FileCheck:
         remplace le tome où il est importé) ou « complement » (ses exigences s'ajoutent ou mettent à jour celles de
         même numéro, rien n'est retiré). Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence du
         fichier est cherchée dans toute la base, et les tomes concernés sont ceux qui la contiennent. Un résultat par
-        fichier, les problèmes entre fichiers et les tuiles de la Verification avant et après leur import."""
+        fichier, les problèmes entre fichiers et les tuiles de la Verification avant et après leur import.
+        Exigences : NXV_IMPORT_REQ_020, NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_025,
+        NXV_IMPORT_REQ_026, NXV_IMPORT_REQ_027."""
         mode = mode if mode in MODE_LABELS else "replace"
         release = self.config.get("release")
         # La base après les fichiers déjà vérifiés, tome par tome : {tome: {numéro: exigence}}, remplie à mesure que
@@ -465,7 +478,8 @@ class FileCheck:
         """Vérifie des fichiers de plan d'acceptation [(nom, octets)] avec les règles de l'import : chaque plan est
         comparé aux exigences de son tome (PlansDatabase.differences), toute différence est Bloquant. Le tome est
         celui des exigences de la base que le plan cite (le nom du fichier n'est pas utilisé). Un plan accepté
-        remplace les plans de son tome : la couverture après import est calculée ainsi."""
+        remplace les plans de son tome : la couverture après import est calculée ainsi.
+        Exigences : NXV_IMPORT_REQ_031, NXV_IMPORT_REQ_034."""
         reqs = [r for r in self.requirements.requirements() if not r["deleted"]]
         tome_of = {r["id"]: r["tome"] for r in reqs}
         # Les plans de la base ; chaque plan accepté à son tour y remplace ceux de son tome.
@@ -564,7 +578,8 @@ class FileCheck:
     @staticmethod
     def _between_plans(results, contents):
         """Problèmes entre fichiers de plan : même fichier deux fois ; un tome concerné par plusieurs plans de la même
-        sélection est Bloquant pour chacun de ces plans (aucun n'est chargé, comme à l'import)."""
+        sélection est Bloquant pour chacun de ces plans (aucun n'est chargé, comme à l'import).
+        Exigence : NXV_IMPORT_REQ_035."""
         found = []
         names = [n for n, _ in contents]
         for n in sorted({n for n in names if names.count(n) > 1}):
@@ -591,7 +606,8 @@ class FileCheck:
         tome, il s'ajoute aux STDHL de la base, et un fichier STDHL de même nom est remplacé. Chaque exigence citée
         est cherchée dans toute la base, et les tests demandés pour elle comparés à ceux des STDHL de la base. Le
         point important : après l'import, chaque exigence de la plateforme de niveau système doit être citée par un
-        STDHL."""
+        STDHL.
+        Exigences : NXV_IMPORT_REQ_041, NXV_IMPORT_REQ_042, NXV_VERIF_REQ_008, NXV_CONF_REQ_018."""
         release = self.config.get("release")
         default = self.config.get("system_platform")   # plateforme de niveau système (celle des STDHL)
         tome_of = {r["id"]: r["tome"] for r in self.requirements.requirements() if not r["deleted"]}
@@ -760,7 +776,8 @@ class FileCheck:
     @staticmethod
     def _between_stdhl(contents):
         """Problèmes entre fichiers STDHL : le même fichier sélectionné deux fois. Une exigence peut être spécifiée
-        dans plusieurs STDHL : rien n'est signalé."""
+        dans plusieurs STDHL : rien n'est signalé.
+        Exigence : NXV_IMPORT_REQ_040."""
         found = []
         names = [n for n, _ in contents]
         for n in sorted({n for n in names if names.count(n) > 1}):
@@ -776,7 +793,8 @@ class FileCheck:
         plateforme de niveau système, elle s'ajoute aux fiches Robot de la base, et la fiche Robot du même test est
         remplacée (le test est le nom du fichier sans la date). Ses exigences sont comparées à celles que le STDHL demande pour son test (avec le STDHL dans le
         processus). Le point important : après l'import, chaque exigence à qualifier de la plateforme de niveau
-        système devrait être citée par une fiche Robot."""
+        système devrait être citée par une fiche Robot.
+        Exigences : NXV_IMPORT_REQ_045, NXV_IMPORT_REQ_046, NXV_CONF_REQ_018."""
         release = self.config.get("release")
         default = self.config.get("system_platform")
         skip_unknown = bool(self.config.get("robot_skip_unknown"))
@@ -920,7 +938,8 @@ class FileCheck:
 
     def _not_expected(self, ids, kind):
         """Informations sur les exigences qualifiées ou hors scope (champ validation) citées par un STDHL ou
-        des fiches (`kind`) : elles n'y sont pas attendues. Un problème par sorte, rien quand il n'y en a pas."""
+        des fiches (`kind`) : elles n'y sont pas attendues. Un problème par sorte, rien quand il n'y en a pas.
+        Exigence : NXV_TRACE_REQ_004."""
         validation = {r["id"]: effective_validation(r) for r in self.requirements.requirements() if not r["deleted"]}
         found = []
         for state, label in (("qualified", "qualifiée"), ("out_of_scope", "hors scope")):
@@ -940,7 +959,8 @@ class FileCheck:
         venant de sa plateforme (obligatoire), avec les règles de l'import (FichesDatabase.screen). Une fiche ne
         modifie pas la base : un résultat par fichier, le fichier chargé tel quel (un fichier de même nom remplacé).
         Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence est cherchée dans toute la base. Les
-        fichiers sont pris à tour de rôle, chacun après les précédents."""
+        fichiers sont pris à tour de rôle, chacun après les précédents.
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049, NXV_IMPORT_REQ_050, NXV_CONF_REQ_018."""
         from fiches_db import FichesDatabase
         release = self.config.get("release")
         tome_of = {r["id"]: r["tome"] for r in self.requirements.requirements() if not r["deleted"]}
@@ -1064,7 +1084,8 @@ class FileCheck:
 
     @staticmethod
     def _verdict(problems):
-        """(verdict, nombres par sévérité) d'une liste de problèmes : sa sévérité la plus grave."""
+        """(verdict, nombres par sévérité) d'une liste de problèmes : sa sévérité la plus grave.
+        Exigences : NXV_VERIF_REQ_006, NXV_VERIF_REQ_014."""
         severities = [x["severity"] for x in problems]
         return next((s for s in SEVERITIES if s in severities), INFO), {s: severities.count(s) for s in SEVERITIES}
 
@@ -1086,7 +1107,8 @@ class FileCheck:
         plans) en mémoire}), les fichiers sont jugés pour chaque import : verdict et tuiles par mode. `hypothesis` :
         comment l'import est simulé, montré dans la Synthèse (None quand la Synthèse le dit déjà). `fiches` : les fiches après import (vérification de fichiers de fiches), celles de
         la base sinon ; `stdhl` : de même, les STDHL après import (vérification de fichiers STDHL) ; `robot` : les
-        fiches Robot après import (vérification de fichiers .robot)."""
+        fiches Robot après import (vérification de fichiers .robot).
+        Exigences : NXV_VERIF_REQ_005, NXV_VERIF_REQ_011."""
         before = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches, self.robot).run(())
         for r in results:
             r["verdict"], r["counts"] = self._verdict(r["problems"])
@@ -1168,7 +1190,8 @@ class FileCheck:
         """Sens de la variation d'une tuile avant et après import : « up », « down » ou "" (inchangée). Une étape sans
         fichier avant et couverte après est une hausse, l'inverse une baisse. Une étape de couverture se compare par son taux exact (exigences trouvées / attendues, sans
         l'arrondi du pourcentage) : moins d'exigences attendues au même taux n'est pas une baisse. Une tuile sans
-        attendu (Exigences) se compare par sa valeur."""
+        attendu (Exigences) se compare par sa valeur.
+        Exigence : NXV_VERIF_REQ_007."""
         if not before or not after:
             return ""
         # Une étape sans fichier d'un côté (« — ») : une couverture qui apparaît est une hausse, une qui disparaît une
@@ -1194,7 +1217,8 @@ class FileCheck:
         return f"{tile['value']} / {tile['expected']} ({tile['percent']} %)"
 
     def _html(self, step, results, between, tiles, hypothesis, stamp, modes, between_by_mode):
-        """Le rapport autonome."""
+        """Le rapport autonome.
+        Exigences : NXV_VERIF_REQ_004, NXV_VERIF_REQ_005, NXV_VERIF_REQ_007."""
         e = lambda text: html.escape(str(text))
         badge = lambda s: f'<span class="badge {s}">{SEVERITY_LABELS[s]}</span>'
         verdict = lambda s: f'<span class="verdict {s}">{VERDICTS[s]}</span>'
@@ -1328,7 +1352,8 @@ rien n'a été importé</p>"""]
     @staticmethod
     def _diff_html(r, e):
         """Les différences d'un fichier d'exigences avec son tome, comme dans la fenêtre d'import : exigences ajoutées,
-        modifiées (champ, avant, après) et retirées (seulement s'il écrase la base) ; "" sans tome existant."""
+        modifiées (champ, avant, après) et retirées (seulement s'il écrase la base) ; "" sans tome existant.
+        Exigence : NXV_VERIF_REQ_009."""
         diffs = r.get("diffs") or {}
         replace, complement = diffs.get("replace"), diffs.get("complement")
         base = replace or complement or {}

@@ -10,6 +10,7 @@
 // Code de la page NEXUS-V (Verification_coherence.html) : chargement des fichiers, vérification, statistiques,
 // évolution, configuration et tables de la base, par l'API du serveur (serveur.py). Script classique, chargé en
 // fin de page : les éléments de la page existent déjà quand il s'exécute.
+// Exigences : NXV_CONC_REQ_005, NXV_CONC_REQ_008, NXV_CONC_REQ_012.
 //
 // Sommaire. L'ordre des sections est celui de l'exécution au chargement : n'en déplacer une qu'après avoir vérifié
 // qu'aucun code exécuté au chargement n'y utilise une constante définie plus bas.
@@ -44,6 +45,7 @@
 // ==================================================================================================================
 const SOURCE_NAME = "Exigences";
 const STAGES = ["plan", "stdhl", "robot", "xml"];
+// Exigence : NXV_PROCESS_REQ_001.
 const STAGE_NAMES = {plan: "Plan d'acceptation", stdhl: "STDHL", robot: "Robot", xml: "Fiches d'Essai"};
 const SLOT_NAMES = {requirements: SOURCE_NAME, ...STAGE_NAMES};
 const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "robot", "xml"]);   // plusieurs fichiers à la fois
@@ -222,6 +224,7 @@ function writePrefs() {
 const prefs = readPrefs();
 
 // En-tête rempli d'après la configuration une fois chargée.
+// Exigence : NXV_GEN_REQ_010.
 function applyConfigDefaults() {
     $("#slogan").textContent = state.config.slogan;
 }
@@ -326,6 +329,7 @@ const isPlatform = name => state.config.platforms.some(p => fold(p) === fold(nam
 // Verification).
 let checkTicket = 0;   // seule la dernière demande compte
 // Interrupteurs des camemberts, à droite du titre « 2. Statistiques » : les réglages show_*_chart de la configuration.
+// Exigence : NXV_STAT_REQ_004.
 function renderChartSwitches() {
     for (const box of document.querySelectorAll("[data-chart-show]")) box.checked = state.config?.[box.dataset.chartShow] !== false;
     const system = state.config?.system_platform;
@@ -348,6 +352,7 @@ $("#chart-switches").addEventListener("change", async e => {
     }
 });
 
+// Exigence : NXV_TRACE_REQ_001.
 async function check() {
     const $results = $("#results");
     $("#msg").hidden = true;
@@ -381,6 +386,7 @@ async function check() {
 // elle n'attend pas la précédente. Seul un chevron incomplet se clique : il liste les exigences du tome en défaut à
 // cette étape (showTomeStage), ou à défaut ouvre le rapport du dernier fichier de son étape qui s'applique au tome ; un
 // chevron validé ou à faire ne se clique pas (les rapports s'ouvrent par les listes sous les boîtes).
+// Exigences : NXV_PROCESS_REQ_001, NXV_TRACE_REQ_021.
 const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte du fichier, nom, réglage qui la retient,
                        //  types de fichier de l'étape (rapports de rejet)]
     ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["RB", "robot", "robot", "Robot", "process_robot", ["robot"]], ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
@@ -405,6 +411,7 @@ for (const panel of document.querySelectorAll('[data-panel]:not([data-panel="che
     title.prepend(copy);
 }
 
+// Exigences : NXV_GEN_REQ_018, NXV_TRACE_REQ_021, NXV_TRACE_REQ_024.
 function renderTomeStates(states) {
     const steps = TOME_STEPS.filter(([, , , , key]) => !key || state.config?.[key]);
     // Légende : trois couleurs, les mêmes pour toutes les étapes (un rejet s'ouvre par le bouton Rapport de sa boîte).
@@ -441,6 +448,7 @@ const TOME_STEP_STAGE = {plan: "plan", stdhl: "stdhl", robot: "robot", fiches: "
 
 // Les exigences d'un tome en défaut à une étape (chevron incomplet cliqué), comme une tuile de l'étape : sans
 // exigence à montrer (vérification pas encore là, étape non retenue), le rapport du fichier de l'étape s'ouvre.
+// Exigence : NXV_TRACE_REQ_022.
 function showTomeStage(button) {
     const {names, rows} = state.result ?? {};
     const k = names?.indexOf(STAGE_NAMES[button.dataset.tomeStage]) ?? -1;
@@ -473,6 +481,7 @@ function showMessage(text) {
 // son pourcentage recalculé sur les parts montrées.
 const ENDED_LABELS = {show_qualified: "Qualifiée", show_out_of_scope: "Hors scope"};
 
+// Exigence : NXV_STAT_REQ_013.
 function visibleParts(parts) {
     const hidden = Object.entries(ENDED_LABELS).filter(([name]) => state.config?.[name] === false).map(([, label]) => label);
     const shown = parts.map((p, at) => ({...p, at: p.at ?? at})).filter(p => !hidden.includes(p.label));
@@ -484,6 +493,7 @@ function visibleParts(parts) {
 // Camembert donné par le serveur ; une catégorie garde sa couleur quand un filtre en retire d'autres (emplacements
 // donnés une fois, dans l'ordre d'apparition), et les parts « rien trouvé » sont grises.
 const SERIES = 16;   // couleurs de série des camemberts (—series-1 à —series-16)
+// Exigences : NXV_STAT_REQ_003, NXV_STAT_REQ_010.
 function pieChart({title, hint, parts: all}, at) {
     // Qualifiées et hors scope masqués selon la configuration ; une part garde son rang (at) dans le camembert du
     // serveur, pour la liste de ses exigences.
@@ -521,6 +531,7 @@ function pieChart({title, hint, parts: all}, at) {
 
 // Dessine le verdict, les tuiles, les camemberts, le tableau des exigences en défaut et les anomalies donnés par le
 // serveur.
+// Exigences : NXV_STAT_REQ_001, NXV_STAT_REQ_002, NXV_STAT_REQ_007.
 function showResults() {
     const $verdict = $("#verdict");
     const {names, rows, verdict, tiles, charts, lost, status_labels: labels} = state.result;
@@ -580,6 +591,7 @@ const TRACE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M15.5 15.5 21.5 21.5"/>
   <path d="M6 12.5 8.5 9l2.5 2.5L14 7.5" stroke-width="1.6"/><circle cx="6" cy="12.5" r="1" fill="currentColor"
   stroke="none"/><circle cx="14" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>`;
+// Exigence : NXV_SCHEMA_REQ_001.
 const traceLink = (id, title = "", known = true) => `<span class="req-id"${title ? ` title="${escapeHtml(title)}"` : ""}>${escapeHtml(id)}</span>` + (known ? `<button type="button" class="req-trace" data-req-trace="${escapeHtml(id)}" title="Traçabilité de ${escapeHtml(id)}"
         aria-label="Traçabilité de ${escapeHtml(id)}">${TRACE_ICON}</button>` : "");
 
@@ -604,6 +616,7 @@ function resultTag(r, platform) {
 // sont pas, comme dans le calcul de la tuile.
 const NOT_IN_TILE = new Set(["ok", "qualified", "scope", "other", "wait"]);
 
+// Exigence : NXV_STAT_REQ_002.
 function showStage(k) {
     const {names, rows} = state.result ?? {};
     if (!names?.[k]) return;
@@ -626,6 +639,7 @@ document.addEventListener("keydown", e => {
 });
 
 // Les exigences d'une part d'un camembert (cliquée sur le camembert ou dans la légende), avec leur état dans la chaîne.
+// Exigences : NXV_STAT_REQ_005, NXV_STAT_REQ_012.
 function showPart(at) {
     const [list, chart, index] = at.split(":");
     const c = state.result?.[list]?.[Number(chart)];
@@ -673,6 +687,7 @@ $("#part-close").addEventListener("click", () => $("#part-dialog").close());
 
 // Vérification de fichiers avant leur import, depuis le bouton à gauche d'une tuile : les fichiers de cette étape sont
 // envoyés au serveur, qui les lit sans rien enregistrer et répond par un rapport HTML, ouvert ou enregistré ici.
+// Exigence : NXV_VERIF_REQ_001.
 const CHECKS = {
     requirements: {accept: ".xlsx,.xlsm", what: "d'exigences"},
     plans: {accept: ".docx", what: "de plan"},
@@ -694,6 +709,7 @@ function checkButton(step) {
     <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>`;
 }
 
+// Exigence : NXV_VERIF_REQ_001.
 for (const card of document.querySelectorAll(".drop[data-check]")) {
     card.insertAdjacentHTML("afterbegin", checkButton(card.dataset.check));
     // Plan d'acceptation : il n'est que vérifié, le charger c'est le vérifier ; sa loupe fait comme le reste de la boîte.
@@ -714,6 +730,7 @@ for (const card of document.querySelectorAll(".drop[data-check]")) {
 }
 
 // Fichiers choisis : vérifiés aussitôt (exigences pour les deux imports, remplacement et complément).
+// Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_002.
 $("#check-input").addEventListener("change", async e => {
     const files = [...e.target.files];
     const step = e.target.dataset.check;
@@ -778,6 +795,7 @@ $("#check-input").addEventListener("change", async e => {
     };
 });
 
+// Exigence : NXV_VERIF_REQ_003.
 async function runCheck(step, files, platforms = null, sheets = null, tomes = null) {
     const $checkSummary = $("#check-summary");
     const $checkOpen = $("#check-open");
@@ -823,6 +841,7 @@ $("#check-close").addEventListener("click", () => $("#check-dialog").close());
 // 7. FENÊTRES DE CHARGEMENT : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
 // ==================================================================================================================
 // Le serveur écrit le rapport Excel complet ; le navigateur l'enregistre.
+// Exigences : NXV_EXPORT_REQ_001, NXV_EXPORT_REQ_007.
 function exportReport() {
     location.assign(`api/verification/report?${new URLSearchParams({releases: [...selectedReleases].join(",")})}`);
 }
@@ -831,6 +850,7 @@ function exportReport() {
 // tome appartiennent les exigences : un tome existant ou un nouveau, ajouté alors à la configuration.
 // Quand le tome a déjà des exigences, demande si le fichier les complète ou les remplace.
 // Résout en { sheet, tome, mode }, ou null en cas d'annulation.
+// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_017, NXV_IMPORT_REQ_018, NXV_IMPORT_REQ_019.
 function chooseImport(fileName, sheetNames) {
     const $importStatus = $("#import-status");
     const $importNewTomeChoice = $("#import-new-tome-choice");
@@ -911,6 +931,7 @@ function chooseImport(fileName, sheetNames) {
 // chargement hors exigences (le tome ne se choisit qu'à l'import des exigences, la release est celle de la base).
 // previous = la plateforme du fichier précédent du même chargement, proposée à nouveau. Résout en la plateforme, ou
 // null en cas d'annulation.
+// Exigence : NXV_IMPORT_REQ_047.
 function choosePlatform(fileName, previous, slot) {
     const $planDialogStatus = $("#plan-dialog-status");
     return new Promise(resolve => {
@@ -942,6 +963,7 @@ function choosePlatform(fileName, previous, slot) {
 // Fenêtre d'un réglage (#setting-dialog) : titre, explication, contenu et libellés des boutons. `read(fail)` lit le
 // choix (fail(message) le refuse : message dans la fenêtre, qui reste ouverte), `save` l'enregistre (une erreur du
 // serveur s'affiche dans la fenêtre). Résout en true si l'utilisateur valide, false s'il annule.
+// Exigences : NXV_IMPORT_REQ_039, NXV_CONF_REQ_005.
 function askSetting({title, hint, body, ok, cancel, columns = false, read = () => true, save = async () => undefined}) {
     const dialog = $("#setting-dialog");
     const $status = $("#setting-status");
@@ -992,6 +1014,7 @@ async function saveSettings(values) {
 // la plateforme de niveau système, choisie parmi les plateformes auxquelles les exigences importées sont déléguées.
 // `step` : la boîte (requirements, plan, stdhl, robot, xml) ou l'étape vérifiée (requirements, plans, stdhl, robot,
 // fiches). Résout en "" quand tout est réglé, sinon en la raison de l'annulation.
+// Exigences : NXV_IMPORT_REQ_039, NXV_CONF_REQ_005.
 async function ensureSettings(step) {
     if (!state.config.release && !await askSetting({
         title: "Release de la base",
@@ -1031,6 +1054,7 @@ async function ensureSettings(step) {
 // Nouvelles plateformes des délégations d'un fichier d'exigences ({nom: [numéros]}) : chacune est confirmée avant d'être
 // ajoutée à la liste des plateformes. Résout en la liste des plateformes acceptées, ou null dès qu'une est refusée
 // (l'import est alors annulé : ses exigences n'auraient pas de délégation valable).
+// Exigence : NXV_IMPORT_REQ_022.
 async function confirmNewPlatforms(fileName, found) {
     const names = sortedNames(Object.keys(found ?? {}));
     const accepted = [];
@@ -1067,6 +1091,7 @@ const DIFF_FIELDS = {
  * @param {{tome: string, mode: string}} choice
  * @param {FileAnalysis} analysis
  */
+// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_019.
 function approveImport(fileName, {tome, mode}, analysis) {
     const $diffBody = $("#diff-body");
     if (!analysis.tome_exists) return Promise.resolve(true);
@@ -1101,6 +1126,7 @@ function approveImport(fileName, {tome, mode}, analysis) {
 // la base. Renvoie les choix, null en cas d'annulation ; rien n'est demandé sans conflit.
 // Dans un complément d'un tome (`mode` « complement »), la version du nouveau fichier est cochée par défaut ; sinon
 // seule une exigence identique est cochée, sur sa version existante.
+// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_025.
 function chooseConflicts(fileName, analysis) {
     // Une exigence déjà dans un autre tome refuse le fichier côté serveur (un fichier ne porte qu'un tome) : seules les
     // lignes d'un numéro répété dans le fichier restent à choisir.
@@ -1153,6 +1179,7 @@ function chooseConflicts(fileName, analysis) {
 // un MOC qui ne respecte pas les règles IADT/MOC ou plusieurs délégations sont remplacés par une valeur de la
 // configuration — le MOC parmi ceux attendus pour l'IADT —, ou la ligne est ignorée. Renvoie {rows: {clé: décision}},
 // null en cas d'annulation.
+// Exigence : NXV_IMPORT_REQ_008.
 function confirmPlanRows(fileName, rows, slot = "plan") {
     const $conflictOk = $("#conflict-ok");
     const $conflictBody = $("#conflict-body");
@@ -1252,6 +1279,7 @@ const selectedReleases = new Set();   // plus de sélection de releases : tout e
 // 8. EN-TÊTE ET BOÎTES DE CHARGEMENT : MOC, release, boîtes, dernier chargement
 // ==================================================================================================================
 // Noms triés par ordre alphabétique, nombres dans l'ordre naturel (VS2 avant VS10).
+// Exigence : NXV_GEN_REQ_008.
 const byName = (a, b) => a.localeCompare(b, "fr", {numeric: true});
 // Une liste de noms (tomes, plateformes…) dans l'ordre alphabétique, les numéros dans l'ordre naturel (fct2 avant
 // fct10), pour les menus et listes de choix.
@@ -1261,6 +1289,7 @@ const sortedNames = names => [...names].sort(byName);
 // La case « MOC utilisé » : elle se décoche toujours ; décochée (dans la configuration enregistrée), elle ne se coche
 // plus dès qu'un fichier d'exigences est chargé (ses exigences ont été lues sans MOC). Le MOC enregistré (pas celui en
 // cours de saisie) masque ou montre ce qui le concerne.
+// Exigence : NXV_PROCESS_REQ_005.
 function applyMoc() {
     const locked = state.config?.use_moc === false && state.records.some(r => r.slot === "requirements");
     const box = $("#cfg-use-moc");
@@ -1271,6 +1300,7 @@ function applyMoc() {
     document.body.classList.toggle("no-moc", state.config?.use_moc === false);
 }
 
+// Exigence : NXV_CONF_REQ_005.
 function lockRelease() {
     const $cfgRelease = $("#cfg-release");
     const loaded = state.records.length > 0;
@@ -1279,6 +1309,7 @@ function lockRelease() {
 }
 
 // Montre la release de la base dans l'en-tête.
+// Exigence : NXV_GEN_REQ_006.
 function renderReleasePicker() {
     const $releaseName = $("#release-name");
     const release = state.config.release ?? "";
@@ -1291,6 +1322,7 @@ function renderReleasePicker() {
 const stored = r => r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id] : r.slot === "robot" ? state.robotDb.robot[r.id] : state.fichesDb.fiches[r.id];
 
 // Dessine les boîtes de chargement de la page d'accueil : nombre de fichiers et dernier message.
+// Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_004, NXV_IMPORT_REQ_003, NXV_IMPORT_REQ_004, NXV_ROBOT_REQ_001.
 function renderCards() {
     // Étapes du processus retenu : les boîtes Plan d'acceptation, STDHL et Robot (et les pages STDHL et Robot)
     // n'existent que si elles sont retenues.
@@ -1352,6 +1384,7 @@ let reqHidden = {};                            // colonne -> valeurs décochées
 const hiddenOf = column => reqHidden[column] ??= new Set();
 // Colonnes IADT, MOC, Clé, Spéciale, Faits techniques et Statut, montrées ou cachées par un interrupteur
 // chacune dans l'en-tête : colonne -> réglage de config.json (requirements_show_*).
+// Exigence : NXV_EXIG_REQ_005.
 const COLUMN_SETTINGS = {
     iadt: "requirements_show_iadt", moc: "requirements_show_moc", is_key: "requirements_show_key",
     is_special: "requirements_show_special", faits: "requirements_show_facts",
@@ -1410,6 +1443,7 @@ function showTomeOnly(tome) {
 // Dessine la page Exigences : un tableau de toutes les exigences (tomes cochés, recherche de chaque colonne, état
 // choisi), avec la ligne en cours de modification. L'en-tête (titres, filtre des tomes, champs de recherche) n'est
 // refait que si les tomes changent : la saisie dans un champ de recherche n'est pas interrompue.
+// Exigences : NXV_GEN_REQ_007, NXV_EXIG_REQ_001, NXV_EXIG_REQ_003, NXV_EXIG_REQ_004.
 function renderTomes() {
     const tomes = sortedNames(Object.keys(state.reqDb.tomes));
     // Pastille de la barre latérale : nombre de tomes, comme le nombre de fichiers chargés ; l'info-bulle ajoute les
@@ -1547,6 +1581,7 @@ let faitConfirm = null;   // id du fait dont la suppression attend une confirmat
 // ==================================================================================================================
 // 10. PAGE FAITS TECHNIQUES : liste, ajout, modification
 // ==================================================================================================================
+// Exigence : NXV_FT_REQ_003.
 function renderFaits() {
     const facts = state.faitsDb?.faits ?? [];
     $("#faits-count").textContent = facts.length || "";
@@ -1574,6 +1609,7 @@ function renderFaits() {
 }
 
 // Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
+// Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003.
 async function saveFait(body) {
     try {
         await store.editFait(body);
@@ -1628,6 +1664,7 @@ $("#faits-table").addEventListener("keydown", e => {
 
 // Filtres de la page Exigences : la recherche de chaque colonne, appliquée pendant la saisie.
 // Interrupteurs IADT et MOC de l'en-tête : montrent ou cachent leur colonne.
+// Exigences : NXV_GEN_REQ_010, NXV_EXIG_REQ_005.
 for (const box of document.querySelectorAll("[data-show-column]")) box.addEventListener("change", () => {
     void savePageSettings({[COLUMN_SETTINGS[box.dataset.showColumn]]: box.checked}, $("#req-status"));
     renderTomes();
@@ -1652,6 +1689,7 @@ $("#tome-table").addEventListener("click", e => {
 // se ferme (comme Annuler) par Échap, par un clic ailleurs ou quand la page ou le tableau défile.
 // `table` : sélecteur du tableau ; `popup` : id de la liste (placée dans l'en-tête du tableau) ; `label(colonne)` ;
 // `info()` : {colonne: [{value, count, title}]} ; `hidden` : {colonne: Set des valeurs décochées} ; `render()` redessine.
+// Exigences : NXV_EXIG_REQ_002, NXV_STDHL_REQ_002.
 function columnFilters({table, popup, label, info, hidden, render}) {
     let column = null;   // colonne dont le filtre est ouvert
     let draft = null;    // valeurs cochées dans le filtre ouvert, appliquées par OK
@@ -1748,6 +1786,7 @@ function filterButton($open, label, off, n) {
 // ==================================================================================================================
 // Page Statistiques : part des exigences par tome, délégations par tome et par plateforme (données fournies par le
 // serveur).
+// Exigence : NXV_STAT_REQ_011.
 function renderStats() {
     // Part des exigences dans chaque tome, donnée par le serveur : un segment chacun, à la couleur du tome.
     const share = state.reqDb.distribution ?? [];
@@ -1788,6 +1827,7 @@ try {
 } catch { /* stockage indisponible */
 }
 
+// Exigence : NXV_STAT_REQ_011.
 function renderCoverage() {
     const all = state.result?.platform_tome_charts ?? [];
     const platforms = [...new Set(all.map(c => c.platform))];
@@ -1841,6 +1881,7 @@ function shareBars(rows, {row = () => "", segment = () => "", label = p => p.lab
 }
 
 // Une barre des statistiques ouvre son tome dans la page Exigences ou Plans d'acceptation.
+// Exigence : NXV_STAT_REQ_012.
 $("#tome-share").addEventListener("click", e => {
     const seg = e.target.closest("[data-tome-tab]");
     if (seg) showTomeOnly(seg.dataset.tomeTab);
@@ -1892,6 +1933,7 @@ let ftEntry = null;
 // ==================================================================================================================
 // 12. EXIGENCES : MODIFICATIONS À LA MAIN : ajout, modification, suppression, faits liés
 // ==================================================================================================================
+// Exigence : NXV_FT_REQ_004.
 async function linkFait(reqId, number, action) {
     const $reqStatus = $("#req-status");
     try {
@@ -1911,6 +1953,7 @@ let reqEdit = null;      // { tome, id } de la ligne en cours de modification ; 
 let reqConfirm = null;   // ID dont la suppression attend une confirmation
 
 // Envoie une modification à la main d'une exigence, puis recharge tout.
+// Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_011.
 async function saveRequirementChange(tome, body) {
     const $reqStatus = $("#req-status");
     try {
@@ -2021,6 +2064,7 @@ const STDHL_COLUMNS = [["tome", "Tome", "narrow"], ["doc", "STDHL", "col-doc nar
     ["title", "Titre (base des exigences)", ""], ["test", "Test demandé", ""]];
 const STDHL_FILTERS = ["tome", "doc"];
 let stdhlExport = [];        // lignes montrées (non supprimées), pour l'export Excel
+// Exigence : NXV_STDHL_REQ_003.
 let stdhlShowDoc = false;    // colonne STDHL montrée (interrupteur de l'en-tête, non mémorisé)
 // Filtres appliqués : celui de la colonne STDHL seulement quand elle est montrée.
 const stdhlFilters = () => STDHL_FILTERS.filter(k => k !== "doc" || stdhlShowDoc);
@@ -2036,6 +2080,7 @@ try {
 // 13. PAGES STDHL ET FICHES D'ESSAI : tableaux, recherche, résultats modifiés
 // ==================================================================================================================
 // Dessine la page STDHL : toutes les lignes des STDHL en un tableau, puis les anomalies des documents montrés.
+// Exigences : NXV_STDHL_REQ_001, NXV_STDHL_REQ_002.
 function renderStdhl() {
     // Documents dans l'ordre alphabétique des noms, les numéros dans l'ordre naturel (FCT2 avant FCT10).
     const docs = state.stdhl.filter(d => inSelection(d.releases)).sort((a, b) => byName(a.name, b.name));
@@ -2154,6 +2199,7 @@ $("#stdhl-table").addEventListener("click", e => {
 // ligne la supprime (gardée barrée), « Rétablir » annule la suppression ; « Ajouter une exigence » ajoute une ligne au
 // STDHL choisi.
 let stdhlEdit = null;   // { key: "n° du STDHL|exigence|test" } de la ligne modifiée ; key null : nouvelle ligne
+// Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005.
 async function saveStdhlChange(fileId, body) {
     try {
         await request("api/stdhl/edit", jsonOptions("POST", {file_id: fileId, ...body}));
@@ -2226,6 +2272,7 @@ let fichesTab = (() => {
 })();
 
 // Dessine la page Fiches d'Essai : un onglet par fichier, avec ses tests, test cases et exigences.
+// Exigences : NXV_GEN_REQ_018, NXV_RESULT_REQ_001, NXV_RESULT_REQ_002, NXV_RESULT_REQ_006.
 function renderFiches() {
     const docs = state.xmls.filter(d => inSelection(d.releases));
     $("#fiches-count").textContent = docs.length || "";
@@ -2294,6 +2341,7 @@ let robotTab = (() => {
 
 // Dessine la page Robot : la liste des tests (pastille rouge : la fiche a des anomalies), puis le test choisi, ses
 // exigences avec les test cases qui citent chacune, et les anomalies du fichier.
+// Exigences : NXV_ROBOT_REQ_002, NXV_ROBOT_REQ_003, NXV_ROBOT_REQ_004.
 function renderRobot() {
     const docs = state.robot.filter(d => inSelection(d.releases)).sort((a, b) => byName(a.test || a.name, b.test || b.name));
     $("#robot-count").textContent = docs.length || "";
@@ -2403,6 +2451,7 @@ if (!(filesTab in SLOT_NAMES)) filesTab = "requirements";
 // 14. PAGE FICHIERS : liste par type, sélection, suppression
 // ==================================================================================================================
 // Dessine la page Gestion des fichiers pour le type de fichier en cours.
+// Exigences : NXV_IMPORT_REQ_052, NXV_IMPORT_REQ_055.
 function renderFiles() {
     $("#files-count").textContent = state.records.length || "";
     $("#files-tabs").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) => `<button class="subtab ${slot === filesTab ? "active" : ""}" role="tab" aria-selected="${slot === filesTab}" data-files-tab="${slot}">` + `${escapeHtml(name)}<span class="n">(${state.records.filter(r => r.slot === slot).length})</span></button>`).join("");
@@ -2424,6 +2473,7 @@ function renderFiles() {
 }
 
 // Sélection de fichiers à supprimer en une fois : nombre choisi, exigences qui partent avec eux, confirmation.
+// Exigence : NXV_IMPORT_REQ_055.
 function drawFilesSelection() {
     const n = filesSelected.size;
     if (!n) filesConfirm = false;
@@ -2505,6 +2555,7 @@ let dbQuery = "";
 const dbCell = v => v === null || v === undefined ? "" : String(v);
 
 // Lit la liste des tables et la table en cours, puis les dessine.
+// Exigence : NXV_BASE_REQ_001.
 async function renderTables() {
     try {
         dbList = await store.getTables();
@@ -2519,6 +2570,7 @@ async function renderTables() {
 }
 
 // Dessine les onglets et les lignes de la table en cours d'après ce qui est déjà lu.
+// Exigence : NXV_BASE_REQ_001.
 function drawTable() {
     const $dbHint = $("#db-hint");
     const $dbTable = $("#db-table");
@@ -2566,6 +2618,7 @@ async function afterTableChange() {
 }
 
 // Envoie la ligne en cours de modification : seulement les valeurs changées, ou chaque valeur d'une nouvelle ligne.
+// Exigence : NXV_BASE_REQ_001.
 async function saveTableRow(tr) {
     const original = dbData.rows.find(r => r.rowid === dbEdit);
     const values = {};
@@ -2628,6 +2681,7 @@ $("#db-search").addEventListener("input", e => {
 // 16. CHARGEMENT DES FICHIERS ET RAFRAÎCHISSEMENT : refresh(), loadFiles(), rapports
 // ==================================================================================================================
 // Recharge tout depuis le serveur et lance la vérification.
+// Exigence : NXV_TRACE_REQ_001.
 async function refresh() {
     // Recharge tout ce que montrent les pages, dans cet ordre : fichiers, contenus des documents, exigences ; puis chaque
     // page est redessinée et la vérification se lance.
@@ -2700,6 +2754,7 @@ async function refresh() {
 }
 
 // Charge les fichiers déposés sur une boîte : analyse, demande du rattachement, puis enregistrement de chacun.
+// Exigences : NXV_IMPORT_REQ_002, NXV_IMPORT_REQ_035, NXV_IMPORT_REQ_056.
 async function loadFiles(slot, files) {
     const $itemsDialog = $("#items-dialog");
     const card = document.querySelector(`.drop[data-slot="${CARD_OF[slot] ?? slot}"]`);
@@ -2854,6 +2909,7 @@ async function loadFiles(slot, files) {
 
 // Montre le rapport du rejet d'un fichier, aussitôt, dans une fenêtre de la page ; attend qu'elle soit fermée (le
 // rejet suivant remplace ce rapport).
+// Exigence : NXV_IMPORT_REQ_011.
 async function showReject(fileName, url) {
     $("#reject-title").textContent = `Import rejeté : ${fileName}`;
     $("#reject-frame").src = `${url}?t=${Date.now()}`;   // jamais la version gardée en cache d'un rejet précédent
@@ -2870,6 +2926,7 @@ $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
 // Icône d'un document (page cornée) des boutons de documentation.
 const DOC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>';
 
+// Exigences : NXV_GEN_REQ_011, NXV_GEN_REQ_012.
 async function openAbout() {
     $("#about-docs").innerHTML = "";
     $("#about-status").className = "cfg-status";
@@ -2979,12 +3036,14 @@ $("#about-copy").addEventListener("click", async () => {
 });
 
 // Ouvre le rapport de l'import d'un fichier dans une nouvelle fenêtre.
+// Exigence : NXV_IMPORT_REQ_010.
 function openReport(id) {
     window.open(`api/files/${id}/rapport`, "_blank", "noopener");
 }
 
 // Sous chaque boîte de l'accueil, la liste de ses fichiers chargés qui ont un rapport, le plus récent d'abord ;
 // une boîte masquée (étape non retenue) masque aussi sa liste. Les colonnes sont celles des boîtes.
+// Exigence : NXV_IMPORT_REQ_010.
 function renderReportList() {
     const row = $("#report-row");
     row.style.gridTemplateColumns = $(".chain").style.gridTemplateColumns;
@@ -3096,6 +3155,7 @@ $("#items-list").addEventListener("input", e => {
 // Supprime un fichier après confirmation, en nommant les exigences qui partent avec lui.
 // Fichiers supprimés ensemble (comme le fait le serveur) : un fichier d'exigences part avec les autres fichiers
 // d'exigences de son tome, le premier import et ses compléments.
+// Exigence : NXV_IMPORT_REQ_054.
 function fileGroup(id) {
     const record = state.records.find(r => r.id === id);
     if (!record || record.slot !== "requirements" || !record.tome) return [id];
@@ -3103,6 +3163,7 @@ function fileGroup(id) {
         .map(r => r.id);
 }
 
+// Exigences : NXV_IMPORT_REQ_053, NXV_IMPORT_REQ_054.
 async function deleteFile(id) {
     const record = state.records.find(r => r.id === id);
     const group = new Set(fileGroup(id));
@@ -3118,6 +3179,7 @@ async function deleteFile(id) {
     await refresh();
 }
 
+// Exigence : NXV_IMPORT_REQ_001.
 for (const card of document.querySelectorAll(".drop")) {
     const slot = card.dataset.slot;
     const input = card.querySelector("input");
@@ -3345,6 +3407,7 @@ function fromDraft(draft) {
 // Étapes du processus : [réglage qui la retient (null : toujours là), nom, code de l'étape (son icône)].
 const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], ["process_robot", "Robot", "RB"], [null, "Fiches d'essai", "FE"]];
 
+// Exigences : NXV_PROCESS_REQ_002, NXV_GEN_REQ_009.
 function renderProcess() {
     const d = /** @type {ConfigDraft} */ (state.draft);
     const lock = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -3367,6 +3430,7 @@ $("#cfg-process").addEventListener("click", e => {
     setConfigStatus("Modifications non enregistrées.");
 });
 
+// Exigences : NXV_CONF_REQ_001, NXV_CONF_REQ_002.
 function renderConfig() {
     const d = /** @type {ConfigDraft} */ (state.draft);
     renderProcess();
@@ -3483,6 +3547,7 @@ $("[data-panel=config]").addEventListener("click", e => {
     renderConfig();
     setConfigStatus("Modifications non enregistrées.");
 });
+// Exigence : NXV_CONF_REQ_004.
 $("#cfg-save").addEventListener("click", async () => {
     try {
         state.config = await store.saveConfig(fromDraft(state.draft));
@@ -3506,6 +3571,7 @@ $("#cfg-cancel").addEventListener("click", () => {
 const CONFIG_TAB_KEY = "nexus-v-config-tab";
 
 // Montre un onglet de la page Configuration et le mémorise.
+// Exigence : NXV_CONF_REQ_003.
 function showConfigTab(name) {
     if (!document.querySelector(`[data-config-pane="${name}"]`)) name = "general";
     for (const tab of document.querySelectorAll("[data-config-tab]")) {
@@ -3520,6 +3586,7 @@ function showConfigTab(name) {
 }
 
 // Dossier des fichiers : montré partout où il est cité, changé depuis l'onglet « Stockage ».
+// Exigences : NXV_CONF_REQ_013, NXV_CONF_REQ_016.
 function renderStorage(info) {
     $("#files-dir").textContent = info.files_dir;
     $("#database-path").textContent = info.database;
@@ -3549,6 +3616,7 @@ $("#storage-browse").addEventListener("click", async () => {
 });
 
 const $storageCopy = $("#storage-copy");
+// Exigence : NXV_CONF_REQ_017.
 $("#storage-apply").addEventListener("click", async () => {
     try {
         const info = await request("api/storage", jsonOptions("POST", {
@@ -3636,6 +3704,7 @@ let releves = [];                 // du plus ancien au plus récent, tels que do
 let hiddenSeries = new Set();
 const TOTAL_SERIES = "*", TOTAL_NAME = "Ensemble des tomes";   // « * » : nom de la courbe dans config.json
 // Couleurs des tomes sans couleur dans le référentiel (tome retiré depuis le relevé, par exemple).
+// Exigence : NXV_CONF_REQ_009.
 const SERIES_COLORS = ["#2a6fdb", "#e07b00", "#1d9a52", "#c0392b", "#7d3cc8", "#0f9aa8", "#b7860b", "#d63384", "#4b5563", "#6b8e23"];
 const frDate = d => d.split("-").reverse().join("/");
 const pctOf = (n, d) => d ? 100 * n / d : null;
@@ -3702,6 +3771,7 @@ function resultsChart(groups) {
 }
 
 // Enregistre le relevé du jour (bouton de la page d'accueil) ; le serveur le calcule sur toute la base.
+// Exigences : NXV_EVOL_REQ_001, NXV_EVOL_REQ_002.
 async function saveReleve() {
     const $status = $("#releve-status");
     $status.className = "cfg-status";
@@ -3754,6 +3824,7 @@ function niceStep(raw) {
 // Courbes dans le temps, en SVG : l'axe horizontal suit les dates (un relevé espacé de trois mois est loin du
 // précédent), l'axe vertical va de 0 à 100 % ou au plus grand nombre. series : [{key, name, color, total, points:
 // [{v, tip} ou null par relevé]}] ; une valeur absente coupe la courbe. Chaque point a son info-bulle.
+// Exigence : NXV_EVOL_REQ_007.
 function lineChart(dates, series, {percent = false, width = 640} = {}) {
     const W = width, H = 250, L = 46, R = 16, T = 12, B = 30;
     const times = dates.map(d => Date.parse(d + "T00:00:00"));
@@ -3803,6 +3874,7 @@ function lineChart(dates, series, {percent = false, width = 640} = {}) {
 
 // Page Évolution : tuiles du dernier relevé (avec l'écart au précédent), courbes de couverture par tome, courbes des
 // fiches d'essai (tests) et des test cases, puis la liste des relevés.
+// Exigences : NXV_EVOL_REQ_003, NXV_EVOL_REQ_004.
 function renderEvolution() {
     const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
     hiddenSeries = new Set(config.evolution_hidden_tomes ?? []);
@@ -3835,6 +3907,7 @@ function renderEvolution() {
 }
 
 // La page Évolution pour les relevés de la période choisie (`total` : tous les relevés de la base).
+// Exigences : NXV_EVOL_REQ_003, NXV_EVOL_REQ_005.
 function renderEvolutionOf(releves, total) {
     const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
     $body.hidden = false;
@@ -3957,6 +4030,7 @@ function renderEvolutionOf(releves, total) {
 // `$status` : l'élément de la page où un échec est signalé.
 let pageSaves = Promise.resolve(), pageSeq = 0;
 
+// Exigences : NXV_EXIG_REQ_005, NXV_EVOL_REQ_006.
 function savePageSettings(values, $status) {
     state.config = {...state.config, ...values};
     const seq = ++pageSeq;
@@ -3974,6 +4048,7 @@ function savePageSettings(values, $status) {
     return pageSaves;
 }
 
+// Exigences : NXV_EVOL_REQ_004, NXV_EVOL_REQ_006.
 function saveEvolution(values) {
     const saved = savePageSettings(values, $("#evolution-status"));
     renderEvolution();
@@ -3993,6 +4068,7 @@ $("#evolution-toolbar").addEventListener("change", e => {
     const name = e.target.dataset.evoShow;
     if (name) saveEvolution({[name]: e.target.checked});
 });
+// Exigence : NXV_EVOL_REQ_008.
 $("#evolution-table").addEventListener("click", async e => {
     const button = e.target.closest("[data-releve-delete]");
     if (!button) return;
@@ -4028,6 +4104,7 @@ async function loadJournal() {
     }
 }
 
+// Exigences : NXV_GEN_REQ_017, NXV_JOURNAL_REQ_003.
 function renderJournal(truncated = false) {
     const words = fold($("#journal-search").value).split(" ").filter(Boolean);
     const category = $("#journal-category").value, level = $("#journal-level").value;
@@ -4047,6 +4124,7 @@ $("#journal-refresh").addEventListener("click", loadJournal);
 // ==================================================================================================================
 // Traçabilité d'une exigence (calculée par le serveur) : trois colonnes de boîtes, puis les traits entre elles,
 // d'après leur position une fois dessinées.
+// Exigences : NXV_TRACE_REQ_020, NXV_SCHEMA_REQ_002, NXV_SCHEMA_REQ_003, NXV_SCHEMA_REQ_004, NXV_SCHEMA_REQ_005.
 async function openTrace(reqId) {
     let t;
     try {
@@ -4156,6 +4234,7 @@ window.addEventListener("resize", () => {
 // ==================================================================================================================
 // Schéma des tables : les tables dans les colonnes et l'ordre donnés par le serveur, un trait de chaque colonne qui
 // cite une table vers la clé de celle-ci.
+// Exigence : NXV_BASE_REQ_002.
 function drawSchema(schema) {
     const W = 250, GAP_X = 110, GAP_Y = 22, HEAD = 26, ROW = 18, PAD = 16;
     const boxes = {}, tops = {};

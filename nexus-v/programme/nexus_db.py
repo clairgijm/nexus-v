@@ -24,6 +24,8 @@ SQL).
 Liens (clés étrangères) : retirer un fichier retire ce qui en vient (exigences, lignes de plan, couverture des STDHL
 et des fiches), par cascade. La table meta contient la version du schéma et le prochain numéro de fichier. Le module
 sqlite3 fait partie de Python.
+
+Exigences : NXV_CONC_REQ_004, NXV_CONC_REQ_014, NXV_CONC_REQ_015.
 """
 import colorsys
 import contextlib
@@ -47,7 +49,9 @@ DATABASE_NAME = "nexus-v.db"
 def read_schema(path):
     """(version de la base, noms des tables dans l'ordre du fichier, SQL qui les crée) d'après un fichier de schéma.
     La version est le commentaire « -- version : x » du fichier ; elle ne change que lorsqu'une migration est
-    décidée. ValueError quand le fichier manque ou est invalide."""
+    décidée. ValueError quand le fichier manque ou est invalide.
+    Exigences : NXV_CONC_REQ_016, NXV_CONC_REQ_017, NXV_CONC_REQ_018, NXV_CONC_REQ_019, NXV_CONC_REQ_021,
+    NXV_CONC_REQ_022, NXV_CONC_REQ_023."""
     try:
         sql = Path(path).read_text(encoding="utf-8")
     except OSError:
@@ -76,7 +80,8 @@ RESERVED_HUES = ((0, 25), (330, 360), (62, 175))
 
 def random_platform_color(taken=()):
     """Une couleur tirée au hasard pour une plateforme : saturée, de luminosité moyenne, hors des teintes rouge et
-    verte, et aussi loin que possible des couleurs déjà prises."""
+    verte, et aussi loin que possible des couleurs déjà prises.
+    Exigence : NXV_CONF_REQ_009."""
     # Teinte (0-360°) d'une couleur #rrggbb, et distance entre deux teintes sur le cercle chromatique.
     def hue_of(color) -> float:
         r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
@@ -149,6 +154,7 @@ def test_id(db, name):
 # premiers noms des options d'affichage des qualifiées et hors scope (coverage_show_*, remplacés par show_qualified et
 # show_out_of_scope, valables pour tous les affichages) et le tome du graphique des résultats de la page Évolution
 # (results_tome, jamais déployé). Configuration les retire aussi à la lecture.
+# Exigence : NXV_INSTALL_REQ_023.
 OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req",
                      "delegation_separator_regex", "stdhl2_skip_unknown", "requirement_tag",
                      "coverage_show_qualified", "coverage_show_out_of_scope", "results_tome",
@@ -158,7 +164,8 @@ OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_fo
 def clean_config(folder):
     """Retire du config.json du dossier de la base les réglages obsolètes (OBSOLETE_SETTINGS) ; rien n'est écrit quand
     il n'en a pas. Les réglages nouveaux n'ont pas besoin d'y être ajoutés : Configuration écrit leur valeur par défaut.
-    Appelé à la création d'une base neuve à côté d'un ancien config.json."""
+    Appelé à la création d'une base neuve à côté d'un ancien config.json.
+    Exigence : NXV_INSTALL_REQ_023."""
     path = Path(folder) / CONFIG_NAME
     if not path.is_file():
         return
@@ -191,13 +198,15 @@ def version_key(version):
 
 class NexusDatabase:
     """Base SQLite de NEXUS-V. Chaque module de documents (file_database, requirements_db, plans_db, stdhl_db,
-    fiches_db) et la configuration travaillent dessus."""
+    fiches_db) et la configuration travaillent dessus.
+    Exigences : NXV_CONC_REQ_015, NXV_CONC_REQ_025."""
 
     def __init__(self, path):
         """path : le fichier de la base (nexus-v.db), créé s'il manque ; ses tables sont définies par le
         nexus-v-schema.sql du programme (SCHEMA_PATH). ValueError quand le schéma manque ou n'est pas de la version
         du programme (SCHEMA_VERSION), ou que la base est d'une autre version (sans y toucher : l'installeur la
-        migre)."""
+        migre).
+        Exigences : NXV_CONC_REQ_017, NXV_CONC_REQ_023."""
         self.path = Path(path)
         self.release = ""   # la release de la base, fixée par Configuration (general.release)
         self.version, self.tables, schema = read_schema(SCHEMA_PATH)
@@ -245,7 +254,8 @@ class NexusDatabase:
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def dump(self):
-        """Sauvegarde de toute la base, en instructions SQL."""
+        """Sauvegarde de toute la base, en instructions SQL.
+        Exigence : NXV_BASE_REQ_003."""
         with self.lock:
             return "\n".join(self.db.iterdump()) + "\n"
 
@@ -256,7 +266,8 @@ class NexusDatabase:
 
     @contextlib.contextmanager
     def transaction(self):
-        """Verrou + transaction : tout ce qui est dedans est écrit, ou rien (exception)."""
+        """Verrou + transaction : tout ce qui est dedans est écrit, ou rien (exception).
+        Exigence : NXV_CONC_REQ_013."""
         with self.lock:
             # Les transactions peuvent être imbriquées (une méthode qui en appelle une autre) : seule la plus extérieure
             # valide, ou annule tout sur une exception. Le verrou est réentrant (RLock) pour la même raison.
@@ -316,7 +327,8 @@ class NexusDatabase:
     def rename_test(self, old, new):
         """Renomme un test du référentiel fe_tests : chaque STDHL et chaque fiche qui le cite montre le nouveau nom.
         Refusé (ValueError) pour un nom vide, un test inconnu ou un nom déjà pris par un autre test. Les documents ne
-        sont pas changés : relus, ils redonnent le nom qu'ils contiennent."""
+        sont pas changés : relus, ils redonnent le nom qu'ils contiennent.
+        Exigence : NXV_STDHL_REQ_004."""
         old, new = str(old or "").strip(), str(new or "").strip()
         if not new:
             raise ValueError("nom de test vide")
@@ -389,7 +401,8 @@ class NexusDatabase:
                                    f"ON CONFLICT ({key}) {action}", values)
 
     def _check_removal(self, kind, value):
-        """ValueError qui nomme les valeurs qui seraient retirées alors qu'elles sont encore utilisées."""
+        """ValueError qui nomme les valeurs qui seraient retirées alors qu'elles sont encore utilisées.
+        Exigences : NXV_CONC_REQ_020, NXV_CONF_REQ_010."""
         if kind not in USES:
             return
         kept = {str(v).casefold() for v in value}
@@ -410,7 +423,8 @@ class NexusDatabase:
 
     def colors(self, kind):
         """{nom ou code: couleur} des valeurs d'un référentiel (plateformes, tomes, iadt, mocs) ; une valeur sans
-        couleur en reçoit une tirée au hasard (gardée dans la base)."""
+        couleur en reçoit une tirée au hasard (gardée dans la base).
+        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_009."""
         table, key, _ = self._table(kind)
         with self.lock:
             rows = self.query(f"SELECT id, {key} AS name, color FROM {table} ORDER BY id")
@@ -427,27 +441,32 @@ class NexusDatabase:
             return {r["name"]: r["color"] for r in rows}
 
     def tome_descriptions(self):
-        """{tome: description} des tomes (ce que chacun contient, donné par l'utilisateur)."""
+        """{tome: description} des tomes (ce que chacun contient, donné par l'utilisateur).
+        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_007."""
         return {r["name"]: r["description"] for r in self.query("SELECT name, description FROM list_tomes ORDER BY id")}
 
     def platform_labels(self):
-        """{plateforme: libellé} des plateformes (donné par l'utilisateur, vide par défaut)."""
+        """{plateforme: libellé} des plateformes (donné par l'utilisateur, vide par défaut).
+        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_007."""
         return {r["name"]: r["label"] for r in self.query("SELECT name, label FROM list_plateformes ORDER BY id")}
 
     def set_platform_labels(self, labels):
-        """Libellés des plateformes : {nom: texte}."""
+        """Libellés des plateformes : {nom: texte}.
+        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_007."""
         with self.transaction() as db:
             for name, text in labels.items():
                 db.execute("UPDATE list_plateformes SET label = ? WHERE name = ?", (str(text).strip(), name))
 
     def set_tome_descriptions(self, descriptions):
-        """Descriptions des tomes : {nom: texte}."""
+        """Descriptions des tomes : {nom: texte}.
+        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_007."""
         with self.transaction() as db:
             for name, text in descriptions.items():
                 db.execute("UPDATE list_tomes SET description = ? WHERE name = ?", (str(text).strip(), name))
 
     def set_colors(self, colors):
-        """Couleurs des valeurs des référentiels : {type: {nom ou code: "#rrggbb"}}."""
+        """Couleurs des valeurs des référentiels : {type: {nom ou code: "#rrggbb"}}.
+        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_009."""
         with self.transaction() as db:
             for kind, values in colors.items():
                 table, key, _ = self._table(kind)
@@ -472,7 +491,8 @@ class NexusDatabase:
     def table_list(self):
         """Les tables avec leur nombre de lignes et leur groupe, les rangées d'onglets de la page Tables de la base :
         1 les fichiers et le contenu des documents (FIRST_TABLES, dans cet ordre), 2 les autres : meta d'abord, puis
-        les listes de la configuration (list_*) et toute autre table, dans l'ordre du fichier de schéma."""
+        les listes de la configuration (list_*) et toute autre table, dans l'ordre du fichier de schéma.
+        Exigence : NXV_BASE_REQ_001."""
         # Deux rangées d'onglets : le contenu le long de la chaîne d'abord, puis meta et les référentiels.
         group = lambda t: 1 if t in FIRST_TABLES else 2
         order = [t for t in FIRST_TABLES if t in self.tables] + sorted(
@@ -486,7 +506,8 @@ class NexusDatabase:
 
         level : la colonne du dessin. Une table sans lien est au niveau 0, une autre juste à droite des tables qu'elle
         cite. Dans chaque niveau, les tables suivent la position moyenne des tables qu'elles citent, pour limiter les
-        croisements des liens ; les tables sans lien ni citation (meta) viennent en dernier."""
+        croisements des liens ; les tables sans lien ni citation (meta) viennent en dernier.
+        Exigence : NXV_BASE_REQ_002."""
         tables = {}
         for t in self.tables:
             refs = {f["from"]: {"table": f["table"], "column": f["to"] or "id", "cascade": f["on_delete"] == "CASCADE"}
@@ -519,7 +540,8 @@ class NexusDatabase:
         return {"tables": ordered}
 
     def table(self, table):
-        """Contenu d'une table : {name, columns, rows: [{rowid, values: {colonne: valeur}}]}."""
+        """Contenu d'une table : {name, columns, rows: [{rowid, values: {colonne: valeur}}]}.
+        Exigence : NXV_BASE_REQ_001."""
         columns: list[dict[str, Any]] = self._columns(table)
         # rowid repère une ligne même dans une table dont la clé n'est pas un nombre (meta).
         rows = self.query(f"SELECT rowid AS rowid_, * FROM {table} ORDER BY rowid")
@@ -528,7 +550,8 @@ class NexusDatabase:
 
     def _cell_values(self, table, values):
         """Valeurs saisies pour une ligne, converties : un nombre entier pour une colonne INTEGER, NULL pour une
-        valeur facultative vide."""
+        valeur facultative vide.
+        Exigence : NXV_BASE_REQ_001."""
         columns = {c["name"]: c for c in self._columns(table)}
         clean = {}
         for name, value in values.items():
@@ -547,7 +570,8 @@ class NexusDatabase:
         return clean
 
     def insert_row(self, table, values):
-        """Ajoute une ligne ; les colonnes laissées vides prennent leur valeur par défaut."""
+        """Ajoute une ligne ; les colonnes laissées vides prennent leur valeur par défaut.
+        Exigence : NXV_BASE_REQ_001."""
         if table == "files":
             raise ValueError("un fichier se charge depuis la page Vérification : il faut aussi sa copie stockée")
         clean = {k: v for k, v in self._cell_values(table, values).items() if v not in (None, "")}
@@ -557,7 +581,8 @@ class NexusDatabase:
             db.execute(f"INSERT INTO {table} ({', '.join(clean)}) VALUES ({', '.join('?' * len(clean))})", list(clean.values()))
 
     def update_row(self, table, rowid, values):
-        """Change des valeurs d'une ligne. Les liens entre tables restent vérifiés par la base."""
+        """Change des valeurs d'une ligne. Les liens entre tables restent vérifiés par la base.
+        Exigence : NXV_BASE_REQ_001."""
         clean = self._cell_values(table, values)
         if clean:
             with self.transaction() as db:
@@ -565,20 +590,23 @@ class NexusDatabase:
                            [*clean.values(), rowid])
 
     def delete_row(self, table, rowid):
-        """Retire une ligne (et ce qui en dépend par cascade) ; refusé quand d'autres lignes l'utilisent encore."""
+        """Retire une ligne (et ce qui en dépend par cascade) ; refusé quand d'autres lignes l'utilisent encore.
+        Exigence : NXV_BASE_REQ_001."""
         self._columns(table)
         with self.transaction() as db:
             db.execute(f"DELETE FROM {table} WHERE rowid = ?", (rowid,))
 
     def requirement_platforms(self):
-        """Les plateformes auxquelles les exigences (non supprimées) sont déléguées, dans l'ordre du référentiel."""
+        """Les plateformes auxquelles les exigences (non supprimées) sont déléguées, dans l'ordre du référentiel.
+        Exigence : NXV_CONF_REQ_006."""
         return [r["name"] for r in self.query(
             "SELECT DISTINCT p.id, p.name FROM requirements q JOIN list_plateformes p ON p.id = q.delegation_id "
             "WHERE q.deleted = 0 ORDER BY p.id")]
 
     def file_releases(self):
         """Release de chaque fichier : {numéro de fichier: [la release de la base]} — une release pour toute la base
-        (configuration general.release, gardée dans self.release par Configuration)."""
+        (configuration general.release, gardée dans self.release par Configuration).
+        Exigence : NXV_GEN_REQ_006."""
         if not self.release:
             return {}
         return {r["id"]: [self.release] for r in self.query("SELECT id FROM files")}

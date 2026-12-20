@@ -52,7 +52,8 @@ def unique(values):
 
 
 class StdhlDatabase:
-    """Contenu des documents STDHL, dans la base SQL."""
+    """Contenu des documents STDHL, dans la base SQL.
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
         """sql : la NexusDatabase partagée."""
@@ -88,7 +89,8 @@ class StdhlDatabase:
         """Lit un STDHL (octets .docx). Renvoie {"rows": [{fiche, requirements: [ID]}], "skipped" :
         tableaux laissés de côté, "issues" : anomalies du document}. Une ligne est la cellule d'un tableau sous
         l'en-tête des exigences ; sa fiche (le test) est la dernière fiche de test SYS_ avant le tableau. Les
-        tableaux sont numérotés au premier niveau."""
+        tableaux sont numérotés au premier niveau.
+        Exigence : NXV_IMPORT_REQ_037."""
         headers, regex = cls._settings(config)
         get = config.get if config is not None else DEFAULT_CONFIG.get
         fiche_regex = re.compile(get("fiche_regex"))
@@ -137,7 +139,8 @@ class StdhlDatabase:
         """Contenu d'un STDHL chargeable : refusé (ValueError) quand aucun tableau n'a un en-tête correct et qu'aucun
         test du format 2 n'est trouvé, ou quand un test du format 2 a une exigence dans une seule de ses deux parties
         (liste et test cases), sauf avec le réglage stdhl2_skip_gaps (l'écart est alors seulement signalé). Des tableaux
-        sans aucun numéro d'exigence reconnu sont une anomalie du document, pas un refus. Un STDHL s'applique à la release de la base : l'applicabilité de ses tests n'est pas lue."""
+        sans aucun numéro d'exigence reconnu sont une anomalie du document, pas un refus. Un STDHL s'applique à la release de la base : l'applicabilité de ses tests n'est pas lue.
+        Exigence : NXV_IMPORT_REQ_059."""
         data = cls.read_docx(content, file_name, config)
         if not data["tables"]:
             raise ValueError("aucun tableau STDHL valide (format par tome) ni test du format unique trouvé (voir "
@@ -158,7 +161,8 @@ class StdhlDatabase:
         étant le nombre de tests. La couverture d'un test est l'ensemble des exigences de ses test cases ; sa liste «
         Exigences associées » doit contenir exactement celles-là : une exigence dans une seule des deux parties
         refuse le fichier ("gaps" : [{test, requirement, side « liste » ou « test case »}]). Un nom de test répété, un
-        test sans exigence sont des anomalies du document ("issues"). Le STDHL s'applique à la release de la base."""
+        test sans exigence sont des anomalies du document ("issues"). Le STDHL s'applique à la release de la base.
+        Exigences : NXV_IMPORT_REQ_037, NXV_IMPORT_REQ_042."""
         data = cls.read_text_format(content, file_name, config)
         tests, rows, issues, gaps = data["tests"], [], [], []
         names = [t["name"] for t in tests]
@@ -186,7 +190,8 @@ class StdhlDatabase:
         parties étiquetées : la liste de ses exigences associées (stdhl2_requirements_label, puis les éléments de
         liste qui suivent : la fin de la liste la termine), puis ses test cases (stdhl2_test_case_regex), dont les
         phases citent des exigences. Renvoie {"tests": [{name, listed: [numéros], cases: [{name, requirements}]}]}.
-        L'applicabilité d'un test n'est pas lue : le STDHL s'applique à la release de la base."""
+        L'applicabilité d'un test n'est pas lue : le STDHL s'applique à la release de la base.
+        Exigence : NXV_IMPORT_REQ_037."""
         _, regex = cls._settings(config)
         get = config.get if config is not None else DEFAULT_CONFIG.get
         test_regex = re.compile(get("stdhl2_test_regex"))
@@ -226,7 +231,8 @@ class StdhlDatabase:
 
     @classmethod
     def analyse(cls, content, file_name, config=None):
-        """Ce que ferait le chargement d'un STDHL. Refusé (ValueError) quand il est illisible ou sans tableau valide."""
+        """Ce que ferait le chargement d'un STDHL. Refusé (ValueError) quand il est illisible ou sans tableau valide.
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_041, NXV_IMPORT_REQ_042."""
         data = cls._readable(content, file_name, config)
         return {"tables": data["tables"], "rows": len(data["rows"]), "skipped": data["skipped"],
                 "issues": data["issues"], "format": data["format"], "gaps": data["gaps"]}
@@ -240,7 +246,8 @@ class StdhlDatabase:
         """Remplace le contenu enregistré d'un STDHL (dans une transaction) : une ligne de stdhl_exi par exigence
         qu'il cite et test (fiche SYS_) qu'il demande pour elle, le test pris dans le référentiel fe_tests. Un numéro
         absent des exigences de la base n'est pas enregistré : c'est une anomalie du document. Une ligne supprimée
-        par l'utilisateur (page STDHL) reste supprimée quand le fichier est relu."""
+        par l'utilisateur (page STDHL) reste supprimée quand le fichier est relu.
+        Exigence : NXV_IMPORT_REQ_038."""
         from nexus_db import test_id as test_of
         deleted = {f"{r[0] or ''}|{r[1]}" for r in db.execute(
             "SELECT t.name, q.req_id FROM stdhl_exi x JOIN requirements q ON q.id = x.requirement_id "
@@ -300,7 +307,8 @@ class StdhlDatabase:
         """Charge un STDHL. Il n'est rattaché à aucun tome (`tome` est ignoré) : il vaut pour toutes les exigences
         qu'il cite. Le fichier est enregistré, puis son contenu (le fichier est retiré en cas d'échec) ; un fichier
         STDHL de même nom est remplacé. Un STDHL « unique » dont les exigences associées et les test cases ne correspondent pas
-        est refusé (voir _readable)."""
+        est refusé (voir _readable).
+        Exigences : NXV_IMPORT_REQ_038, NXV_IMPORT_REQ_041, NXV_IMPORT_REQ_042."""
         files.check_requirements(requirements)
         tome = None   # un STDHL n'est rattaché à aucun tome : ce sont ses exigences qui le relient aux tomes
         data = self._readable(content, name, config)
@@ -349,13 +357,15 @@ class StdhlDatabase:
     @staticmethod
     def other_platform(data, delegation, system):
         """Les exigences citées par le contenu `data` qui sont déléguées à une autre plateforme que `system` (casse
-        ignorée), d'après `delegation` ({numéro: plateforme})."""
+        ignorée), d'après `delegation` ({numéro: plateforme}).
+        Exigence : NXV_IMPORT_REQ_041."""
         return list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"]
                                   if i in delegation and delegation[i].casefold() != system.casefold()))
 
     @staticmethod
     def other_platform_issue(ids, system):
-        """L'anomalie notée pour des exigences d'une autre plateforme laissées de côté (stdhl_skip_other_platform)."""
+        """L'anomalie notée pour des exigences d'une autre plateforme laissées de côté (stdhl_skip_other_platform).
+        Exigences : NXV_IMPORT_REQ_041, NXV_CONF_REQ_012."""
         return (f"{plural(len(ids), 'exigence')} déléguée{'s' if len(ids) > 1 else ''} à une autre plateforme que "
                 f"{system}, non importée{'s' if len(ids) > 1 else ''} : " + ", ".join(ids))
 
@@ -370,7 +380,8 @@ class StdhlDatabase:
     def read_missing(self, files, config=None, again=False):
         """Lit et enregistre le contenu des fichiers STDHL qui n'en ont pas encore, et de tous avec `again` (réglages
         de lecture, plans ou exigences changés). Renvoie les noms lus ; les fichiers illisibles sont laissés tels
-        quels."""
+        quels.
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_064."""
         # Un STDHL sans aucune ligne enregistrée n'a jamais été lu (ou ses lignes ont été vidées) : il est relu.
         stored = {r["file_id"] for r in self.sql.query("SELECT DISTINCT file_id FROM stdhl_exi")}   # déjà lus
         done = []
@@ -423,7 +434,8 @@ class StdhlDatabase:
     def marks(self):
         """Les changements faits à la main dans les STDHL (lignes ajoutées, lignes supprimées), par numéro d'exigence
         et nom de test : [(file_id, numéro, test, ajoutée, supprimée)]. Un import d'exigences recrée les exigences (les
-        lignes qui les citent partent en cascade) : ces changements sont mis de côté avant, puis remis (restore_marks)."""
+        lignes qui les citent partent en cascade) : ces changements sont mis de côté avant, puis remis (restore_marks).
+        Exigence : NXV_STDHL_REQ_004."""
         return [(r["file_id"], r["req_id"], r["test"], r["manual"], r["deleted"]) for r in self.sql.query(
             "SELECT x.file_id, q.req_id, COALESCE(t.name, '') AS test, x.manual, x.deleted FROM stdhl_exi x "
             "JOIN requirements q ON q.id = x.requirement_id LEFT JOIN fe_tests t ON t.id = x.test_id "
@@ -431,7 +443,8 @@ class StdhlDatabase:
 
     def restore_marks(self, marks):
         """Remet les changements faits à la main mis de côté par marks() : une ligne ajoutée l'est à nouveau quand son
-        exigence existe encore, une ligne supprimée l'est à nouveau quand le document la contient encore."""
+        exigence existe encore, une ligne supprimée l'est à nouveau quand le document la contient encore.
+        Exigence : NXV_STDHL_REQ_004."""
         from nexus_db import test_id as test_of
         with self.sql.transaction() as db:
             for file_id, number, test, manual, deleted in marks:
@@ -455,7 +468,8 @@ class StdhlDatabase:
         déléguée à la plateforme de niveau système de `config` ; test facultatif), marquée ajoutée à la main ; « update » : la ligne `requirement` / `test` devient
         `new_requirement` / `new_test` ; « delete » : ligne barrée, laissée de côté par la vérification (retirée pour
         de bon quand elle avait été ajoutée à la main) ; « restore » : suppression annulée. Les lignes ajoutées et les
-        suppressions restent quand le fichier est relu. ValueError quand le changement est refusé."""
+        suppressions restent quand le fichier est relu. ValueError quand le changement est refusé.
+        Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005."""
         if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
         from nexus_db import test_id as test_of

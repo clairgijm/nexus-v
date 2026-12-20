@@ -690,6 +690,7 @@ input[type=checkbox]:focus-visible {
     color: var(--muted);
 }
 
+/* Exigence : NXV_GEN_REQ_009. */
 label.check {
     flex-direction: row;
     align-items: center;
@@ -803,6 +804,7 @@ button.icon.ko {
     color: var(--warn);
 }
 
+/* Exigence : NXV_STAT_REQ_006. */
 /* Résultat d'un test case dans la page Fiches d'essai : PASSED, FAILED, NOT RUN. */
 .tag.passed {
     background: var(--ok-bg);
@@ -3378,6 +3380,7 @@ dialog::backdrop {
     background: var(--ko-bg);
 }
 
+/* Exigence : NXV_SCHEMA_REQ_004. */
 /* Test case FAILED : la case en rouge, comme une étape manquante. */
 .tr-node.failed {
     border-color: var(--ko);

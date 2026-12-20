@@ -17,6 +17,8 @@ Chaque fichier importé est gardé dans le dossier des fichiers importés, gener
 défaut « . » : le dossier qui contient base, c'est-à-dire fichiers-references), dans un sous-dossier par type, sous
 le nom « <n°>_<nom du fichier> ». Ce dossier peut être changé dans la page.
 L'aide de la ligne de commande (HELP) donne l'usage.
+
+Exigences : NXV_GEN_REQ_001, NXV_CONC_REQ_012.
 """
 import argparse
 import html
@@ -117,7 +119,8 @@ sql: NexusDatabase                    # NexusDatabase du dossier des fichiers (f
 
 def open_storage(base):
     """Utilise `base`, le dossier des fichiers de NEXUS-V (config.json, nexus-v.db) ; les
-    fichiers importés sont dans le dossier general.storage_dir de la configuration, un sous-dossier pour chaque type."""
+    fichiers importés sont dans le dossier general.storage_dir de la configuration, un sous-dossier pour chaque type.
+    Exigence : NXV_CONF_REQ_016."""
     # Les objets ci-dessous sont des variables globales du module partagées par chaque fil de requête ; ils sont tous
     # reconstruits ici, aussi quand le dossier des fichiers change.
     global base_dir, files_dir, database, configuration, requirements, plans, stdhl, robot, fiches, verification, sql
@@ -197,7 +200,8 @@ DOCUMENTS = {"manuel": ("Manuel", "manuel-NEXUS-V.docx"),
 def open_document(key):
     """Ouvre un document de la documentation avec l'application du poste (Word, PowerPoint) : NEXUS-V tourne sur le
     poste de l'utilisateur. KeyError pour une clé inconnue, FileNotFoundError s'il manque, OSError si l'ouverture
-    échoue."""
+    échoue.
+    Exigence : NXV_GEN_REQ_012."""
     path = DOCS_DIR / DOCUMENTS[key][1]
     if not path.is_file():
         raise FileNotFoundError(f"{path.name} absent du dossier {DOCS_DIR}")
@@ -210,7 +214,8 @@ def open_document(key):
 
 def code_commit() -> str:
     """Commit du code : celui de commit.txt (copie déployée), sinon branche et hash (7 premiers caractères) lus dans
-    le dossier .git le plus proche au-dessus de programme/ (sans lancer git), sinon « inconnu »."""
+    le dossier .git le plus proche au-dessus de programme/ (sans lancer git), sinon « inconnu ».
+    Exigence : NXV_GEN_REQ_011."""
     try:
         written = COMMIT_FILE.read_text(encoding="utf-8").strip()
         if written:
@@ -242,7 +247,8 @@ def code_commit() -> str:
 
 def about_info():
     """Versions pour la fenêtre À propos : base, Python, SQLite, système et paquets utilisés ; release_note dit si la
-    note de livraison est là (api/release-note)."""
+    note de livraison est là (api/release-note).
+    Exigence : NXV_GEN_REQ_011."""
     packages = []
     for name in PACKAGES:
         try:
@@ -283,7 +289,8 @@ def check_storage(path):
 
 def change_storage(path, copy_files):
     """Utilise un autre dossier pour les fichiers importés, en y copiant éventuellement leurs sous-dossiers ; il est
-    gardé dans config.json (general.storage_dir)."""
+    gardé dans config.json (general.storage_dir).
+    Exigence : NXV_CONF_REQ_017."""
     target = check_storage(path)
     if target == files_dir:
         raise ValueError("c'est déjà le dossier des fichiers importés")
@@ -321,7 +328,8 @@ def choose_directory(initial):
 # --------------------------------------------------------------------------- #
 
 class Handler(SimpleHTTPRequestHandler):
-    """Fichiers statiques de interface/ plus une petite API JSON sous /api/."""
+    """Fichiers statiques de interface/ plus une petite API JSON sous /api/.
+    Exigence : NXV_CONC_REQ_012."""
 
     # Types de la page, de sa feuille de style et de son code, fixés ici : sous Windows, le type d'une extension est lu
     # dans le registre, où .js et .css peuvent être mal déclarés (text/plain), et le navigateur refuse alors la feuille
@@ -376,7 +384,8 @@ class Handler(SimpleHTTPRequestHandler):
         return int(m[1]) if m else None
 
     def do_GET(self):
-        """Routes de lecture de l'API ; toute autre adresse est un fichier statique de l'interface."""
+        """Routes de lecture de l'API ; toute autre adresse est un fichier statique de l'interface.
+        Exigence : NXV_JOURNAL_REQ_002."""
         path = urlparse(self.path).path
         # L'adresse racine sert la page ; les autres adresses sont des routes de l'API, ou des fichiers statiques de
         # l'interface.
@@ -468,6 +477,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/backup":
             # Toute la base en SQL, enregistrée par le navigateur.
+            # Exigence : NXV_BASE_REQ_003.
             name = time.strftime("nexus-v_%Y-%m-%d_%H-%M.sql")
             self.send_body(sql.dump().encode("utf-8"), "application/sql; charset=utf-8", file_name=name)
             journal.info("EXPORT", f"sauvegarde de la base téléchargée : {name}")
@@ -554,7 +564,8 @@ class Handler(SimpleHTTPRequestHandler):
     # noinspection PyPep8Naming
     def export_requirements(self, keep=None):
         """Envoie l'export Excel des exigences, une feuille par plateforme de délégation, avec leurs faits techniques ;
-        `keep` : les seules exigences à exporter, {(tome, numéro)} (filtre de la page Exigences)."""
+        `keep` : les seules exigences à exporter, {(tome, numéro)} (filtre de la page Exigences).
+        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_007."""
         known = faits.to_dict()
         number = {f["id"]: f["number"] for f in known["faits"]}
         facts = {req: sorted((number[i] for i in ids if i in number), key=natural_key)
@@ -569,7 +580,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file_name=name)
 
     def do_POST(self):
-        """Routes qui chargent, importent ou modifient des données."""
+        """Routes qui chargent, importent ou modifient des données.
+        Exigence : NXV_GEN_REQ_015."""
         url = urlparse(self.path)
         if url.path == "/api/documentation/open":
             # Ouvre un document de la documentation sur le poste ({"name": clé de DOCUMENTS}).
@@ -587,6 +599,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json({"ok": True})
             return
+        # Exigences : NXV_EXPORT_REQ_006, NXV_EXPORT_REQ_007.
         if url.path == "/api/stdhl/export":
             # Export Excel des lignes de la page STDHL montrées par son filtre, en une feuille :
             # {"rows": [[tome, STDHL, exigence, titre, test], ...]}.
@@ -637,6 +650,7 @@ class Handler(SimpleHTTPRequestHandler):
             table = m[1]
             self.change_table(lambda values: sql.insert_row(table, values), "ajout", table)
             return
+        # Exigence : NXV_EVOL_REQ_001.
         if url.path == "/api/releves":
             # Relevé du jour des statistiques de la plateforme de niveau système, d'après la vérification de toute la
             # base ; il remplace un relevé du même jour.
@@ -661,6 +675,7 @@ class Handler(SimpleHTTPRequestHandler):
                                          + (" (relevé du jour remplacé)" if replaced else ""))
             self.send_json({"releve": saved, "replaced": replaced})
             return
+        # Exigence : NXV_IMPORT_REQ_055.
         if url.path == "/api/files/delete":
             # Plusieurs fichiers à la fois : {ids: [numéros de fichier]} ; les numéros déjà partis sont laissés de côté.
             try:
@@ -671,6 +686,7 @@ class Handler(SimpleHTTPRequestHandler):
             # Une réponse par fichier retiré, dans l'ordre demandé.
             self.send_json([self.remove_file(i) for i in ids if database.get(i)])
             return
+        # Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005.
         if url.path == "/api/stdhl/edit":
             # Ligne d'un STDHL modifiée à la main : {file_id, action: add|update|delete|restore, requirement, test,
             # new_requirement, new_test}.
@@ -693,6 +709,7 @@ class Handler(SimpleHTTPRequestHandler):
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
+        # Exigence : NXV_RESULT_REQ_004.
         if url.path == "/api/fiches/result":
             # Résultat d'un test case d'un fichier de fiches changé à la main : {file_id, test, test_case, result}.
             try:
@@ -708,6 +725,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json({"ok": True})
             return
+        # Exigence : NXV_STDHL_REQ_004.
         if url.path == "/api/tests/rename":
             # Nom d'un test changé dans la page STDHL : {old, new} ; chaque STDHL et chaque fiche qui le cite suit.
             try:
@@ -976,7 +994,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def change_table(self, change, action, table, row_id=None):
         """Applique la modification d'une ligne de table (page Tables de la base), d'après les valeurs envoyées en
-        JSON, et la trace dans le journal avec les valeurs avant et après."""
+        JSON, et la trace dans le journal avec les valeurs avant et après.
+        Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_005."""
         row = lambda: (sql.query(f"SELECT * FROM {table} WHERE rowid = ?", (row_id,)) or [None])[0] \
             if table in sql.tables and row_id is not None else None
         try:
@@ -1001,7 +1020,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def import_report(kind, name, content, platform="", sheet="", tome=None) -> Optional[str]:
-        """Le rapport HTML de l'import d'un fichier (voir import_check), ou None."""
+        """Le rapport HTML de l'import d'un fichier (voir import_check), ou None.
+        Exigence : NXV_IMPORT_REQ_009."""
         result = Handler.import_check(kind, name, content, platform, sheet, tome)
         return result["html"] if result else None
 
@@ -1009,7 +1029,8 @@ class Handler(SimpleHTTPRequestHandler):
     def import_check(kind, name, content, platform="", sheet="", tome=None) -> Optional[dict]:
         """Rapport HTML de l'import d'un fichier, le même que la vérification avant import, calculé sur la base telle
         qu'elle est avant l'import (pour un classeur d'exigences, sur la feuille importée) ; None quand le calcul
-        échoue (l'import, lui, se fait quand même)."""
+        échoue (l'import, lui, se fait quand même).
+        Exigence : NXV_IMPORT_REQ_009."""
         # noinspection PyBroadException
         try:
             if kind == "requirements":
@@ -1032,7 +1053,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def reject(self, kind, query, content, message):
         """Fichier rejeté à l'import : écrit son rapport de rejet (la vérification avant import, avec le motif du
-        refus en tête ; le motif seul quand elle n'a pas pu être faite), puis renvoie l'erreur à la page."""
+        refus en tête ; le motif seul quand elle n'a pas pu être faite), puis renvoie l'erreur à la page.
+        Exigences : NXV_IMPORT_REQ_011, NXV_IMPORT_REQ_062, NXV_IMPORT_REQ_063."""
         name = query.get("name") or ""
         # Un motif de plusieurs lignes (erreurs de référence, une par ligne) garde ses sauts de ligne.
         reason = (f'<p class="reject" style="white-space: pre-line"><strong>Chargement rejeté</strong> : '
@@ -1065,7 +1087,7 @@ class Handler(SimpleHTTPRequestHandler):
         """Les exigences d'un tome ont changé (import ou saisie à la main) : son plan d'acceptation est à recharger, et
         les documents enregistrés sont relus depuis leur copie. `stdhl_marks` : les changements faits à la main dans
         les STDHL, à remettre avant de relire les fiches. Appelé dans la transaction qui change les exigences.
-        Exigences : NXV_IMPORT_REQ_012, NXV_EXIG_REQ_011."""
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_036, NXV_EXIG_REQ_011."""
         plans.mark_stale([tome])
         plans.read_missing(database, configuration, again=True)
         stdhl.read_missing(database, configuration, again=True)
@@ -1078,7 +1100,8 @@ class Handler(SimpleHTTPRequestHandler):
         """Relit les fiches enregistrées depuis leur copie : les règles du STDHL (tests et test cases demandés)
         s'appliquent à celles de la plateforme de niveau système quand le STDHL est dans le processus retenu. Appelé
         quand le STDHL entre dans le processus ou en sort, quand les STDHL changent, ou la plateforme de niveau
-        système. Les résultats changés à la main sont gardés (store_tests)."""
+        système. Les résultats changés à la main sont gardés (store_tests).
+        Exigences : NXV_PROCESS_REQ_003, NXV_IMPORT_REQ_012."""
         names = fiches.read_missing(database, configuration, again=True)
         if names:
             journal.info("FICHE", f"fiches relues ({len(names)}) : " + ", ".join(names))
@@ -1087,7 +1110,8 @@ class Handler(SimpleHTTPRequestHandler):
     def remove_file(file_id):
         """Retire un fichier et ce qui en vient, avec les fichiers de son groupe (un fichier d'exigences part avec
         les autres fichiers d'exigences de son tome : le premier import et ses compléments). Renvoie ce qui a été
-        retiré."""
+        retiré.
+        Exigences : NXV_IMPORT_REQ_053, NXV_IMPORT_REQ_054."""
         # Les exigences importées de ces fichiers quittent la base avec eux (la cascade SQL les retirerait aussi ; elles
         # sont retirées d'abord pour dire ce qui a été retiré).
         group = database.group(file_id)
@@ -1113,7 +1137,8 @@ class Handler(SimpleHTTPRequestHandler):
     @staticmethod
     def journal_requirement(tome, action: str, old_id, old, req):
         """Trace d'une exigence modifiée à la main : ajout (ses champs), modification (avant → après), suppression,
-        rétablissement."""
+        rétablissement.
+        Exigence : NXV_JOURNAL_REQ_001."""
         fields = lambda r: {"numéro": r.get("id"), "titre": r.get("title"), "releases": r.get("releases"),
                             "IADT": r.get("iadt"), "MOC": r.get("moc"), "délégation": r.get("delegation"),
                             "validation": VALIDATION_STATES.get(r.get("validation"), r.get("validation")),
@@ -1133,7 +1158,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def journal_import(query, summary, diff):
-        """Trace d'un fichier d'exigences importé : tome, mode, comptes, puis le détail des différences."""
+        """Trace d'un fichier d'exigences importé : tome, mode, comptes, puis le détail des différences.
+        Exigence : NXV_JOURNAL_REQ_001."""
         mode = "nouveau tome" if summary.get("created") else {"replace": "remplacement",
                                                                "complement": "complément"}.get(summary.get("mode"), "")
         lines = [f"Exigences {query.get('name')} → {summary.get('tome')} ({mode}"
@@ -1160,7 +1186,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def journal_load(kind, name, result, extra):
-        """Trace d'un plan, d'un STDHL, d'une fiche Robot ou de fiches chargés."""
+        """Trace d'un plan, d'un STDHL, d'une fiche Robot ou de fiches chargés.
+        Exigence : NXV_JOURNAL_REQ_001."""
         label = KIND_LABELS.get(kind, kind)
         parts = []
         if result.get("tome"):
@@ -1182,7 +1209,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     # noinspection PyPep8Naming
     def do_PUT(self):
-        """Enregistre la configuration ou une ligne d'une table."""
+        """Enregistre la configuration ou une ligne d'une table.
+        Exigences : NXV_PROCESS_REQ_003, NXV_CONF_REQ_004, NXV_JOURNAL_REQ_001."""
         if m := re.fullmatch(r"/api/tables/(\w+)/(-?\d+)", urlparse(self.path).path):
             # PUT /api/tables/<table>/<id> : une ligne modifiée dans la page Tables de la base.
             table, row_id = m[1], int(m[2])
@@ -1232,7 +1260,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     # noinspection PyPep8Naming
     def do_DELETE(self):
-        """Retire une ligne d'une table, un relevé des statistiques ou un fichier."""
+        """Retire une ligne d'une table, un relevé des statistiques ou un fichier.
+        Exigences : NXV_IMPORT_REQ_053, NXV_EVOL_REQ_008, NXV_BASE_REQ_001."""
         if m := re.fullmatch(r"/api/tables/(\w+)/(-?\d+)", urlparse(self.path).path):
             # Une ligne de fichier est retirée comme depuis la page Gestion des fichiers : sa copie et son contenu
             # partent avec elle.
@@ -1268,7 +1297,8 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 64
 
     def handle_error(self, request, client_address):
-        """Une erreur inattendue pendant une requête : gardée dans le journal avec sa trace, puis affichée."""
+        """Une erreur inattendue pendant une requête : gardée dans le journal avec sa trace, puis affichée.
+        Exigence : NXV_GEN_REQ_015."""
         journal.erreur("SERVEUR", f"erreur inattendue pendant une requête de {client_address[0]}")
         super().handle_error(request, client_address)
     # Sous Windows, la réutilisation d'adresse laisserait deux serveurs partager un port, et écrire tour à tour dans la
@@ -1277,7 +1307,8 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    """Lit les options, ouvre le dossier des fichiers et lance le serveur."""
+    """Lit les options, ouvre le dossier des fichiers et lance le serveur.
+    Exigences : NXV_GEN_REQ_004, NXV_GEN_REQ_013, NXV_CONF_REQ_015."""
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", type=Path, default=BASE_DIR,
                         help=f"Dossier de config.json et nexus-v.db, pour les essais (défaut : {BASE_DIR})")

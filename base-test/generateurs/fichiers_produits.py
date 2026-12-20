@@ -19,7 +19,8 @@ class ProducedFiles:
         self.files = set()
 
     def clear(self):
-        """Retire les fichiers de la génération précédente. Un chemin hors du dossier base-test est laissé de côté."""
+        """Retire les fichiers de la génération précédente. Un chemin hors du dossier base-test est laissé de côté.
+        Exigence : NXV_JEU_REQ_008."""
         if not self.path.is_file():
             return
         for name in json.loads(self.path.read_text(encoding="utf-8")):

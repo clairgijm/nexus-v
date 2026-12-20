@@ -9,7 +9,8 @@ FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 
 
 def save_workbook(wb, path):
-    """Enregistre le classeur `wb` dans `path` avec des dates fixes (propriétés du document et entrées du zip)."""
+    """Enregistre le classeur `wb` dans `path` avec des dates fixes (propriétés du document et entrées du zip).
+    Exigence : NXV_JEU_REQ_004."""
     wb.save(path)
     with zipfile.ZipFile(path) as z:
         entries = [(info, z.read(info.filename)) for info in z.infolist()]

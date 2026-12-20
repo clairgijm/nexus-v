@@ -15,6 +15,8 @@ py nexus-v.py --port 8001 --sans-navigateur
 Dans une fenêtre de console, le serveur tourne dans un processus enfant et la fenêtre attend une commande :
 « r » puis Entrée relance le serveur (le code modifié est relu, sans fermer la fenêtre), « q » puis Entrée ou Ctrl+C
 l'arrête. Lancé hors console (service, redirection), le serveur tourne dans ce processus, comme avant.
+
+Exigences : NXV_GEN_REQ_001, NXV_GEN_REQ_002.
 """
 import os
 import signal
@@ -30,7 +32,8 @@ WINDOWS = os.name == "nt"
 
 
 def has_modules():
-    """True quand le Python en cours a les modules dont NEXUS-V a besoin."""
+    """True quand le Python en cours a les modules dont NEXUS-V a besoin.
+    Exigence : NXV_CONC_REQ_002."""
     try:
         import openpyxl  # noqa: F401
     except ImportError:
@@ -55,7 +58,8 @@ def in_console():
 
 
 def stop(child):
-    """Arrête le serveur enfant comme un Ctrl+C (il trace son arrêt dans le journal), de force s'il ne répond pas."""
+    """Arrête le serveur enfant comme un Ctrl+C (il trace son arrêt dans le journal), de force s'il ne répond pas.
+    Exigence : NXV_GEN_REQ_003."""
     if child.poll() is not None:
         return
     try:
@@ -69,7 +73,8 @@ def stop(child):
 
 def supervise(args):
     """Fenêtre de commande : lance le serveur dans un processus enfant, puis attend « r » (relancer) ou « q »
-    (arrêter). Au redémarrage, le navigateur n'est pas rouvert : la page déjà ouverte se recharge (Ctrl+F5)."""
+    (arrêter). Au redémarrage, le navigateur n'est pas rouvert : la page déjà ouverte se recharge (Ctrl+F5).
+    Exigence : NXV_GEN_REQ_003."""
     options = list(args)
     while True:
         # L'enfant a son propre groupe de processus (Windows) : un Ctrl+C dans la fenêtre n'arrive qu'ici, qui l'arrête.
@@ -116,7 +121,8 @@ def run_server(child=False):
 
 
 def main():
-    """Lance le serveur avec ce Python, ou avec celui de .venv quand celui-ci n'a pas les modules."""
+    """Lance le serveur avec ce Python, ou avec celui de .venv quand celui-ci n'a pas les modules.
+    Exigence : NXV_GEN_REQ_002."""
     # Les chemins relatifs (base, fichiers-references) partent du dossier de NEXUS-V, d'où qu'il ait été lancé.
     os.chdir(ROOT)
     if not has_modules():

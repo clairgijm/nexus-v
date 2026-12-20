@@ -56,7 +56,8 @@ FIELDS = {"id": "numéro de l'exigence", "title": "titre", "releases": "releases
 
 
 def requirements_rules_html(config) -> str:
-    """La page des règles et des vérifications d'un fichier d'exigences, d'après la configuration `config`."""
+    """La page des règles et des vérifications d'un fichier d'exigences, d'après la configuration `config`.
+    Exigence : NXV_VERIF_REQ_010."""
     e = lambda value: html.escape(str(value))
     code = lambda value: f"<code>{e(value)}</code>"
     badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
@@ -207,7 +208,8 @@ PLAN_FIELDS = {"exigence": "numéros des exigences (le titre n'est pas lu ; une 
 
 def plans_rules_html(config) -> str:
     """La page des règles et des vérifications d'un plan d'acceptation, d'après la configuration `config`. Elle décrit
-    ce que font plans_db.py (lecture, comparaison, chargement) et file_check.check_plans (vérification avant import)."""
+    ce que font plans_db.py (lecture, comparaison, chargement) et file_check.check_plans (vérification avant import).
+    Exigence : NXV_VERIF_REQ_010."""
     e = lambda value: html.escape(str(value))
     code = lambda value: f"<code>{e(value)}</code>"
     badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
@@ -324,7 +326,8 @@ chargement.</p>
 
 def stdhl_rules_html(config) -> str:
     """La page des règles et des vérifications d'un STDHL, d'après la configuration `config`. Elle décrit ce que font
-    stdhl_db.py (lecture des formats 1 et 2, chargement) et file_check.check_stdhl (vérification avant import)."""
+    stdhl_db.py (lecture des formats 1 et 2, chargement) et file_check.check_stdhl (vérification avant import).
+    Exigence : NXV_VERIF_REQ_010."""
     e = lambda value: html.escape(str(value))
     code = lambda value: f"<code>{e(value)}</code>"
     badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
@@ -464,7 +467,8 @@ concernés et la couverture avant et après l'import.</p>
 # noinspection DuplicatedCode
 def robot_rules_html(config) -> str:
     """La page des règles et des vérifications d'une fiche Robot, d'après la configuration `config`. Elle décrit ce
-    que font robot_db.py (lecture, chargement) et file_check.check_robot (vérification avant import)."""
+    que font robot_db.py (lecture, chargement) et file_check.check_robot (vérification avant import).
+    Exigence : NXV_VERIF_REQ_010."""
     e = lambda value: html.escape(str(value))
     code = lambda value: f"<code>{e(value)}</code>"
     badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'
@@ -575,7 +579,8 @@ test cases), les tomes concernés et la couverture avant et après l'import.</p>
 def fiches_rules_html(config) -> str:
     """La page des règles et des vérifications d'un fichier de fiches d'essai, d'après la configuration `config`. Elle
     décrit ce que font fiches_db.py (lecture de l'export de l'outil de campagne, règles de l'import, chargement)
-    et file_check.check_fiches (vérification avant import)."""
+    et file_check.check_fiches (vérification avant import).
+    Exigence : NXV_VERIF_REQ_010."""
     e = lambda value: html.escape(str(value))
     code = lambda value: f"<code>{e(value)}</code>"
     badge = lambda kind: f'<span class="badge {BADGES[kind]}">{e(kind)}</span>'

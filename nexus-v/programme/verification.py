@@ -31,6 +31,8 @@ Règles :
   - une étape sans aucun fichier chargé est à charger : ce n'est pas un défaut ;
   - seules les étapes du processus retenu pour la release sont vérifiées (configuration process_plan, process_stdhl,
     process_robot : Plan d'acceptation, STDHL et Robot facultatifs) ; sans STDHL, les fiches ne sont pas comparées aux tests demandés.
+
+Exigences : NXV_CONC_REQ_008, NXV_TRACE_REQ_001.
 """
 import io
 import re
@@ -54,6 +56,7 @@ NOT_EXPECTED = (QUALIFIED, OUT_OF_SCOPE)
 OTHER = "other"   # étapes STDHL et Robot d'une exigence d'une autre plateforme que celle de niveau système
 TEST_MISSING = "test"   # étapes Robot et Fiches : couverte, mais pas par chaque test demandé par le STDHL
 STALE = "stale"   # étape Plan : le plan du tome a été chargé avant le dernier changement de ses exigences
+# Exigences : NXV_TRACE_REQ_002, NXV_TRACE_REQ_010.
 STATUS_LABELS = {OK: "OK", MISSING: "MANQUANT", NO_DOC: "DOC NON CHARGÉ", ERROR: "ERREUR", PENDING: "À CHARGER",
                  QUALIFIED: "QUALIFIÉE", OUT_OF_SCOPE: "HORS SCOPE", OTHER: "AUTRE PLATEFORME",
                  TEST_MISSING: "PARTIEL", STALE: "PLAN À RECHARGER"}
@@ -82,6 +85,7 @@ NEUTRAL = (NO_PLAN, NOT_RUN, NOT_COVERED)   # parts « rien trouvé » des camem
 # (qualified_color, out_of_scope_color), voir Verification._reserved_color.
 ENDED_QUALIFIED, ENDED_OUT = "Qualifiée", "Hors scope"
 ENDED_PARTS = {"qualified": ENDED_QUALIFIED, "out_of_scope": ENDED_OUT}
+# Exigence : NXV_STAT_REQ_006.
 RESERVED = {NO_PLAN: "var(--not-covered)", COVERED: COVERED_COLOR,
             PASSED: "var(--ok)", PARTIAL: "var(--partial)", FAILED: "var(--not-covered)", NOT_RUN: "var(--muted)",
             NOT_COVERED: "var(--state-fiches)", ENDED_QUALIFIED: "", ENDED_OUT: ""}
@@ -95,7 +99,8 @@ def unique(values):
 
 
 def by_name(text):
-    """Clé de tri d'un libellé : accents et casse ignorés, nombres dans leur ordre numérique."""
+    """Clé de tri d'un libellé : accents et casse ignorés, nombres dans leur ordre numérique.
+    Exigence : NXV_GEN_REQ_008."""
     return [int(p) if i % 2 else p for i, p in enumerate(re.split(r"(\d+)", fold(text)))]
 
 
@@ -153,7 +158,8 @@ class Verification:
 
     def run(self, releases=()) -> dict[str, Any]:
         """Résultat de la vérification pour les releases sélectionnées (celles non déclarées sont laissées de côté),
-        pour la page. Quand il n'y a rien à vérifier : {"message": pourquoi, vide sans aucune exigence}."""
+        pour la page. Quand il n'y a rien à vérifier : {"message": pourquoi, vide sans aucune exigence}.
+        Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_004, NXV_TRACE_REQ_001."""
         # Seules les releases déclarées peuvent être sélectionnées (une release pour la base : la sélection est cette
         # release ou rien).
         declared = self.config.get("releases")
@@ -202,7 +208,8 @@ class Verification:
 
         Le plan d'acceptation (traçabilité plan_exi) suit l'exigence : les lignes de STDHL, et les test cases qu'aucun
         STDHL ne demande, partent du plan quand il y en a un, de l'exigence sinon. Un test demandé par un STDHL est
-        relié aux test cases de ce test (found faux : aucun dans les fiches). ValueError pour une exigence inconnue."""
+        relié aux test cases de ce test (found faux : aucun dans les fiches). ValueError pour une exigence inconnue.
+        Exigences : NXV_TRACE_REQ_020, NXV_SCHEMA_REQ_002."""
         tomes = self.requirements.to_dict()["tomes"]
         r = next(({**x, "validation": effective_validation(x), "tome": tome}
                   for tome, t in tomes.items() for x in t["requirements"] if x["id"] == req_id), None)
@@ -288,7 +295,8 @@ class Verification:
         un STDHL (les autres ne sont pas attendues), fiches quand toutes celles à qualifier sont couvertes par les
         fiches. Une étape n'attend pas la précédente. `loaded` : les étapes qui ont au moins un fichier chargé (None :
         toutes) ; une étape sans fichier n'est jamais validée, même quand aucune exigence du tome n'y est attendue
-        (plateforme de niveau système non réglée, exigences toutes qualifiées ou hors scope)."""
+        (plateforme de niveau système non réglée, exigences toutes qualifiées ou hors scope).
+        Exigences : NXV_TRACE_REQ_021, NXV_TRACE_REQ_023, NXV_TRACE_REQ_024."""
         names = result.get("names") or STAGES   # les étapes du processus retenu, dans l'ordre
         passed = {STAGE_PLAN: (OK,), STAGE_STDHL: (OK, *NOT_EXPECTED, OTHER), STAGE_ROBOT: (OK, *NOT_EXPECTED, OTHER),
                   STAGE_FICHES: (OK, *NOT_EXPECTED)}
@@ -302,7 +310,8 @@ class Verification:
 
     def stages(self):
         """Étapes du processus retenu pour la release, dans l'ordre : Plan d'acceptation, STDHL et Robot quand ils
-        sont retenus (configuration process_plan, process_stdhl, process_robot), puis Fiches d'essai."""
+        sont retenus (configuration process_plan, process_stdhl, process_robot), puis Fiches d'essai.
+        Exigences : NXV_PROCESS_REQ_001, NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_004."""
         return ([STAGE_PLAN] if self.config.get("process_plan") else []) \
             + ([STAGE_STDHL] if self.config.get("process_stdhl") else []) \
             + ([STAGE_ROBOT] if self.config.get("process_robot") else []) + [STAGE_FICHES]
@@ -312,7 +321,10 @@ class Verification:
         return [x for x in self._of_tome(fiches, requirement["tome"]) if self._in_release(x, requirement, selected)]
 
     def _rows(self, requirements, plans, stdhl, fiches, selected, robots=()):
-        """Une ligne par exigence : ses statuts à chaque étape et sa couverture. robots : les fiches Robot."""
+        """Une ligne par exigence : ses statuts à chaque étape et sa couverture. robots : les fiches Robot.
+        Exigences : NXV_IMPORT_REQ_040, NXV_TRACE_REQ_002, NXV_TRACE_REQ_003, NXV_TRACE_REQ_004, NXV_TRACE_REQ_005,
+        NXV_TRACE_REQ_006, NXV_TRACE_REQ_007, NXV_TRACE_REQ_008, NXV_TRACE_REQ_009, NXV_TRACE_REQ_011,
+        NXV_TRACE_REQ_012, NXV_TRACE_REQ_016."""
         # Plans chargés de chaque tome : un plan chargé est identique aux exigences de son tome ; il est à recharger
         # quand elles ont changé depuis (stale).
         plans_of = {}
@@ -393,6 +405,7 @@ class Verification:
                          if s not in (OK, PENDING, *NOT_EXPECTED, OTHER)), "")
             # Résultat des tests de l'exigence, par plateforme qui la couvre : FAILED si l'un a échoué, PASSED si tous
             # sont passés, NOT RUN sinon (les fichiers Excel des autres plateformes n'ont pas de résultat).
+            # Exigences : NXV_TRACE_REQ_018, NXV_TRACE_REQ_019.
             def result_of(outcomes):
                 return FAILED if "FAILED" in outcomes else PASSED if outcomes and all(v == "PASSED" for v in outcomes) \
                     else NOT_RUN
@@ -432,7 +445,8 @@ class Verification:
         return f" (release{'s' if len(releases) > 1 else ''} {', '.join(releases)})" if releases else ""
 
     def _verdict(self, rows, waiting, releases):
-        """{kind: style du verdict, text}."""
+        """{kind: style du verdict, text}.
+        Exigences : NXV_STAT_REQ_001, NXV_STAT_REQ_008."""
         # Trois cas : des défauts (rouge), rien de faux pour l'instant mais des fichiers à charger (attente), tout est
         # cohérent (vert).
         total, defects, scope = len(rows), sum(1 for r in rows if r["lost_at"]), self._scope(releases)
@@ -448,7 +462,8 @@ class Verification:
 
     def _tiles(self, rows, waiting, releases):
         """Nombre d'exigences, puis OK / attendues pour chaque étape ; les exigences qualifiées ou hors scope ne sont
-        pas attendues, ni, dans les STDHL, celles déléguées à une autre plateforme."""
+        pas attendues, ni, dans les STDHL, celles déléguées à une autre plateforme.
+        Exigences : NXV_STAT_REQ_002, NXV_STAT_REQ_009."""
         tiles = [{"label": f"{SOURCE_NAME}{self._scope(releases)}", "value": len(rows)}]
         for k, name in enumerate(self.stages()):
             if name in waiting:
@@ -463,7 +478,8 @@ class Verification:
 
     def _reserved_color(self, label):
         """Couleur d'une part réservée : celle de la configuration pour les exigences qualifiées et hors scope, la
-        couleur fixe sinon (RESERVED) ; "" pour une autre part."""
+        couleur fixe sinon (RESERVED) ; "" pour une autre part.
+        Exigences : NXV_STAT_REQ_006, NXV_STAT_REQ_013."""
         return {ENDED_QUALIFIED: self.config.get("qualified_color"),
                 ENDED_OUT: self.config.get("out_of_scope_color")}.get(label) or RESERVED.get(label, "")
 
@@ -471,7 +487,8 @@ class Verification:
         """Un camembert d'après [(libellé, [lignes d'exigence])] : les parts présentes (chacune avec les numéros de
         ses exigences, listés quand la part est cliquée), les plus petites regroupées dans « Autres » au-delà de
         chart_max_parts (configuration), ou de chart_max_parts_platforms pour un camembert à une part par plateforme.
-        Les parts réservées (NOT RUN, Absent) sont toujours montrées et ne comptent pas dans le maximum."""
+        Les parts réservées (NOT RUN, Absent) sont toujours montrées et ne comptent pas dans le maximum.
+        Exigences : NXV_STAT_REQ_003, NXV_STAT_REQ_010."""
         # Un camembert par plateforme peut montrer jusqu'à chart_max_parts_platforms parts (une par plateforme), les
         # autres chart_max_parts.
         maximum = self.config.get("chart_max_parts_platforms" if by_platform else "chart_max_parts")
@@ -508,14 +525,16 @@ class Verification:
     def _expected_platforms(self, rows):
         """Les exigences à qualifier (les qualifiées et les hors scope, covered_by None, ne sont attendues dans aucune
         fiche) et les plateformes de leur délégation : celles de la configuration d'abord, dans son ordre, puis les
-        autres."""
+        autres.
+        Exigence : NXV_STAT_REQ_009."""
         expected = [r for r in rows if r["covered_by"] is not None]
         known = list(self.config.get("platforms"))
         return expected, known + sorted({p for r in expected for p in r["delegated_to"]} - set(known), key=by_name)
 
     def _platform_charts(self, rows, fiches):
         """Un camembert par plateforme à laquelle des exigences sont déléguées : couvertes par ses
-        fiches ou non (page Fiches d'Essai). Les exigences qualifiées ou hors scope ne comptent pas."""
+        fiches ou non (page Fiches d'Essai). Les exigences qualifiées ou hors scope ne comptent pas.
+        Exigence : NXV_STAT_REQ_003."""
         if not fiches:
             return []
         expected, platforms = self._expected_platforms(rows)
@@ -538,7 +557,8 @@ class Verification:
         """Une barre par tome (page Statistiques, onglet Fiches) : toutes les exigences du tome ; celles à qualifier
         couvertes par les fiches de chaque plateforme (celle à laquelle elles sont déléguées), à la couleur de la
         plateforme, puis NOT RUN ; les exigences qualifiées en début de barre et les hors scope en fin, qui ne sont
-        pas attendues."""
+        pas attendues.
+        Exigence : NXV_STAT_REQ_011."""
         if not fiches:
             return []
         tomes = list(self.config.get("tomes"))
@@ -565,7 +585,8 @@ class Verification:
 
     @staticmethod
     def _ended_parts(rows):
-        """Les parts des exigences qualifiées et hors scope (champ validation) de `rows`."""
+        """Les parts des exigences qualifiées et hors scope (champ validation) de `rows`.
+        Exigence : NXV_STAT_REQ_013."""
         return [(label, [r for r in rows if r.get("validation") == state]) for state, label in ENDED_PARTS.items()]
 
     def _result_tome_charts(self, rows, fiches):
@@ -573,7 +594,8 @@ class Verification:
         exigences qualifiées, en vert clair ; puis celles à qualifier, toutes plateformes, PASSED, PARTIALLY PASSED (un
         test demandé par le STDHL manque, les autres sont passés), FAILED, NOT RUN (aucun
         test exécuté, ou pas encore couverte par une fiche de sa plateforme), comme le camembert des résultats de la page
-        d'accueil ; enfin les hors scope. Les qualifiées et les hors scope ne sont pas attendues."""
+        d'accueil ; enfin les hors scope. Les qualifiées et les hors scope ne sont pas attendues.
+        Exigence : NXV_STAT_REQ_011."""
         if not fiches:
             return []
         tomes = list(self.config.get("tomes"))
@@ -599,7 +621,8 @@ class Verification:
         fiches de la plateforme, PASSED, PARTIALLY PASSED (un test demandé par le STDHL manque, les autres sont passés),
         FAILED, NOT RUN (couverte, aucun test exécuté), non couverte (aucune fiche de
         la plateforme ne la couvre encore) ; enfin les hors scope. Une liste plate, chaque barre avec sa plateforme
-        (« platform ») : la page garde son rang pour lister les exigences d'une part."""
+        (« platform ») : la page garde son rang pour lister les exigences d'une part.
+        Exigence : NXV_STAT_REQ_011."""
         if not fiches:
             return []
         known = list(self.config.get("platforms"))
@@ -629,7 +652,8 @@ class Verification:
         """Une barre par plateforme à laquelle des exigences à qualifier sont déléguées (page Statistiques, onglet
         Résultats) : l'état des tests de ces exigences par les fiches de la plateforme, PASSED, FAILED, puis NOT RUN
         (aucun test exécuté, ou pas encore couverte par une fiche de la plateforme). Toutes les plateformes y sont,
-        même celles dont aucune fiche n'est encore chargée."""
+        même celles dont aucune fiche n'est encore chargée.
+        Exigence : NXV_STAT_REQ_011."""
         if not fiches:
             return []
         expected, platforms = self._expected_platforms(rows)
@@ -655,7 +679,8 @@ class Verification:
     def _charts(self, rows, fiches):
         """Exigences par plateforme, par IADT et par MOC (leur référence, dans les exigences), puis leur couverture.
         Une exigence a une valeur de chaque : elle compte dans une part. Ordre des parts : de la plus grande à la
-        plus petite (voir _chart)."""
+        plus petite (voir _chart).
+        Exigence : NXV_STAT_REQ_003."""
 
         def split(field, configured):
             """Parts par valeur d'un champ de la référence : les valeurs de la configuration, puis les autres
@@ -731,7 +756,8 @@ class Verification:
 
     def report(self, releases=()):
         """(nom de fichier, octets) du rapport complet : une ligne par exigence avec ses statuts et ses tests.
-        ValueError quand il n'y a rien à rapporter."""
+        ValueError quand il n'y a rien à rapporter.
+        Exigences : NXV_EXPORT_REQ_001, NXV_EXPORT_REQ_003, NXV_EXPORT_REQ_007."""
         result = self.run(releases)
         if "rows" not in result:
             raise ValueError(result["message"] or "aucune exigence à vérifier")

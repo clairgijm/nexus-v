@@ -40,6 +40,8 @@ Usage (depuis n'importe où) : python installer/construire_installeur.py
                  installeur-nexus-v-<version>-NON-LIVRABLE.pyz.
     --sans-note  avec --sans-git seulement : pas de note de livraison (essais automatiques).
 Ne demande que la bibliothèque standard (Python 3.9 ou plus récent) et git.
+
+Exigences : NXV_CONC_REQ_003, NXV_LIVR_REQ_001.
 """
 import argparse
 import datetime
@@ -143,7 +145,8 @@ def fail(message: str):
 
 
 def schema_version():
-    """La version de la base du programme (nexus_db.SCHEMA_VERSION), vérifiée avec celle de son schéma."""
+    """La version de la base du programme (nexus_db.SCHEMA_VERSION), vérifiée avec celle de son schéma.
+    Exigence : NXV_LIVR_REQ_003."""
     code = (PROGRAM / "nexus_db.py").read_text(encoding="utf-8")
     m = re.search(r'^SCHEMA_VERSION = "([^"]+)"', code, re.M)
     if not m:
@@ -169,7 +172,8 @@ def git(*args):
 
 
 def check_committed():
-    """Arrête la construction quand un fichier livré n'est pas commité (modifié, ajouté, supprimé ou non suivi)."""
+    """Arrête la construction quand un fichier livré n'est pas commité (modifié, ajouté, supprimé ou non suivi).
+    Exigence : NXV_LIVR_REQ_002."""
     log.info("Contrôle des commits (git status) : " + ", ".join(CHECKED) + "…")
     pending = [line for line in git("status", "--porcelain", "--untracked-files=all", "--", *CHECKED,
                                     *NOT_CHECKED).splitlines() if line.strip()]
@@ -181,7 +185,8 @@ def check_committed():
 
 def check_creation_file():
     """Arrête la construction quand programme/config_default.json ne respecte pas ses règles. Le contrôle est celui du
-    programme (configuration.creation_problems), lancé dans programme/ par ce même Python."""
+    programme (configuration.creation_problems), lancé dans programme/ par ce même Python.
+    Exigences : NXV_CONF_REQ_014, NXV_LIVR_REQ_002."""
     log.info("Contrôle de programme/config_default.json…")
     done = subprocess.run([sys.executable, "-c", "import json, configuration; "
                            "print(json.dumps(configuration.creation_problems()))"],
@@ -199,7 +204,8 @@ def check_creation_file():
 def commit_text():
     """Le texte de commit.txt, lu par la fenêtre À propos : hash, branche et date d'écriture, par exemple
     0f973cc (branche main) — écrit le 12/12/2026 15:30
-    (tout est commité : check_committed passe avant)."""
+    (tout est commité : check_committed passe avant).
+    Exigences : NXV_GEN_REQ_011, NXV_LIVR_REQ_003."""
     sha = git("rev-parse", "--short=7", "HEAD").strip()
     branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
     where = f"branche {branch}" if branch != "HEAD" else "HEAD détachée"
@@ -245,7 +251,8 @@ def previous_delivery(version: str) -> tuple:
 
 def release_note(version: str, code: str, yes: bool, with_git: bool = True) -> Path:
     """Rédaction et approbation de la note de livraison ; renvoie son fichier. Une note déjà approuvée pour ce même
-    commit peut être reprise telle quelle (sans question avec --oui)."""
+    commit peut être reprise telle quelle (sans question avec --oui).
+    Exigence : NXV_LIVR_REQ_004."""
     note = NOTES / f"note-de-livraison-{version}.txt"
     previous, since = previous_delivery(version)
     if with_git:
@@ -283,7 +290,8 @@ def release_note(version: str, code: str, yes: bool, with_git: bool = True) -> P
 def fingerprints(stage: Path) -> dict:
     """Les empreintes (md5) des fichiers Python livrés (nexus-v.py, programme/) et des documents (documentation/),
     par chemin relatif au dossier de NEXUS-V : gardées dans installer/empreintes.json (record_prints) et sur le poste
-    (programme/livraison.json), l'installeur suivant s'en sert pour signaler les fichiers modifiés sur place."""
+    (programme/livraison.json), l'installeur suivant s'en sert pour signaler les fichiers modifiés sur place.
+    Exigence : NXV_LIVR_REQ_003."""
     out = {}
     for folder, prefix, python_only in ((stage / "nexus-v", "", True), (stage / "documentation", "documentation/", False)):
         for path in sorted(folder.rglob("*")):
@@ -308,7 +316,8 @@ def delivered_before() -> dict:
 
 def record_prints(before: dict, version: str, code: str, date: str, prints: dict):
     """Ajoute les empreintes de cette livraison à empreintes.json ; une nouvelle livraison de la même version remplace
-    la précédente."""
+    la précédente.
+    Exigence : NXV_LIVR_REQ_003."""
     data = {**before, version: {"commit": code.split()[0], "date": date, "empreintes": prints}}
     PRINTS.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     log.info(f"{PRINTS.name} mis à jour : {len(prints)} empreintes de la livraison {version}")
@@ -316,7 +325,8 @@ def record_prints(before: dict, version: str, code: str, date: str, prints: dict
 
 def record_delivery(version: str, code: str, date: str):
     """Note cette livraison dans derniere-livraison.json ; la précédente y est gardée (pour une nouvelle livraison de
-    la même version)."""
+    la même version).
+    Exigence : NXV_LIVR_REQ_003."""
     try:
         old = json.loads(LAST.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -330,6 +340,7 @@ def record_delivery(version: str, code: str, date: str):
     log.info(f"{LAST.name} mis à jour : livraison {version} ({code.split()[0]})")
 
 
+# Exigences : NXV_INSTALL_REQ_001, NXV_LIVR_REQ_001, NXV_LIVR_REQ_003, NXV_LIVR_REQ_008.
 def main():
     parser = argparse.ArgumentParser(description="Construit installer/livraison/installeur-nexus-v-<version>.pyz")
     parser.add_argument("--sans-git", action="store_true",

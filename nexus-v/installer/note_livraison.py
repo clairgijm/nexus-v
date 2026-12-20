@@ -18,6 +18,8 @@ approuver ou à rééditer). La note est un fichier texte :
 puis Nouveautés, Corrections, Base et configuration, Installation (les parties vides sont omises) et, au choix, la
 liste des commits. Le constructeur la met dans le programme livré (programme/note-de-livraison.txt), que la fenêtre
 À propos de NEXUS-V montre. Bibliothèque standard seulement (tkinter pour les fenêtres), Python 3.9 ou plus récent.
+
+Exigences : NXV_CONC_REQ_003, NXV_LIVR_REQ_004, NXV_LIVR_REQ_006.
 """
 import datetime
 import os
@@ -62,7 +64,8 @@ def underlined(title: str, char: str) -> list:
 
 def compose(info: dict, parts: dict, found: list, with_commits: bool, struck: "set[str] | None" = None) -> str:
     """Le texte de la note : en-tête, parties remplies (les vides sont omises), commits si demandé, sauf ceux biffés
-    (struck : leurs hash courts)."""
+    (struck : leurs hash courts).
+    Exigence : NXV_LIVR_REQ_006."""
     found = [c for c in found if c[1] not in (struck or set())]
     title = f"NEXUS-V {info['version']} — note de livraison"
     lines = underlined(title, "=") + [
@@ -88,7 +91,8 @@ def compose(info: dict, parts: dict, found: list, with_commits: bool, struck: "s
 
 
 def approval(text: str) -> str:
-    """L'approbation d'une note déjà écrite (« nom, le date »), ou "" pour un brouillon."""
+    """L'approbation d'une note déjà écrite (« nom, le date »), ou "" pour un brouillon.
+    Exigence : NXV_LIVR_REQ_004."""
     m = re.search(rf"^{re.escape(APPROVED)}(.+)$", text, re.M)
     return m[1].strip() if m else ""
 
@@ -407,7 +411,8 @@ def review_window(info: dict, text: str) -> "tuple[str, str]":
 
 def prepare(note: Path, info: dict, found: list) -> bool:
     """Rédaction puis revue de la note `note` (reprise si elle existe) ; renvoie True si elle est approuvée.
-    info : version, head (commit et branche), date, previous et since (la livraison précédente)."""
+    info : version, head (commit et branche), date, previous et since (la livraison précédente).
+    Exigence : NXV_LIVR_REQ_004."""
     old = note.read_text(encoding="utf-8") if note.exists() else ""
     parts = parse(old)
     with_commits = COMMITS_TITLE in old or not old

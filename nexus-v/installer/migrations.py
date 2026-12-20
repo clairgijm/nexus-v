@@ -17,6 +17,8 @@ Pour une nouvelle version : écrire migrate_<version d'avant> ici, l'ajouter à 
 le schéma du programme. Les postes déployés sont en 1.4 ou 1.5.
 
 Bibliothèque standard seulement, compatible Python 3.9 (le Python du poste).
+
+Exigences : NXV_CONC_REQ_003, NXV_CONC_REQ_024, NXV_INSTALL_REQ_014.
 """
 import json
 import os
@@ -43,7 +45,8 @@ def version_key(version):
 
 def write_settings(folder, settings):
     """Écrit dans le config.json du dossier de la base les réglages de `settings` ({partie: {réglage: valeur}}) qui y
-    manquent ; un réglage déjà présent est laissé tel quel. Rien n'est écrit quand rien ne change."""
+    manquent ; un réglage déjà présent est laissé tel quel. Rien n'est écrit quand rien ne change.
+    Exigence : NXV_INSTALL_REQ_023."""
     path = Path(folder) / CONFIG_NAME
     if not path.is_file():
         return
@@ -87,7 +90,8 @@ def migrate_1_4(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     déjà enregistrés). Les déclencheurs de TRIGGERS_1_5 sont supprimés ; robot_exi, son déclencheur et les
     déclencheurs supprimés sont créés par le schéma après la migration. config.json : les réglages de SETTINGS_1_5
     sont écrits quand ils manquent (étape Robot non retenue). Renvoie la nouvelle version. ValueError quand la copie
-    de files échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant."""
+    de files échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant.
+    Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014."""
     create = re.search(r"CREATE TABLE IF NOT EXISTS files \((.*?)\n\);", schema, re.S)
     if not create:
         raise ValueError("migration 1.4 -> 1.5 : table files introuvable dans le schéma")
@@ -127,7 +131,8 @@ REQUIREMENT_REGEX_1_6 = r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|SOL_PREPA_E
 def replace_setting(folder, part, key, old, new):
     """Dans le config.json du dossier de la base, remplace le réglage `key` de la partie `part` par `new` quand il vaut
     `old` (la valeur par défaut d'avant) ; une valeur modifiée sur le poste est gardée. Renvoie True s'il a été
-    remplacé."""
+    remplacé.
+    Exigence : NXV_INSTALL_REQ_023."""
     path = Path(folder) / CONFIG_NAME
     if not path.is_file():
         return False
@@ -150,7 +155,8 @@ HEADERS_1_6 = {"Clé": "is_key", "Spéciale": "is_special"}
 def add_headers(folder, part, key, headers):
     """Dans le config.json du dossier de la base, ajoute à la fin du réglage d'en-têtes `key` de la partie `part` les
     colonnes de `headers` ({texte: champ}) dont le champ manque ; une colonne de même texte (casse ignorée), vérifiée ou
-    seulement documentée jusque-là, prend le champ. Renvoie True si le réglage a changé."""
+    seulement documentée jusque-là, prend le champ. Renvoie True si le réglage a changé.
+    Exigence : NXV_INSTALL_REQ_023."""
     path = Path(folder) / CONFIG_NAME
     if not path.is_file():
         return False
@@ -179,7 +185,8 @@ def migrate_1_5(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     en-têtes du fichier d'exigences (headers_requirements), et le format des numéros d'exigence (requirement_regex) prend la
     valeur par défaut de la 1.6 quand il a encore celle de la 1.5 ; une expression modifiée sur le poste est gardée.
     Renvoie la nouvelle version. ValueError quand les colonnes ne peuvent pas être ajoutées : la base est alors laissée
-    telle qu'avant."""
+    telle qu'avant.
+    Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014."""
     db.commit()
     try:
         # En une transaction : les deux colonnes, ou aucune.
@@ -204,7 +211,8 @@ MIGRATIONS: dict[str, Callable[[sqlite3.Connection, str, Path], str]] = {"1.4": 
 def upgrade(path, schema):
     """Migre la base `path` jusqu'à la version de `schema` (son texte) ; renvoie les étapes faites [(version,
     version suivante)], vide quand la base est déjà à jour ou n'existe pas (le programme la créera). ValueError,
-    base non touchée, quand sa version n'a pas de migration connue ou est plus récente que le schéma."""
+    base non touchée, quand sa version n'a pas de migration connue ou est plus récente que le schéma.
+    Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014, NXV_INSTALL_REQ_025."""
     path = Path(path)
     target = schema_version(schema)
     if not path.is_file():

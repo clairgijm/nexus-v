@@ -48,6 +48,8 @@ réécrite à chaque génération). Les autres fichiers du dossier ne sont jamai
 gabarit stdhl/2026-11-11-STDHL-template2.docx, fichiers ajoutés par l'utilisateur. Un fichier de même nom qu'un fichier
 produit est remplacé.
 Usage (depuis nexus-v/programme) : python ../../base-test/generateurs/generer_base_test.py ../../base-test
+
+Exigences : NXV_JEU_REQ_001, NXV_JEU_REQ_002, NXV_JEU_REQ_003, NXV_JEU_REQ_005, NXV_JEU_REQ_035.
 """
 import math
 import random
@@ -75,7 +77,9 @@ SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
 # réelle ne doit pas être touchée.
 _config_copy = Path(tempfile.mkdtemp()) / "config.json"
 shutil.copyfile("../fichiers-references/base/config.json", _config_copy)
+# Exigences : NXV_JEU_REQ_006, NXV_JEU_REQ_007.
 cfg = Configuration(_config_copy)   # lecture seule : règles IADT/MOC, textes du plan
+# Exigence : NXV_JEU_REQ_004.
 rng = random.Random(20260101)
 
 RELEASE = "A"
@@ -158,7 +162,8 @@ def releases_text(with_a):
 
 def make_requirements():
     """{tome: [exigence]} : chaque exigence avec id, title, releases (texte), iadt, moc, delegation, validation (texte),
-    imported (release A dans ses releases), state (to_qualify, qualified, out_of_scope)."""
+    imported (release A dans ses releases), state (to_qualify, qualified, out_of_scope).
+    Exigences : NXV_JEU_REQ_002, NXV_JEU_REQ_006."""
     rules = cfg.get("iadt_moc_rules")
     tomes = {}
     for k in TOMES:
@@ -203,6 +208,7 @@ def mark_key_special(reqs):
         r["is_special"] = True
 
 
+# Exigence : NXV_JEU_REQ_001.
 def write_requirements(tomes):
     folder = BASE / "exigences"
     for k, reqs in tomes.items():
@@ -219,6 +225,7 @@ def write_requirements(tomes):
         save_workbook(wb, produced.add(folder / f"2026-01-01-fct{k}.xlsx"))
 
 
+# Exigences : NXV_JEU_REQ_001, NXV_JEU_REQ_006.
 def write_plans(tomes):
     folder = BASE / "plans"
     texts = {"to_qualify": cfg.get("plan_validation_to_qualify"), "qualified": cfg.get("plan_validation_qualified"),
@@ -309,6 +316,7 @@ def requirements_of_tests(tests):
 
 
 # ====================================================================== STDHL
+# Exigence : NXV_JEU_REQ_001.
 def write_stdhl_format1(path, k, tests):
     body = [p(f"STDHL FCT{k}", "Titre"), p("Description des tests", "Titre1")]
     header = ["Description du test", "Résultat attendu", "Exigences associées"]
@@ -323,7 +331,8 @@ def write_stdhl_format1(path, k, tests):
 
 def write_stdhl_format2(path, title, tests):
     """Un STDHL « unique » : un titre, la table des matières (non lue), puis chaque test : titre « <test> : ... »,
-    liste « Exigences associées », test cases et leurs phases (une exigence par phase)."""
+    liste « Exigences associées », test cases et leurs phases (une exigence par phase).
+    Exigence : NXV_JEU_REQ_001."""
     body = [p(title, "Titre"), p("Contents", "En-ttedetabledesmatires")]
     body += [p(f"2.{n} {t} : test {n}", "TM3") for n, t in enumerate(tests, 1)]
     body.append(p("Description des tests", "Titre1"))
@@ -377,7 +386,8 @@ def properties(indent, items):
 
 def case_result(not_run, failed, reqs, by_requirement, draw=None):
     """Résultat d'un test case : d'après ses exigences (couverture complète : FAILED pour une exigence de FAILED_IDS),
-    sinon tiré (NOT_RUN, FAILED ou PASSED) avec `draw` (rng par défaut)."""
+    sinon tiré (NOT_RUN, FAILED ou PASSED) avec `draw` (rng par défaut).
+    Exigences : NXV_JEU_REQ_009, NXV_JEU_REQ_010."""
     if by_requirement:
         return "FAILED" if any(r["id"] in FAILED_IDS for r in reqs) else "PASSED"
     x = (draw or rng).random()
@@ -389,7 +399,8 @@ def write_campaign(path, tests, not_run, failed, by_requirement=False, extra_cas
     """Une fiche au format campagne : un TestSuite par test, un TestCase par test case, un TestStep par exigence.
     `extra_cases` {test: [(nom, exigences)]} : test cases ajoutés à la fin de leur test, `extra_tests` {test: [(nom,
     exigences)]} : tests ajoutés à la fin ; leurs résultats sont tirés avec `extra_draw`, pour ne pas changer les
-    autres tirages. Renvoie le nombre de test cases par résultat."""
+    autres tirages. Renvoie le nombre de test cases par résultat.
+    Exigence : NXV_JEU_REQ_001."""
     counts = {"PASSED": 0, "FAILED": 0, "NOT_RUN": 0}
     uid = 0
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<Project name="NEXUS-V tests" path="base-test">', "    <Tcr>",
@@ -450,7 +461,8 @@ def unasked(tests, asked, draw, avoid=()):
     cases que le STDHL `asked` {test: [test cases]} demande pour son test ; un test en plus, SYS_SUP_FCTk_95n, cite des
     exigences du tome k que la fiche couvre déjà (la couverture ne change pas). Les exigences de `avoid` (FAILED_IDS,
     chacune seule dans son test case) ne sont pas reprises. Renvoie (test cases {test: [(nom, exigences)]}, tests {test:
-    [(nom, exigences)]})."""
+    [(nom, exigences)]}).
+    Exigence : NXV_JEU_REQ_009."""
     n_cases = max(1, round(UNASKED * sum(len(c) for c in tests.values())))
     n_tests = max(1, round(UNASKED * len(tests)))
     usable = lambda reqs: [r for r in reqs if r["id"] not in avoid]
@@ -487,7 +499,8 @@ def restricted(tests, keep):
 
 def without_second_tests(tests, rate):
     """TOP partiel : pour une part des exigences demandées par deux tests, l'un des deux retiré (PARTIEL).
-    Renvoie (tests, numéros concernés)."""
+    Renvoie (tests, numéros concernés).
+    Exigence : NXV_JEU_REQ_009."""
     of = {}
     for t, cases in tests.items():
         for r in requirements_of_tests({t: cases}):
@@ -506,7 +519,8 @@ def without_second_tests(tests, rate):
 def complete_without_second(tests, rate, draw, avoid):
     """TOP complet : pour une part des exigences demandées par deux tests (hors `avoid`, les FAILED seules dans leur
     test case), le second test retiré (PARTIEL, donc PARTIALLY PASSED) ; tirage `draw` à part, pour ne changer aucun
-    autre fichier du jeu de test. Renvoie (tests, numéros concernés)."""
+    autre fichier du jeu de test. Renvoie (tests, numéros concernés).
+    Exigence : NXV_JEU_REQ_010."""
     of = {}
     for t, cases in tests.items():
         for r in requirements_of_tests({t: cases}):
@@ -566,7 +580,8 @@ FAILED_IDS = {r["id"] for r in rng.sample(all_expected, round(COMPLETE_FAILED * 
 
 
 def failed_alone(tests):
-    """Les tests avec chaque exigence de FAILED_IDS retirée de ses test cases et mise seule dans un test case."""
+    """Les tests avec chaque exigence de FAILED_IDS retirée de ses test cases et mise seule dans un test case.
+    Exigence : NXV_JEU_REQ_010."""
     out = {}
     for t, cases in tests.items():
         alone = [r for r in requirements_of_tests({t: cases}) if r["id"] in FAILED_IDS]
@@ -692,7 +707,8 @@ for t in robot_reqs:
 def robot_cases(ids, draw):
     """Les test cases d'une fiche Robot : [[exigences]]. Leur nombre suit CASE_COUNTS (au moins 2, et assez pour
     PER_CASE exigences au plus par test case) ; chaque exigence est dans un test case, ROBOT_DUPLICATE d'entre elles
-    dans un second."""
+    dans un second.
+    Exigence : NXV_JEU_REQ_011."""
     ids = list(ids)
     draw.shuffle(ids)
     n_cases = max(2, case_count(draw), math.ceil(len(ids) / PER_CASE))
@@ -707,7 +723,8 @@ def robot_cases(ids, draw):
 
 def robot_file(test, ids, draw):
     """Le texte d'une fiche Robot : sections Settings, Variables, Test Cases et Keywords ; ses test cases citent
-    `ids` (en clair, par des variables, ou les deux)."""
+    `ids` (en clair, par des variables, ou les deux).
+    Exigences : NXV_JEU_REQ_001, NXV_JEU_REQ_011."""
     tab = draw.random() < ROBOT_TAB
     ind, sep = ("\t", "\t") if tab else ("    ", "    ")
     variables = ["${DELAI}" + sep + f"{draw.choice([100, 200, 500])} ms"]
@@ -768,7 +785,8 @@ for t, cases in every_test.items():
 
 
 def robot_figures(reqs_by_test):
-    """(OK, PARTIEL, MANQUANT) à l'étape Robot avec les fiches Robot `reqs_by_test` {test: [exigences]}."""
+    """(OK, PARTIEL, MANQUANT) à l'étape Robot avec les fiches Robot `reqs_by_test` {test: [exigences]}.
+    Exigences : NXV_JEU_REQ_011, NXV_JEU_REQ_015."""
     coded_by = {}
     for t, ids in reqs_by_test.items():
         for i in ids:
@@ -804,6 +822,7 @@ v3 = {t: list(ids) for t, ids in v2.items()}
 v3_fixed = gaps(v2)
 for t in v3_fixed:
     v3[t] += [i for i in asked_by[t] if i not in v3[t]]
+# Exigence : NXV_JEU_REQ_012.
 ROBOT_VERSIONS = []   # (dossier, tests réécrits, (OK, PARTIEL, MANQUANT) après chargement)
 for folder, reqs, changed in (("2026-02-01", v2, sorted(set(v2_fixed) | set(v2_dropped))),
                               ("2026-03-01", v3, v3_fixed)):
@@ -928,6 +947,7 @@ lines += ["", "Les colonnes PASSED, FAILED et NOT RUN comptent des test cases.",
           "## Fiches complètes", "", "| Fichier | Plateforme | Exigences | Tests | PASSED | FAILED |",
           "| --- | --- | --- | --- | --- | --- |"]
 lines += [f"| {n} | {pl} | {own} | {nt} | {c['PASSED']} | {c['FAILED']} |" for n, pl, own, c, nt in complete_rows]
+# Exigences : NXV_JEU_REQ_013, NXV_JEU_REQ_014.
 write_html(produced.add(BASE / "generateurs" / "LISEZMOI.html"), lines)
 produced.save()
 print(f"{n_imported} exigences importées, {n_rejected} rejetées ; TOP à qualifier : {top_expected}")

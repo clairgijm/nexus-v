@@ -80,7 +80,8 @@ def decode(content):
 
 
 class RobotDatabase:
-    """Contenu des fiches Robot, dans la base SQL."""
+    """Contenu des fiches Robot, dans la base SQL.
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
         """sql : la NexusDatabase partagée."""
@@ -94,7 +95,8 @@ class RobotDatabase:
     @staticmethod
     def test_name(file_name, config=None):
         """Nom du test d'après le nom du fichier : sans le dossier ni .robot, groupe 1 de robot_test_name_regex.
-        ValueError quand il ne s'en déduit pas."""
+        ValueError quand il ne s'en déduit pas.
+        Exigence : NXV_IMPORT_REQ_043."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         stem = PurePath(str(file_name).replace("\\", "/")).name
         stem = stem[:-6] if stem.lower().endswith(".robot") else stem
@@ -110,7 +112,8 @@ class RobotDatabase:
         """Lit une fiche Robot (octets). Renvoie {"test": nom du test, "cases": [{number, name, requirements: [ID],
         tagged: la balise des exigences est présente}], "rows": [{"requirements": [ID], "test_cases": texte}] (une
         ligne par exigence), "issues": anomalies du document}. ValueError quand le fichier n'est pas une fiche Robot
-        utilisable (voir le module)."""
+        utilisable (voir le module).
+        Exigences : NXV_IMPORT_REQ_043, NXV_IMPORT_REQ_044."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         test = cls.test_name(file_name, config)
         regex = re.compile(get("requirement_regex"))
@@ -251,14 +254,16 @@ class RobotDatabase:
 
     @staticmethod
     def other_platform_issue(ids, system):
-        """L'anomalie notée pour des exigences d'une autre plateforme laissées de côté (robot_skip_other_platform)."""
+        """L'anomalie notée pour des exigences d'une autre plateforme laissées de côté (robot_skip_other_platform).
+        Exigences : NXV_IMPORT_REQ_046, NXV_CONF_REQ_012."""
         return (f"{plural(len(ids), 'exigence')} déléguée{'s' if len(ids) > 1 else ''} à une autre plateforme que "
                 f"{system}, non importée{'s' if len(ids) > 1 else ''} : " + ", ".join(ids))
 
     def _checked(self, content, name, requirements, config=None):
         """Le contenu d'une fiche Robot tel qu'il serait enregistré, avec les exigences inconnues et celles d'une
         autre plateforme (signalées et retirées, ou refus selon les réglages). Renvoie (data, inconnues, autre
-        plateforme). ValueError quand le fichier est refusé."""
+        plateforme). ValueError quand le fichier est refusé.
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_046, NXV_CONF_REQ_012."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         system = (config.get("system_platform") if config is not None else "") or ""
         if config is not None and not system:
@@ -287,7 +292,8 @@ class RobotDatabase:
         return data, unknown, elsewhere
 
     def analyse(self, requirements, content, name, config=None):
-        """Ce que ferait le chargement d'une fiche Robot, sans rien enregistrer. ValueError quand elle est refusée."""
+        """Ce que ferait le chargement d'une fiche Robot, sans rien enregistrer. ValueError quand elle est refusée.
+        Exigence : NXV_IMPORT_REQ_046."""
         FileDatabase.check_requirements(requirements)
         data, unknown, elsewhere = self._checked(content, name, requirements, config)
         return {"test": data["test"], "cases": len(data["cases"]), "rows": len(data["rows"]),
@@ -319,7 +325,8 @@ class RobotDatabase:
     def load_file(self, files, requirements, content, name, tome, releases, config=None):
         """Charge une fiche Robot, pour la plateforme de niveau système. Le fichier est enregistré, puis son contenu
         (le fichier est retiré en cas d'échec) ; la fiche Robot du même test est remplacée (le
-        test est le nom du fichier sans la date). ValueError quand elle est refusée (voir _checked)."""
+        test est le nom du fichier sans la date). ValueError quand elle est refusée (voir _checked).
+        Exigences : NXV_IMPORT_REQ_043, NXV_IMPORT_REQ_045."""
         files.check_requirements(requirements)
         data, unknown, elsewhere = self._checked(content, name, requirements, config)
         system = (config.get("system_platform") if config is not None else "") or ""
@@ -343,7 +350,8 @@ class RobotDatabase:
         """Lit et enregistre le contenu des fiches Robot qui n'en ont pas encore, et de toutes avec `again`
         (réglages de lecture, exigences ou plateforme de niveau système changés). Les exigences inconnues et celles
         d'une autre plateforme restent non importées. Renvoie les noms lus ; les fichiers illisibles sont laissés
-        tels quels."""
+        tels quels.
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_064."""
         stored = {r["file_id"] for r in self.sql.query("SELECT DISTINCT file_id FROM robot_exi")}
         system = (config.get("system_platform") if config is not None else "") or ""
         delegation = {r["req_id"]: r["platform"] or "" for r in self.sql.query(
@@ -377,7 +385,8 @@ class RobotDatabase:
 
     def documents(self) -> list[dict[str, Any]]:
         """Les fiches Robot avec leur test, leur plateforme, leurs lignes (une par exigence) et leurs anomalies. Une
-        fiche Robot s'applique à tous les tomes (tome None)."""
+        fiche Robot s'applique à tous les tomes (tome None).
+        Exigence : NXV_ROBOT_REQ_004."""
         heads = self.sql.query("SELECT f.id AS file_id, f.name, f.issues, f.format, p.name AS platform FROM files f "
                                "LEFT JOIN list_plateformes p ON p.id = f.platform_id WHERE f.source = 'robot' "
                                "ORDER BY f.id")
