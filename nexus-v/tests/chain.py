@@ -1,0 +1,109 @@
+"""Une chaîne de traçabilité complète sur une base temporaire, pour les tests unitaires.
+
+Les documents sont écrits dans la base par les classes du programme, sans fichier Word, Excel ou XML : un test de la
+vérification ne dépend pas de la lecture des documents, testée à part. Ni le serveur ni le navigateur ne sont utilisés,
+et la base de l'utilisateur n'est jamais ouverte.
+
+Exigence : NXV_CONC_REQ_033.
+"""
+import pytest
+
+from configuration import Configuration
+from faits_db import FaitsTechniquesDatabase
+from fiches_db import FichesDatabase
+from file_database import FileDatabase
+from nexus_db import NexusDatabase
+from plans_db import PlansDatabase
+from requirements_db import RequirementsDatabase
+from robot_db import RobotDatabase
+from stdhl_db import StdhlDatabase
+from verification import Verification
+
+SYSTEM = "TOP"   # la plateforme de niveau système
+OTHER_PLATFORMS = ("PLT1", "PLT2")
+
+
+def planned_gap(lot, requirements, reason):
+    """Marque d'un test qui échoue parce que le programme ne suit pas encore la spécification, écart prévu dans un lot.
+    La marque est stricte (pytest.ini) : quand l'écart est corrigé, le test le signale et la marque est à retirer."""
+    return pytest.mark.xfail(raises=AssertionError, reason=f"lot {lot}, {requirements} : {reason}")
+
+
+# noinspection PyProtectedMember
+class Chain:
+    """Les classes de NEXUS-V sur une base temporaire, avec de quoi y mettre des exigences et des documents. Les
+    exigences sont à ajouter avant les documents : réécrire un tome retire les lignes des documents qui le citent."""
+
+    def __init__(self, folder):
+        self.sql = NexusDatabase(folder / "base" / "nexus-v.db")
+        self.config = Configuration(folder / "base" / "config.json", database=self.sql)
+        self.config.update({"release": "A", "platforms": [SYSTEM, *OTHER_PLATFORMS], "system_platform": SYSTEM,
+                            "process_plan": True, "process_stdhl": True, "process_robot": True})
+        self.files = FileDatabase(folder, self.sql, self.config)
+        self.requirements = RequirementsDatabase(self.sql)
+        self.plans = PlansDatabase(self.sql)
+        self.stdhl = StdhlDatabase(self.sql)
+        self.robot = RobotDatabase(self.sql)
+        self.fiches = FichesDatabase(self.sql)
+        self.faits = FaitsTechniquesDatabase(self.sql)
+        self.verification = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches,
+                                         self.robot)
+
+    def close(self):
+        """Ferme la base temporaire."""
+        self.sql.close()
+
+    def add_requirements(self, *numbers, tome="tome1", **fields):
+        """Ajoute des exigences à un tome : à qualifier par Test sur la plateforme de niveau système, sauf `fields`."""
+        values = {"title": "Titre", "iadt": "T", "moc": "MOC4", "delegation": SYSTEM,
+                  "validation": "to_qualify", **fields}
+        self.requirements.import_requirements(tome, [{"id": n, **values} for n in numbers], "complement")
+
+    @staticmethod
+    def _add_file(db, source, name, tome=None, platform=None):
+        """Enregistre un fichier importé (sans copie sur le disque) ; renvoie son numéro."""
+        return db.execute(
+            "INSERT INTO files (source, name, stored_name, tome_id, platform_id) VALUES (?, ?, ?, "
+            "(SELECT id FROM list_tomes WHERE name = ?), (SELECT id FROM list_plateformes WHERE name = ?))",
+            (source, name, name, tome, platform)).lastrowid
+
+    def add_plan(self, *numbers, tome="tome1", stale=False):
+        """Importe un plan d'acceptation qui cite ces exigences ; `stale` : les exigences du tome ont changé depuis."""
+        with self.sql.transaction() as db:
+            file_id = self._add_file(db, "plan", f"plan-{tome}.docx", tome)
+            entries = [{"requirement": n, "places": [[1, k]]} for k, n in enumerate(numbers, 2)]
+            self.plans._write(db, file_id, entries, tome)
+        if stale:
+            self.plans.mark_stale([tome])
+
+    def add_stdhl(self, tests, name="stdhl.docx"):
+        """Importe un STDHL : {test demandé: [exigences]}."""
+        with self.sql.transaction() as db:
+            rows = [{"fiche": test, "requirements": list(numbers)} for test, numbers in tests.items()]
+            self.stdhl._write(db, self._add_file(db, "stdhl", name), {"rows": rows, "issues": []})
+
+    def add_robot(self, test, *numbers):
+        """Importe la fiche Robot d'un test, qui cite ces exigences."""
+        with self.sql.transaction() as db:
+            rows = [{"requirements": [n], "test_cases": "1"} for n in numbers]
+            data = {"test": test, "rows": rows, "cases": [], "issues": []}
+            self.robot._write(db, self._add_file(db, "robot", f"{test}.robot"), data, SYSTEM)
+
+    def add_results(self, *cases, platform=SYSTEM, name="resultats.xml"):
+        """Importe un fichier de résultats : (test, test case, [exigences], résultat)."""
+        with self.sql.transaction() as db:
+            self.fiches.store_tests(db, self._add_file(db, "xml", name, platform=platform), cases)
+
+    def run(self):
+        """Le résultat du contrôle de traçabilité."""
+        return self.verification.run()
+
+    def row(self, number):
+        """La ligne d'une exigence dans le résultat du contrôle de traçabilité."""
+        return next(r for r in self.run()["rows"] if r["id"] == number)
+
+    def status(self, number, stage):
+        """Le statut d'une exigence à une étape."""
+        result = self.run()
+        row = next(r for r in result["rows"] if r["id"] == number)
+        return row["statuses"][result["names"].index(stage)]

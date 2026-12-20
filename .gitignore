@@ -1,5 +1,6 @@
 # Outils et environnement
 .venv/
+.venv-tests/
 .idea/
 .claude/
 .mcp.json

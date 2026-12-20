@@ -1,0 +1,8 @@
+# Modules Python nécessaires aux tests unitaires (poste de développement seulement, jamais livrés).
+# Exigences : NXV_CONC_REQ_002, NXV_CONC_REQ_034.
+# Installation, depuis nexus-v/ :
+#     python -m venv .venv-tests
+#     .venv-tests/Scripts/python -m pip install -r tests/requirements.txt
+# pytest 8.4 est la dernière série compatible avec Python 3.9.
+-r ../programme/requirements.txt
+pytest>=8.4,<9
