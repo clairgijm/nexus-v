@@ -488,7 +488,7 @@ class Verification:
         ses exigences, listés quand la part est cliquée), les plus petites regroupées dans « Autres » au-delà de
         chart_max_parts (configuration), ou de chart_max_parts_platforms pour un camembert à une part par plateforme.
         Les parts réservées (NOT RUN, Absent) sont toujours montrées et ne comptent pas dans le maximum.
-        Exigences : NXV_STAT_REQ_003, NXV_STAT_REQ_010."""
+        Exigences : NXV_STAT_REQ_003, NXV_STAT_REQ_010, NXV_CONF_REQ_019."""
         # Un camembert par plateforme peut montrer jusqu'à chart_max_parts_platforms parts (une par plateforme), les
         # autres chart_max_parts.
         maximum = self.config.get("chart_max_parts_platforms" if by_platform else "chart_max_parts")

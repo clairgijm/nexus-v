@@ -70,6 +70,8 @@ PRINTS = HERE / "empreintes.json"               # les empreintes des fichiers de
 NOTES = HERE / "notes-de-livraison"             # les notes de livraison, une par version
 # Ce qui n'est pas livré : fichiers compilés, quarantaine de l'antivirus, commit.txt (réécrit).
 # Les fichiers et dossiers cachés (.git, .gitignore, .gitattributes, .idea…) ne sont jamais livrés.
+# Les tests unitaires (tests/, pytest.ini, .venv-tests) non plus : main ne copie que les dossiers qu'il nomme.
+# Exigence : NXV_CONC_REQ_035.
 NOT_DELIVERED = ("__pycache__", "*.pyc", "_avast_", "commit.txt", ".*", "~$*")
 IGNORED = shutil.ignore_patterns(*NOT_DELIVERED)
 # Ce que le contrôle des commits regarde, et ce qu'il laisse de côté (ce qui n'est pas livré, et ce qui est produit).

@@ -140,7 +140,8 @@ Variables :
                                   (seulement documentées) ; elles peuvent être ajoutées ou retirées. Un en-tête est
                                   reconnu quand il contient le texte attendu, casse et accents ignorés.
 
-Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_011, NXV_CONF_REQ_012, NXV_CONF_REQ_013.
+Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_011, NXV_CONF_REQ_012, NXV_CONF_REQ_013,
+NXV_CONF_REQ_019.
 """
 import copy
 import json
@@ -154,7 +155,7 @@ from typing import Any, Optional
 from nexus_db import OBSOLETE_SETTINGS
 
 # Les mêmes valeurs que config_default.json, le fichier d'une installation neuve (NXV_CONF_REQ_014).
-# Exigences : NXV_CONF_REQ_012, NXV_CONF_REQ_013, NXV_CONF_REQ_018.
+# Exigences : NXV_CONF_REQ_012, NXV_CONF_REQ_013, NXV_CONF_REQ_018, NXV_CONF_REQ_019.
 DEFAULT_CONFIG = {
     "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à l'essai",
     "server_port": 8000,
@@ -810,7 +811,7 @@ class Configuration:
         """Copie validée d'une valeur : même type que la valeur par défaut, listes de plateformes et de codes
         nettoyées.
         Exigences : NXV_IMPORT_REQ_016, NXV_IMPORT_REQ_029, NXV_CONF_REQ_006, NXV_CONF_REQ_007, NXV_CONF_REQ_009,
-        NXV_CONF_REQ_011."""
+        NXV_CONF_REQ_011, NXV_CONF_REQ_013, NXV_CONF_REQ_019."""
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise ValueError(f"nom de variable invalide : « {name} »")
         # Le type doit être celui de la valeur par défaut (un int est accepté pour un float).
