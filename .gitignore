@@ -19,3 +19,6 @@ nexus-v/installer/livraison/
 
 # Commit du code déployé, écrit par installer/construire_installeur.py
 nexus-v/programme/commit.txt
+
+# Classeur de couverture des exigences, réécrit par tests/couverture.py à chaque suite de tests complète
+nexus-v/tests/couverture-des-exigences.xlsx
