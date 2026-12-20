@@ -20,19 +20,19 @@
     7. Champs de saisie et interrupteurs : libellés, champs, cases à cocher en interrupteurs, aides
     8. Boutons : action, annulation, suppression, boutons-icônes
     9. Tableaux, étiquettes et barres d'outils : tableaux défilants, étiquettes de statut et de résultat
-   10. Accueil : chaîne des fichiers : boîtes de chargement, loupes de vérification, flèches
+   10. Accueil : chaîne des fichiers : boîtes d'import, loupes de vérification, flèches
    11. Accueil : avancement des tomes : pastilles et chevrons des étapes, légende, boutons sous les tomes
    12. Accueil : statistiques : verdict, tuiles, camemberts et liste des exigences d'une part
    13. Page Statistiques : barres alignées par tome et par plateforme, choix de la plateforme
    14. Page Évolution : barre d'outils, tuiles, courbes, barres des résultats, tableau des relevés
    15. Page Exigences par tome : lignes selon la validation, filtres, export
    16. Plans d'acceptation : filtres et tableau d'un plan
-   17. Pages STDHL et Fiches d'essai : recherche, liste des tests, test choisi
+   17. Pages STDHL et Résultats : recherche, liste des tests, test choisi
    18. Faits techniques : numéros des faits et leur choix
    19. Tables de la base et schéma : édition des lignes, schéma des tables
    20. Journal : une ligne par entrée, niveaux
    21. Configuration : processus retenu, release et plateforme, camemberts de l'accueil, listes, règles, MOC
-   22. Fenêtres : releases, chargement, différences, conflits, rejet
+   22. Fenêtres : releases, import, différences, conflits, rejet
    23. Traçabilité d'une exigence : fenêtre, colonnes reliées, aide, icône loupe
 */
 
@@ -219,7 +219,7 @@ h2 {
     margin: 0 0 12px;
 }
 
-/* Nom de chaque page (Exigences, STDHL, Robot…), plus gros que les titres de ses parties ; la page Vérification
+/* Nom de chaque page (Exigences, STDHL, Robot…), plus gros que les titres de ses parties ; la page Accueil
    garde ses titres numérotés. */
 [data-panel]:not([data-panel="check"]) > section > h2:first-child,
 [data-panel]:not([data-panel="check"]) > section > .page-head > h2 {
@@ -805,7 +805,7 @@ button.icon.ko {
 }
 
 /* Exigence : NXV_STAT_REQ_006. */
-/* Résultat d'un test case dans la page Fiches d'essai : PASSED, FAILED, NOT RUN. */
+/* Résultat d'un test case dans la page Résultats : PASSED, FAILED, NOT RUN. */
 .tag.passed {
     background: var(--ok-bg);
     color: var(--ok);
@@ -982,7 +982,7 @@ td .hint {
     gap: 14px;
 }
 
-/* La boîte Fiches d'Essai termine la chaîne : pas de flèche après elle. Elle prend les fiches XML de toutes les
+/* La boîte Résultats termine la chaîne : pas de flèche après elle. Elle prend les fiches XML de toutes les
    plateformes. */
 .chain .drop[data-slot=xml]::after {
     content: none;
@@ -998,7 +998,7 @@ td .hint {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    min-height: 86px;   /* le titre, puis l'icône de l'étape avec, en face, le nombre de fichiers chargés */
+    min-height: 86px;   /* le titre, puis l'icône de l'étape avec, en face, le nombre de fichiers importés */
     transition: border-color .15s;
 }
 
@@ -2289,6 +2289,14 @@ tr.req-deleted td.actions .absent {
     margin: 2px 0;
 }
 
+/* Noms des fichiers d'une suppression à confirmer. */
+.files-names {
+    margin: 0 0 10px;
+    padding-left: 22px;
+    max-height: 30vh;
+    overflow: auto;
+}
+
 .tome-toolbar {
     display: flex;
     align-items: center;
@@ -2353,13 +2361,13 @@ tr.diff-removed td {
 /* ================================================================================================================
    17. PAGES STDHL ET FICHES D'ESSAI
    ================================================================================================================ */
-/* Fiches d'essai : une ligne par test, ses test cases en retrait en dessous. */
+/* Résultats : une ligne par test, ses test cases en retrait en dessous. */
 #fiches-table tr.fe-test td {
     background: var(--surface-2);
     border-top: 2px solid var(--border);
 }
 
-/* Page Fiches d'essai : la liste des tests à gauche, le test choisi à droite. */
+/* Page Résultats : la liste des tests à gauche, le test choisi à droite. */
 .fe-layout {
     display: grid;
     grid-template-columns: minmax(220px, 300px) 1fr;
@@ -2477,7 +2485,7 @@ tr.diff-removed td {
     background: var(--muted);
 }
 
-/* Recherche des pages STDHL et Fiches d'essai. */
+/* Recherche des pages STDHL et Résultats. */
 .search-bar {
     flex-wrap: wrap;
 }
@@ -2895,7 +2903,7 @@ table.journal .cat {
     grid-template-columns: 140px 1fr auto;
 }
 
-/* Balises et propriétés des fiches d'essai : des noms plus longs (VerifiedRequirements). */
+/* Balises et propriétés des fichiers de résultats : des noms plus longs (VerifiedRequirements). */
 .cfg-list.xml-names .cfg-row.two {
     grid-template-columns: 220px 1fr auto;
 }
@@ -3180,7 +3188,7 @@ dialog::backdrop {
     padding: 4px 8px;
 }
 
-/* Plateformes du chargement de fiches et de la plateforme de niveau système : sur deux colonnes au-delà de 5. */
+/* Plateformes de l'import de fiches et de la plateforme de niveau système : sur deux colonnes au-delà de 5. */
 #plan-platforms, #setting-body {
     display: grid;
     grid-template-columns: 1fr;
@@ -3225,7 +3233,7 @@ dialog::backdrop {
     margin-bottom: 6px;
 }
 
-/* Rapport de rejet, montré dès qu'un chargement est rejeté. */
+/* Rapport de rejet, montré dès qu'un import est rejeté. */
 #reject-dialog {
     width: min(1100px, 94vw);
 }

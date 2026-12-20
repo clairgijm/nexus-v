@@ -28,7 +28,7 @@ release de la base est dans la liste, out_of_scope sinon (cellule vide comprise 
 validation de cette release). Elle ne refuse jamais le fichier. L'import se fait en deux temps : analyse (analyse :
 feuilles, exigences, exigences hors release, différences avec le tome), puis, une fois approuvé dans la page,
 enregistrement du fichier et de ses exigences (import_file). Les lignes sans la release de la base (autre release, ou
-aucune) sont montrées à l'utilisateur groupées par releases : elles sont rejetées à l'import (jamais forcées dans la
+aucune) sont montrées à l'utilisateur groupées par releases : elles sont ignorées à l'import (jamais forcées dans la
 release de la base).
 Les colonnes « Clé » et « Spéciale » (champs is_key et is_special) valent vrai quand la cellule contient « oui » (casse
 ignorée), faux sinon ; elles sont facultatives : sans la colonne, le champ est faux pour toutes les exigences du fichier.
@@ -227,7 +227,8 @@ class RequirementsDatabase:
         return ids
 
     def _requirements(self, where="", params=()) -> list[dict[str, Any]]:
-        """Exigences (avec leur tome), dans l'ordre des tomes puis des fichiers."""
+        """Exigences (avec leur tome), par tome puis par numéro, dans l'ordre naturel (fct2 avant fct10).
+        Exigence : NXV_GEN_REQ_008."""
         # Chaque exigence reçoit la release de la base : elle n'est pas enregistrée, toute la base travaille sur une
         # release.
         rows = self.sql.query(
@@ -239,6 +240,8 @@ class RequirementsDatabase:
                 LEFT JOIN list_iadt i ON i.id = r.iadt_id LEFT JOIN list_moc m ON m.id = r.moc_id
                 LEFT JOIN list_plateformes p ON p.id = r.delegation_id
                 {where} ORDER BY t.id, r.id""", params)
+        tome_key = {name: natural_key(name) for name in {r["tome"] for r in rows}}
+        rows = sorted(rows, key=lambda r: (tome_key[r["tome"]], natural_key(r["req_id"])))
 
         return [{"id": r["req_id"], "title": r["title"], "releases": [self.sql.release] if self.sql.release else [],
                  "iadt": r["iadt"] or "", "moc": r["moc"] or "",
@@ -254,9 +257,11 @@ class RequirementsDatabase:
     # ------------------------------------------------------------------ #
 
     def tomes(self):
-        """Noms des tomes qui ont des exigences, dans l'ordre du référentiel."""
-        return [r["name"] for r in self.sql.query(
-            "SELECT name FROM list_tomes t WHERE EXISTS (SELECT 1 FROM requirements r WHERE r.tome_id = t.id) ORDER BY t.id")]
+        """Noms des tomes qui ont des exigences, par ordre alphabétique (fct2 avant fct10).
+        Exigence : NXV_GEN_REQ_008."""
+        return sorted((r["name"] for r in self.sql.query(
+            "SELECT name FROM list_tomes t WHERE EXISTS (SELECT 1 FROM requirements r WHERE r.tome_id = t.id)")),
+            key=natural_key)
 
     def get(self, tome) -> Optional[dict[str, Any]]:
         """Un tome : {"description", "files", "requirements"}, ou None s'il n'a pas d'exigence."""
@@ -289,7 +294,8 @@ class RequirementsDatabase:
         Exigence : NXV_STAT_REQ_011."""
         # Pourcentages à une décimale, pour que les petits tomes montrent encore une part.
         rows = self.sql.query("SELECT t.name AS tome, COUNT(q.id) AS count FROM list_tomes t "
-                              "JOIN requirements q ON q.tome_id = t.id AND q.deleted = 0 GROUP BY t.id ORDER BY t.id")
+                              "JOIN requirements q ON q.tome_id = t.id AND q.deleted = 0 GROUP BY t.id")
+        rows = sorted(rows, key=lambda r: natural_key(r["tome"]))
         total = sum(r["count"] for r in rows)
         return [{**r, "percent": round(100 * r["count"] / total, 1) if total else 0,
                  "color": (colors or {}).get(r["tome"], "")} for r in rows]
@@ -317,10 +323,10 @@ class RequirementsDatabase:
         return shares
 
     def _by_platform(self):
-        """Exigences non supprimées, dans l'ordre du référentiel des plateformes de leur délégation."""
-        order = {r["name"]: k for k, r in enumerate(self.sql.query("SELECT name FROM list_plateformes ORDER BY id"))}
+        """Exigences non supprimées, par plateforme de délégation (ordre alphabétique, sans délégation à la fin).
+        Exigence : NXV_GEN_REQ_008."""
         return sorted((r for r in self._requirements() if not r["deleted"]),
-                      key=lambda r: order.get(r["delegation"], len(order)))
+                      key=lambda r: (not r["delegation"], natural_key(r["delegation"])))
 
     def delegation_shares(self, colors=None):
         """Part de chaque plateforme dans les délégations des exigences (non supprimées) de chaque tome : une barre
@@ -331,11 +337,11 @@ class RequirementsDatabase:
 
     def platform_shares(self, colors=None):
         """Part de chaque tome dans les exigences (non supprimées) déléguées à chaque plateforme : une barre par
-        plateforme, dans l'ordre du référentiel, les tomes aussi dans l'ordre du référentiel (le même sur chaque
+        plateforme, les plateformes et les tomes par ordre alphabétique (le même sur chaque
         ligne) ; `colors` : {tome: couleur} (configuration).
         Exigence : NXV_STAT_REQ_011."""
         return self._shares(self._by_platform(), "delegation", lambda r: r["tome"], colors,
-                            order=[r["name"] for r in self.sql.query("SELECT name FROM list_tomes ORDER BY id")])
+                            order=self.sql.get("tomes"))
 
     def iadt_shares(self, iadt_codes, colors=None, group="delegation", qualified_color="", out_color=""):
         """IADT des exigences (non supprimées) de chaque plateforme de délégation (`group` « delegation ») ou de chaque
@@ -418,8 +424,9 @@ class RequirementsDatabase:
         Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
         try:
             return openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-        except Exception as e:   # pas un classeur .xlsx / .xlsm (un ancien .xls par exemple)
-            raise ValueError(f"classeur Excel illisible (formats .xlsx et .xlsm) : {e}") from None
+        except Exception:   # pas un classeur .xlsx / .xlsm (un ancien .xls par exemple)
+            raise ValueError("classeur Excel illisible (formats .xlsx et .xlsm) : fichier abîmé, protégé ou d'un autre "
+                             "format ; l'enregistrer à nouveau au format .xlsx") from None
 
     @classmethod
     def sheet_names(cls, content):
@@ -437,6 +444,7 @@ class RequirementsDatabase:
         [{id, title, releases, iadt, moc, delegation, is_key, is_special, row}], "releases" : releases nommées dans le fichier,
         "repeated" : [{id, rows: [{row, title, releases}], chosen}] numéros trouvés sur plusieurs lignes,
         "rejected_numbers" : numéros hors du format des exigences (requirement_regex), laissés de côté,
+        "incomplete" : [{row, id}] lignes sans ID (id vide) ou sans titre, ignorées,
         "absent_columns" : textes des colonnes facultatives (clé, spéciale) absentes du fichier}.
 
         La ligne 1 est l'en-tête : elle doit contenir chaque texte attendu (configuration headers_requirements, texte
@@ -447,7 +455,8 @@ class RequirementsDatabase:
         plusieurs lignes garde la ligne choisie par l'utilisateur, `rows` = {numéro: numéro de ligne} ; tant qu'elle
         n'est pas choisie, sa première ligne la remplace et son « chosen » est None. La première feuille est lue
         quand `sheet` n'est pas donnée.
-        Exigences : NXV_IMPORT_REQ_013, NXV_IMPORT_REQ_014, NXV_IMPORT_REQ_020, NXV_IMPORT_REQ_024.
+        Exigences : NXV_IMPORT_REQ_013, NXV_IMPORT_REQ_014, NXV_IMPORT_REQ_020, NXV_IMPORT_REQ_024,
+        NXV_IMPORT_REQ_028.
         """
         get = config.get if config is not None else DEFAULT_CONFIG.get
         # Sans MOC utilisé, la colonne MOC n'est ni recherchée ni lue.
@@ -471,7 +480,7 @@ class RequirementsDatabase:
                 raise ValueError(f"en-tête non conforme (ligne 1 de la feuille « {name} ») : "
                                  + ("colonnes manquantes" if len(missing) > 1 else "colonne manquante") + " : "
                                  + ", ".join(f"« {m} »" for m in missing))
-            found, releases, rejected = {}, {}, []
+            found, releases, rejected, incomplete = {}, {}, [], []
             number_regex = re.compile(get("requirement_regex"))
             # Chaque ligne après l'en-tête ; `number` est le numéro de ligne montré à l'utilisateur (numérotation
             # Excel).
@@ -482,13 +491,17 @@ class RequirementsDatabase:
                     value(f) for f in ("id", "title", "releases", "validation", "iadt", "moc", "delegation"))
                 rels = [r.strip().upper() for r in re.split(get("release_separator_regex"), rels) if r.strip()]
                 releases.update(dict.fromkeys(rels))
-                req_id = req_id.strip()
-                # Un numéro hors du format des exigences est rejeté : les plans et les STDHL ne pourraient pas le citer.
+                req_id, title = req_id.strip(), title.strip()
+                # Un numéro hors du format des exigences est ignoré : les plans et les STDHL ne pourraient pas le citer.
                 if req_id and not number_regex.fullmatch(req_id):
                     rejected.append(req_id)
-                elif req_id:
+                elif not (req_id and title):
+                    # L'ID et le titre sont obligatoires ; une ligne entièrement vide n'est pas une exigence.
+                    if req_id or any(t.strip() for t in (title, validation, iadt, moc, delegation)) or rels:
+                        incomplete.append({"row": number, "id": req_id})
+                else:
                     found.setdefault(req_id, []).append(
-                        {"id": req_id, "title": title.strip(), "releases": list(dict.fromkeys(rels)),
+                        {"id": req_id, "title": title, "releases": list(dict.fromkeys(rels)),
                          "iadt": iadt.strip(), "moc": moc.strip(),
                          "delegation": delegation.strip(), "row": number,
                          **{f: fold(value(f)).strip() == YES for f in FLAGS},
@@ -506,8 +519,8 @@ class RequirementsDatabase:
                     repeated.append({"id": req_id, "chosen": (chosen or {}).get("row"),
                                      "rows": [{f: v[f] for f in ("row", "title", "releases")} for v in versions]})
             return {"sheets": names, "sheet": name, "requirements": requirements, "releases": list(releases),
-                    "rejected_numbers": list(dict.fromkeys(rejected)), "absent_columns": absent,
-                    "repeated": repeated}
+                    "rejected_numbers": list(dict.fromkeys(rejected)), "incomplete": incomplete,
+                    "absent_columns": absent, "repeated": repeated}
         finally:
             workbook.close()
 
@@ -561,8 +574,8 @@ class RequirementsDatabase:
 
     @staticmethod
     def filter_releases(requirements, selected):
-        """(exigences gardées, groupes rejetés) pour les releases sélectionnées (None : toutes). Une release non
-        sélectionnée est retirée d'une exigence. Une exigence sans aucune release sélectionnée est rejetée à l'import
+        """(exigences gardées, groupes ignorés) pour les releases sélectionnées (None : toutes). Une release non
+        sélectionnée est retirée d'une exigence. Une exigence sans aucune release sélectionnée est ignorée à l'import
         : groupée par ses releases ("" pour aucune), [{"key", "count", "requirements"}].
         Exigence : NXV_IMPORT_REQ_020."""
         if selected is None:
@@ -647,7 +660,7 @@ class RequirementsDatabase:
         Exigence : NXV_IMPORT_REQ_026."""
         duplicates = found["duplicates"]
         if duplicates:
-            others: list[str] = sorted({d["existing"]["tome"] for d in duplicates})
+            others: list[str] = sorted({d["existing"]["tome"] for d in duplicates}, key=natural_key)
             shown = ", ".join(d["id"] for d in duplicates)
             raise ValueError(f"{plural(len(duplicates), 'exigence')} déjà dans un autre tome de la base que {tome} "
                              f"({', '.join(others)}) : {shown} — un fichier d'exigences ne porte qu'un tome : fichier "
@@ -668,7 +681,7 @@ class RequirementsDatabase:
     def analyse(self, content, sheet=None, tome=None, mode="replace", config=None, releases=None, choices=None):
         """Ce que ferait l'import d'un fichier d'exigences, pour les fenêtres d'approbation : feuilles, releases
         trouvées (avec leur nombre d'exigences), exigences gardées pour les `releases` sélectionnées (None : toutes),
-        groupes d'exigences hors de celles-ci (« outside », voir filter_releases ; rejetés à l'import), conflits à
+        groupes d'exigences hors de celles-ci (« outside », voir filter_releases ; ignorés à l'import), conflits à
         régler et, dans un tome qui a déjà des exigences, les différences une fois les `choices` appliqués.
         Sans feuille, un classeur de plusieurs feuilles ne donne que les noms de ses feuilles (la feuille est choisie
         d'abord).
@@ -704,10 +717,11 @@ class RequirementsDatabase:
                     choices=None):
         """Importe un fichier d'exigences dans un tome : le fichier est enregistré (FileDatabase `files`), puis ses
         exigences ; si l'import échoue, le fichier enregistré est retiré. Un remplacement retire les fichiers
-        importés auparavant dans le tome. Les exigences hors des `releases` sélectionnées sont rejetées. Les conflits
+        importés auparavant dans le tome. Les exigences hors des `releases` sélectionnées sont ignorées. Les conflits
         doivent être réglés par `choices` (voir _resolve), sinon ValueError ; avec des `choices`, chaque nouvelle
         plateforme des délégations doit y être acceptée (« platforms »), sinon ValueError. Renvoie le résumé de
         import_requirements, plus « removed_files », « rejected » (hors release), « rejected_numbers » (hors format),
+        « incomplete » (sans ID ou sans titre),
         « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier).
         Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_007."""
         data = self.read_excel(content, sheet, config, (choices or {}).get("row"))
@@ -749,7 +763,7 @@ class RequirementsDatabase:
         return {**summary, "file_id": record["id"], "kept": len(selected) - len(reqs),
                 "rejected": sum(g["count"] for g in outside),
                 "new_platforms": list(new_platforms), "rejected_numbers": data["rejected_numbers"],
-                "releases": data["releases"]}
+                "incomplete": data["incomplete"], "releases": data["releases"]}
 
     # ------------------------------------------------------------------ #
     # Enregistrement des exigences

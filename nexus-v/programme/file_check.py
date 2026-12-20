@@ -7,13 +7,13 @@
 
 """NEXUS-V — vérification de fichiers avant leur import, sans les importer.
 
-Plusieurs fichiers d'une étape (classeurs d'exigences, plans d'acceptation, STDHL, fiches d'essai) sont lus avec les
-mêmes fonctions que l'import (RequirementsDatabase.analyse et ses calculs, PlansDatabase.differences, StdhlDatabase,
-FichesDatabase.screen) : chaque problème qui refuserait un fichier, demanderait un choix à l'utilisateur, rejetterait
-des lignes ou laisserait une exigence non couverte est listé avec la correction à faire. Les fichiers sont aussi
-comparés. Rien n'est écrit : la base est seulement lue, et l'effet sur la couverture est calculé en lançant
-la Verification sur les exigences, plans et STDHL de la base avec, en mémoire, le contenu des fichiers vérifiés.
-Le résultat est un rapport HTML autonome.
+Plusieurs fichiers d'une étape (classeurs d'exigences, plans d'acceptation, STDHL, fichiers de résultats) sont lus avec
+les mêmes fonctions que l'import (RequirementsDatabase.analyse et ses calculs, PlansDatabase.differences, StdhlDatabase,
+FichesDatabase.screen) : chaque problème qui refuserait un fichier, demanderait un choix à l'utilisateur, ignorerait des
+lignes ou laisserait une exigence non couverte est listé avec la correction à faire. Les fichiers sont aussi comparés.
+Rien n'est écrit : la base est seulement lue, et l'effet sur la couverture est calculé en lançant la Verification sur
+les exigences, plans et STDHL de la base avec, en mémoire, le contenu des fichiers vérifiés. Le résultat est un rapport
+HTML autonome.
 
 Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_004, NXV_VERIF_REQ_005.
 """
@@ -26,24 +26,27 @@ from pathlib import Path
 
 from configuration import fold, plural, uses_moc
 from file_database import FileDatabase
+from nexus_db import error_text
 from plans_db import COMPARED, PlansDatabase, natural_key
 from requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
 from robot_db import RobotDatabase
 from stdhl_db import StdhlDatabase, unique
 from verification import Verification
 
-# Sévérité d'un problème, du plus grave : un fichier refusé, une règle bloquante dont la configuration
-# lève le rejet, un choix demandé à l'import, des lignes que l'import rejette, un point à regarder, une remarque
+# Sévérité d'un problème, du plus grave : un fichier rejeté, une règle bloquante dont la configuration
+# lève le rejet, un choix demandé à l'import, des lignes que l'import ignore, un point à regarder, une remarque
 # (NXV_VERIF_REQ_006).
-BLOCKING, WAIVED, SETTLE, REJECTED, CHECK, INFO = "bloquant", "derogation", "regler", "rejete", "verifier", "info"
-SEVERITIES = (BLOCKING, WAIVED, SETTLE, REJECTED, CHECK, INFO)
-SEVERITY_LABELS = {BLOCKING: "Bloquant", WAIVED: "Dérogation", SETTLE: "À régler", REJECTED: "Rejeté", CHECK: "À vérifier",
+BLOCKING, WAIVED, SETTLE, IGNORED, CHECK, INFO = "bloquant", "derogation", "regler", "ignore", "verifier", "info"
+SEVERITIES = (BLOCKING, WAIVED, SETTLE, IGNORED, CHECK, INFO)
+SEVERITY_LABELS = {BLOCKING: "Bloquant", WAIVED: "Dérogation", SETTLE: "À régler", IGNORED: "Ignoré",
+                   CHECK: "À vérifier",
                    INFO: "Information"}
 # Verdict d'un fichier, d'après son problème le plus grave (NXV_VERIF_REQ_014 pour une dérogation).
-VERDICTS = {BLOCKING: "Refusé à l'import", WAIVED: "Chargeable, avec dérogation", SETTLE: "Chargeable, avec des choix à faire",
-            REJECTED: "Chargeable, avec des lignes rejetées", CHECK: "Chargeable, à vérifier", INFO: "Chargeable"}
+VERDICTS = {BLOCKING: "Rejeté à l'import", WAIVED: "Importable, avec dérogation",
+            SETTLE: "Importable, avec des choix à faire",
+            IGNORED: "Importable, avec des lignes ignorées", CHECK: "Importable, à vérifier", INFO: "Importable"}
 STEP_TITLES = {"requirements": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "robot": "Fiches Robot",
-               "fiches": "Fiches d'essai"}
+               "fiches": "Résultats"}
 FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "robot": "robot", "fiches": "fiches"}
 # Logo de Simone & Marcel Software en bas à droite du rapport (le logo horizontal, affiché sur 48 pixels de haut), mis
 # dans la page en base64 pour que le rapport reste autonome (enregistré dans rapport/, ouvert depuis la page).
@@ -78,7 +81,8 @@ STATE_WORDS = {"qualified": ("qualifiée", "qualifiées"), "to_qualify": ("à qu
 def concerned_tomes(touched):
     """« tome de la base concerné : fct1 (93) », ou « tomes de la base concernés : fct1 (93), fct2 (5) »."""
     head = "tomes de la base concernés" if len(touched) > 1 else "tome de la base concerné"
-    return f"{head} : " + ", ".join(f"{t} ({len(ids)})" for t, ids in sorted(touched.items()))
+    return f"{head} : " + ", ".join(f"{t} ({len(ids)})" 
+                                    for t, ids in sorted(touched.items(), key=lambda x: natural_key(x[0])))
 
 
 REFERENCE_FIELDS = (("iadt", "IADT"), ("moc", "MOC"), ("delegation", "Délégation"), ("validation", "Validation"))
@@ -235,9 +239,11 @@ class FileCheck:
         release = self.config.get("release")
         # La base après les fichiers déjà vérifiés, tome par tome : {tome: {numéro: exigence}}, remplie à mesure que
         # chaque fichier est appliqué ; et où se trouve chaque numéro de la base.
-        tomes = {}
+        tomes, deleted = {}, {}
         for r in self.requirements.requirements():
-            if not r["deleted"]:
+            if r["deleted"]:
+                deleted.setdefault(r["tome"], set()).add(r["id"])
+            else:
                 tomes.setdefault(r["tome"], {})[r["id"]] = {k: v for k, v in r.items() if k != "tome"}
         results, touched_all = [], set()
         # Les plans de la base, et les tomes où un fichier est importé : leur plan sera à réimporter (NXV_IMPORT_REQ_036).
@@ -256,11 +262,11 @@ class FileCheck:
                 data = self.requirements.analyse(content, sheet, None, mode, self.config, [release])
             except ValueError as e:
                 # Un en-tête non conforme (les colonnes manquantes) et les erreurs de référence (une par ligne) sont
-                # dits tels quels ; une autre erreur de lecture est précédée de « fichier illisible ou refusé ».
+                # dits tels quels ; une autre erreur de lecture est précédée de « fichier illisible ou rejeté ».
                 header = str(e).startswith("en-tête non conforme")
                 direct = header or "dans la référence des exigences" in str(e)
                 found["problems"].append(problem(
-                    BLOCKING, str(e) if direct else f"fichier illisible ou refusé : {e}",
+                    BLOCKING, str(e) if direct else f"fichier illisible ou rejeté : {e}",
                     "ajouter en ligne 1 la ou les colonnes manquantes, dans n'importe quel ordre (textes réglés dans "
                     "Configuration > Exigences)"
                     if header else "corriger les lignes citées (IADT, MOC, délégation)"))
@@ -287,16 +293,16 @@ class FileCheck:
             if not reqs:
                 p.append(problem(BLOCKING, f"aucune exigence en release {release}",
                                  f"renseigner la colonne Specification releases (la base est en release {release})"))
-            rejected = []   # un problème par groupe hors release (complété une fois l'import calculé)
+            ignored = []   # un problème par groupe hors release (complété une fois l'import calculé)
             for group in data["outside"]:
                 label = (f"release{'s' if ',' in group['key'] else ''} {group['key']}" if group["key"]
                          else "sans release")
-                rejected.append(problem(REJECTED, f"{plural(group['count'], 'exigence')} {label}, hors de la release "
-                                                  f"{release}, rejetée{'s' if group['count'] > 1 else ''} à l'import : "
+                ignored.append(problem(IGNORED, f"{plural(group['count'], 'exigence')} {label}, hors de la release "
+                                                  f"{release}, ignorée{'s' if group['count'] > 1 else ''} à l'import : "
                                                   + listed(r["id"] for r in group["requirements"]),
                                         f"si elles concernent la release {release}, corriger la colonne Specification "
                                         "releases"))
-                p.append(rejected[-1])
+                p.append(ignored[-1])
             for r in data["repeated"]:
                 rows = ", ".join(str(v["row"]) for v in r["rows"])
                 p.append(problem(SETTLE, f"{r['id']} présente sur plusieurs lignes ({rows})",
@@ -304,22 +310,32 @@ class FileCheck:
                                  f"lignes {rows}"))
             bad = data.get("rejected_numbers") or []
             if bad:
-                p.append(problem(REJECTED, f"{plural(len(bad), 'numéro')} hors du format des exigences, rejeté"
+                p.append(problem(IGNORED, f"{plural(len(bad), 'numéro')} hors du format des exigences, ignoré"
                                            f"{'s' if len(bad) > 1 else ''} à l'import : {listed(bad)}",
                                  "corriger le numéro (format réglé dans Configuration > Expressions régulières)"))
             for platform, ids in (data.get("new_platforms") or {}).items():
                 p.append(problem(CHECK, f"nouvelle plateforme à ajouter : {platform} ({plural(len(ids), 'exigence')} "
                                         "déléguée" + ("s" if len(ids) > 1 else "") + " : " + listed(ids) + ")",
                                  "elle sera ajoutée aux plateformes à l'import ; sinon, corriger la délégation"))
-            untitled = [r["id"] for r in reqs if not r["title"].strip()]
+            # L'ID et le titre sont obligatoires : une ligne sans l'un des deux est ignorée (NXV_IMPORT_REQ_028).
+            untitled = [r for r in data["incomplete"] if r["id"]]
             if untitled:
-                p.append(problem(CHECK, f"{plural(len(untitled), 'exigence')} sans titre : {listed(untitled)}",
-                                 "renseigner la colonne Titre"))
+                p.append(problem(IGNORED, f"{plural(len(untitled), 'exigence')} sans titre, ignorée"
+                                           f"{'s' if len(untitled) > 1 else ''} à l'import : "
+                                           + listed(r["id"] for r in untitled), "renseigner la colonne Titre",
+                                 f"ligne{'s' if len(untitled) > 1 else ''} " + listed(str(r["row"]) for r in untitled)))
+            unnamed = [str(r["row"]) for r in data["incomplete"] if not r["id"]]
+            if unnamed:
+                s_ = "s" if len(unnamed) > 1 else ""
+                p.append(problem(IGNORED, f"{plural(len(unnamed), 'ligne')} sans ID d'exigence, ignorée{s_} à "
+                                           f"l'import : ligne{s_} {listed(unnamed)}", 
+                                 "renseigner l'ID de l'exigence, ou vider la ligne",
+                                 f"ligne{s_} {listed(unnamed)}"))
 
             # Ce que fait l'import, calculé par les fonctions de l'import sur la base en mémoire (rien n'est écrit). Le
             # fichier va dans un tome : celui de la base qui contient le plus de ses exigences (un nouveau tome quand il
             # n'y en a aucun ; le tome n'est jamais deviné d'après le nom du fichier). Un numéro répété garde sa
-            # première ligne ; une exigence d'un autre tome refuse le fichier (un fichier ne porte qu'un tome) et reste
+            # première ligne ; une exigence d'un autre tome fait rejeter le fichier (un fichier ne porte qu'un tome) et reste
             # dans son tome.
             existing = [{**r, "tome": t} for t, rs in tomes.items() for r in rs.values()]
             before = {r["id"]: r for r in existing}
@@ -344,21 +360,29 @@ class FileCheck:
                         if r["id"] not in elsewhere]
             plan = RequirementsDatabase.merge(list(tomes[target].values()) if target in tomes else None, resolved, mode)
             # Les différences avec le tome, comme la fenêtre d'import les montre (un tome qui a déjà des exigences, un
-            # fichier qui n'est pas refusé pour des exigences d'un autre tome).
+            # fichier qui n'est pas rejeté pour des exigences d'un autre tome).
             refused = bool(conflicts["duplicates"]) or not reqs
             if target in tomes and not refused:
                 found["diff"] = RequirementsDatabase.diff_of(list(tomes[target].values()), resolved, mode)
+                self._add_reasons(found["diff"], tomes[target], deleted.get(target, set()), resolved, data)
                 found["diff_tome"] = target
             added, removed, changes = plan["added"], plan["removed"] if reqs else [], plan["updated"]
             changes = {i: [f for f in fields if f in FIELD_LABELS] for i, fields in changes.items()}
             changes = {i: fields for i, fields in changes.items() if fields}
             unchanged = len([i for i in fresh if i in before]) - len(changes)
             found["reference_changes"] = {f: sum(f in fields for fields in changes.values()) for f, _ in REFERENCE_FIELDS}
-            found["tomes"] = sorted(touched)
+            found["tomes"] = sorted(touched, key=natural_key)
             found["tome"] = ", ".join(found["tomes"]) or "aucun (exigences nouvelles)"
-            found["facts"].append("par rapport à la base : " + ", ".join(
-                [plural(len(added), "nouvelle"), plural(len(changes), "modifiée"), plural(unchanged, "inchangée")]
-                + ([plural(len(removed), "retirée")] if mode == "replace" else [])))
+            # Le bilan de l'import (NXV_IMPORT_REQ_027) ; un fichier rejeté n'importe rien : ce qu'il contient est alors
+            # seulement comparé à la base.
+            skipped = len(outside) + len(bad) + len(data["incomplete"])
+            found["facts"].append(
+                "fichier rejeté, rien n'est importé ; par rapport à la base : " + ", ".join(
+                    [plural(len(added), "nouvelle"), plural(len(changes), "modifiée"), plural(unchanged, "inchangée")])
+                if refused else "bilan de l'import : " + ", ".join(
+                    [plural(len(added), "ajoutée"), plural(len(changes), "mise à jour", "mises à jour"),
+                     plural(len(removed), "retirée"), plural(skipped, "ignorée")])
+                     + f" ({plural(unchanged, 'inchangée')})")
             if touched:
                 found["facts"].append(concerned_tomes(touched))
             found["facts"].append(f"importé dans le tome {target}"
@@ -372,12 +396,12 @@ class FileCheck:
                     fate = (f"retirée{'s' if len(gone) > 1 else ''} de la base" if len(gone) == len(known) else
                             f"gardée{'s' if len(known) > 1 else ''} en release {release} par la base" if not gone else
                             f"{len(gone)} retirée{'s' if len(gone) > 1 else ''} de la base")
-                    rejected[k]["text"] += f" ; dont {len(known)} déjà en base, {fate}"
+                    ignored[k]["text"] += f" ; dont {len(known)} déjà en base, {fate}"
             # Le bilan de l'import, en tête du fichier dans le rapport : les exigences importées (dans quel tome) et
-            # celles qui ne le sont pas, avec la raison. Un fichier refusé n'importe rien.
+            # celles qui ne le sont pas, avec la raison. Un fichier rejeté n'importe rien.
             not_imported = []
             if conflicts["duplicates"]:
-                not_imported.append(("fichier refusé : il contient des exigences d'un autre tome de la base",
+                not_imported.append(("fichier rejeté : il contient des exigences d'un autre tome de la base",
                                      [r["id"] for r in resolved] + sorted(elsewhere)))
             for group in data["outside"]:
                 not_imported.append((f"hors de la release {release}"
@@ -386,6 +410,11 @@ class FileCheck:
                                      [r["id"] for r in group["requirements"]]))
             if bad:
                 not_imported.append(("numéro hors du format des exigences", list(bad)))
+            if untitled:
+                not_imported.append(("sans titre", [r["id"] for r in untitled]))
+            if unnamed:
+                not_imported.append((
+                    f"sans ID d'exigence (ligne{'s' if len(unnamed) > 1 else ''} {listed(unnamed)})", []))
             for r in data["repeated"]:
                 rows = [str(v["row"]) for v in r["rows"]]
                 not_imported.append((f"{r['id']} : ligne{'s' if len(rows) > 2 else ''} {', '.join(rows[1:])} "
@@ -413,7 +442,7 @@ class FileCheck:
             for field, label in FIELD_LABELS.items():
                 changed = [i for i, fields in changes.items() if field in fields]
                 if changed:
-                    where: list[str] = sorted({before[i]["tome"] for i in changed})
+                    where: list[str] = sorted({before[i]["tome"] for i in changed}, key=natural_key)
                     what = {"delegation": "à la délégation modifiée",
                             "validation": "à la validation modifiée (à qualifier, qualifiée, hors scope)"}.get(
                         field, f"au {label} modifié")
@@ -426,7 +455,7 @@ class FileCheck:
                                  "couverture ; les ajouter au fichier si elles doivent rester"))
 
             # La base en mémoire après ce fichier, telle que l'import la laisse : le tome importé devient la fusion ; un
-            # fichier refusé (exigences d'un autre tome, ou aucune de la release) la laisse telle quelle.
+            # fichier rejeté (exigences d'un autre tome, ou aucune de la release) la laisse telle quelle.
             if not refused:
                 imported.add(target)
                 waiting: list[str] = [str(q["name"]) for q in plans if q["tome"] == target]
@@ -440,6 +469,35 @@ class FileCheck:
         return {"results": results, "between": between, "plans": PlansInMemory(plans),
                 "requirements": RequirementsInMemory(self.requirements, replaced)}
 
+    def _add_reasons(self, diff, current, deleted, resolved, data):
+        """Ajoute aux différences d'un fichier avec son tome (RequirementsDatabase.diff_of) leur raison : « reason » de
+        chaque champ changé, « reasons » {ID: texte} des exigences ajoutées et retirées. `current` : les exigences du
+        tome, `deleted` : ses ID supprimés à la main, `data` : la lecture du fichier.
+        Exigence : NXV_VERIF_REQ_009."""
+        read = {r["id"]: r for r in resolved}
+        headers = self.config.get("headers_requirements") or {}
+        absent = {headers[text]: text for text in data.get("absent_columns") or () if text in headers}
+        for item in diff["updated"]:
+            for change in item["changes"]:
+                field = change["field"]
+                if field in absent:
+                    reason = f"colonne « {absent[field]} » absente du fichier"
+                elif field == "validation":
+                    named = read[item["id"]].get("validation_releases") or []
+                    reason = "« Validation releases » du fichier : " + (", ".join(named) or "vide")
+                else:
+                    reason = "valeur différente dans le fichier"
+                if current[item["id"]].get("manual"):
+                    reason += " ; la correction faite à la main dans la base est remplacée"
+                change["reason"] = reason
+        ignored = {**{r["id"]: "hors de la release de la base dans le fichier" for g in data["outside"]
+                      for r in g["requirements"]},
+                   **{r["id"]: "sans titre dans le fichier : ligne ignorée" for r in data["incomplete"] if r["id"]}}
+        diff["reasons"] = {
+            **{r["id"]: "supprimée à la main dans la base, rétablie par le fichier" if r["id"] in deleted
+               else "absente du tome" for r in diff["added"]},
+            **{r["id"]: ignored.get(r["id"], "absente du fichier") for r in diff["removed"]}}
+
     def _between_requirements(self, results, files, mode="replace"):
         """Problèmes entre fichiers d'exigences : en remplacement, un tome de la base concerné par plusieurs fichiers
         (le dernier importé l'emporterait) ; un numéro dans plusieurs fichiers."""
@@ -448,9 +506,9 @@ class FileCheck:
         for r in results:
             # Les tomes concernés par ses exigences, et celui où il est importé (choisi, ou deviné).
             for t in sorted(set(r.get("tomes", [])) | ({r["target"]} if r.get("target") not in (None, "(nouveau tome)")
-                                                       else set())):
+                                                       else set()), key=natural_key):
                 by_tome.setdefault(t, []).append(r["name"])
-        for tome, names in sorted(by_tome.items()):
+        for tome, names in sorted(by_tome.items(), key=lambda x: natural_key(x[0])):
             if len(names) > 1 and mode == "replace":
                 found.append(problem(SETTLE, f"tome {tome} concerné par {len(names)} fichiers : {', '.join(names)}",
                                      "un import en remplacement remplace le tome : seul le dernier importé resterait ; "
@@ -499,7 +557,7 @@ class FileCheck:
             try:
                 data = PlansDatabase.readable(content, self.config)
             except ValueError as e:
-                p.append(problem(BLOCKING, f"fichier illisible ou refusé : {e}",
+                p.append(problem(BLOCKING, f"fichier illisible ou rejeté : {e}",
                                  "le plan doit avoir au moins un tableau dont la première ligne porte les en-têtes "
                                  "Exigence, IADT, MOC, Délégation et Validation (textes réglés dans Configuration > Plan "
                                  "d'acceptation)"))
@@ -507,7 +565,7 @@ class FileCheck:
             entries = PlansDatabase.entries(data["rows"])
             contents.append((name, entries))
             found["facts"].append(f"{plural(len(entries), 'exigence')} lue{'s' if len(entries) > 1 else ''} dans le plan")
-            for skipped in data["skipped"]:   # un tableau de plan incomplet refuse le plan, comme à l'import
+            for skipped in data["skipped"]:   # un tableau de plan incomplet fait rejeter le plan, comme à l'import
                 p.append(problem(BLOCKING, f"tableau de plan incomplet : {skipped}",
                                  "compléter les en-têtes du tableau (ou le retirer s'il ne fait pas partie du plan)"))
             # Le tome du plan : celui de ses exigences dans la base (le plus cité), comme à l'import.
@@ -515,7 +573,7 @@ class FileCheck:
             for e in entries:
                 if e["requirement"] in tome_of:
                     touched.setdefault(tome_of[e["requirement"]], []).append(e["requirement"])
-            found["tomes"] = sorted(touched)
+            found["tomes"] = sorted(touched, key=natural_key)
             tome = PlansDatabase.cited_tome(entries, tome_of)
             if tome is None:
                 found["tome"] = "aucun"
@@ -524,12 +582,12 @@ class FileCheck:
                 continue
             found["tome"] = tome
             found["facts"].append(concerned_tomes(touched))
-            # Les différences avec les exigences du tome, comme à l'import : chacune refuse le plan. Elles sont
+            # Les différences avec les exigences du tome, comme à l'import : chacune fait rejeter le plan. Elles sont
             # regroupées par sorte (et par champ), avec les exigences et les emplacements de leurs lignes.
             # Toutes les exigences du tome et uniquement elles : une exigence d'un autre tome refuse toujours le plan.
             diffs = PlansDatabase.other_tomes(
                 PlansDatabase.differences(entries, self.plans.tome_requirements(tome), self.config), tome_of)
-            # Chaque différence refuse le plan, un numéro inconnu de la base aussi : un plan a exactement les
+            # Chaque différence fait rejeter le plan, un numéro inconnu de la base aussi : un plan a exactement les
             # exigences de son tome.
             groups = {}
             for d in diffs:
@@ -543,7 +601,7 @@ class FileCheck:
                     text, fix = (f"{plural(len(ids), 'numéro')} qui {what} de la base : {listed(ids)}",
                                  "retirer ces lignes, ou corriger les numéros")
                 elif kind == "other_tome":
-                    others: list[str] = sorted({d["expected"] for d in items})
+                    others: list[str] = sorted({d["expected"] for d in items}, key=natural_key)
                     text, fix = (f"{plural(len(ids), 'exigence')} d'un autre tome que {tome} "
                                  f"({', '.join(others)}) : {listed(ids)} — un plan a toutes les exigences d'un tome "
                                  "et uniquement de ce tome", "retirer ces lignes : elles vont dans le plan de leur tome")
@@ -567,15 +625,15 @@ class FileCheck:
                 found["facts"].append(f"identique aux exigences du tome {tome} : le plan est accepté")
                 replaced: list[str] = [str(q["name"]) for q in plans if q["tome"] == tome]
                 if replaced:
-                    p.append(problem(INFO, f"remplace le plan du tome {tome} déjà chargé : {', '.join(replaced)}"))
+                    p.append(problem(INFO, f"remplace le plan du tome {tome} déjà importé : {', '.join(replaced)}"))
                 accepted.append((found, {"file_id": -k, "name": name, "tome": tome, "stale": False,
                                          "releases": [self.config.get("release")]}))
         between = self._between_plans(results, contents)
-        for found, plan in accepted:   # un plan refusé, seul ou avec un autre du même tome, laisse la base telle quelle
+        for found, plan in accepted:   # un plan rejeté, seul ou avec un autre du même tome, laisse la base telle quelle
             if not self._refused(found["problems"]):
                 plans = [q for q in plans if q["tome"] != plan["tome"]] + [plan]
         return self._result("plans", results, between, self.requirements, PlansInMemory(plans),
-                            "chaque plan accepté remplace les plans de son tome ; un plan refusé ne change rien")
+                            "chaque plan accepté remplace les plans de son tome ; un plan rejeté ne change rien")
 
     @staticmethod
     def _places(places):
@@ -588,7 +646,7 @@ class FileCheck:
     @staticmethod
     def _between_plans(results, contents):
         """Problèmes entre fichiers de plan : même fichier deux fois ; un tome concerné par plusieurs plans de la même
-        sélection est Bloquant pour chacun de ces plans (aucun n'est chargé, comme à l'import).
+        sélection est Bloquant pour chacun de ces plans (aucun n'est importé, comme à l'import).
         Exigence : NXV_IMPORT_REQ_035."""
         found = []
         names = [n for n, _ in contents]
@@ -598,13 +656,13 @@ class FileCheck:
         for r in results:
             if r["tome"] and r["tome"] != "aucun":
                 by_tome.setdefault(r["tome"], []).append(r["name"])
-        for t, files in sorted(by_tome.items()):
+        for t, files in sorted(by_tome.items(), key=lambda x: natural_key(x[0])):
             if len(files) > 1:
                 for r in results:
                     if r["name"] in files:
                         r["problems"].insert(0, problem(BLOCKING, f"tome {t} concerné par {len(files)} plans de la "
                                                                   f"même sélection : {', '.join(files)}",
-                                                        "n'en charger qu'un : un tome a un seul plan"))
+                                                        "n'en importer qu'un : un tome a un seul plan"))
         return found
 
     # ------------------------------------------------------------------ #
@@ -612,7 +670,7 @@ class FileCheck:
     # ------------------------------------------------------------------ #
 
     def check_stdhl(self, files):
-        """Vérifie des fichiers STDHL [(nom, octets)] comme l'import les chargerait : un STDHL n'est rattaché à aucun
+        """Vérifie des fichiers STDHL [(nom, octets)] comme à leur import : un STDHL n'est rattaché à aucun
         tome, il s'ajoute aux STDHL de la base, et un fichier STDHL de même nom est remplacé. Chaque exigence citée
         est cherchée dans toute la base, et les tests demandés pour elle comparés à ceux des STDHL de la base. Le
         point important : après l'import, chaque exigence de la plateforme de niveau système doit être citée par un
@@ -639,7 +697,7 @@ class FileCheck:
             except ValueError as e:
                 data: dict[str, Any] = {"tables": 0, "error": str(e)}
             if not data["tables"]:
-                p.append(problem(BLOCKING, "fichier illisible ou refusé : " + data.get("error", "aucun tableau STDHL "
+                p.append(problem(BLOCKING, "fichier illisible ou rejeté : " + data.get("error", "aucun tableau STDHL "
                                            "valide (format par tome) ni test du format unique"),
                                  "format par tome : au moins un tableau dont la première ligne porte les en-têtes "
                                  "Description du test, Résultat attendu et Exigences associées ; format unique : des "
@@ -648,7 +706,7 @@ class FileCheck:
             for issue in data["issues"]:
                 p.append(problem(CHECK, issue, "corriger le document"))
             # Format « unique » : les exigences associées d'un test doivent être celles de ses test cases ; un écart
-            # refuse le fichier à l'import, sauf avec stdhl2_skip_gaps (l'écart est alors une Dérogation) :
+            # fait rejeter le fichier à l'import, sauf avec stdhl2_skip_gaps (l'écart est alors une Dérogation) :
             # NXV_IMPORT_REQ_042, NXV_CONF_REQ_012.
             skip_gaps = bool(self.config.get("stdhl2_skip_gaps"))
             gaps = {}
@@ -672,7 +730,7 @@ class FileCheck:
                                      f"{plural(data['tables'], 'tableau valide', 'tableaux valides')} · ")
                                   + f"{plural(len({i for i, _ in pairs}), 'exigence')}, "
                                   f"{plural(len({t for _, t in pairs if t}), 'test')}")
-            # Une exigence inconnue de la base refuse le fichier ; avec stdhl_skip_unknown (les deux formats),
+            # Une exigence inconnue de la base fait rejeter le fichier ; avec stdhl_skip_unknown (les deux formats),
             # elle est signalée (Dérogation) et n'est pas importée (NXV_IMPORT_REQ_041, NXV_CONF_REQ_012).
             unknown = list(dict.fromkeys(i for i, _ in pairs if i not in tome_of))
             skip_unknown = bool(self.config.get("stdhl_skip_unknown"))
@@ -681,9 +739,9 @@ class FileCheck:
                                  f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la base : "
                                  + listed(unknown) + (" — non importée" + ("s" if len(unknown) > 1 else "")
                                                       + waived_by("Ignorer les exigences inconnues", "STDHL")
-                                                      if skip_unknown else " — le STDHL serait refusé"),
+                                                      if skip_unknown else " — le STDHL serait rejeté"),
                                  "corriger les numéros, ou importer d'abord ces exigences"))
-            # Une exigence déléguée à une autre plateforme refuse le fichier (les deux formats) ; avec
+            # Une exigence déléguée à une autre plateforme fait rejeter le fichier (les deux formats) ; avec
             # stdhl_skip_other_platform, elle est signalée (Dérogation) et n'est pas importée (NXV_IMPORT_REQ_041,
             # NXV_CONF_REQ_012).
             skip_other = bool(self.config.get("stdhl_skip_other_platform"))
@@ -694,7 +752,7 @@ class FileCheck:
                                  f"une autre plateforme que {default} : " + listed(elsewhere)
                                  + (" — non importée" + ("s" if len(elsewhere) > 1 else "")
                                     + waived_by("Ignorer les exigences d'une autre plateforme", "STDHL")
-                                    if skip_other else " — le STDHL serait refusé"),
+                                    if skip_other else " — le STDHL serait rejeté"),
                                  f"un STDHL ne spécifie que les exigences de {default} : les retirer, ou corriger la "
                                  "délégation dans le fichier d'exigences"))
             # Les exigences laissées de côté par ces options ne comptent plus dans la suite : elles ne sont pas importées.
@@ -711,7 +769,7 @@ class FileCheck:
             # s'additionnent.
             # Un fichier STDHL de même nom est remplacé à l'import (FileDatabase.remove_older).
             if any(d["name"] == name for d in docs if d["file_id"] > 0):
-                p.append(problem(INFO, "un fichier STDHL de même nom est déjà chargé : l'import le remplacera"))
+                p.append(problem(INFO, "un fichier STDHL de même nom est déjà importé : l'import le remplacera"))
 
             # Chaque paire par rapport aux STDHL de la base qui s'appliquent au tome de l'exigence : une exigence
             # nouvellement spécifiée, une exigence dont les tests changent, ou inchangée.
@@ -719,7 +777,7 @@ class FileCheck:
             touched = {}
             for i, _ in kept:
                 touched.setdefault(tome_of[i], set()).add(i)
-            found["tomes"] = sorted(touched)
+            found["tomes"] = sorted(touched, key=natural_key)
             found["tome"] = ", ".join(found["tomes"]) or "aucun"
             asked = {}
             for d in docs:
@@ -738,7 +796,7 @@ class FileCheck:
             if touched:
                 found["facts"].append(concerned_tomes(touched))
             # Une ligne par tome : les listes d'un STDHL de plusieurs tomes restent lisibles.
-            for ids, text in ((new, "citée{s} par ce fichier et par aucun STDHL déjà chargé"),
+            for ids, text in ((new, "citée{s} par ce fichier et par aucun STDHL déjà importé"),
                               (changed, "de la base au test demandé modifié")):
                 by_tome = {}
                 for i in ids:
@@ -756,30 +814,30 @@ class FileCheck:
             # Exigences de la plateforme de niveau système citées par aucun STDHL : celles qui ne l'étaient déjà pas,
             # et celles qui ne le sont plus (le fichier remplace un fichier de même nom qui les citait).
             specified = {i for d in after for row in d["rows"] for i in row["requirements"]}
-            # Un fichier refusé ne change rien : ses problèmes sont donnés, mais la base reste telle quelle.
+            # Un fichier rejeté ne change rien : ses problèmes sont donnés, mais la base reste telle quelle.
             if not self._refused(p):
                 docs = after
             # Les exigences attendues dans un STDHL : celles de la plateforme de niveau système, à qualifier (une
             # exigence qualifiée ou hors scope n'est pas attendue).
-            top = sorted(i for i in tome_of if i not in other and i not in ended)
+            top = sorted((i for i in tome_of if i not in other and i not in ended), key=natural_key)
             still = [i for i in top if i not in specified_before and i not in specified]
             lost = [i for i in top if i in specified_before and i not in specified]
             for ids, text, fix in (
-                    (still, "citée{s} dans aucun STDHL, ni ceux déjà chargés ni ce fichier",
+                    (still, "citée{s} dans aucun STDHL, ni ceux déjà importés ni ce fichier",
                      "les ajouter à ce STDHL ou à un autre : toutes les exigences de {d} doivent être spécifiées"),
-                    (lost, "citée{s} par le STDHL de même nom déjà chargé, mais plus par aucun après l'import",
+                    (lost, "citée{s} par le STDHL de même nom déjà importé, mais plus par aucun après l'import",
                      "les ajouter à ce fichier si elles doivent rester spécifiées")):
                 by_tome = {}
                 for i in ids:
                     by_tome.setdefault(tome_of[i], []).append(i)
-                for t, group in sorted(by_tome.items()):
+                for t, group in sorted(by_tome.items(), key=lambda x: natural_key(x[0])):
                     s_ = "s" if len(group) > 1 else ""
                     p.append(problem(CHECK, f"{plural(len(group), 'exigence')} de {default} du tome {t} "
                                             + text.format(s=s_) + " : " + listed(group), fix.format(d=default)))
         between = self._between_stdhl(contents)
         # L'hypothèse suit l'option d'import (NXV_IMPORT_REQ_041, NXV_CONF_REQ_012).
         unknown_rule = ("n'est pas importée (dérogation)" if self.config.get("stdhl_skip_unknown")
-                        else "refuse le fichier")
+                        else "fait rejeter le fichier")
         return self._result("stdhl", results, between, self.requirements, self.plans,
                             "le fichier s'ajoute aux STDHL de la base, sans tome ; un fichier STDHL de même nom est "
                             f"remplacé ; une exigence inconnue de la base {unknown_rule} ; format unique : la "
@@ -802,7 +860,7 @@ class FileCheck:
     # ------------------------------------------------------------------ #
 
     def check_robot(self, files):
-        """Vérifie des fiches Robot [(nom, octets)] comme l'import les chargerait : chacune est un test de la
+        """Vérifie des fiches Robot [(nom, octets)] comme à leur import : chacune est un test de la
         plateforme de niveau système, elle s'ajoute aux fiches Robot de la base, et la fiche Robot du même test est
         remplacée (le test est le nom du fichier sans la date). Ses exigences sont comparées à celles que le STDHL demande pour son test (avec le STDHL dans le
         processus). Le point important : après l'import, chaque exigence à qualifier de la plateforme de niveau
@@ -827,7 +885,7 @@ class FileCheck:
         docs: list[dict[str, Any]] = [{**d, "rows": list(d["rows"])}
                                       for d in (self.robot.documents() if self.robot is not None else [])]
         coded_before = {i for d in docs for row in d["rows"] for i in row["requirements"]}
-        cited_by_refused = set()   # exigences citées par des fiches refusées : elles ne manquent pas dans ces fichiers
+        cited_by_refused = set()   # exigences citées par des fiches rejetées : elles ne manquent pas dans ces fichiers
         results, contents = [], []
         for k, (name, content) in enumerate(files, 1):
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
@@ -836,7 +894,7 @@ class FileCheck:
             try:
                 data = RobotDatabase.read(content, name, self.config)
             except ValueError as e:
-                p.append(problem(BLOCKING, "fichier refusé : " + str(e),
+                p.append(problem(BLOCKING, "fichier rejeté : " + str(e),
                                  f"une fiche Robot a une section « {self.config.get('robot_test_cases_section')} » "
                                  "avec au moins un test case, et son nom donne le test (Configuration > Robot)"))
                 continue
@@ -858,7 +916,7 @@ class FileCheck:
                                  f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la base : "
                                  + listed(unknown) + (" — non importée" + ("s" if len(unknown) > 1 else "")
                                                       + waived_by("Ignorer les exigences inconnues", "Robot")
-                                                      if skip_unknown else " — la fiche Robot serait refusée"),
+                                                      if skip_unknown else " — la fiche Robot serait rejetée"),
                                  "corriger les numéros, ou importer d'abord ces exigences"))
             elsewhere = [i for i in cited if i in other]
             if elsewhere:
@@ -867,7 +925,7 @@ class FileCheck:
                                  f"une autre plateforme que {default} : " + listed(elsewhere)
                                  + (" — non importée" + ("s" if len(elsewhere) > 1 else "")
                                     + waived_by("Ignorer les exigences d'une autre plateforme", "Robot")
-                                    if skip_other else " — la fiche Robot serait refusée"),
+                                    if skip_other else " — la fiche Robot serait rejetée"),
                                  f"une fiche Robot ne couvre que les exigences de {default} : les retirer, ou corriger "
                                  "la délégation dans le fichier d'exigences"))
             dropped = set(unknown if skip_unknown else []) | set(elsewhere if skip_other else [])
@@ -877,11 +935,12 @@ class FileCheck:
                 if d["file_id"] < 0 or fold(d["test"]) != fold(test):
                     continue
                 if robot_date(d["name"]) > robot_date(name):
-                    p.append(problem(CHECK, f"la fiche Robot du test {test} déjà chargée, {d['name']}, est plus récente "
+                    p.append(problem(CHECK, f"la fiche Robot du test {test} déjà importée, {d['name']}, est plus "
+                                             f"récente "
                                             "que ce fichier : l'import la remplacera par une version plus ancienne",
                                      "vérifier qu'il s'agit bien de la bonne version de la fiche Robot"))
                 else:
-                    p.append(problem(INFO, f"la fiche Robot du test {test} est déjà chargée ({d['name']}) : l'import "
+                    p.append(problem(INFO, f"la fiche Robot du test {test} est déjà importée ({d['name']}) : l'import "
                                            "la remplacera"))
             # Par rapport au STDHL : le test est-il demandé, et ses exigences sont-elles celles demandées ?
             if self.config.get("process_stdhl"):
@@ -907,7 +966,7 @@ class FileCheck:
             found["tome"] = ", ".join(found["tomes"]) or "aucun"
             if touched:
                 found["facts"].append(concerned_tomes(touched))
-            if self._refused(p):   # refusée, elle ne change rien
+            if self._refused(p):   # rejetée, elle ne change rien
                 cited_by_refused |= set(kept)
                 continue
             # Les fiches Robot après ce fichier, comme à l'import : la fiche du même test laisse la place.
@@ -920,10 +979,10 @@ class FileCheck:
         top = [i for i in tome_of if i not in other and i not in ended]
         for ids, text, fix in (
                 ([i for i in top if i not in coded and i not in coded_before],
-                 "citée{s} par aucune fiche Robot, ni celles déjà chargées ni ces fichiers",
+                 "citée{s} par aucune fiche Robot, ni celles déjà importées ni ces fichiers",
                  "les ajouter à une fiche Robot : toutes les exigences à qualifier de {d} doivent être codées"),
                 ([i for i in top if i in coded_before and i not in coded],
-                 "citée{s} par une version déjà chargée de ces fiches Robot, mais plus par aucune après l'import",
+                 "citée{s} par une version déjà importée de ces fiches Robot, mais plus par aucune après l'import",
                  "les ajouter à ces fichiers si elles doivent rester codées")):
             by_tome = {}
             for i in ids:
@@ -950,7 +1009,7 @@ class FileCheck:
                             robot=RobotInMemory(docs))
 
     # ------------------------------------------------------------------ #
-    # Fiches d'essai
+    # Résultats
     # ------------------------------------------------------------------ #
 
     def _not_expected(self, ids, kind):
@@ -966,15 +1025,16 @@ class FileCheck:
                 agreed = label + (s_ if state == "qualified" else "")   # « hors scope » ne s'accorde pas
                 found.append(problem(INFO, f"{plural(len(group), 'exigence')} {agreed} citée{s_} par {kind} : "
                                            + listed(group),
-                                     f"une exigence {label} n'est attendue ni dans les STDHL ni dans les fiches : "
+                                     f"une exigence {label} n'est attendue ni dans les STDHL ni dans les "
+                                     "fichiers de résultats : "
                                      "la retirer, ou corriger sa validation dans le fichier d'exigences (une "
                                      "exigence associée à un fait technique est hors scope)"))
         return found
 
     def check_fiches(self, files):
-        """Vérifie des fiches d'essai XML [(nom, octets, plateforme)], export de l'outil de campagne, chacune
+        """Vérifie des fichiers de résultats XML [(nom, octets, plateforme)], export de l'outil de campagne, chacun
         venant de sa plateforme (obligatoire), avec les règles de l'import (FichesDatabase.screen). Une fiche ne
-        modifie pas la base : un résultat par fichier, le fichier chargé tel quel (un fichier de même nom remplacé).
+        modifie pas la base : un résultat par fichier, le fichier importé tel quel (un fichier de même nom remplacé).
         Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence est cherchée dans toute la base. Les
         fichiers sont pris à tour de rôle, chacun après les précédents.
         Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049, NXV_IMPORT_REQ_050, NXV_CONF_REQ_018."""
@@ -994,48 +1054,57 @@ class FileCheck:
             try:
                 data = FichesDatabase.readable(content, self.config)
             except Exception as e:   # XML mal formé, aucun numéro d'exigence
-                results.append({"name": name, "tome": "", "platform": platform, "problems": [problem(BLOCKING, str(e),
+                results.append({"name": name, "tome": "", "platform": platform,
+                                "problems": [problem(BLOCKING, error_text(e),
                                 "corriger le fichier (XML bien formé), ou les balises et propriétés "
-                                "(Configuration > Fiches d'Essai)")], "facts": []})
+                                "(Configuration > Résultats)")], "facts": []})
                 continue
             found = self.fiches.screen(data, None, self.config, platform)
             # Une exigence inconnue refuse les fiches de la plateforme de niveau système ; ailleurs, elle est
-            # ignorée. Une exigence déléguée ailleurs refuse le fichier, sauf avec skip_non_delegated_req
+            # ignorée. Une exigence déléguée ailleurs fait rejeter le fichier, sauf avec skip_non_delegated_req
             # (Dérogation : NXV_IMPORT_REQ_049, NXV_CONF_REQ_012).
             skip = FileDatabase.skip_unknown(self.config, platform)
             skip_delegated = FileDatabase.skip_non_delegated(self.config)
-            if found["not_specified"]:   # une information : leurs lignes sont chargées
+            if found["not_specified"]:   # une information : leurs lignes sont importées
                 s_ = "s" if len(found["not_specified"]) > 1 else ""
                 p.append(problem(INFO, f"{plural(len(found['not_specified']), 'exigence')} citée{s_} par aucun STDHL, "
-                                       f"chargée{s_} : " + listed(found["not_specified"])))
+                                       f"importée{s_} : " + listed(found["not_specified"])))
             if found["unknown"]:
                 p.append(problem(INFO if skip else BLOCKING,
                                  f"{plural(len(found['unknown']), 'numéro')} absent"
                                  f"{'s' if len(found['unknown']) > 1 else ''} de la base des exigences : "
                                  + listed(found["unknown"]) + (" — les données liées à ces exigences seront ignorées"
-                                                               if skip else " — la fiche serait refusée"),
+                                                               if skip else " — le fichier serait rejeté"),
                                  "corriger les numéros, ou importer d'abord ces exigences"))
-            p.extend(self._not_expected([i for _, _, ids, _ in found["rows"] for i in ids], "ces fiches"))
+            p.extend(self._not_expected([i for _, _, ids, _ in found["rows"] for i in ids], "ces fichiers"))
             if found["delegated"]:
                 # Une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est déléguée.
                 s_ = "s" if len(found["delegated"]) > 1 else ""
                 p.append(problem(WAIVED if skip_delegated else BLOCKING,
                                  f"{plural(len(found['delegated']), 'exigence')} déléguée{s_} à une autre plateforme "
                                  f"que {platform} : " + listed(found["delegated"])
-                                 + (f" — ignorée{s_}" + waived_by("Ignorer les exigences non déléguées", "Fiches d'Essai")
-                                    if skip_delegated else " — la fiche serait refusée"),
-                                 "une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est "
+                                 + (f" — ignorée{s_}" + waived_by("Ignorer les exigences non déléguées", "Résultats")
+                                    if skip_delegated else " — le fichier serait rejeté"),
+                                 "une exigence n'est couverte que par un fichier de la plateforme à laquelle elle est "
                                  "déléguée (fichier d'exigences)"
                                  + ("" if skip_delegated else " ; pour les ignorer, cocher « Ignorer les exigences non "
-                                                              "déléguées » (Configuration > Fiches d'Essai)")))
+                                                              "déléguées » (Configuration > Résultats)")))
             if found["unasked_tests"]:
                 p.append(problem(INFO, f"{plural(len(found['unasked_tests']), 'test')} qu'aucun STDHL ne demande, "
-                                       "chargé" + ("s" if len(found["unasked_tests"]) > 1 else "") + " : "
+                                       "importé" + ("s" if len(found["unasked_tests"]) > 1 else "") + " : "
                                        + listed(found["unasked_tests"])))
             if found["unasked_cases"]:
                 s_ = "s" if len(found["unasked_cases"]) > 1 else ""
                 p.append(problem(INFO, f"{plural(len(found['unasked_cases']), 'test case')} absent{s_} du STDHL de "
-                                       f"leur test, chargé{s_} : " + listed(found["unasked_cases"])))
+                                       f"leur test, importé{s_} : " + listed(found["unasked_cases"])))
+            # Un résultat autre que PASSED, FAILED ou NOT RUN est traité comme NOT RUN (NXV_IMPORT_REQ_051).
+            if data["unknown_results"]:
+                s_ = "s" if len(data["unknown_results"]) > 1 else ""
+                unknown = plural(len(data["unknown_results"]), "résultat inconnu", "résultats inconnus")
+                p.append(problem(CHECK, f"{unknown}, "
+                                        f"traité{s_} comme NOT RUN : "
+                                        + listed(f"{t} / {c} : « {v} »" for t, c, v in data["unknown_results"]),
+                                 "corriger le résultat dans le fichier (PASSED, FAILED ou NOT RUN)"))
             if found["untitled"]:
                 p.append(problem(INFO, f"{plural(len(found['untitled']), 'test case')} sans titre, ignoré"
                                        f"{'s' if len(found['untitled']) > 1 else ''} (test"
@@ -1054,16 +1123,16 @@ class FileCheck:
                 p.append(problem(INFO, f"{plural(len(not_run), 'test case')} non exécuté"
                                        f"{'s' if len(not_run) > 1 else ''} : " + listed(not_run)))
             kept = unique(i for _, _, ids, _ in found["rows"] for i in ids)
-            touched: list[str] = sorted({tome_of[i] for i in kept if i in tome_of})
+            touched: list[str] = sorted({tome_of[i] for i in kept if i in tome_of}, key=natural_key)
             new = [i for i in kept if i not in covered_before]
             if new:
-                p.append(problem(INFO, f"{plural(len(new), 'exigence')} sans fiche dans la base, couverte"
+                p.append(problem(INFO, f"{plural(len(new), 'exigence')} sans résultat dans la base, couverte"
                                        f"{'s' if len(new) > 1 else ''} par ce fichier : " + listed(new)))
             if any(d["name"] == name for d in docs):
-                p.append(problem(INFO, f"une fiche de même nom est déjà chargée : elle sera remplacée"))
+                p.append(problem(INFO, f"un fichier de même nom est déjà importé : il sera remplacé"))
             facts = [f"plateforme {platform}", f"format {data['format']}", plural(len({t for t, _ in cases}), "test"),
-                     plural(len(cases), "test case"), plural(len(kept), "exigence chargée", "exigences chargées")]
-            # Les fiches après ce fichier : un fichier de même nom lui laisse la place ; refusé (la même règle qu'à
+                     plural(len(cases), "test case"), plural(len(kept), "exigence importée", "exigences importées")]
+            # Les fiches après ce fichier : un fichier de même nom lui laisse la place ; rejeté (la même règle qu'à
             # l'import), la base reste telle qu'elle était (NXV_VERIF_REQ_005).
             if FichesDatabase.refusal(found, self.config, platform) is None:
                 docs = [d for d in docs if d["name"] != name]
@@ -1079,7 +1148,7 @@ class FileCheck:
         # fichier.
         after = Verification(self.config, self.requirements, self.plans, self.stdhl, FichesInMemory(docs),
                              self.robot).run(())
-        # Le statut de l'étape Fiches d'essai : le dernier, quelles que soient les étapes du processus retenu (sans plan
+        # Le statut de l'étape Résultats : le dernier, quelles que soient les étapes du processus retenu (sans plan
         # ou sans STDHL, il y en a moins de trois).
         missing = {r["id"]: r.get("tests_absent") or [] for r in after.get("rows", []) if r["statuses"][-1] == "test"}
         for r in results:
@@ -1087,12 +1156,12 @@ class FileCheck:
             if absent:
                 r["problems"].append(problem(CHECK, f"{plural(len(absent), 'exigence')} sans tous les tests demandés par "
                                                     "le STDHL après import (PARTIEL) : " + listed(absent),
-                                             "ajouter les tests manquants dans une fiche"))
+                                             "ajouter les tests manquants dans un fichier de résultats"))
         between = [problem(SETTLE, f"fichier {n} sélectionné plusieurs fois", "n'en garder qu'un")
                    for n in sorted({n for n in names if names.count(n) > 1})]
         return self._result("fiches", results, between, self.requirements, self.plans,
-                            "le fichier est chargé tel quel (une fiche de même nom est remplacée) ; les exigences "
-                            "inconnues et les test cases sans titre sont ignorés ; un fichier refusé laisse la base telle quelle ; le nom du "
+                            "le fichier est importé tel quel (un fichier de même nom est remplacé) ; les exigences "
+                            "inconnues et les test cases sans titre sont ignorés ; un fichier rejeté laisse la base telle quelle ; le nom du "
                             "fichier n'est pas utilisé", fiches=FichesInMemory(docs))
 
     # ------------------------------------------------------------------ #
@@ -1114,14 +1183,14 @@ class FileCheck:
 
     @staticmethod
     def _counts_text(results, key):
-        """« 1 refusé, 2 avec des choix à faire, 3 chargeables, dont 1 avec dérogation » pour les verdicts
+        """« 1 rejeté, 2 avec des choix à faire, 3 importables, dont 1 avec dérogation » pour les verdicts
         results[i][key]. Exigences : NXV_VERIF_REQ_003, NXV_VERIF_REQ_014."""
         refused = sum(r[key] == BLOCKING for r in results)
         settle = sum(r[key] == SETTLE for r in results)
-        loadable = sum(r[key] in (WAIVED, REJECTED, CHECK, INFO) for r in results)
+        loadable = sum(r[key] in (WAIVED, IGNORED, CHECK, INFO) for r in results)
         waived = sum(r[key] == WAIVED for r in results)
-        return (f"{refused} refusé{'s' if refused > 1 else ''}, {settle} avec des choix à faire, "
-                f"{loadable} chargeable{'s' if loadable > 1 else ''}"
+        return (f"{refused} rejeté{'s' if refused > 1 else ''}, {settle} avec des choix à faire, "
+                f"{loadable} importable{'s' if loadable > 1 else ''}"
                 + (f", dont {waived} avec dérogation" if waived else ""))
 
     def _result(self, step, results, between, requirements, plans, hypothesis, modes=None, between_by_mode=None,
@@ -1153,7 +1222,7 @@ class FileCheck:
                 "trend": {m: self._trend(b[k] if k < len(b) else None,
                                          a["tiles"][k] if k < len(a.get("tiles", [])) else None)
                           for m, a in afters.items()}}
-            # Une étape sans fichier (« à charger » dans la page) avant et après import : sa ligne est laissée de côté.
+            # Une étape sans fichier (« à importer » dans la page) avant et après import : sa ligne est laissée de côté.
             if row["before"] == "—" and all(v == "—" for v in row["after"].values()):
                 continue
             tiles.append(row)
@@ -1231,7 +1300,7 @@ class FileCheck:
 
     @staticmethod
     def _tile_text(tile):
-        """Valeur d'une tuile telle que la page la montre ; une étape sans fichier (« à charger » dans la page) donne
+        """Valeur d'une tuile telle que la page la montre ; une étape sans fichier (« à importer » dans la page) donne
         « — »."""
         if tile.get("waiting"):
             return "—"
@@ -1268,7 +1337,7 @@ td.old {{ color: var(--ko); text-decoration: line-through; }} td.new {{ color: v
   white-space: nowrap; }}
 .bloquant {{ background: var(--ko-bg); color: var(--ko); }} .regler {{ background: var(--warn-bg); color: var(--warn); }}
 .verifier {{ background: var(--info-bg); color: var(--info); }} .info {{ background: var(--ok-bg); color: var(--ok); }}
-.rejete {{ background: var(--rej-bg); color: var(--rej); }} .derogation {{ background: var(--waived); color: #ffffff; }}
+.ignore {{ background: var(--rej-bg); color: var(--rej); }} .derogation {{ background: var(--waived); color: #ffffff; }}
 /* Une dérogation : sa ligne, sa cellule de la synthèse et le bandeau en orange clair, gardé à l'impression
    (NXV_VERIF_REQ_013). */
 tr.waived td, td.waived, .waived-note {{ background: var(--waived-bg); }}
@@ -1299,14 +1368,14 @@ rien n'a été importé</p>"""]
                           "exigences, les autres restent).</p>"))
         waived = sum(r["counts"][WAIVED] for r in results)
         if waived:
-            # Les dérogations sont dites en tête du rapport : sans elles, ces fichiers seraient refusés
+            # Les dérogations sont dites en tête du rapport : sans elles, ces fichiers seraient rejetés
             # (NXV_VERIF_REQ_013).
             out.append(f'<p class="waived-note"><b>{plural(waived, "dérogation")}</b> à une règle bloquante, '
                        f'accordée{"s" if waived > 1 else ""} par la configuration. Sans dérogation, '
-                       'le fichier serait refusé ; les lignes concernées sont en orange clair ci-dessous.</p>')
+                       'le fichier serait rejeté ; les lignes concernées sont en orange clair ci-dessous.</p>')
         out.append("<table><thead><tr><th>Fichier</th><th>Tomes de la base concernés</th>"
                    + (mode_head if modes else "<th>Résultat</th>")
-                   + "<th>Bloquants</th><th>Dérogations</th><th>À régler</th><th>Rejetés</th><th>À vérifier</th>"
+                   + "<th>Bloquants</th><th>Dérogations</th><th>À régler</th><th>Ignorés</th><th>À vérifier</th>"
                    "<th>Informations</th></tr></thead><tbody>")
         for k, r in enumerate(results):
             cells = ("".join(f"<td>{verdict(r.get('verdicts', {}).get(m, r['verdict']))}</td>" for m in modes)
@@ -1315,7 +1384,7 @@ rien n'a été importé</p>"""]
                        f'<td class="n">{r["counts"][BLOCKING]}</td>'
                        f'<td class="n{" waived" if r["counts"][WAIVED] else ""}">{r["counts"][WAIVED]}</td>'
                        f'<td class="n">{r["counts"][SETTLE]}</td>'
-                       f'<td class="n">{r["counts"][REJECTED]}</td><td class="n">{r["counts"][CHECK]}</td>'
+                       f'<td class="n">{r["counts"][IGNORED]}</td><td class="n">{r["counts"][CHECK]}</td>'
                        f'<td class="n">{r["counts"][INFO]}</td></tr>')
         out.append("</tbody></table>")
         if tiles:
@@ -1377,7 +1446,7 @@ rien n'a été importé</p>"""]
     @staticmethod
     def _diff_html(r, e):
         """Les différences d'un fichier d'exigences avec son tome, comme dans la fenêtre d'import : exigences ajoutées,
-        modifiées (champ, avant, après) et retirées (seulement s'il écrase la base) ; "" sans tome existant.
+        modifiées (champ, avant, après, raison) et retirées (seulement s'il écrase la base) ; "" sans tome existant.
         Exigence : NXV_VERIF_REQ_009."""
         diffs = r.get("diffs") or {}
         replace, complement = diffs.get("replace"), diffs.get("complement")
@@ -1385,9 +1454,12 @@ rien n'a été importé</p>"""]
         if not base:
             return ""
         removed = (replace or {}).get("removed", [])
+        reasons = {**(complement or {}).get("reasons", {}), **(replace or {}).get("reasons", {})}
         rows = lambda reqs: "".join(f'<tr><td>{e(q["id"])}</td><td>{e(q.get("title", ""))}</td>'
-                                    f'<td>{e(", ".join(q.get("releases") or []))}</td></tr>' for q in reqs)
-        head = "<table><thead><tr><th>Exigence</th><th>Titre</th><th>Releases</th></tr></thead><tbody>"
+                                    f'<td>{e(", ".join(q.get("releases") or []))}</td>'
+                                    f'<td>{e(reasons.get(q["id"], ""))}</td></tr>' for q in reqs)
+        head = ("<table><thead><tr><th>Exigence</th><th>Titre</th><th>Releases</th><th>Raison</th></tr></thead>"
+                "<tbody>")
         out = [f"<h3>Différences avec le tome {e(r.get('diff_tome', ''))}</h3>",
                f'<p class="facts">{plural(len(base["added"]), "exigence ajoutée", "exigences ajoutées")}, '
                f'{plural(len(base["updated"]), "modifiée")} ; s\'il écrase la base, '
@@ -1396,10 +1468,12 @@ rien n'a été importé</p>"""]
             out.append(f'<p><b>Exigences ajoutées ({len(base["added"])})</b></p>{head}{rows(base["added"])}</tbody></table>')
         if base["updated"]:
             lines = "".join(f'<tr><td>{e(u["id"]) if k == 0 else ""}</td><td>{e(DIFF_LABELS.get(c["field"], c["field"]))}</td>'
-                            f'<td class="old">{e(c["before"])}</td><td class="new">{e(c["after"])}</td></tr>'
+                            f'<td class="old">{e(c["before"])}</td><td class="new">{e(c["after"])}</td>'
+                            f'<td>{e(c.get("reason", ""))}</td></tr>'
                             for u in base["updated"] for k, c in enumerate(u["changes"]))
             out.append(f'<p><b>Exigences modifiées ({len(base["updated"])})</b></p><table><thead><tr><th>Exigence</th>'
-                       f'<th>Champ</th><th>Avant</th><th>Après</th></tr></thead><tbody>{lines}</tbody></table>')
+                       f'<th>Champ</th><th>Avant</th><th>Après</th><th>Raison</th></tr></thead>'
+                       f'<tbody>{lines}</tbody></table>')
         if removed:
             out.append(f'<p><b>Exigences retirées du tome, s\'il écrase la base ({len(removed)})</b></p>'
                        f'{head}{rows(removed)}</tbody></table>')

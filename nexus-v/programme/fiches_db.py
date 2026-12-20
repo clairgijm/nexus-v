@@ -5,10 +5,10 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Fiches d'essai de NEXUS-V, dans la base SQL (tables files, fe_tests et fiches_essai).
+"""Fichiers de résultats de NEXUS-V, dans la base SQL (tables files, fe_tests et fiches_essai).
 
 Les fiches XML de toutes les plateformes vont dans la table fiches_essai. Chaque fichier garde la plateforme d'où
-il vient, choisie à son chargement (files.platform_id).
+il vient, choisie à son import (files.platform_id).
 
 Comme un STDHL, un fichier de fiches appartient à un tome, ou à aucun : il s'applique alors à tous les
 tomes. Seules les exigences de son tome (de toute la base sans tome) sont enregistrées ; un autre numéro est montré à
@@ -37,6 +37,7 @@ from typing import Any
 
 from configuration import DEFAULT_CONFIG, plural
 from file_database import WordDocument
+from nexus_db import error_text
 
 
 def local_name(el):
@@ -64,7 +65,7 @@ def properties(el):
 
 
 class FichesDatabase:
-    """Contenu des fichiers de Fiches d'Essai (tests, test cases, exigences), dans la base SQL.
+    """Contenu des fichiers de résultats (tests, test cases, exigences), dans la base SQL.
     Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
@@ -74,9 +75,11 @@ class FichesDatabase:
 
     @staticmethod
     def read_xml(content, config=None):
-        """Lit un fichier de Fiches d'Essai (octets XML, export de l'outil de campagne ; voir le docstring du module).
+        """Lit un fichier de résultats (octets XML, export de l'outil de campagne ; voir le docstring du module).
         Renvoie {"rows": une ligne par test case qui a des exigences, {test, test_case, requirements: [ID], result
-        PASSED | FAILED | NOT_RUN}, "ids": numéros d'exigence testés, une fois, dans l'ordre de lecture, "format"}.
+        PASSED | FAILED | NOT_RUN}, "ids": numéros d'exigence testés, une fois, dans l'ordre de lecture, "format",
+        "unknown_results": [(test, test case, valeur)] résultats d'étape autres que PASSED, FAILED ou NOT RUN, traités
+        comme NOT RUN}.
         Exigences : NXV_IMPORT_REQ_047, NXV_IMPORT_REQ_051, NXV_IMPORT_REQ_059."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         regex = re.compile(get("requirement_regex"))
@@ -84,8 +87,9 @@ class FichesDatabase:
                                        ("title_property", "requirement_property", "result_property"))
         try:
             root = ElementTree.fromstring(content)
-        except ElementTree.ParseError as e:
-            raise ValueError(f"XML mal formé : {e}") from None
+        except (ElementTree.ParseError, UnicodeError, LookupError) as e:   # LookupError : encodage inconnu
+            raise ValueError(error_text(e) if isinstance(e, ElementTree.ParseError)
+                             else "XML illisible : l'enregistrer en UTF-8") from None
 
         def children(parent, tag):
             """Éléments sous `parent` (lui compris) qui ont cette balise, quels que soient leur espace de noms et
@@ -96,19 +100,22 @@ class FichesDatabase:
         # WordDocument.normalize remplace les tirets et espaces spéciaux d'un copier-coller par des ordinaires, pour que
         # les numéros correspondent.
         numbers = lambda text: regex.findall(WordDocument.normalize(text or ""))
-        rows = []
+        rows, unknown_results = [], []
         for suite in children(root, get("test_tag")):
             suite_props = properties(suite)
             test = (suite.get("name") or suite_props.get(title) or "").strip()
             for case in children(suite, get("test_case_tag")):
                 case_props = properties(case)
                 name = case_props.get(title) or ""   # sans titre : ignoré à l'import
-                found, runs = [], []   # exigences du test case ; résultats de ses étapes
+                found, runs, others = [], [], []   # exigences du test case ; résultats de ses étapes, connus ou non
                 for step in children(case, get("step_tag")):
                     step_props = properties(step)
                     found += numbers(step_props.get(verified))
-                    if (step_props.get(run_result) or "").upper() in ("PASSED", "FAILED"):
-                        runs.append(step_props[run_result].upper())
+                    value = (step_props.get(run_result) or "").strip()
+                    if value.upper() in ("PASSED", "FAILED"):
+                        runs.append(value.upper())
+                    elif value and value.upper().replace("_", " ") != "NOT RUN":
+                        others.append(value)
                 found += numbers(case_props.get(verified)) + numbers(suite_props.get(verified))
                 # Le résultat du test case : FAILED si une étape a échoué, PASSED si toutes les étapes exécutées sont
                 # passées, sinon NOT_RUN.
@@ -116,22 +123,24 @@ class FichesDatabase:
                 if found:
                     rows.append({"test": test, "test_case": name, "requirements": list(dict.fromkeys(found)),
                                  "result": result})
-        return {"rows": rows, "ids": list(dict.fromkeys(i for row in rows for i in row["requirements"])),
+                    unknown_results += [(test, name, value) for value in dict.fromkeys(others)]
+        return {"rows": rows, "unknown_results": unknown_results,
+                "ids": list(dict.fromkeys(i for row in rows for i in row["requirements"])),
                 "format": FORMATS["campaign"]}
 
     @classmethod
     def readable(cls, content, config=None) -> dict[str, Any]:
-        """Contenu d'un fichier chargeable : ValueError quand aucun numéro d'exigence n'a été trouvé."""
+        """Contenu d'un fichier importable : ValueError quand aucun numéro d'exigence n'a été trouvé."""
         data = cls.read_xml(content, config)
         if not data["ids"]:
             raise ValueError("aucun numéro d'exigence trouvé dans les balises et propriétés attendues (voir "
-                             "Configuration > Fiches d'Essai) : fichier non chargé")
+                             "Configuration > Résultats) : fichier non importé")
         return data
 
     # Signature commune aux bases de fichiers (plans, STDHL, fiches) : releases et tome ne servent pas ici.
 
     def analyse(self, content, config=None, releases=(), tome=None):
-        """Ce que ferait le chargement d'un fichier de fiches : le nombre de numéros d'exigence et les numéros à
+        """Ce que ferait l'import d'un fichier de fiches : le nombre de numéros d'exigence et les numéros à
         ignorer (absents des exigences du `tome`, de toute la base sans tome). Refusé (ValueError) quand il est mal
         formé ou sans aucun numéro."""
         data = self.readable(content, config)
@@ -143,11 +152,12 @@ class FichesDatabase:
         """Les règles de l'import sur les lignes lues dans un fichier de fiches XML : {"rows" : les lignes à
         enregistrer [(test, test case, [numéros], résultat)], "unknown" : numéros absents de la base (du `tome`),
         ignorés ; "untitled" : test cases sans titre, ignorés ; "unasked_tests" : tests qu'aucun STDHL ne demande
-        (une information : leurs lignes sont chargées) ; "not_specified" : exigences citées par aucun STDHL (une information : leurs lignes sont chargées) ;
+        (une information : leurs lignes sont importées) ; "not_specified" : exigences citées par aucun STDHL (une
+        information : leurs lignes sont importées) ;
         "delegated" : exigences déléguées à une autre plateforme que la `platform` du fichier (obligatoire), jamais
         enregistrées ;
         "unasked_cases" : test cases que le STDHL « unique » de leur test ne demande pas (une information : leurs
-        lignes sont chargées)}. Les règles du
+        lignes sont importées)}. Les règles du
         STDHL (tests et test cases demandés, exigence dans aucun STDHL) s'appliquent à une fiche de la plateforme de
         niveau système (system_platform), sur les exigences qui lui sont déléguées.
         Une exigence supprimée à la main est inconnue pour un nouvel import ; à la relecture d'un fichier importé
@@ -188,10 +198,10 @@ class FichesDatabase:
             if not (r["test_case"] or "").strip():
                 untitled.append(r["test"])
                 continue
-            # Un test qu'aucun STDHL ne demande est chargé : c'est une information, pas un refus.
+            # Un test qu'aucun STDHL ne demande est importé : c'est une information, pas un refus.
             if with_stdhl and r["test"] not in asked and r["test"] not in unasked_tests:
                 unasked_tests.append(r["test"])
-            # De même, un test case que le STDHL « unique » de son test ne demande pas est chargé (une information).
+            # De même, un test case que le STDHL « unique » de son test ne demande pas est importé (une information).
             if with_stdhl and r["test"] in with_cases and (r["test"], r["test_case"].strip()) not in cases:
                 unasked_cases.append(f"{r['test']} / {r['test_case']}")
             keep = [i for i in r["requirements"] if i in tome_of]
@@ -220,12 +230,12 @@ class FichesDatabase:
         from file_database import FileDatabase
         parts = []
         if found["unknown"] and not FileDatabase.skip_unknown(config, platform):
-            parts.append(FileDatabase.unknown_refusal(found["unknown"]).removesuffix(" : fichier non chargé"))
+            parts.append(FileDatabase.unknown_refusal(found["unknown"]).removesuffix(" : fichier non importé"))
         if found["delegated"] and not FileDatabase.skip_non_delegated(config):
             parts.append(f"{plural(len(found['delegated']), 'exigence')} déléguée"
                          f"{'s' if len(found['delegated']) > 1 else ''} à une autre plateforme que {platform} : "
                          + ", ".join(found["delegated"]))
-        return " ; ".join(parts) + " : fichier non chargé" if parts else None
+        return " ; ".join(parts) + " : fichier non importé" if parts else None
 
     @staticmethod
     def _write(db, file_id, data, rows):
@@ -276,7 +286,7 @@ class FichesDatabase:
 
     # Signature commune aux bases de fichiers : tome et decisions ne servent pas pour des fiches.
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None, platform=""):
-        """Charge un fichier de fiches (XML) de la `platform` choisie. Il n'est rattaché à aucun tome (`tome` est
+        """Importe un fichier de fiches (XML) de la `platform` choisie. Il n'est rattaché à aucun tome (`tome` est
         ignoré) : il vaut pour toutes les exigences qu'il cite. Le fichier est enregistré, puis son contenu (le fichier
         est retiré en cas d'échec) ; un fichier de même nom est remplacé.
         Exigence : NXV_IMPORT_REQ_047."""
@@ -286,7 +296,7 @@ class FichesDatabase:
         # Les règles de l'import (voir screen) : refusé pour une exigence dans aucun STDHL.
         # La plateforme d'où vient le fichier : obligatoire, une plateforme de la configuration.
         if not platform:
-            raise ValueError("indiquer la plateforme d'où vient ce fichier de fiches d'essai")
+            raise ValueError("indiquer la plateforme d'où vient ce fichier de résultats")
         if config is not None and not config.is_platform(platform):
             raise ValueError(f"plateforme {platform} absente de la configuration")
         found = self.screen(data, tome, config, platform)
@@ -373,7 +383,7 @@ class FichesDatabase:
                     data = self.readable(files.content(record["id"]) or b"", config)
                 except ValueError:
                     continue
-                # Relu : les mêmes règles (une exigence citée par aucun STDHL reste chargée).
+                # Relu : les mêmes règles (une exigence citée par aucun STDHL reste importée).
                 found = self.screen(data, record["tome"], config, self.sql.scalar(
                     "SELECT l.name FROM files f JOIN list_plateformes l ON l.id = f.platform_id WHERE f.id = ?",
                     (record["id"],)) or "", reread=True)
@@ -383,7 +393,7 @@ class FichesDatabase:
         return done
 
     def documents(self, source="xml") -> list[dict[str, Any]]:
-        """Les fichiers de fiches d'essai XML avec leur plateforme, leur tome (None : tous les tomes), leurs
+        """Les fichiers de résultats XML avec leur plateforme, leur tome (None : tous les tomes), leurs
         releases, leurs numéros d'exigence et leurs lignes (test, test case, exigences)."""
         heads = self.sql.query("SELECT f.id AS file_id, f.name, p.name AS platform, t.name AS tome "
                                "FROM files f LEFT JOIN list_plateformes p ON p.id = f.platform_id "

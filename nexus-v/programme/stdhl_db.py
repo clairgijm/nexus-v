@@ -7,8 +7,8 @@
 
 """STDHL de NEXUS-V, dans la base SQL (tables files, stdhl_exi et fe_tests).
 
-Quand un STDHL est chargé, son contenu utile (lu dans le document Word) est enregistré ici. Il est repéré par le
-numéro de son fichier (table files) ; retirer le fichier retire son contenu (cascade). Au chargement, l'utilisateur
+Quand un STDHL est importé, son contenu utile (lu dans le document Word) est enregistré ici. Il est repéré par le
+numéro de son fichier (table files) ; retirer le fichier retire son contenu (cascade). À l'import, l'utilisateur
 rattache le STDHL à un tome, ou à aucun : il s'applique alors à tous les tomes (un seul STDHL pour toute la
 spécification).
 
@@ -136,7 +136,7 @@ class StdhlDatabase:
 
     @classmethod
     def _readable(cls, content, file_name, config=None) -> dict[str, Any]:
-        """Contenu d'un STDHL chargeable : refusé (ValueError) quand aucun tableau n'a un en-tête correct et qu'aucun
+        """Contenu d'un STDHL importable : refusé (ValueError) quand aucun tableau n'a un en-tête correct et qu'aucun
         test du format 2 n'est trouvé, ou quand un test du format 2 a une exigence dans une seule de ses deux parties
         (liste et test cases), sauf avec le réglage stdhl2_skip_gaps (l'écart est alors seulement signalé). Des tableaux
         sans aucun numéro d'exigence reconnu sont une anomalie du document, pas un refus. Un STDHL s'applique à la release de la base : l'applicabilité de ses tests n'est pas lue.
@@ -144,7 +144,7 @@ class StdhlDatabase:
         data = cls.read_docx(content, file_name, config)
         if not data["tables"]:
             raise ValueError("aucun tableau STDHL valide (format par tome) ni test du format unique trouvé (voir "
-                             "Configuration > STDHL) : fichier non chargé")
+                             "Configuration > STDHL) : fichier non importé")
         refusals = [
             f"test {g['test']} : {g['requirement']} " + ("citée dans les test cases mais absente des exigences associées"
                                                          if g["side"] == "test case" else
@@ -152,7 +152,7 @@ class StdhlDatabase:
             for g in data["gaps"]]
         skip_gaps = bool((config.get if config is not None else DEFAULT_CONFIG.get)("stdhl2_skip_gaps"))
         if refusals and not skip_gaps:
-            raise ValueError(" ; ".join(refusals) + " : fichier non chargé")
+            raise ValueError(" ; ".join(refusals) + " : fichier non importé")
         return data
 
     @classmethod
@@ -178,7 +178,7 @@ class StdhlDatabase:
         return {"rows": rows, "tables": len(tests), "skipped": [], "issues": issues,
                 "format": FORMATS[2], "gaps": gaps,
                 "cases": sum(len(t["cases"]) for t in tests),
-                # Les test cases demandés, par leur nom complet : dans une fiche, un autre test case est chargé et signalé.
+                # Les test cases demandés, par leur nom complet : un autre, dans les résultats, est importé et signalé.
                 "test_cases": list(dict.fromkeys((t["name"], c["name"]) for t in tests for c in t["cases"]))}
 
     @classmethod
@@ -231,7 +231,7 @@ class StdhlDatabase:
 
     @classmethod
     def analyse(cls, content, file_name, config=None):
-        """Ce que ferait le chargement d'un STDHL. Refusé (ValueError) quand il est illisible ou sans tableau valide.
+        """Ce que ferait l'import d'un STDHL. Refusé (ValueError) quand il est illisible ou sans tableau valide.
         Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_041, NXV_IMPORT_REQ_042."""
         data = cls._readable(content, file_name, config)
         return {"tables": data["tables"], "rows": len(data["rows"]), "skipped": data["skipped"],
@@ -304,7 +304,7 @@ class StdhlDatabase:
 
     # Signature commune aux bases de fichiers : un STDHL n'est rattaché à aucun tome.
     def load_file(self, files, requirements, content, name, tome, releases, config=None):
-        """Charge un STDHL. Il n'est rattaché à aucun tome (`tome` est ignoré) : il vaut pour toutes les exigences
+        """Importe un STDHL. Il n'est rattaché à aucun tome (`tome` est ignoré) : il vaut pour toutes les exigences
         qu'il cite. Le fichier est enregistré, puis son contenu (le fichier est retiré en cas d'échec) ; un fichier
         STDHL de même nom est remplacé. Un STDHL « unique » dont les exigences associées et les test cases ne correspondent pas
         est refusé (voir _readable).
@@ -325,11 +325,11 @@ class StdhlDatabase:
             raise ValueError(message)
         # Un STDHL ne spécifie que les exigences de la plateforme de niveau système : une exigence déléguée à une autre
         # plateforme le refuse (les deux formats), sauf avec stdhl_skip_other_platform (signalée, et non importée).
-        # Sans plateforme de niveau système réglée, le STDHL n'est pas chargé.
+        # Sans plateforme de niveau système réglée, le STDHL n'est pas importé.
         system = (config.get("system_platform") if config is not None else "") or ""
         if config is not None and not system:
             raise ValueError("plateforme de niveau système non réglée (Configuration > Général) : "
-                             "fichier non chargé")
+                             "fichier non importé")
         elsewhere = []
         if system:
             delegation = {r["id"]: r.get("delegation") or "" for r in requirements.requirements() if not r["deleted"]}
@@ -339,11 +339,11 @@ class StdhlDatabase:
             elif elsewhere:
                 raise ValueError(f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {system} : " + ", ".join(elsewhere)
-                                 + " : fichier non chargé")
+                                 + " : fichier non importé")
         # Une exigence peut être spécifiée dans plusieurs STDHL : rien n'est signalé, les tests demandés par chacun
         # s'additionnent.
         # La copie est enregistrée d'abord : si l'écriture du contenu échoue, la copie est retirée, rien ne reste à
-        # moitié chargé.
+        # moitié importé.
         record = files.add("stdhl", name, content, tome=tome, releases=releases)
         try:
             with self.sql.transaction() as db:
@@ -392,7 +392,7 @@ class StdhlDatabase:
                 except ValueError:
                     continue
                 # Avec stdhl_skip_other_platform, une exigence déléguée à une autre plateforme reste non importée à la
-                # relecture (sa délégation a pu changer depuis le chargement).
+                # relecture (sa délégation a pu changer depuis l'import).
                 system = (config.get("system_platform") if config is not None else "") or ""
                 if system and config is not None and config.get("stdhl_skip_other_platform"):
                     delegation = {r["req_id"]: r["platform"] or "" for r in self.sql.query(

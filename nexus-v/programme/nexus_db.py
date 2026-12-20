@@ -29,6 +29,7 @@ Exigences : NXV_CONC_REQ_004, NXV_CONC_REQ_014, NXV_CONC_REQ_015.
 """
 import colorsys
 import contextlib
+import errno
 import json
 import os
 import random
@@ -37,6 +38,7 @@ import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
 
 # Fichiers propres à NEXUS-V, dans un dossier de nom fixe, relatif au dossier de NEXUS-V : réglages, définition des
 # tables, base. Il se trouve dans le dossier des fichiers importés, à côté de leurs sous-dossiers.
@@ -65,10 +67,64 @@ def read_schema(path):
         tables = tuple(r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid"))
         check.close()
     except sqlite3.Error as e:
-        raise ValueError(f"{path} : définition des tables invalide ({e})") from None
+        raise ValueError(f"{path} : définition des tables invalide ({error_text(e)})") from None
     if version is None or not tables:
         raise ValueError(f"{path} : version ou tables absentes")
     return version[1], tables, sql
+
+
+def natural_key(text):
+    """Clé de tri qui met VS2 avant VS10.
+    Exigence : NXV_GEN_REQ_008."""
+    return [int(t) if t.isdigit() else t.casefold() for t in re.split(r"(\d+)", str(text))]
+
+
+# Messages des bibliothèques (en anglais) et leur équivalent pour l'utilisateur.
+# Exigences : NXV_GEN_REQ_005, NXV_GEN_REQ_015.
+SQLITE_CAUSES = (("locked", "base occupée par un autre programme : le fermer, puis recommencer"),
+                 ("readonly", "base en lecture seule : vérifier les droits sur son dossier"),
+                 ("full", "disque plein : libérer de la place, puis recommencer"),
+                 ("malformed", "base abîmée : remettre une sauvegarde"),
+                 ("not a database", "le fichier n'est pas une base SQLite : remettre une sauvegarde"),
+                 ("unable to open", "base impossible à ouvrir : vérifier son dossier et ses droits"),
+                 ("UNIQUE", "cette valeur existe déjà"),
+                 ("NOT NULL", "une valeur obligatoire est vide"),
+                 ("FOREIGN KEY", "valeur liée à une ligne qui n'existe pas, ou ligne encore utilisée ailleurs"),
+                 ("CHECK", "valeur non permise"))
+PYTHON_VALUE_ERROR = re.compile(r"invalid literal|could not convert|to unpack|time data|embedded null|out of range|"
+                                r"must be |expected ")
+
+
+def error_text(error) -> str:
+    """La cause d'une erreur, en français et sans texte technique : un message de NEXUS-V (ValueError) tel quel, celui
+    d'une bibliothèque remplacé par sa cause et l'action possible. La trace est écrite au journal par l'appelant.
+    Exigences : NXV_GEN_REQ_005, NXV_GEN_REQ_015."""
+    if isinstance(error, json.JSONDecodeError):
+        return f"JSON mal formé, ligne {error.lineno}, colonne {error.colno}"
+    if isinstance(error, ElementTree.ParseError):
+        line, column = getattr(error, "position", (0, 0))
+        return f"XML mal formé, ligne {line}, colonne {column + 1}"
+    if isinstance(error, re.error):
+        return "syntaxe incorrecte" + (f" au caractère {error.pos + 1}" if error.pos is not None else "")
+    if isinstance(error, UnicodeError):
+        return "texte illisible : l'enregistrer en UTF-8"
+    if isinstance(error, sqlite3.Error):
+        return next((text for word, text in SQLITE_CAUSES if word in str(error)), "erreur de la base SQLite")
+    if isinstance(error, PermissionError):
+        return "accès refusé : fermer le fichier s'il est ouvert dans un autre programme, ou vérifier les droits"
+    if isinstance(error, FileNotFoundError):
+        name = Path(str(error.filename)).name if error.filename else ""
+        return "fichier ou dossier introuvable" + (f" : {name}" if name else "")
+    if isinstance(error, OSError):
+        return ("disque plein : libérer de la place" if error.errno == errno.ENOSPC
+                else "lecture ou écriture impossible sur le disque")
+    if isinstance(error, MemoryError):
+        return "mémoire insuffisante : fermer d'autres programmes"
+    if isinstance(error, ValueError):
+        return "valeur incorrecte" if PYTHON_VALUE_ERROR.search(str(error)) else str(error)
+    if isinstance(error, (KeyError, TypeError, AttributeError)):
+        return "données incomplètes ou incorrectes"
+    return "erreur interne du programme"
 
 
 # Teintes (degrés) des couleurs réservées, jamais données à une plateforme : rouge (non couvert), vert (couvert) ; les
@@ -150,7 +206,7 @@ def test_id(db, name):
 # le nom d'un fichier d'exigences, les fiches Excel des autres plateformes (partie « traceability »), l'option des
 # exigences inconnues, le séparateur de plusieurs plateformes dans la cellule Délégation d'un plan,
 # stdhl2_skip_unknown (nom provisoire, jamais déployé, de stdhl_skip_unknown) et la balise des exigences du format
-# « balises » des fiches d'essai (requirement_tag, remplacée en 1.3 par la propriété requirement_property), les
+# « balises » des fichiers de résultats (requirement_tag, remplacée en 1.3 par la propriété requirement_property), les
 # premiers noms des options d'affichage des qualifiées et hors scope (coverage_show_*, remplacés par show_qualified et
 # show_out_of_scope, valables pour tous les affichages) et le tome du graphique des résultats de la page Évolution
 # (results_tome, jamais déployé). Configuration les retire aussi à la lecture.
@@ -288,7 +344,7 @@ class NexusDatabase:
                     yield self.db
             # Une contrainte non respectée (valeur unique, lien vers une ligne absente) devient un message pour la page.
             except sqlite3.IntegrityError as e:
-                raise ValueError(f"base SQL : contrainte non respectée ({e})") from None
+                raise ValueError(f"base SQL : contrainte non respectée, {error_text(e)}") from None
             finally:
                 self._depth -= 1
                 if outer:
@@ -370,11 +426,12 @@ class NexusDatabase:
         return REFERENTIALS[kind]
 
     def get(self, kind) -> Any:
-        """Contenu d'un référentiel sous la forme de la configuration : une liste de noms, ou un dict code ->
-        libellé."""
+        """Contenu d'un référentiel sous la forme de la configuration : une liste de noms (tomes et plateformes, par
+        ordre alphabétique, fct2 avant fct10), ou un dict code -> libellé (dans l'ordre de la configuration).
+        Exigence : NXV_GEN_REQ_008."""
         table, key, label = self._table(kind)
         if label is None:
-            return [r[key] for r in self.query(f"SELECT {key} FROM {table} ORDER BY id")]
+            return sorted((r[key] for r in self.query(f"SELECT {key} FROM {table} ORDER BY id")), key=natural_key)
         return {r[key]: r[label] for r in self.query(f"SELECT {key}, {label} FROM {table} ORDER BY id")}
 
     def set_many(self, values):
@@ -578,7 +635,7 @@ class NexusDatabase:
         """Ajoute une ligne ; les colonnes laissées vides prennent leur valeur par défaut.
         Exigence : NXV_BASE_REQ_001."""
         if table == "files":
-            raise ValueError("un fichier se charge depuis la page Vérification : il faut aussi sa copie stockée")
+            raise ValueError("un fichier s'importe depuis la page Accueil : il faut aussi sa copie stockée")
         clean = {k: v for k, v in self._cell_values(table, values).items() if v not in (None, "")}
         if not clean:
             raise ValueError("ligne vide")

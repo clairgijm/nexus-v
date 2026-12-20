@@ -1,8 +1,8 @@
-"""Jeu de test de NEXUS-V : toute la chaîne, des exigences aux fiches d'essai, depuis zéro (tirage reproductible).
+"""Jeu de test de NEXUS-V : toute la chaîne, des exigences aux résultats, depuis zéro (tirage reproductible).
 
 Écrit dans le dossier base-test donné :
 - exigences/2026-01-01-fctk.xlsx (k de 1 à 10) : les exigences de chaque tome. Environ 15 % des lignes n'ont pas la
-  release A dans « Specification releases » : elles sont rejetées à l'import (release de la base A). IADT et MOC
+  release A dans « Specification releases » : elles sont ignorées à l'import (release de la base A). IADT et MOC
   suivent iadt_moc_rules de la configuration. Délégation : TOP (plateforme de niveau système) pour environ 40 %, la
   plateforme du tome PLTk_N-1 pour la plupart des autres, quelques-unes à PLT11_N-1 à PLT14_N-1. Validation dans la
   release A : environ 8 % déjà qualifiées (QUALIFIE), 8 % hors scope (sans A), les autres à qualifier ;
@@ -16,7 +16,7 @@
   test SYS_INTER_FCTk_800 de chaque STDHL cite 10 % des exigences à qualifier du tome suivant déjà citées par le
   STDHL de ce tome ;
 - stdhl/unique/2026-01-01_TEST_STDHL_UNIQUE_rev1.docx (format 2) : les mêmes tests et test cases, les 10 tomes en un
-  document, à charger à la place des STDHL par tome ; phases de 0 à 6 exigences (50 % vides, 25 % à 1, 10 % à 2,
+  document, à importer à la place des STDHL par tome ; phases de 0 à 6 exigences (50 % vides, 25 % à 1, 10 % à 2,
   10 % à 3, 5 % de 4 à 6), de 2 à 6 par test case ;
 - stdhl/complet/2026-01-01_TEST_STDHL_COMPLET_rev1.docx (format 2) : les mêmes, plus les exigences de TOP à qualifier
   laissées de côté (test SYS_COMP_FCTk_900) : toutes y sont ;
@@ -30,13 +30,13 @@
   l'un des deux (PARTIEL : PARTIALLY PASSED, leur test trouvé étant passé) ;
 - les fiches de TOP (partielle et complète) ont en plus 5 % de test cases et 5 % de tests que le STDHL ne demande pas
   (test cases ajoutés à la suite de ceux d'un test du STDHL, tests SYS_SUP_FCTk_95n), sur des exigences qu'elles
-  couvrent déjà : ils sont chargés et signalés en Information ; un test case en plus n'est vu qu'avec un STDHL au
+  couvrent déjà : ils sont importés et signalés en Information ; un test case en plus n'est vu qu'avec un STDHL au
   format 2 (unique ou complet), le seul qui liste les test cases ;
 - robot/2026-01-01_<test>.robot : une fiche Robot (code Robot Framework) par test des STDHL par tome, plus quelques
   tests que le STDHL ne demande pas ; exigences en clair ou par des variables, d'autres balises dans la documentation,
   des exigences d'une autre plateforme, quelques exigences non codées ou absentes de la fiche d'un de leurs tests
   (paramètres ROBOT_*, tirage à part) ;
-- generateurs/LISEZMOI.html : les scénarios de chargement et les chiffres attendus.
+- generateurs/LISEZMOI.html : les scénarios d'import et les chiffres attendus.
 
 Règle des tests (STDHL et fiches), sur les exigences citées de chaque tome : 15 % sont dans deux tests. Nombre de test
 cases par test : de 1 à 5 pour 20 % des tests, de 6 à 15 pour 50 %, de 16 à 20 pour 20 %, de 21 à 40 pour 10 % ;
@@ -627,7 +627,7 @@ for pl in PLATFORMS:
         partial = restricted(every_test, covered)
         partial, chosen = without_second_tests(partial, MISSING_SECOND_TEST)
         missing_tests = chosen
-    # Fiches de TOP : UNASKED (5 %) de test cases et de tests en plus, que le STDHL ne demande pas (chargés, signalés
+    # Fiches de TOP : UNASKED (5 %) de test cases et de tests en plus, que le STDHL ne demande pas (importés, signalés
     # en Information) ; tirage à part, pour ne pas changer les autres tirages.
     plus_partial = unasked(partial, every_test, extra) if pl == SYSTEM else ({}, {})
     plus_complete = unasked(complete, complete_tests, extra, FAILED_IDS) if pl == SYSTEM else ({}, {})
@@ -643,7 +643,7 @@ for pl in PLATFORMS:
     complete_rows.append((name, pl, len(own), counts, len(complete) + len(plus_complete[1])))
 
 # ====================================================================== fiches Robot
-# Une fiche Robot (.robot) par test des STDHL par tome : le code qui produit les fiches d'essai. Tirage à part (ROBOT
+# Une fiche Robot (.robot) par test des STDHL par tome : le code qui produit les fichiers de résultats. Tirage à part (ROBOT
 # ci-dessous), pour ne changer aucun autre fichier du jeu de test.
 ROBOT_DUPLICATE = 0.30          # part des exigences d'une fiche citées par au moins deux de ses test cases
 ROBOT_UNCOVERED = 0.05          # part des exigences de TOP à qualifier citées par le STDHL, dans aucune fiche Robot
@@ -694,7 +694,7 @@ for n in range(1, max(1, round(ROBOT_UNASKED * len(robot_reqs))) + 1):
     t = f"SYS_SUP_FCT{k}_{960 + n}"
     robot_reqs[t] = robot_draw.sample(pool, min(len(pool), robot_draw.randint(2, 6)))
     robot_unasked.append(t)
-# Exigences d'une autre plateforme ajoutées à chaque fiche (signalées et non importées au chargement).
+# Exigences d'une autre plateforme ajoutées à chaque fiche (signalées et non importées à l'import).
 robot_other = {}
 for t in robot_reqs:
     k = tome_of_test(t)
@@ -798,11 +798,11 @@ def robot_figures(reqs_by_test):
 
 robot_ok, robot_test_missing, robot_ko = robot_figures(robot_reqs)
 
-# Versions des fiches Robot, à charger l'une après l'autre : le test est le nom du fichier sans la date, la nouvelle
+# Versions des fiches Robot, à importer l'une après l'autre : le test est le nom du fichier sans la date, la nouvelle
 # version remplace donc celle du même test. v2 (2026-02-01) : la moitié des fiches à qui il manque des exigences
 # demandées par le STDHL les reçoivent ; ROBOT_V2_DROP autres fiches perdent une exigence qu'elles étaient seules à
 # coder. v3 (2026-03-01) : toutes les fiches qui ont encore des manques sont complétées (seules restent MANQUANT les
-# exigences laissées de côté par le STDHL). Retour arrière : une version 2025-12-01, plus ancienne que celle chargée.
+# exigences laissées de côté par le STDHL). Retour arrière : une version 2025-12-01, plus ancienne que celle importée.
 ROBOT_V2_DROP = 3
 asked_by = {t: [r["id"] for r in requirements_of_tests({t: cases}) if r["id"] in top_all]
             for t, cases in every_test.items()}
@@ -823,7 +823,7 @@ v3_fixed = gaps(v2)
 for t in v3_fixed:
     v3[t] += [i for i in asked_by[t] if i not in v3[t]]
 # Exigence : NXV_JEU_REQ_012.
-ROBOT_VERSIONS = []   # (dossier, tests réécrits, (OK, PARTIEL, MANQUANT) après chargement)
+ROBOT_VERSIONS = []   # (dossier, tests réécrits, (OK, PARTIEL, MANQUANT) après import)
 for folder, reqs, changed in (("2026-02-01", v2, sorted(set(v2_fixed) | set(v2_dropped))),
                               ("2026-03-01", v3, v3_fixed)):
     out = BASE / "robot" / "versions" / folder
@@ -842,13 +842,13 @@ top_expected = len(expected[SYSTEM])
 CASE_SPREAD = [sum(a <= n <= b for n in CASE_SIZES) for a, b, _ in CASE_COUNTS]
 lines = ["# Jeu de test de NEXUS-V", "",
          "Généré par `generateurs/generer_base_test.py` (tirage reproductible) : toute la chaîne, des exigences aux "
-         "fiches d'essai. Régénérer depuis `nexus-v/programme` : "
+         "fichiers de résultats. Régénérer depuis `nexus-v/programme` : "
          "`python ../../base-test/generateurs/generer_base_test.py ../../base-test`.", "",
          "Configuration de la base : release A, plateforme de niveau système TOP, plateformes TOP et PLT1_N-1 à "
          "PLT14_N-1, processus avec plan d'acceptation et STDHL.", "",
          "## Contenu", "",
          f"- `exigences/` : 10 tomes, {n_imported} exigences importées ; {n_rejected} lignes sans la release A sont "
-         "rejetées à l'import. " + f"{len(KEY_IDS)} exigences clés, {len(SPECIAL_IDS)} spéciales, dont "
+         "ignorées à l'import. " + f"{len(KEY_IDS)} exigences clés, {len(SPECIAL_IDS)} spéciales, dont "
          f"{len(set(KEY_IDS) & set(SPECIAL_IDS))} les deux ({100 * KEY_SHARE:g} % et {100 * SPECIAL_SHARE:g} % des exigences importées ; une exigence clé a "
          f"{100 * KEY_AND_SPECIAL:g} % de chances d'être aussi spéciale).",
          "- `plans/` : un plan par tome, identique à ses exigences.",
@@ -858,7 +858,7 @@ lines = ["# Jeu de test de NEXUS-V", "",
          f"SYS_INTER_FCTk_800 de chaque STDHL cite {round(SHARED * 100)} % des exigences à qualifier du tome suivant, "
          "déjà citées par le STDHL de ce tome (aucun message) : "
          + "; ".join(f"fct{k} : {', '.join(r['id'] for r in shared[k])}" for k in TOMES) + ".",
-         "- `stdhl/unique/` : les mêmes tests en un document (format 2), à charger à la place des STDHL par tome.",
+         "- `stdhl/unique/` : les mêmes tests en un document (format 2), à importer à la place des STDHL par tome.",
          "- `stdhl/complet/` : le STDHL unique plus les exigences laissées de côté : toutes les exigences de TOP à "
          "qualifier y sont.",
          "- `fiches/plateformes/` : couverture partielle (format campagne, avec résultats), une fiche par plateforme. "
@@ -878,8 +878,8 @@ lines = ["# Jeu de test de NEXUS-V", "",
          + ", ".join(f"{i} ({t})" for i, t in sorted(robot_extra.items())) + ". Chaque fiche cite aussi des "
          "exigences d'une autre plateforme que TOP (Information, non importées).",
          f"- Fiches de TOP : {round(UNASKED * 100)} % de test cases et {round(UNASKED * 100)} % de tests en plus, que "
-         "le STDHL ne demande pas, sur des exigences qu'elles couvrent déjà ; ils sont chargés et signalés en "
-         "Information (« qu'aucun STDHL ne demande, chargés », « absents du STDHL de leur test, chargés »). Un test "
+         "le STDHL ne demande pas, sur des exigences qu'elles couvrent déjà ; ils sont importés et signalés en "
+         "Information (« qu'aucun STDHL ne demande, importés », « absents du STDHL de leur test, importés »). Un test "
          "case en plus n'est vu qu'avec un STDHL au format 2 (unique ou complet), le seul qui liste les test cases. "
          + " ".join(f"Fiche {which} : {sum(len(v) for v in cases.values())} test cases en plus ("
                     + ", ".join(f"{t} / {n}" for t, v in cases.items() for n, _ in v) + ") ; "
@@ -908,25 +908,25 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "- STDHL au format 2 : phases vides pour 50 %, à 1 exigence pour 25 %, à 2 et 3 pour 10 % chacune, à 4 à 6 "
          "pour 5 % ; de 2 à 6 phases par test case. Obtenu : "
          + ", ".join(f"{k} exigence(s) : {v}" for k, v in PHASE_STATS.items()) + " phases.", "",
-         "## Scénarios de chargement", "",
+         "## Scénarios d'import", "",
          "1. **Couverture partielle** : exigences des 10 tomes, plans, STDHL par tome (ou le STDHL unique), puis "
          "chaque fiche de `fiches/plateformes/` avec la plateforme de son nom.",
-         "2. **Couverture complète** (100 % aux tuiles STDHL et Fiches d'Essai) : dans une base vide, exigences, plans, "
+         "2. **Couverture complète** (100 % aux tuiles STDHL et Résultats) : dans une base vide, exigences, plans, "
          "le STDHL complet, puis chaque fiche de `fiches/complet/` avec la plateforme de son nom.",
-         "3. **Étape Robot** : retenir Robot dans Configuration > Général, puis, après le scénario 1, charger toutes les "
+         "3. **Étape Robot** : retenir Robot dans Configuration > Général, puis, après le scénario 1, importer toutes les "
          f"fiches de `robot/`. Attendu à l'étape Robot, sur les {len(top_all)} exigences de TOP à qualifier : "
          f"{len(robot_ok)} OK, {len(robot_test_missing)} PARTIEL, {len(robot_ko)} MANQUANT (les "
          f"{len(robot_uncovered)} non codées et les exigences laissées de côté par le STDHL).",
-         "4. **Versions des fiches Robot**, après le scénario 3 : charger les fichiers de `robot/versions/2026-02-01/`, "
+         "4. **Versions des fiches Robot**, après le scénario 3 : importer les fichiers de `robot/versions/2026-02-01/`, "
          "puis ceux de `robot/versions/2026-03-01/`. Le test étant le nom du fichier sans la date, chaque fichier "
-         "remplace la fiche Robot chargée du même test (Information « la fiche Robot du test … est déjà chargée » à "
+         "remplace la fiche Robot importée du même test (Information « la fiche Robot du test … est déjà importée » à "
          f"la vérification) ; il reste {len(v1)} fiches Robot. "
          + " ".join(f"Après {folder} ({len(changed)} fichiers) : {len(ok)} OK, {len(test)} PARTIEL, "
                     f"{len(ko)} MANQUANT." for folder, changed, (ok, test, ko) in ROBOT_VERSIONS)
          + f" En 2026-02-01, {len(v2_dropped)} fiches perdent une exigence qu'elles étaient seules à coder (À vérifier "
-         "« citée par une version déjà chargée de ces fiches Robot, mais plus par aucune après l'import ») : "
+         "« citée par une version déjà importée de ces fiches Robot, mais plus par aucune après l'import ») : "
          + ", ".join(f"{i} ({t})" for t, i in sorted(v2_dropped.items())) + ". Enfin, `robot/versions/retour-arriere/"
-         f"2025-12-01_{robot_back}.robot` est plus ancienne que la fiche chargée : la vérification le signale (À "
+         f"2025-12-01_{robot_back}.robot` est plus ancienne que la fiche importée : la vérification le signale (À "
          "vérifier « … est plus récente que ce fichier »).", "",
          "## Règle des tests", "", "| Ensemble | Exigences | Tests | Test cases | Dans deux tests | Dans plusieurs test cases |",
          "| --- | --- | --- | --- | --- | --- |"]
@@ -950,7 +950,7 @@ lines += [f"| {n} | {pl} | {own} | {nt} | {c['PASSED']} | {c['FAILED']} |" for n
 # Exigences : NXV_JEU_REQ_013, NXV_JEU_REQ_014.
 write_html(produced.add(BASE / "generateurs" / "LISEZMOI.html"), lines)
 produced.save()
-print(f"{n_imported} exigences importées, {n_rejected} rejetées ; TOP à qualifier : {top_expected}")
+print(f"{n_imported} exigences importées, {n_rejected} ignorées ; TOP à qualifier : {top_expected}")
 print(f"clés : {len(KEY_IDS)}, spéciales : {len(SPECIAL_IDS)}, les deux : {len(set(KEY_IDS) & set(SPECIAL_IDS))}")
 for key, s in STATS.items():
     if key.startswith("STDHL"):

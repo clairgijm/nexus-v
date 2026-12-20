@@ -5,27 +5,28 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Fichiers chargés dans la page, dans la base SQL (table files). Chaque fichier appartient à la release de la base.
+"""Fichiers importés dans la page, dans la base SQL (table files). Chaque fichier appartient à la release de la base.
 
-Chaque fichier chargé est copié dans le dossier des fichiers sous le nom « <n°>_<nom du fichier> », le numéro
-croissant à chaque chargement (jamais réutilisé, même après un retrait). Un enregistrement (dict) a les champs :
+Chaque fichier importé est copié dans le dossier des fichiers sous le nom « <n°>_<nom du fichier> », le numéro
+croissant à chaque import (jamais réutilisé, même après un retrait). Un enregistrement (dict) a les champs :
 
     id, slot, name, stored_name, tome, releases
 
 Le rapport de l'import d'un fichier (le même que la vérification avant import) est gardé dans le sous-dossier
 « rapport » du dossier des fichiers, sous le nom « <n°>_rapport.html » ; il est supprimé avec le fichier. Un fichier
 rejeté à l'import laisse le rapport du dernier rejet de son type, « rejet_<type>.html », remplacé au rejet suivant et
-supprimé quand un fichier de ce type est chargé ; il s'ouvre aussitôt après le rejet. Les rapports d'import se choisissent
-dans la liste « Rapport » sous les boîtes de chargement.
+supprimé quand un fichier de ce type est importé ; il s'ouvre aussitôt après le rejet. Les rapports d'import se
+choisissent dans la liste « Rapport » sous les boîtes d'import.
 
 Le tome est celui d'un fichier d'exigences ou d'un plan, et pour un fichier STDHL ou de fiches celui choisi au
-chargement (None : tous les tomes). Le module lit aussi les documents Word (WordDocument), avec la seule bibliothèque
+import (None : tous les tomes). Le module lit aussi les documents Word (WordDocument), avec la seule bibliothèque
 standard.
 """
 import io
 import re
 from xml.etree import ElementTree
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any, List, Optional
 
@@ -64,8 +65,10 @@ class WordDocument:
         try:
             self._zip = zipfile.ZipFile(io.BytesIO(content))
             self.body = ElementTree.fromstring(self._zip.read("word/document.xml"))
-        except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as e:
-            raise ValueError(f"document Word illisible (format .docx attendu) : {e}") from None
+        # Pas une archive, une partie absente ou abîmée, un document protégé par un mot de passe.
+        except (zipfile.BadZipFile, zlib.error, KeyError, EOFError, RuntimeError, ElementTree.ParseError):
+            raise ValueError("document Word illisible (format .docx attendu) : fichier abîmé, protégé ou d'un autre "
+                             "format ; l'enregistrer à nouveau au format .docx") from None
 
     @staticmethod
     def normalize(text):
@@ -156,7 +159,7 @@ class WordDocument:
 
 
 class FileDatabase:
-    """Fichiers chargés : enregistrements dans la base SQL, copies dans le dossier des fichiers.
+    """Fichiers importés : enregistrements dans la base SQL, copies dans le dossier des fichiers.
 
     Un enregistrement est un dict : id (int), slot (str), name (str), stored_name (str), tome (str, ou None pour un
     fichier STDHL ou de fiches qui s'applique à tous les tomes), releases (liste : la release de la base).
@@ -237,7 +240,7 @@ class FileDatabase:
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
     def remove_reject(self, kind):
-        """Un fichier de ce type vient d'être chargé : le dernier rejet du type n'a plus d'objet.
+        """Un fichier de ce type vient d'être importé : le dernier rejet du type n'a plus d'objet.
         Exigence : NXV_IMPORT_REQ_063."""
         self.reject_path(kind).unlink(missing_ok=True)
 
@@ -377,7 +380,7 @@ class FileDatabase:
         # tous.
         left = [c["key"] for c in found if not (chosen.get(c["key"]) or {}).get("ignore")]
         if left and not (decisions or {}).get("accept_all"):
-            raise ValueError(f"{plural(len(left), 'numéro', 'numéros')} à ignorer avant le chargement (absents de la base "
+            raise ValueError(f"{plural(len(left), 'numéro', 'numéros')} à ignorer avant l'import (absents de la base "
                              f"des exigences) : {', '.join(left)}")
 
     @staticmethod
@@ -398,7 +401,7 @@ class FileDatabase:
     @staticmethod
     def skip_non_delegated(config):
         """Vrai quand les exigences déléguées à une autre plateforme que celle d'un fichier de fiches sont ignorées
-        (signalées Dérogation) au lieu de le refuser : option skip_non_delegated_req (onglet Fiches d'Essai).
+        (signalées Dérogation) au lieu de le refuser : option skip_non_delegated_req (onglet Résultats).
         Exigences : NXV_IMPORT_REQ_049, NXV_CONF_REQ_012."""
         return bool(config is not None and config.get("skip_non_delegated_req"))
 
@@ -412,7 +415,7 @@ class FileDatabase:
         where = f"du tome {tome}" if tome else "de la base"
         what = "ne sont pas des exigences" if len(unknown) > 1 else "n'est pas une exigence"
         return (f"{plural(len(unknown), 'numéro')} qui {what} {where} : " + ", ".join(unknown)
-                + " — corriger les numéros, ou importer d'abord ces exigences : fichier non chargé")
+                + " — corriger les numéros, ou importer d'abord ces exigences : fichier non importé")
 
     @staticmethod
     def check_requirements(requirements):
@@ -436,11 +439,11 @@ class FileDatabase:
 
     def remove_older(self, record):
         """Retire les autres fichiers de même type et de même nom que `record` (et de même tome pour un fichier
-        d'exigences ou un plan ; un fichier STDHL ou de fiches chargé à nouveau remplace l'ancien quel que soit son
+        d'exigences ou un plan ; un fichier STDHL ou de fiches importé à nouveau remplace l'ancien quel que soit son
         tome). Renvoie leurs numéros.
         Exigences : NXV_IMPORT_REQ_007, NXV_IMPORT_REQ_060."""
         # Un fichier d'exigences ou un plan de même nom dans un autre tome est un autre document ; un fichier STDHL ou
-        # de fiches chargé à nouveau remplace l'ancien même si son tome a changé.
+        # de fiches importé à nouveau remplace l'ancien même si son tome a changé.
         same_tome = record["slot"] in ("requirements", "plan")
         older = [r["id"] for r in self.list(slot=record["slot"]) if r["id"] != record["id"] and r["name"] == record["name"]
                  and (not same_tome or (r["tome"] or "").casefold() == (record["tome"] or "").casefold())]

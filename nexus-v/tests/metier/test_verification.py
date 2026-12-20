@@ -68,7 +68,6 @@ def test_stages_follow_the_process_order(chain):
     assert chain.verification.stages() == [STAGE_PLAN, STAGE_STDHL, STAGE_ROBOT, STAGE_FICHES]
 
 
-@planned_gap(1, "NXV_PROCESS_REQ_001", "l'étape s'appelle encore Fiches d'Essai")
 def test_last_stage_is_named_results(chain):
     """La dernière étape s'appelle Résultats.
     Exigence : NXV_PROCESS_REQ_001."""
@@ -336,9 +335,8 @@ def test_justification_status_exists():
     assert "À JUSTIFIER" in STATUS_LABELS.values()
 
 
-@pytest.mark.parametrize("label", ["OK", "MANQUANT", "PARTIEL", "QUALIFIÉE", "HORS SCOPE", "AUTRE PLATEFORME", *(
-    pytest.param(name, marks=planned_gap(1, "NXV_TRACE_REQ_002", "le libellé dit encore « charger »"))
-    for name in ("PLAN À RÉIMPORTER", "DOC NON IMPORTÉ", "À IMPORTER"))])
+@pytest.mark.parametrize("label", ["OK", "MANQUANT", "PARTIEL", "QUALIFIÉE", "HORS SCOPE", "AUTRE PLATEFORME",
+                                   "PLAN À RÉIMPORTER", "DOC NON IMPORTÉ", "À IMPORTER"])
 def test_status_labels(label):
     """Les libellés des statuts sont ceux de la spécification.
     Exigence : NXV_TRACE_REQ_002."""
@@ -495,7 +493,7 @@ def test_home_charts(mixed):
     assert chart(charts, "Exis par plateforme") == {SYSTEM: 5, "PLT1": 1}
     assert chart(charts, "Exis par IADT") == {"Test": 3, "Démonstration": 1, ENDED_QUALIFIED: 1, ENDED_OUT: 1}
     assert chart(charts, "Exis par MOC") == {"MOC4": 6}
-    assert chart(charts, "Couverture fiches") == {SYSTEM: 2, "PLT1": 1, NOT_RUN: 1}
+    assert chart(charts, "Couverture résultats") == {SYSTEM: 2, "PLT1": 1, NOT_RUN: 1}
     assert chart(charts, "Résultats globaux") == {PASSED: 1, FAILED: 1, NOT_RUN: 2}
     assert chart(charts, f"Résultats {SYSTEM}") == {PASSED: 1, FAILED: 1, NOT_COVERED: 1}
 
@@ -635,7 +633,7 @@ def test_report_has_one_line_per_requirement(chain):
     assert (line[STAGE_PLAN], line[STAGE_FICHES], line["Perdue à l'étape"]) == ("OK", "PARTIEL", STAGE_FICHES)
     assert (line["Résultat des tests"], line["Résultat par plateforme"]) == (PARTIAL, f"{SYSTEM} : {PARTIAL}")
     assert line["Plan d'acceptation (lignes)"].startswith("plan-tome1.docx")
-    assert (line["Tests demandés (STDHL)"], line["Tests des fiches"]) == (f"{T1}, {T2}", T1)
+    assert (line["Tests demandés (STDHL)"], line["Tests des résultats"]) == (f"{T1}, {T2}", T1)
     assert line["Tests manquants"] == T2
     assert sheet.freeze_panes == "A2" and sheet.auto_filter.ref == sheet.dimensions
 

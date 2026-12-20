@@ -11,7 +11,7 @@ Sert la page et son API JSON. Lancé par nexus-v.py, à la racine de NEXUS-V ; c
 programme. Les fichiers propres à NEXUS-V sont dans le dossier fichiers-references/base, à la racine ; son nom est
 fixe :
   config.json         la configuration (voir configuration.py) ;
-  nexus-v.db          la base SQLite : fichiers chargés, exigences, contenu des documents et référentiels.
+  nexus-v.db          la base SQLite : fichiers importés, exigences, contenu des documents et référentiels.
 La définition des tables et la version de la base, nexus-v-schema.sql, sont livrées avec le code, dans programme.
 Chaque fichier importé est gardé dans le dossier des fichiers importés, general.storage_dir de config.json (par
 défaut « . » : le dossier qui contient base, c'est-à-dire fichiers-references), dans un sous-dossier par type, sous
@@ -21,6 +21,7 @@ L'aide de la ligne de commande (HELP) donne l'usage.
 Exigences : NXV_GEN_REQ_001, NXV_CONC_REQ_012.
 """
 import argparse
+import functools
 import html
 import io
 import json
@@ -40,7 +41,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from nexus_db import PROGRAM_VERSION, random_platform_color
+from nexus_db import PROGRAM_VERSION, error_text, random_platform_color
 
 try:
     from configuration import FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold, plural, storage_path
@@ -84,15 +85,15 @@ BASE_DIR = APP_DIR / BASE_FOLDER   # config.json, nexus-v.db : fixes, non choisi
 PIECE = 65536          # taille des morceaux d'une réponse, en octets
 # Libellés des types de fichier, pour le journal.
 KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "robot": "Fiche Robot",
-               "fiches": "Fiches d'essai"}
+               "fiches": "Résultats"}
 FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validation", "iadt": "IADT", "moc": "MOC",
                "delegation": "délégation", "is_key": "clé", "is_special": "spéciale"}
 SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "robot": "fiche Robot",
-               "xml": "fiches d'essai"}
-# Refus d'un STDHL (vérification ou chargement) quand la plateforme de niveau système n'est pas réglée.
+               "xml": "fichiers de résultats"}
+# Refus d'un STDHL (vérification ou import) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM = ("un STDHL spécifie les exigences de la plateforme de niveau système : la régler d'abord "
                       "(Configuration > Général)")
-# Refus d'une fiche Robot (vérification ou chargement) quand la plateforme de niveau système n'est pas réglée.
+# Refus d'une fiche Robot (vérification ou import) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM_ROBOT = ("une fiche Robot est un test de la plateforme de niveau système : la régler d'abord "
                             "(Configuration > Général)")
 
@@ -304,7 +305,7 @@ def check_storage(path):
         probe.write_bytes(b"")
         probe.unlink()
     except OSError as e:
-        raise ValueError(f"dossier inaccessible en écriture : {e.strerror or e}") from None
+        raise ValueError(f"dossier inaccessible en écriture : {error_text(e)}") from None
     return folder
 
 
@@ -347,6 +348,28 @@ def choose_directory(initial):
 # --------------------------------------------------------------------------- #
 # HTTP
 # --------------------------------------------------------------------------- #
+
+def french_date(day) -> str:
+    """Une date AAAA-MM-JJ au format JJ/MM/AAAA.
+    Exigence : NXV_GEN_REQ_017."""
+    return "/".join(reversed(str(day).split("-")))
+
+
+def guarded(route):
+    """Une méthode do_… : une erreur qu'elle n'a pas prévue est écrite au journal avec sa trace, et la page reçoit un
+    message en français. Une page fermée pendant la réponse (ConnectionError) n'a rien à recevoir.
+    Exigence : NXV_GEN_REQ_015."""
+    @functools.wraps(route)
+    def call(self):
+        try:
+            route(self)
+        except ConnectionError:
+            raise
+        except Exception as e:
+            journal.erreur("SERVEUR", f"erreur inattendue : {self.command} {urlparse(self.path).path}")
+            self.send_unexpected("cette action", e)
+    return call
+
 
 class Handler(SimpleHTTPRequestHandler):
     """Fichiers statiques de interface/ plus une petite API JSON sous /api/.
@@ -395,6 +418,20 @@ class Handler(SimpleHTTPRequestHandler):
         """Envoie un message d'erreur, affiché tel quel par la page."""
         self.send_body(message.encode("utf-8"), "text/plain; charset=utf-8", status)
 
+    def send_unexpected(self, action, error):
+        """Répond à une erreur inattendue pendant `action` : sa cause en français et ce qu'il faut faire, sans trace
+        (l'appelant l'a écrite au journal).
+        Exigence : NXV_GEN_REQ_015."""
+        self.send_text_error(HTTPStatus.INTERNAL_SERVER_ERROR,
+                             f"erreur inattendue pendant {action} : {error_text(error)}. Recommencer ; si l'erreur "
+                             "revient, son détail est dans la page Journal")
+
+    def send_error(self, code, message=None, explain=None):
+        """Les refus de la bibliothèque (adresse inconnue, requête mal formée), en français.
+        Exigences : NXV_GEN_REQ_005, NXV_GEN_REQ_015."""
+        self.send_text_error(code, "adresse inconnue" if code == HTTPStatus.NOT_FOUND else
+                             f"requête refusée par le serveur (code {int(code)})")
+
     def read_body(self):
         """Octets envoyés avec la requête."""
         return self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -404,6 +441,7 @@ class Handler(SimpleHTTPRequestHandler):
         m = re.fullmatch(rf"/api/files/(\d+){suffix}", urlparse(self.path).path)
         return int(m[1]) if m else None
 
+    @guarded
     def do_GET(self):
         """Routes de lecture de l'API ; toute autre adresse est un fichier statique de l'interface.
         Exigence : NXV_JOURNAL_REQ_002."""
@@ -446,7 +484,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 result = verification.trace(req_id)
             except ValueError as e:
-                self.send_text_error(HTTPStatus.NOT_FOUND, str(e))
+                self.send_text_error(HTTPStatus.NOT_FOUND, error_text(e))
                 return
             known = faits.to_dict()
             result["faits"] = [{"number": f["number"], "title": f["title"]} for f in known["faits"]
@@ -475,7 +513,7 @@ class Handler(SimpleHTTPRequestHandler):
                 result = verification.run(selected)
                 # Les étapes validées de chaque tome, calculées à chaque vérification : tous les tomes du référentiel,
                 # dans son ordre, ceux sans exigence compris (has_requirements faux).
-                # Une étape sans aucun fichier chargé n'est jamais validée (chevron vert sans rien de chargé sinon).
+                # Une étape sans aucun fichier importé n'est jamais validée (chevron vert sans rien d'importé sinon).
                 step_of = {"plan": "plan", "stdhl": "stdhl", "robot": "robot", "xml": "fiches"}
                 loaded = {step_of[f["slot"]] for f in database.list() if f.get("slot") in step_of}
                 steps = verification.tome_steps(result, loaded)
@@ -486,7 +524,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 name, content = verification.report(selected)
             except ValueError as e:
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             journal.info("EXPORT", f"rapport de vérification exporté : {name}")
             self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -549,7 +587,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_body(robot_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
         elif path == "/api/rules/fiches":
-            # Les règles d'un fichier de fiches d'essai et les vérifications faites, d'après la configuration en cours.
+            # Les règles d'un fichier de résultats et les vérifications faites, d'après la configuration en cours.
             self.send_body(fiches_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
         elif path == "/api/rules/plans":
@@ -594,14 +632,15 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             name, content = requirements.export_by_platform(facts, configuration, keep)
         except ValueError as e:
-            self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+            self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
             return
         journal.info("EXPORT", f"exigences par plateforme exportées : {name}"
                                + (f" ({len(keep)} exigences du filtre de la page)" if keep is not None else ""))
         self.send_body(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file_name=name)
 
+    @guarded
     def do_POST(self):
-        """Routes qui chargent, importent ou modifient des données.
+        """Routes qui importent ou modifient des données.
         Exigence : NXV_GEN_REQ_015."""
         url = urlparse(self.path)
         if url.path == "/api/documentation/open":
@@ -613,10 +652,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_text_error(HTTPStatus.BAD_REQUEST, "document inconnu")
                 return
             except FileNotFoundError as e:
-                self.send_text_error(HTTPStatus.NOT_FOUND, str(e))
+                self.send_text_error(HTTPStatus.NOT_FOUND, error_text(e))
                 return
             except (OSError, ValueError) as e:
-                self.send_text_error(HTTPStatus.BAD_REQUEST, f"document non ouvert : {e}")
+                self.send_text_error(HTTPStatus.BAD_REQUEST, f"document non ouvert : {error_text(e)}")
                 return
             self.send_json({"ok": True})
             return
@@ -627,7 +666,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 rows = [[str(v) for v in row][:5] for row in json.loads(self.read_body() or b"{}").get("rows") or []]
             except (ValueError, TypeError, AttributeError) as e:
-                self.send_text_error(HTTPStatus.BAD_REQUEST, f"lignes illisibles : {e}")
+                self.send_text_error(HTTPStatus.BAD_REQUEST, f"lignes illisibles : {error_text(e)}")
                 return
             if not rows:
                 self.send_text_error(HTTPStatus.BAD_REQUEST, "aucune ligne à exporter")
@@ -650,7 +689,7 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(self.read_body() or b"{}")
                 keep = {(str(t), str(i)) for t, i in data.get("requirements") or []}
             except (ValueError, TypeError) as e:
-                self.send_text_error(HTTPStatus.BAD_REQUEST, f"liste d'exigences illisible : {e}")
+                self.send_text_error(HTTPStatus.BAD_REQUEST, f"liste d'exigences illisible : {error_text(e)}")
                 return
             self.export_requirements(keep)
             return
@@ -663,7 +702,7 @@ class Handler(SimpleHTTPRequestHandler):
                 journal.info("CONFIG", f"dossier des fichiers importés : {old} → {files_dir}"
                                        + (" (fichiers copiés)" if data.get("copy") else ""))
             except ValueError as e:   # couvre aussi un JSON invalide
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             self.send_json(storage_info())
             return
@@ -689,10 +728,11 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError(f"aucune exigence déléguée à la plateforme {platform} : rien à enregistrer")
                 releve_id, replaced = releves.save(figures, platform, configuration.get("release"))
             except ValueError as e:
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             saved = next(r for r in releves.to_dict()["releves"] if r["id"] == releve_id)
-            journal.info("STATISTIQUES", f"statistiques de la plateforme {platform} enregistrées pour le {saved['date']}"
+            journal.info("STATISTIQUES", f"statistiques de la plateforme {platform} enregistrées pour le "
+                                        f"{french_date(saved['date'])}"
                                          + (" (relevé du jour remplacé)" if replaced else ""))
             self.send_json({"releve": saved, "replaced": replaced})
             return
@@ -702,7 +742,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 ids = [int(i) for i in json.loads(self.read_body() or b"{}").get("ids", [])]
             except (ValueError, TypeError) as e:
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             # Une réponse par fichier retiré, dans l'ordre demandé.
             self.send_json([self.remove_file(i) for i in ids if database.get(i)])
@@ -728,7 +768,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(result)
                 return
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
         # Exigence : NXV_RESULT_REQ_004.
         if url.path == "/api/fiches/result":
@@ -738,11 +778,11 @@ class Handler(SimpleHTTPRequestHandler):
                 previous = fiches.set_result(int(data.get("file_id") or 0), data.get("test"), data.get("test_case"),
                                              data.get("result"))
                 record = database.get(int(data.get("file_id") or 0)) or {}
-                journal.info("FICHE", f"{record.get('name', data.get('file_id'))} : {data.get('test')} / "
+                journal.info("RÉSULTATS", f"{record.get('name', data.get('file_id'))} : {data.get('test')} / "
                                       f"{data.get('test_case') or 'sans test case'} : résultat "
                                       f"{', '.join(previous) or '(aucun)'} → {data.get('result')}")
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             self.send_json({"ok": True})
             return
@@ -756,7 +796,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json({"name": name})
                 return
             except ValueError as e:   # couvre aussi un JSON invalide
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
         if url.path in ("/api/faits/edit", "/api/faits/assign", "/api/faits/link"):
             # Faits techniques : {action: add|update|delete, id, number, title} ; les faits d'une exigence :
@@ -791,7 +831,7 @@ class Handler(SimpleHTTPRequestHandler):
                     journal.info("FAIT", f"faits techniques de {data.get('req_id')} : {journal.text_of(numbers)}")
                     result = {"ok": True}
             except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             self.send_json(result)
             return
@@ -814,11 +854,11 @@ class Handler(SimpleHTTPRequestHandler):
                     self.reread_documents(tome)   # un numéro cité peut être devenu connu, ou ne plus l'être
                 self.journal_requirement(tome, data.get("action"), data.get("id"), old, req)
             except ValueError as e:   # couvre aussi un JSON invalide
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             self.send_json({"requirement": req})
             return
-        # Rien ne peut être chargé avant que la release de la base soit fixée : chaque exigence et chaque fichier lui
+        # Rien ne peut être importé avant que la release de la base soit fixée : chaque exigence et chaque fichier lui
         # appartient.
         if url.path.startswith("/api/") and url.path.endswith(("/analyse", "/import", "/load")) \
                 and not configuration.get("release"):
@@ -876,12 +916,11 @@ class Handler(SimpleHTTPRequestHandler):
                 self.journal_import(query, summary, diff)
             except ValueError as e:
                 # Rejeté (analyse ou import) : son rapport de rejet est gardé.
-                self.reject("requirements", query, content, str(e))
+                self.reject("requirements", query, content, error_text(e))
                 return
             except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
                 journal.erreur("SERVEUR", f"import d'exigences en échec : {query.get('name', '')}")
-                self.send_text_error(HTTPStatus.INTERNAL_SERVER_ERROR,
-                                     f"erreur inattendue pendant l'import : {type(e).__name__} : {e} (détail dans le journal)")
+                self.send_unexpected("l'import", e)
                 return
             self.send_json(summary)
             return
@@ -898,14 +937,14 @@ class Handler(SimpleHTTPRequestHandler):
                 content = self.read_body()
                 if not query.get("name"):
                     raise ValueError("paramètre name manquant")
-                # Un plan d'acceptation, un STDHL ou une fiche Robot ne se charge que si son étape est dans le
+                # Un plan d'acceptation, un STDHL ou une fiche Robot ne s'importe que si son étape est dans le
                 # processus retenu.
                 step = {"plans": ("process_plan", "le plan d'acceptation n'est pas retenu"),
                         "stdhl": ("process_stdhl", "le STDHL n'est pas retenu"),
                         "robot": ("process_robot", "l'étape Robot n'est pas retenue")}.get(m[1])
                 if step and not configuration.get(step[0]):
                     raise ValueError(f"{step[1]} dans le processus de la release (Configuration > Général)")
-                # Un STDHL spécifie les exigences de la plateforme de niveau système : sans elle, il n'est pas chargé.
+                # Un STDHL spécifie les exigences de la plateforme de niveau système : sans elle, il n'est pas importé.
                 if base is stdhl and not configuration.get("system_platform"):
                     raise ValueError(NO_SYSTEM_PLATFORM)
                 if base is robot and not configuration.get("system_platform"):
@@ -925,7 +964,7 @@ class Handler(SimpleHTTPRequestHandler):
                     args = (content, query["name"], configuration) if base is stdhl else (content, configuration)
                     self.send_json(base.analyse(*args))
                     return
-                # Chargement : le tome choisi (aucun pour un fichier STDHL ou de fiches qui s'applique à tous les
+                # Import : le tome choisi (aucun pour un fichier STDHL ou de fiches qui s'applique à tous les
                 # tomes), les décisions sur les lignes à régler, et pour un fichier de fiches la plateforme d'où il
                 # vient.
                 extra = {}
@@ -934,7 +973,7 @@ class Handler(SimpleHTTPRequestHandler):
                     extra = {**extra, "decisions": decisions}
                 if base is fiches:   # la plateforme d'où vient le fichier de fiches
                     extra["platform"] = (query.get("platform") or "").strip()
-                # Le rapport du chargement : celui de la vérification avant import, sur la base d'avant le chargement.
+                # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
                 report = self.import_report(m[1], query["name"], content, str(extra.get("platform") or ""))
                 # Le fichier, son contenu et ceux qu'il remplace : tout, ou rien (NXV_IMPORT_REQ_011).
                 with sql.transaction():
@@ -949,13 +988,12 @@ class Handler(SimpleHTTPRequestHandler):
                 if base is stdhl:   # de nouveaux tests demandés : les fiches sont relues avec eux
                     self.reread_fiches()
             except ValueError as e:
-                # Rejeté (analyse ou chargement) : son rapport de rejet est gardé.
-                self.reject(m[1], query, content, str(e))
+                # Rejeté (analyse ou import) : son rapport de rejet est gardé.
+                self.reject(m[1], query, content, error_text(e))
                 return
             except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
-                journal.erreur("SERVEUR", f"chargement ({m[1]}) en échec : {query.get('name', '')}")
-                self.send_text_error(HTTPStatus.INTERNAL_SERVER_ERROR, f"erreur inattendue pendant le chargement : "
-                                     f"{type(e).__name__} : {e} (détail dans le journal)")
+                journal.erreur("SERVEUR", f"import ({m[1]}) en échec : {query.get('name', '')}")
+                self.send_unexpected("l'import", e)
                 return
             self.send_json(result)
             return
@@ -996,13 +1034,11 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(check(files))
                 return
             except (ValueError, KeyError, TypeError) as e:   # couvre aussi un JSON invalide
-                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
                 journal.erreur("SERVEUR", f"vérification avant import ({m[1]}) en échec")
-                self.send_text_error(HTTPStatus.INTERNAL_SERVER_ERROR,
-                                     f"erreur inattendue pendant la vérification : {type(e).__name__} : {e} "
-                                     "(détail dans le journal)")
+                self.send_unexpected("la vérification", e)
                 return
         if url.path == "/api/storage/choose":
             try:
@@ -1028,7 +1064,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_text_error(HTTPStatus.NOT_FOUND, "table inconnue")
             return
         except ValueError as e:   # couvre aussi un JSON invalide
-            self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+            self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
             return
         if action == "ajout":
             journal.info("TABLE", f"{table} : ligne ajoutée : " + journal.text_of(values))
@@ -1068,7 +1104,7 @@ class Handler(SimpleHTTPRequestHandler):
                 result = file_check.check_fiches([(name, content, platform)])
             else:
                 return None
-        # Le rapport n'est qu'un complément : quelle que soit l'erreur, le chargement continue sans lui.
+        # Le rapport n'est qu'un complément : quelle que soit l'erreur, l'import continue sans lui.
         except Exception:
             return None
         return result
@@ -1079,7 +1115,7 @@ class Handler(SimpleHTTPRequestHandler):
         Exigences : NXV_IMPORT_REQ_011, NXV_IMPORT_REQ_062, NXV_IMPORT_REQ_063."""
         name = query.get("name") or ""
         # Un motif de plusieurs lignes (erreurs de référence, une par ligne) garde ses sauts de ligne.
-        reason = (f'<p class="reject" style="white-space: pre-line"><strong>Chargement rejeté</strong> : '
+        reason = (f'<p class="reject" style="white-space: pre-line"><strong>Import rejeté</strong> : '
                   f'{html.escape(message)}</p>')
         tome = (query.get("tome") or "").strip() or None   # le tome choisi à l'import d'exigences, s'il l'a été
         result = (self.import_check(kind, name, content, query.get("platform") or "", query.get("sheet") or "", tome)
@@ -1090,23 +1126,23 @@ class Handler(SimpleHTTPRequestHandler):
             # rapport ne trouve aucun problème bloquant).
             blocking = (result or {}).get("summary", {}).get("blocking", 0)
             if blocking:
-                reason = (f'<p class="reject"><strong>Chargement rejeté</strong> : '
+                reason = (f'<p class="reject"><strong>Import rejeté</strong> : '
                           f'{plural(blocking, "problème bloquant", "problèmes bloquants")}, '
                           f'détaillé{"s" if blocking > 1 else ""} ci-dessous.</p>')
             report = report.replace("</h1>", "</h1>\n" + reason, 1)
         else:
             report = (f'<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport d\'import — '
-                      f'chargement rejeté</title></head><body style="font-family: sans-serif; margin: 24px">'
-                      f'<h1>Rapport d\'import — chargement rejeté</h1><p>{html.escape(name)}</p>{reason}</body></html>')
+                      f'import rejeté</title></head><body style="font-family: sans-serif; margin: 24px">'
+                      f'<h1>Rapport d\'import — import rejeté</h1><p>{html.escape(name)}</p>{reason}</body></html>')
         # Gardé comme dernier rejet du type : le bouton Rapport de sa boîte l'ouvre.
         database.save_reject(kind, report)
-        journal.refus("IMPORT", f"{KIND_LABELS.get(kind, kind)} {name} refusé : {message}")
+        journal.refus("IMPORT", f"{KIND_LABELS.get(kind, kind)} {name} rejeté : {message}")
         self.send_text_error(HTTPStatus.BAD_REQUEST, message)
         return
 
     @staticmethod
     def reread_documents(tome, stdhl_marks=(), result_marks=()):
-        """Les exigences d'un tome ont changé (import ou saisie à la main) : son plan d'acceptation est à recharger, et
+        """Les exigences d'un tome ont changé (import ou saisie à la main) : son plan d'acceptation est à réimporter, et
         les documents enregistrés sont relus depuis leur copie. `stdhl_marks` : les changements faits à la main dans
         les STDHL, à remettre avant de relire les fiches ; `result_marks` : les résultats des fiches, à remettre après.
         Appelé dans la transaction qui change les exigences.
@@ -1128,7 +1164,7 @@ class Handler(SimpleHTTPRequestHandler):
         Exigences : NXV_PROCESS_REQ_003, NXV_IMPORT_REQ_012."""
         names = fiches.read_missing(database, configuration, again=True)
         if names:
-            journal.info("FICHE", f"fiches relues ({len(names)}) : " + ", ".join(names))
+            journal.info("RÉSULTATS", f"fichiers de résultats relus ({len(names)}) : " + ", ".join(names))
 
     @staticmethod
     def remove_file(file_id):
@@ -1145,7 +1181,7 @@ class Handler(SimpleHTTPRequestHandler):
             for tome, n in requirements.remove_file(i).items():
                 removed["requirements_removed"][tome] = removed["requirements_removed"].get(tome, 0) + n
             database.remove(i)
-        # Les exigences de ces tomes ont changé : leurs plans d'acceptation sont à recharger.
+        # Les exigences de ces tomes ont changé : leurs plans d'acceptation sont à réimporter.
         plans.mark_stale(list(removed["requirements_removed"]))
         # Un STDHL retiré : les tests qu'il demandait ne le sont plus, les fiches sont relues.
         if configuration.get("process_stdhl") and any(r.get("slot") == "stdhl" for r in records):
@@ -1191,9 +1227,12 @@ class Handler(SimpleHTTPRequestHandler):
                  + f"{plural(summary.get('added', 0), 'ajoutée')}, {plural(summary.get('updated', 0), 'modifiée')}, "
                    f"{plural(summary.get('removed', 0), 'retirée')}, "
                    f"{plural(summary.get('total', 0), 'exigence')} dans le tome ; "
-                   f"{plural(summary.get('rejected', 0), 'ligne hors release rejetée', 'lignes hors release rejetées')}"]
+                   + plural(summary.get("rejected", 0), "ligne hors release ignorée", "lignes hors release ignorées")]
         if summary.get("rejected_numbers"):
-            lines.append("numéros hors format rejetés : " + journal.text_of(summary["rejected_numbers"]))
+            lines.append("numéros hors format ignorés : " + journal.text_of(summary["rejected_numbers"]))
+        if summary.get("incomplete"):
+            lines.append("lignes sans ID ou sans titre, ignorées : " + ", ".join(
+                f"ligne {r['row']}" + (f" ({r['id']})" if r["id"] else "") for r in summary["incomplete"]))
         if summary.get("new_platforms"):
             lines.append("nouvelles plateformes : " + journal.text_of(summary["new_platforms"]))
         if summary.get("removed_files"):
@@ -1210,7 +1249,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def journal_load(kind, name, result, extra):
-        """Trace d'un plan, d'un STDHL, d'une fiche Robot ou de fiches chargés.
+        """Trace d'un plan, d'un STDHL, d'une fiche Robot ou de fiches importés.
         Exigence : NXV_JOURNAL_REQ_001."""
         label = KIND_LABELS.get(kind, kind)
         parts = []
@@ -1229,9 +1268,10 @@ class Handler(SimpleHTTPRequestHandler):
             parts.append(plural(len(extra["decisions"]), "décision", "décisions") + " sur les lignes à régler")
         if result.get("replaced"):
             parts.append("remplace " + journal.text_of(result["replaced"]))
-        journal.info("IMPORT", f"{label} {name} chargé" + (" : " + ", ".join(parts) if parts else ""))
+        journal.info("IMPORT", f"{label} {name} importé" + (" : " + ", ".join(parts) if parts else ""))
 
     # noinspection PyPep8Naming
+    @guarded
     def do_PUT(self):
         """Enregistre la configuration ou une ligne d'une table.
         Exigences : NXV_PROCESS_REQ_003, NXV_CONF_REQ_004, NXV_JOURNAL_REQ_001."""
@@ -1280,9 +1320,10 @@ class Handler(SimpleHTTPRequestHandler):
                     (files_dir / old).rename(files_dir / new)
             self.send_json(result)
         except ValueError as e:   # couvre aussi un JSON invalide
-            self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+            self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
 
     # noinspection PyPep8Naming
+    @guarded
     def do_DELETE(self):
         """Retire une ligne d'une table, un relevé des statistiques ou un fichier.
         Exigences : NXV_IMPORT_REQ_053, NXV_EVOL_REQ_008, NXV_BASE_REQ_001."""
@@ -1303,9 +1344,9 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 day = releves.delete(int(m[1]))
             except ValueError as e:
-                self.send_text_error(HTTPStatus.NOT_FOUND, str(e))
+                self.send_text_error(HTTPStatus.NOT_FOUND, error_text(e))
                 return
-            journal.info("STATISTIQUES", f"relevé des statistiques du {day} supprimé")
+            journal.info("STATISTIQUES", f"relevé des statistiques du {french_date(day)} supprimé")
             self.send_json({"ok": True})
             return
         file_id = self.file_id()
@@ -1343,8 +1384,8 @@ def main():
 
     try:
         open_storage(args.base)
-    except ValueError as e:
-        sys.exit(f"Base inutilisable : {e}")
+    except (ValueError, OSError, sqlite3.Error) as e:
+        sys.exit(f"Base inutilisable : {error_text(e)}")
 
     # Le port donné en ligne de commande l'emporte sur la configuration.
     port = args.port or configuration.get("server_port")

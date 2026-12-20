@@ -1,8 +1,8 @@
 """Fichiers erronés pour essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet : un
-fichier par erreur, pour chaque type de fichier (exigences, plans, STDHL, fiches d'essai).
+fichier par erreur, pour chaque type de fichier (exigences, plans, STDHL, fichiers de résultats).
 
 Ils partent du jeu de test (generer_base_test.py) : à vérifier sur une base où le scénario de couverture partielle est
-chargé (exigences des 10 tomes, plans, STDHL par tome, fiches de fiches/plateformes). Écrit dans erreurs/<type>/, avec
+importé (exigences des 10 tomes, plans, STDHL par tome, fiches de fiches/plateformes). Écrit dans erreurs/<type>/, avec
 erreurs/LISEZMOI.html, qui donne pour chaque fichier l'erreur, sa sévérité et le message attendu dans le rapport, et
 erreurs/cas.json, que verifier_fichiers_erreur.py relit pour vérifier chaque rapport. Seuls les fichiers de la
 génération précédente sont retirés (generateurs/fichiers-produits-erreurs.json) : ceux ajoutés à la main restent.
@@ -231,7 +231,7 @@ for r in rows[:5]:
 rows[5][0], rows[6][0] = "SSS_FCT1_REQ_A06", "SSS-FCT1-007"
 write_xlsx("2026-03-01-erreur-hors-release.xlsx", HEADER_REQ, rows)
 case("exigences", "2026-03-01-erreur-hors-release.xlsx", "5 lignes sans la release A, 2 numéros hors format",
-     "Rejeté", ["hors de la release", "hors du format des exigences"])
+     "Ignoré", ["hors de la release", "hors du format des exigences"])
 rows = [list(r) for r in ROWS1]
 rows.insert(3, [rows[2][0], rows[2][1] + " (version 2)"] + rows[2][2:])
 write_xlsx("2026-03-01-erreur-doublon.xlsx", HEADER_REQ, rows)
@@ -247,7 +247,7 @@ rows = [list(r) for r in ROWS1]
 for r in rows[:3]:
     r[1] = ""
 write_xlsx("2026-03-01-erreur-sans-titre.xlsx", HEADER_REQ, rows)
-case("exigences", "2026-03-01-erreur-sans-titre.xlsx", "3 exigences sans titre", "À vérifier", ["sans titre"])
+case("exigences", "2026-03-01-erreur-sans-titre.xlsx", "3 exigences sans titre", "Ignoré", ["sans titre"])
 rows = [list(r) for r in ROWS1]
 first = next(n for n, r in enumerate(rows) if "A" in str(r[2]))
 rows[first][3], rows[first][4] = "I", "MOC4"
@@ -308,8 +308,8 @@ case("plans", "2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", "les exigences de f
      "Bloquant", ["d'un autre tome que fct1"])
 
 # ---------------- STDHL (format 1)
-# Les fichiers d'erreur qui partent du STDHL de fct1 chargé en sont des révisions : rangés chacun dans un sous-dossier,
-# ils portent le nom du STDHL chargé (LOADED1) et le remplacent ; le rapport ne porte alors que sur leur erreur.
+# Les fichiers d'erreur qui partent du STDHL de fct1 importé en sont des révisions : rangés chacun dans un sous-dossier,
+# ils portent le nom du STDHL importé (LOADED1) et le remplacent ; le rapport ne porte alors que sur leur erreur.
 LOADED1 = "2026-01-01_TEST_STDHL_FCT1_rev1.docx"
 first_test = next(iter(TESTS1))
 write_stdhl("2026-03-01_STDHL_ERREUR-entetes_rev1.docx", TESTS1,
@@ -354,7 +354,7 @@ for folder, added, what, message in (
     case("stdhl", f"{folder}/{LOADED1}", f"format 2, à la place du STDHL de fct1 : le test {first_test} cite {what} "
          "(Dérogation et non importée si l'option de Configuration > STDHL est cochée)", "Bloquant", [message])
 
-# ---------------- fiches d'essai (format campagne)
+# ---------------- fichiers de résultats (format campagne)
 write_campaign("2026-03-01_FE_ERREUR-xml_rev1.xml", {}, raw="<Project><Tcr><Campaign><TestSuites><TestSuite>\n")
 case("fiches", "2026-03-01_FE_ERREUR-xml_rev1.xml", "XML mal formé (balises non fermées)", "Bloquant",
      ["XML mal formé"], SYSTEM)
@@ -383,7 +383,7 @@ case("fiches", "2026-03-01_FE_ERREUR-inconnue-autre-plateforme_rev1.xml",
 write_campaign("2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
                {"SYS_COM_FCT1_960": [("TEST CASE#1 : cas 1", TESTS1[first_test][:2], "PASSED")]})
 case("fiches", "2026-03-01_FE_ERREUR-test-non-demande_rev1.xml", "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande "
-     "(chargé)", "Information", ["qu'aucun STDHL ne demande, chargé"], SYSTEM)
+     "(importé)", "Information", ["qu'aucun STDHL ne demande, importé"], SYSTEM)
 write_campaign("2026-03-01_FE_ERREUR-sans-titre_rev1.xml",
                {first_test: [("", TESTS1[first_test][:2], "PASSED"),
                              ("TEST CASE#2 : cas 2", TESTS1[first_test][:1], "PASSED")]})
@@ -402,20 +402,20 @@ if UNCITED_TOP1:
 
 # ====================================================================== LISEZMOI et cas.json
 produced.add(OUT / "cas.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=1), encoding="utf-8")
-labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai"}
+labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Résultats"}
 lines = ["# Fichiers erronés", "",
          "Générés par `generateurs/generer_fichiers_erreur.py` à partir du jeu de test : un fichier par erreur, pour "
          "essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet. Prérequis : le "
-         "scénario de couverture partielle chargé (exigences des 10 tomes, plans, STDHL par tome, fiches de "
+         "scénario de couverture partielle importé (exigences des 10 tomes, plans, STDHL par tome, fiches de "
          "`fiches/plateformes/`), et les six options d'import décochées (Configuration > STDHL, Robot et Fiches "
          "d'Essai : « Ne pas bloquer sur un écart » et « Ignorer… ») ; cochées, comme au départ, elles donnent une "
          "Dérogation au lieu de Bloquant.", "",
          "Vérifier chaque fichier avec la loupe de sa boîte (une fiche avec la plateforme indiquée) : le rapport "
-         "doit donner l'erreur avec la sévérité attendue. Un fichier Bloquant est refusé à l'import, et son "
-         "rapport de rejet s'affiche aussitôt ; un fichier qui n'est pas Bloquant n'est pas refusé.", "",
-         f"Les fichiers STDHL rangés dans un sous-dossier sont des révisions du STDHL de fct1 chargé et portent son nom "
+         "doit donner l'erreur avec la sévérité attendue. Un fichier Bloquant est rejeté à l'import, et son "
+         "rapport de rejet s'affiche aussitôt ; un fichier qui n'est pas Bloquant n'est pas rejeté.", "",
+         f"Les fichiers STDHL rangés dans un sous-dossier sont des révisions du STDHL de fct1 importé et portent son nom "
          f"({LOADED1}) : ils le remplacent, et le rapport ne porte que sur leur erreur.", "",
-         "Vérification automatique, sur un serveur où le scénario est chargé et ces options décochées : `python "
+         "Vérification automatique, sur un serveur où le scénario est importé et ces options décochées : `python "
          "../../base-test/generateurs/verifier_fichiers_erreur.py http://127.0.0.1:8000/api ../../base-test`.", ""]
 for kind, label in labels.items():
     lines += [f"## {label}", "", "| Fichier | Erreur | Sévérité | Message attendu dans le rapport |",

@@ -1397,8 +1397,8 @@ def window(args):
                 if update else
                 [f"Programme : {program_text(new)}", f"Base : version {new.get('version')}, "
                  "créée vide avec sa configuration par défaut", "",
-                 "Les fichiers à importer (exigences, plans, STDHL, fiches) se chargent ensuite depuis la page de "
-                 "NEXUS-V."])
+                 "Les fichiers à importer (exigences, plans, STDHL, fiches Robot, résultats) s'importent ensuite depuis "
+                 "la page Accueil de NEXUS-V."])
         ttk.Label(body, text="\n".join(text), justify="left", wraplength=720).pack(anchor="w", pady=(8, 0))
         chosen = ([f"documentation (dossier {DOCS})"] if docs.get() else []) \
             + ([f"fichiers d'exemple (dossier {TESTS})"] if tests.get() else []) \

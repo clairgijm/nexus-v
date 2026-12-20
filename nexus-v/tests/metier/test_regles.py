@@ -42,7 +42,6 @@ def test_each_check_has_its_severity_and_its_correction(chain, kind):
     assert not re.search(r'<script|<link|(?:src|href)="', report.html) and report.html.endswith("</html>")
 
 
-@planned_gap(1, "NXV_VERIF_REQ_006", "la sévérité « Ignoré » est écrite « Rejeté »")
 def test_the_severities_are_those_of_the_specification(chain):
     """Seules les six sévérités de la spécification sont utilisées.
     Exigences : NXV_VERIF_REQ_006, NXV_VERIF_REQ_010."""
@@ -76,7 +75,7 @@ def test_the_requirements_page_follows_the_configuration(chain):
     """En-têtes, release, référentiels, règles IADT → MOC et plateformes sont ceux de la configuration.
     Exigence : NXV_VERIF_REQ_010."""
     report = page(chain, "requirements")
-    for text in ("Specification releases", "Délégation", chain.config.get("requirement_regex"), "TOP, PLT1, PLT2",
+    for text in ("Specification releases", "Délégation", chain.config.get("requirement_regex"), "PLT1, PLT2, TOP",
                  "Aucune exigence en release A."):
         assert text in plain(report), text
     assert re.search(r"<td>A</td><td>MOC2 ou MOC3</td>", report.html)

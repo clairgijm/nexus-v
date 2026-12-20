@@ -22,10 +22,10 @@
      Sommaire
       1. Barre latérale : une icône par page
       2. Bandeau : logo, nom, slogan, release
-      3. Page Vérification (accueil) : 1. fichiers, 2. statistiques, 3. exigences en défaut
+      3. Page Accueil : 1. fichiers, 2. statistiques, 3. exigences en défaut
       4. Page Exigences par tome
       5. Page Faits techniques
-      6. Page Fiches d'essai
+      6. Page Résultats
       7. Page Tables de la base
       8. Page STDHL
       8 bis. Page Robot
@@ -44,7 +44,7 @@
      21. Fenêtre : vérification avant import
      22. Fenêtre : lignes de plan à confirmer
      23. Fenêtre : choix du tome et de la feuille d'un import
-     24. Fenêtre : réglage demandé au premier chargement ou nouvelle plateforme
+     24. Fenêtre : réglage demandé au premier import ou nouvelle plateforme
      25. Code de la page
 -->
 <!-- Icônes : Feather (licence MIT), intégrées. -->
@@ -54,7 +54,7 @@
      Exigences : NXV_GEN_REQ_007, NXV_GEN_REQ_020.
      ============================================================================================================== -->
 <nav class="sidebar" aria-label="Navigation">
-    <button class="nav-item active" data-tab="check" title="Vérification" aria-label="Vérification" aria-current="page">
+    <button class="nav-item active" data-tab="check" title="Accueil" aria-label="Accueil" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 11 12 14 22 4"/>
@@ -68,20 +68,13 @@
             <path d="M22 12A10 10 0 0 0 12 2v10z"/>
         </svg>
     </button>
-    <button class="nav-item" data-tab="evolution" title="Évolution de la couverture"
-            aria-label="Évolution de la couverture">
+    <button class="nav-item" data-tab="evolution" title="Évolution"
+            aria-label="Évolution">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
             <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
             <polyline points="17 6 23 6 23 12"/>
         </svg>
-    </button>
-    <button class="nav-item" data-tab="files" title="Gestion des fichiers" aria-label="Gestion des fichiers">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-             stroke-linejoin="round" aria-hidden="true">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-        </svg>
-        <span class="count" id="files-count"></span>
     </button>
     <button class="nav-item" data-tab="requirements" title="Exigences" aria-label="Exigences">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -91,7 +84,43 @@
             <circle cx="12" cy="12" r="6"/>
             <circle cx="12" cy="12" r="2"/>
         </svg>
-        <span class="count" id="tomes-count"></span>
+        <span class="count" id="requirements-count"></span>
+    </button>
+    <button class="nav-item" data-tab="stdhl" title="STDHL" aria-label="STDHL">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <!-- Un document qui associe à chaque exigence (trait) son test (coche). -->
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <path d="M14 2v6h6"/>
+            <path d="M7 12h2"/>
+            <path d="M7 16h2"/>
+            <path d="M12 12l2 2 3-3.5"/>
+            <path d="M12 17h5"/>
+        </svg>
+        <span class="count" id="stdhl-count"></span>
+    </button>
+    <button class="nav-item" data-tab="robot" title="Robot" aria-label="Robot">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <!-- Cadre octogonal arrondi -->
+            <path d="M6.8 3h10.4L21 6.8v10.4L17.2 21H6.8L3 17.2V6.8L6.8 3z"/>
+            <!-- Œil gauche (arc) -->
+            <path d="M7.5 10.5a2 2 0 0 1 4 0"/>
+            <!-- Œil droit (barre inclinée) -->
+            <path d="M13.5 10.5l3-2"/>
+            <!-- Bouche (trait horizontal) -->
+            <path d="M7.5 15h9"/>
+        </svg>
+        <span class="count" id="robot-count"></span>
+    </button>
+    <button class="nav-item" data-tab="fiches" title="Résultats" aria-label="Résultats">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 3h6"/>
+            <path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>
+            <line x1="8" y1="15" x2="16" y2="15"/>
+        </svg>
+        <span class="count" id="fiches-count"></span>
     </button>
     <button class="nav-item" data-tab="faits" title="Faits techniques" aria-label="Faits techniques">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -110,48 +139,10 @@
         </svg>
         <span class="count" id="faits-count"></span>
     </button>
-    <button class="nav-item" data-tab="stdhl" title="STDHL" aria-label="STDHL">
+    <button class="nav-item" data-tab="files" title="Gestion des fichiers" aria-label="Gestion des fichiers">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
-            <!-- Un document qui associe à chaque exigence (trait) son test (coche). -->
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <path d="M14 2v6h6"/>
-            <path d="M7 12h2"/>
-            <path d="M7 16h2"/>
-            <path d="M12 12l2 2 3-3.5"/>
-            <path d="M12 17h5"/>
-        </svg>
-        <span class="count" id="stdhl-count"></span>
-    </button>
-    <button class="nav-item" data-tab="robot" title="Fiches Robot Framework" aria-label="Fiches Robot Framework">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-             stroke-linejoin="round" aria-hidden="true">
-            <!-- Cadre octogonal arrondi -->
-            <path d="M6.8 3h10.4L21 6.8v10.4L17.2 21H6.8L3 17.2V6.8L6.8 3z"/>
-            <!-- Œil gauche (arc) -->
-            <path d="M7.5 10.5a2 2 0 0 1 4 0"/>
-            <!-- Œil droit (barre inclinée) -->
-            <path d="M13.5 10.5l3-2"/>
-            <!-- Bouche (trait horizontal) -->
-            <path d="M7.5 15h9"/>
-        </svg>
-        <span class="count" id="robot-count"></span>
-    </button>
-    <button class="nav-item" data-tab="fiches" title="Fiches d'Essai" aria-label="Fiches d'Essai">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-             stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 3h6"/>
-            <path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>
-            <line x1="8" y1="15" x2="16" y2="15"/>
-        </svg>
-        <span class="count" id="fiches-count"></span>
-    </button>
-    <button class="nav-item" data-tab="tables" title="Tables de la base" aria-label="Tables de la base">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-             stroke-linejoin="round" aria-hidden="true">
-            <ellipse cx="12" cy="5" rx="9" ry="3"/>
-            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
-            <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
         </svg>
     </button>
     <button class="nav-item" data-tab="config" title="Configuration" aria-label="Configuration">
@@ -161,7 +152,15 @@
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
     </button>
-    <button class="nav-item" data-tab="journal" title="Journal des actions" aria-label="Journal des actions">
+    <button class="nav-item" data-tab="tables" title="Tables de la base" aria-label="Tables de la base">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="9" ry="3"/>
+            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+            <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
+        </svg>
+    </button>
+    <button class="nav-item" data-tab="journal" title="Journal" aria-label="Journal">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
             <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4"/>
@@ -192,21 +191,20 @@
                 <h1><span class="nexus">NEXUS</span><span class="v">-V</span></h1>
                 <p class="slogan" id="slogan">Le fil d’Ariane de la traçabilité, de la spécification à l'essai</p>
             </div>
-            <p class="sub" id="process-line">Exigences → Plan d'acceptation → STDHL → Robot → Fiches d'Essai.</p>
+            <p class="sub" id="process-line">Exigences → Plan d'acceptation → STDHL → Robot → Résultats.</p>
         </div>
         <div class="release-picker">
             <span class="release-name" id="release-name"
-                  title="Release de la base : elle se change dans Configuration &gt; Général, quand aucun fichier n'est chargé"></span>
+                  title="Release de la base : elle se change dans Configuration &gt; Général, quand aucun fichier n'est importé"></span>
         </div>
     </header>
 
     <div class="banner" id="store-warning" hidden>Le serveur NEXUS-V n'est pas démarré. Lancer
-        <code>lancer-serveur.bat</code>,
-        puis recharger cette page.
+        <code>nexus-v.py</code> (double-clic dans son dossier), puis recharger cette page.
     </div>
 
     <!-- ==============================================================================================================
-         3. PAGE VÉRIFICATION (ACCUEIL) : 1. FICHIERS, 2. STATISTIQUES, 3. EXIGENCES EN DÉFAUT
+         3. PAGE ACCUEIL : 1. FICHIERS, 2. STATISTIQUES, 3. EXIGENCES EN DÉFAUT
          Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_010, NXV_STAT_REQ_001, NXV_STAT_REQ_002, NXV_STAT_REQ_003,
          NXV_STAT_REQ_007.
          ============================================================================================================== -->
@@ -258,9 +256,9 @@
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".robot" multiple></div>
                 <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span
-                        class="kind">Fiches d'Essai<button type="button" class="kind-info" data-open="api/rules/fiches"
-                                                           title="Règles d'un fichier de fiches d'essai et vérifications faites"
-                                                           aria-label="Règles d'un fichier de fiches d'essai et vérifications faites"><svg
+                        class="kind">Résultats<button type="button" class="kind-info" data-open="api/rules/fiches"
+                                                           title="Règles d'un fichier de résultats et vérifications faites"
+                                                           aria-label="Règles d'un fichier de résultats et vérifications faites"><svg
                         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                         stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16"
                                                                                                          x2="12"
@@ -268,7 +266,7 @@
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".xml" multiple></div>
             </div>
-            <!-- Rapports : sous chaque boîte, la liste de ses fichiers chargés qui ont un rapport ; en choisir un ouvre
+            <!-- Rapports : sous chaque boîte, la liste de ses fichiers importés qui ont un rapport ; en choisir un ouvre
                  son rapport. Même grille que les boîtes (colonnes réglées avec elles). -->
             <div class="report-row" id="report-row"></div>
             <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
@@ -278,7 +276,7 @@
                 <div class="tome-states-keys" id="tome-states-keys"></div>
                 <div id="export-bar" hidden><span class="cfg-status" id="releve-status" role="status"></span>
                     <button id="save-releve"
-                            title="Enregistre, à la date du jour, les statistiques de la plateforme de niveau système : couverture de chaque tome par le STDHL et par les fiches, résultat de leurs tests, nombre de fiches d'essai (tests) et de test cases. Elles se suivent dans la page Évolution ; un nouvel enregistrement du même jour remplace le précédent.">
+                            title="Enregistre, à la date du jour, les statistiques de la plateforme de niveau système : couverture de chaque tome par le STDHL et par les résultats, résultat de leurs tests, nombre de fichiers de résultats (tests) et de test cases. Elles se suivent dans la page Évolution ; un nouvel enregistrement du même jour remplace le précédent.">
                         Enregistrer les statistiques
                     </button>
                     <button id="export" class="with-icon"><svg class="xls-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5l8 9M16 7.5l-8 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg> Exporter le rapport</button>
@@ -394,8 +392,8 @@
          ============================================================================================================== -->
     <div data-panel="fiches" hidden>
         <section>
-            <h2>Fiches d'Essai</h2>
-            <p class="hint">À gauche, les tests des Fiches d'essai chargées (pastille : leur résultat) ; à droite, le
+            <h2>Résultats</h2>
+            <p class="hint">À gauche, les tests des fichiers de résultats importés (pastille : leur résultat) ; à droite, le
                 test choisi : ses test cases, leurs résultats et leurs exigences. Le résultat d'un test vient de ceux de
                 ses test cases : FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon.
                 Le résultat d'un test case se change dans sa liste ; il reste quand le fichier est relu.</p>
@@ -410,7 +408,7 @@
                     <div class="tome-toolbar search-bar" id="fiches-filters" hidden>
                         <input type="search" id="fiches-search"
                                placeholder="Filtrer : test case, résultat, exigence, titre"
-                               aria-label="Filtrer les fiches d'essai" spellcheck="false">
+                               aria-label="Filtrer les fichiers de résultats" spellcheck="false">
                         <button class="small" id="fiches-filter-clear" hidden>Effacer le filtre</button>
                         <span class="hint" id="fiches-filter-count"></span>
                     </div>
@@ -432,7 +430,7 @@
                 <h2>Tables de la base</h2>
                 <p class="hint">Le contenu de la base, une table par onglet. Les modifications sont directes et
                     enregistrées tout de suite :
-                    seuls les liens entre tables sont contrôlés. Un prochain import ou chargement peut les écraser.</p>
+                    seuls les liens entre tables sont contrôlés. Un prochain import peut les écraser.</p>
                 <div class="tome-toolbar">
                     <button class="small" id="backup-sql" title="Enregistre toute la base dans un fichier .sql">
                         Sauvegarder la base (.sql)
@@ -498,7 +496,7 @@
     <div data-panel="robot" hidden>
         <section>
             <h2>Robot</h2>
-            <p class="hint">À gauche, les tests des fiches Robot chargées (une fiche par test, le nom du fichier) ; à
+            <p class="hint">À gauche, les tests des fiches Robot importées (une fiche par test, le nom du fichier) ; à
                 droite, le test choisi : les exigences que ses test cases citent, avec les test cases qui citent
                 chacune. Une fiche Robot est un test de la plateforme de niveau système.</p>
             <div class="fe-layout">
@@ -536,7 +534,8 @@
                     <button class="subtab active" role="tab" aria-selected="true" data-stats-tab="tome">Tomes</button>
                     <button class="subtab" role="tab" aria-selected="false" data-stats-tab="platform">Plateformes
                     </button>
-                    <button class="subtab" role="tab" aria-selected="false" data-stats-tab="fiches">Fiches</button>
+                    <button class="subtab" role="tab" aria-selected="false" data-stats-tab="fiches">Fichiers de
+                        résultats</button>
                     <button class="subtab" role="tab" aria-selected="false" data-stats-tab="results">Résultats</button>
                     <button class="subtab" role="tab" aria-selected="false" data-stats-tab="coverage">Couverture
                     </button>
@@ -567,15 +566,15 @@
                 <div class="deleg" id="platform-iadt"></div>
             </div>
             <div data-stats-panel="fiches" hidden>
-                <h3>Couverture par les fiches d'essai, par tome</h3>
+                <h3>Couverture par les fichiers de résultats, par tome</h3>
                 <p class="hint">Toutes les exigences de chaque tome : d'abord celles déjà qualifiées, puis celles à
-                    qualifier couvertes par les fiches de la plateforme à laquelle elles sont déléguées (une couleur par
+                    qualifier couvertes par les résultats de la plateforme à laquelle elles sont déléguées (une couleur par
                     plateforme), ou NOT RUN ; enfin celles hors scope. Les qualifiées et les hors scope ne sont
-                    attendues dans aucune fiche. Un clic sur une part liste ses exigences.</p>
+                    attendues dans aucun fichier de résultats. Un clic sur une part liste ses exigences.</p>
                 <div class="deleg" id="fiches-tomes"></div>
-                <h3>Couverture par les fiches d'essai, par plateforme</h3>
+                <h3>Couverture par les fichiers de résultats, par plateforme</h3>
                 <p class="hint">Exigences à qualifier déléguées à chaque plateforme dans les plans d'acceptation :
-                    couvertes par ses fiches, ou NOT RUN (aucune de ses fiches ne les couvre encore). Un clic sur une
+                    couvertes par ses résultats, ou NOT RUN (aucun de ses fichiers ne les couvre encore). Un clic sur une
                     part liste ses exigences.</p>
                 <div class="deleg" id="fiches-charts"></div>
             </div>
@@ -584,15 +583,15 @@
                 <p class="hint">Toutes les exigences de chaque tome : d'abord celles déjà qualifiées, puis celles à
                     qualifier, toutes plateformes, PASSED si tous leurs tests sont passés, PARTIALLY PASSED s'il manque
                     un test demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT RUN si
-                    aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre encore ; enfin celles hors
-                    scope. Les qualifiées et les hors scope ne sont attendues dans aucune fiche. Un clic sur une part
+                    aucun n'est exécuté ou si aucun fichier de leur plateforme ne les couvre encore ; enfin celles hors
+                    scope. Les qualifiées et les hors scope ne sont attendues dans aucun fichier de résultats. Un clic sur une part
                     liste ses exigences.</p>
                 <div class="deleg" id="result-tomes"></div>
                 <h3>État des tests, par plateforme</h3>
                 <p class="hint">Exigences à qualifier déléguées à chaque plateforme, toutes les plateformes : PASSED si
-                    tous leurs tests par les fiches de la plateforme sont passés, PARTIALLY PASSED s'il manque un test
+                    tous leurs tests par les résultats de la plateforme sont passés, PARTIALLY PASSED s'il manque un test
                     demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT RUN si aucun n'est
-                    exécuté ou si aucune fiche de la plateforme ne les couvre encore. Un clic sur une part liste ses
+                    exécuté ou si aucun fichier de la plateforme ne les couvre encore. Un clic sur une part liste ses
                     exigences.</p>
                 <div class="deleg" id="result-charts"></div>
             </div>
@@ -677,7 +676,7 @@
         <section>
             <div class="page-head">
                 <h2>Gestion des fichiers</h2>
-                <p class="hint">Chaque fichier chargé est conservé dans <code id="files-dir">fichiers-references/</code>
+                <p class="hint">Chaque fichier importé est conservé dans <code id="files-dir">fichiers-references/</code>
                     sous le nom « n°_nom du fichier »,
                     et leur liste dans <code id="database-path">nexus-v.db</code>.</p>
                 <div class="subtabs" id="files-tabs" role="tablist"></div>
@@ -689,6 +688,7 @@
                 <button class="small danger" id="files-delete-ok" hidden>Confirmer la suppression</button>
                 <button class="small" id="files-delete-cancel" hidden>Annuler</button>
             </div>
+            <ul class="files-names" id="files-names" hidden></ul>
             <div class="tablewrap">
                 <table id="files-table"></table>
             </div>
@@ -753,7 +753,7 @@
                     </button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="stdhl">STDHL</button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="robot">Robot</button>
-                    <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Fiches d'Essai
+                    <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Résultats
                     </button>
                 </div>
             </div>
@@ -763,7 +763,7 @@
                     <h3>Release et plateforme de niveau système</h3>
                     <div class="params">
                         <label>Release sélectionnée : toutes les exigences importées se référencent à cette release ;
-                            elle ne peut être changée que si aucun fichier n'est chargé.
+                            elle ne peut être changée que si aucun fichier n'est importé.
                             <input type="text" class="mono" data-var="release" id="cfg-release" spellcheck="false"
                                    placeholder="Nom de la release"></label>
                         <label>Plateforme de niveau système : utilisée pour vérifier les exigences dans les STDHL.
@@ -773,10 +773,10 @@
                 </div>
 
                 <h3>Processus retenu pour la release</h3>
-                <p class="hint">Les étapes Exigences et Fiches d'essai sont obligatoires. Cliquer sur le Plan
+                <p class="hint">Les étapes Exigences et Résultats sont obligatoires. Cliquer sur le Plan
                     d'acceptation, le STDHL ou Robot
-                    pour le retenir (bleu) ou non (gris, en pointillés). Quand le STDHL est retenu ou retiré, les fiches
-                    d'essai déjà chargées sont relues
+                    pour le retenir (bleu) ou non (gris, en pointillés). Quand le STDHL est retenu ou retiré, les fichiers
+                    de résultats déjà importés sont relus
                     avec ou sans ses règles.</p>
                 <div class="process" id="cfg-process"></div>
 
@@ -788,7 +788,7 @@
                         fichiers d'exigences et les plans, le MOC est contrôlé (valeur connue, règles IADT / MOC) et
                         montré.<br>
                         Décoché, la colonne MOC n'est pas recherchée.<br>
-                        Se décoche à tout moment ; ne se coche que tant qu'aucune exigence n'est chargée.</label>
+                        Se décoche à tout moment ; ne se coche que tant qu'aucune exigence n'est importée.</label>
                 </div>
 
                 <h3>Autres paramètres</h3>
@@ -838,7 +838,7 @@
                 <div data-headers="headers_requirements"></div>
                 <h3>Expressions régulières</h3>
                 <div class="params">
-                    <label class="wide">Numéro d'exigence (aussi cherché dans les plans, STDHL et fiches)
+                    <label class="wide">Numéro d'exigence (aussi cherché dans les plans, STDHL, fiches Robot et résultats)
                         <input type="text" class="mono" data-var="requirement_regex" spellcheck="false"></label>
                     <label class="wide">Séparateur des releases d'une exigence
                         <input type="text" class="mono" data-var="release_separator_regex" spellcheck="false"></label>
@@ -889,7 +889,7 @@
                 <div data-headers="headers_plan"></div>
                 <h3>Expressions régulières</h3>
                 <p class="hint">Syntaxe des expressions régulières de Python ; <code>(?i)</code> au début ignore les
-                    majuscules. Un plan déjà vérifié n'est pas relu : le recharger après un changement.</p>
+                    majuscules. Un plan déjà vérifié n'est pas relu : le réimporter après un changement.</p>
                 <div class="params">
                     <label class="wide">Séparateur des codes IADT et MOC d'un plan
                         <input type="text" class="mono" data-var="code_separator_regex" spellcheck="false"></label>
@@ -923,7 +923,7 @@
                     comme en-tête.</p>
                 <div data-headers="headers_stdhl"></div>
                 <div class="params" style="margin-top: 16px">
-                    <label class="wide">Nom de la fiche d'essai (paragraphe d'un STDHL)
+                    <label class="wide">Nom du test (paragraphe d'un STDHL)
                         <input type="text" class="mono" data-var="fiche_regex" spellcheck="false"></label>
                 </div>
                 <h3>Format 2 : un document pour tous les STDHL</h3>
@@ -943,7 +943,7 @@
                         exigences
                         associées d'un test et les exigences de ses test cases. Coché, l'écart est signalé (Dérogation)
                         et le fichier
-                        est chargé : le test couvre les exigences de ses test cases. Décoché, le fichier est
+                        est importé : le test couvre les exigences de ses test cases. Décoché, le fichier est
                         refusé.</label>
                 </div>
                 <h3>Les deux formats</h3>
@@ -1006,13 +1006,13 @@
             <div data-config-pane="fiches" hidden>
                 <h3>Sous-dossier des fichiers</h3>
                 <div class="params">
-                    <label class="wide">Nom du sous-dossier des Fiches d'Essai, dans le dossier des fichiers importés
+                    <label class="wide">Nom du sous-dossier des fichiers de résultats, dans le dossier des fichiers importés
                         (onglet Général).
                         Un changement renomme le sous-dossier à l'enregistrement.
                         <input type="text" data-var="fiches_folder" spellcheck="false"></label>
                 </div>
                 <h3>Balises et propriétés XML</h3>
-                <p class="hint">Les fiches sont l'export XML de l'outil de campagne : un test contient des test cases,
+                <p class="hint">Les fichiers de résultats sont l'export XML de l'outil de campagne : un test contient des test cases,
                     qui contiennent des étapes. Le nom d'un test case, les exigences testées et le résultat d'une étape
                     sont des propriétés (balise &lt;Property name="…"&gt; d'un bloc &lt;Properties&gt;). Majuscules
                     ignorées.</p>
@@ -1206,12 +1206,12 @@
         <strong>Lire le schéma</strong>
         <span>De gauche à droite : l'exigence, le plan d'acceptation, les STDHL avec le test que chacun demande
           et les fiches Robot qui la citent (seulement pour une exigence de la plateforme de niveau système), les
-          test cases des fiches et les faits techniques.</span>
+          test cases des résultats et les faits techniques.</span>
         <span>Un trait relie un test demandé à sa fiche Robot, puis aux test cases de ce test ; un test case
           qu'aucun STDHL ne demande est relié à l'exigence (ou au plan) ; un fait technique est relié à
           l'exigence.</span>
-        <span><b class="k-ko">Bord rouge</b> : test demandé qu'aucune fiche ne contient, ou plan à recharger ; fiche
-          Robot dont le test n'est dans aucune fiche d'essai.</span>
+        <span><b class="k-ko">Bord rouge</b> : test demandé absent des résultats, ou plan à réimporter ; fiche
+          Robot dont le test n'est dans aucun fichier de résultats.</span>
         <span><b class="k-ft">Bord orange</b> : exigence qualifiée ou hors scope, test absent qui n'est donc plus
           attendu, fait technique (il tient lieu de test : une exigence à qualifier qui en a un est hors scope).</span>
         <span><b>Pointillé</b> : test case d'une autre plateforme que celle de délégation, qui ne compte pas pour la
@@ -1260,7 +1260,7 @@
 <dialog id="check-dialog" aria-labelledby="check-title">
     <h2 id="check-title"></h2>
     <div id="check-platforms" hidden>
-        <p class="hint">Plateforme d'où vient chaque fichier : les règles du STDHL ne s'appliquent qu'aux fiches de la
+        <p class="hint">Plateforme d'où vient chaque fichier : les règles du STDHL ne s'appliquent qu'aux fichiers de la
             plateforme de niveau système (Configuration &gt; Général).</p>
         <table class="data">
             <thead>
@@ -1309,17 +1309,17 @@
      Exigence : NXV_IMPORT_REQ_008.
      ============================================================================================================== -->
 <dialog id="plan-dialog" aria-labelledby="plan-title">
-    <h2 id="plan-title">Chargement de <span id="plan-file"></span></h2>
+    <h2 id="plan-title">Import de <span id="plan-file"></span></h2>
     <div id="plan-platform-part">
         <h3>Plateforme d'où vient le fichier <span class="plan-file-name" id="plan-platform-file"></span></h3>
-        <p class="hint">Choisir la plateforme d'où vient le fichier. Les règles du STDHL ne s'appliquent qu'aux fiches
+        <p class="hint">Choisir la plateforme d'où vient le fichier. Les règles du STDHL ne s'appliquent qu'aux fichiers
             de la plateforme de niveau système (Configuration &gt; Général) ; une exigence non déléguée à la
-            plateforme du fichier est chargée sans son résultat.</p>
+            plateforme du fichier est importée sans son résultat.</p>
         <div id="plan-platforms"></div>
     </div>
     <div class="toolbar dialog-actions">
-        <button class="primary" id="plan-ok">Charger</button>
-        <button id="plan-cancel">Annuler le chargement</button>
+        <button class="primary" id="plan-ok">Importer</button>
+        <button id="plan-cancel">Annuler l'import</button>
         <span class="cfg-status ko" id="plan-dialog-status"></span>
     </div>
 </dialog>
@@ -1355,7 +1355,7 @@
 </dialog>
 
 <!-- ==============================================================================================================
-     24. FENÊTRE : RÉGLAGE DEMANDÉ AU PREMIER CHARGEMENT (release, plateforme de niveau système) OU NOUVELLE PLATEFORME
+     24. FENÊTRE : RÉGLAGE DEMANDÉ AU PREMIER IMPORT (release, plateforme de niveau système) OU NOUVELLE PLATEFORME
      Exigences : NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_039, NXV_CONF_REQ_005.
      ============================================================================================================== -->
 <dialog id="setting-dialog" aria-labelledby="setting-title">

@@ -6,7 +6,7 @@
 # (__d_b__)   (___d_b___)  All rights reserved.
 
 """NEXUS-V — vérification de la traçabilité en ligne de commande, avec les mêmes classes que le serveur
-(verification.py) : exigences (Excel) -> plan d'acceptation (Word) -> STDHL (Word) -> fiches d'essai (XML).
+(verification.py) : exigences (Excel) -> plan d'acceptation (Word) -> STDHL (Word) -> fichiers de résultats (XML).
 
 Deux usages : sans fichier, vérifier la base de NEXUS-V (une copie : le serveur peut tourner) ; avec des fichiers,
 les vérifier entre eux, seuls les référentiels et les réglages de la base étant repris. Code de sortie 0 quand tout
@@ -36,11 +36,11 @@ except ModuleNotFoundError as missing:
 HELP = """NEXUS-V — Le fil d’Ariane de la traçabilité, de la spécification à l'essai.
 
 Vérification de la traçabilité en ligne de commande :
-Exigences (Excel) -> Plan d'acceptation (Word) -> STDHL (Word) -> Fiches d'Essai (XML).
+Exigences (Excel) -> Plan d'acceptation (Word) -> STDHL (Word) -> Résultats (XML).
 
 Deux usages :
 
-  1. Sans fichier : vérifie la base de NEXUS-V, comme la page Vérification. La base est celle du dossier
+  1. Sans fichier : vérifie la base de NEXUS-V, comme la page Accueil. La base est celle du dossier
      fichiers-references/base de NEXUS-V, ou --base. La base n'est pas modifiée : le travail se fait sur une copie, le serveur peut tourner.
 
   2. Avec des fichiers : les vérifie entre eux, sans toucher à la base dont seuls les référentiels et réglages sont
@@ -101,13 +101,13 @@ def copy_base(folder, target):
 
 
 def load_files(work, args, settings):
-    """Charge les fichiers de la ligne de commande dans un espace de travail vide."""
+    """Importe les fichiers de la ligne de commande dans un espace de travail vide."""
     work.config.update(settings)
     content = args.requirements.read_bytes()
     found = [work.config.get("release")]   # une release pour la base
     work.requirements.import_file(work.files, content, args.requirements.name, TOME, sheet=args.sheet, config=work.config)
     for path in args.plan:
-        # Personne à qui demander : les lignes qui ne respectent pas les règles IADT/MOC sont chargées telles quelles
+        # Personne à qui demander : les lignes qui ne respectent pas les règles IADT/MOC sont importées telles quelles
         # (plusieurs délégations restent une anomalie).
         work.plans.load_file(work.files, work.requirements, path.read_bytes(), path.name, TOME, found, config=work.config,
                              decisions={"accept_all": True})
@@ -138,7 +138,7 @@ def print_report(result):
     # perdues à cette étape.
     for k, (name, tile) in enumerate(zip(names, result["tiles"][1:])):
         if tile.get("waiting"):
-            print(f"  {name} : à charger")
+            print(f"  {name} : à importer")
             continue
         faulty = [r["id"] for r in rows if r["lost_at"] == name]
         print(f"  {name} : {tile['value']}/{tile['expected']} présentes et correctes"
@@ -149,7 +149,7 @@ def arguments():
     """Les options de la ligne de commande, vérifiées."""
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("requirements", type=Path, nargs="?", help="Exigences (Excel) ; sans fichier, la base est vérifiée")
-    parser.add_argument("xml", type=Path, nargs="?", help="Fiches d'Essai (XML)")
+    parser.add_argument("xml", type=Path, nargs="?", help="Résultats (XML)")
     parser.add_argument("--plan", type=Path, nargs="+", default=[], help="Un ou plusieurs Plans d'acceptation (Word)")
     parser.add_argument("--stdhl", type=Path, nargs="+", default=[], help="Un ou plusieurs documents STDHL (Word)")
     parser.add_argument("--base", dest="folder", type=Path,
@@ -163,7 +163,7 @@ def arguments():
     given = [args.requirements, args.xml, *args.plan, *args.stdhl]
     # Avec des fichiers, toute la chaîne est nécessaire ; sans fichier, c'est la base qui est vérifiée.
     if any(given) and not (args.xml and args.plan and args.stdhl):
-        parser.error("avec des fichiers, il faut les Exigences, les Fiches d'Essai, --plan et --stdhl")
+        parser.error("avec des fichiers, il faut les Exigences, les Résultats, --plan et --stdhl")
     if (args.regex or args.sheet) and not any(given):
         parser.error("--regex et --feuille s'utilisent avec des fichiers")
     for path in filter(None, given):
@@ -180,7 +180,7 @@ def run(args, directory):
     try:
         if args.requirements:
             # Avec des fichiers : les référentiels et réglages de la base sont gardés, puis la base copiée est remplacée
-            # par une base vide où seuls les fichiers donnés sont chargés.
+            # par une base vide où seuls les fichiers donnés sont importés.
             settings = {name: work.config.get(name) for name in SETTINGS}
             if args.release:
                 settings["release"] = args.release.upper()

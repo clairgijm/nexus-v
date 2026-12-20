@@ -7,9 +7,9 @@
 
 """Fiches Robot de NEXUS-V, dans la base SQL (tables files, robot_exi et fe_tests).
 
-Une fiche Robot est un fichier .robot (Robot Framework) : le code qui produit les fiches d'essai XML. C'est l'étape
-Robot du processus, entre le STDHL et les fiches d'essai, facultative (process_robot). Une fiche Robot est un test
-de la plateforme de niveau système ; elle est enregistrée avec cette plateforme (files.platform_id).
+Une fiche Robot est un fichier .robot (Robot Framework) : le code qui produit les fichiers de résultats XML. C'est
+l'étape Robot du processus, entre le STDHL et les fichiers de résultats, facultative (process_robot). Une fiche Robot
+est un test de la plateforme de niveau système ; elle est enregistrée avec cette plateforme (files.platform_id).
 
 Lecture d'un fichier (réglages de la partie « robot » de la configuration) :
 
@@ -104,7 +104,7 @@ class RobotDatabase:
         name = (m[1] if m and m.re.groups else m[0] if m else "").strip()
         if not name:
             raise ValueError(f"nom du test introuvable dans le nom du fichier « {file_name} » (Configuration > Robot)"
-                             " : fichier non chargé")
+                             " : fichier non importé")
         return name
 
     @classmethod
@@ -123,7 +123,7 @@ class RobotDatabase:
         tag = fold(get("robot_requirements_tag")).rstrip(":").strip()
         text = decode(content)
         if not text.strip():
-            raise ValueError("fichier vide : fichier non chargé")
+            raise ValueError("fichier vide : fichier non importé")
 
         # Premier passage : les sections, les variables et les lignes des test cases.
         section, variables, case_lines, found_cases_section = None, {}, [], False
@@ -145,7 +145,7 @@ class RobotDatabase:
             elif section == "cases":
                 case_lines.append((number, line))
         if not found_cases_section:
-            raise ValueError(f"section « {get('robot_test_cases_section')} » introuvable : fichier non chargé")
+            raise ValueError(f"section « {get('robot_test_cases_section')} » introuvable : fichier non importé")
 
         # Second passage : les test cases et leur documentation.
         cases = []
@@ -169,7 +169,7 @@ class RobotDatabase:
             else:
                 in_documentation = False
         if not cases:
-            raise ValueError("aucun test case dans la section des test cases : fichier non chargé")
+            raise ValueError("aucun test case dans la section des test cases : fichier non importé")
 
         issues, undefined, cycles, strange = [], [], [], []
 
@@ -267,7 +267,7 @@ class RobotDatabase:
         get = config.get if config is not None else DEFAULT_CONFIG.get
         system = (config.get("system_platform") if config is not None else "") or ""
         if config is not None and not system:
-            raise ValueError("plateforme de niveau système non réglée (Configuration > Général) : fichier non chargé")
+            raise ValueError("plateforme de niveau système non réglée (Configuration > Général) : fichier non importé")
         data = self.read(content, name, config)
         reqs = [r for r in requirements.requirements() if not r["deleted"]]
         known = {r["id"] for r in reqs}
@@ -288,11 +288,11 @@ class RobotDatabase:
             elif elsewhere:
                 raise ValueError(f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {system} : " + ", ".join(elsewhere)
-                                 + " : fichier non chargé")
+                                 + " : fichier non importé")
         return data, unknown, elsewhere
 
     def analyse(self, requirements, content, name, config=None):
-        """Ce que ferait le chargement d'une fiche Robot, sans rien enregistrer. ValueError quand elle est refusée.
+        """Ce que ferait l'import d'une fiche Robot, sans rien enregistrer. ValueError quand elle est refusée.
         Exigence : NXV_IMPORT_REQ_046."""
         FileDatabase.check_requirements(requirements)
         data, unknown, elsewhere = self._checked(content, name, requirements, config)
@@ -323,7 +323,7 @@ class RobotDatabase:
 
     # Signature commune aux bases de fichiers : une fiche Robot n'est rattachée à aucun tome.
     def load_file(self, files, requirements, content, name, tome, releases, config=None):
-        """Charge une fiche Robot, pour la plateforme de niveau système. Le fichier est enregistré, puis son contenu
+        """Importe une fiche Robot, pour la plateforme de niveau système. Le fichier est enregistré, puis son contenu
         (le fichier est retiré en cas d'échec) ; la fiche Robot du même test est remplacée (le
         test est le nom du fichier sans la date). ValueError quand elle est refusée (voir _checked).
         Exigences : NXV_IMPORT_REQ_043, NXV_IMPORT_REQ_045."""

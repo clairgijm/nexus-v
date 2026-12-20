@@ -122,12 +122,37 @@ def test_an_unreadable_workbook_is_refused(content):
         RequirementsDatabase.sheet_names(content)
 
 
-@planned_gap(1, "NXV_IMPORT_REQ_028", "une ligne sans titre est importée")
 def test_a_row_without_title_is_ignored(chain):
     """Une ligne sans titre est ignorée.
     Exigence : NXV_IMPORT_REQ_028."""
     load(chain, requirement_row(R1), requirement_row(R2, title=""))
     assert list(stored(chain)) == [R1]
+
+
+def test_incomplete_rows_are_listed(chain):
+    """Une ligne sans ID ou sans titre est ignorée et donnée avec son numéro de ligne ; une ligne vide ne l'est pas.
+    Exigence : NXV_IMPORT_REQ_028."""
+    summary = load(chain, requirement_row(R1), requirement_row(R2, title="  "), requirement_row(""), [""] * 7,
+                   requirement_row(R3))
+    assert summary["incomplete"] == [{"row": 3, "id": R2}, {"row": 4, "id": ""}]
+    assert list(stored(chain)) == [R1, R3]
+
+
+def test_tomes_and_platforms_are_sorted_by_name(chain):
+    """Les tomes et les plateformes sont par ordre alphabétique, les numéros dans l'ordre naturel (2 avant 10), quel que
+    soit leur ordre d'ajout.
+    Exigence : NXV_GEN_REQ_008."""
+    chain.config.update({"platforms": [SYSTEM, "PLT10", "PLT2", "PLT1"]})
+    chain.add_requirements("SSS_COM_REQ_10", "SSS_COM_REQ_9", tome="tome10", delegation="PLT10")
+    chain.add_requirements(R2, tome="tome2", delegation="PLT2")
+    chain.add_requirements(R1, tome="Alpha")
+    tomes, platforms = ["Alpha", "tome2", "tome10"], ["PLT1", "PLT2", "PLT10", SYSTEM]
+    db = chain.requirements
+    assert chain.config.get("tomes") == db.tomes() == list(db.to_dict()["tomes"]) == tomes
+    assert [d["tome"] for d in db.distribution()] == [d["name"] for d in db.delegation_shares()] == tomes
+    assert chain.config.get("platforms") == platforms
+    assert [d["name"] for d in db.platform_shares()] == platforms[1:]
+    assert [r["id"] for r in db.requirements(["tome10"])] == ["SSS_COM_REQ_9", "SSS_COM_REQ_10"]
 
 
 # ------------------------------------------------------------------------------------------- releases et validation

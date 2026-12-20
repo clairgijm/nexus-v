@@ -29,15 +29,15 @@
   "type": "exigences",
   "file": "exigences/2026-03-01-erreur-hors-release.xlsx",
   "what": "5 lignes sans la release A, 2 numéros hors format",
-  "severity": "Rejeté",
+  "severity": "Ignoré",
   "expected": [
    [
     "hors de la release",
-    "Rejeté"
+    "Ignoré"
    ],
    [
     "hors du format des exigences",
-    "Rejeté"
+    "Ignoré"
    ]
   ],
   "platform": ""
@@ -72,11 +72,11 @@
   "type": "exigences",
   "file": "exigences/2026-03-01-erreur-sans-titre.xlsx",
   "what": "3 exigences sans titre",
-  "severity": "À vérifier",
+  "severity": "Ignoré",
   "expected": [
    [
     "sans titre",
-    "À vérifier"
+    "Ignoré"
    ]
   ],
   "platform": ""
@@ -446,11 +446,11 @@
  {
   "type": "fiches",
   "file": "fiches/2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
-  "what": "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande (chargé)",
+  "what": "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande (importé)",
   "severity": "Information",
   "expected": [
    [
-    "qu'aucun STDHL ne demande, chargé",
+    "qu'aucun STDHL ne demande, importé",
     "Information"
    ]
   ],

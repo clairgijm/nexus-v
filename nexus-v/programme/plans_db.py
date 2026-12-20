@@ -14,8 +14,8 @@ une délégation ou une validation différents de ceux de l'exigence (plusieurs 
 
 Un plan accepté garde son fichier et le rapport de son import (FileDatabase) ; il remplace les autres plans de son
 tome. Il ne garde aucune ligne : le tome est alors au moins à l'étape « plan d'acceptation vérifié ». Quand les
-exigences du tome changent (import, modification à la main, fichier retiré), ses plans sont marqués à recharger
-(files.stale) : le tome revient à l'étape des exigences jusqu'au chargement d'un plan cohérent.
+exigences du tome changent (import, modification à la main, fichier retiré), ses plans sont marqués à réimporter
+(files.stale) : le tome revient à l'étape des exigences jusqu'à l'import d'un plan cohérent.
 
 Lecture du document Word (read_docx) : les tableaux dont l'en-tête correspond au réglage headers_plan (Exigence,
 IADT, MOC, Délégation, Validation) ; plusieurs lignes pour une exigence sont réunies (entries). La cellule Validation
@@ -30,6 +30,7 @@ from typing import Any, Optional
 
 from configuration import DEFAULT_CONFIG, fold, header_column, header_text, headers_in_use, match_header, plural, table_left_out, uses_moc
 from file_database import WordDocument
+from nexus_db import natural_key
 
 # Champs d'un tableau de plan (leurs textes d'en-tête attendus sont dans la configuration : headers_plan).
 PLAN_COLUMNS = ("exigence", "iadt", "moc", "delegation", "validation")
@@ -40,19 +41,13 @@ VALIDATION_SETTINGS = {"to_qualify": "plan_validation_to_qualify", "qualified": 
                        "out_of_scope": "plan_validation_out_of_scope"}
 
 
-def natural_key(text):
-    """Clé de tri qui met VS2 avant VS10.
-    Exigence : NXV_GEN_REQ_008."""
-    return [int(t) if t.isdigit() else t.casefold() for t in re.split(r"(\d+)", str(text))]
-
-
 def unique(values):
     """Valeurs non vides sans doublon, dans leur ordre."""
     return list(dict.fromkeys(v for v in values if v))
 
 
 class PlansDatabase:
-    """Plans d'acceptation : lecture, comparaison avec les exigences, fichiers chargés.
+    """Plans d'acceptation : lecture, comparaison avec les exigences, fichiers importés.
     Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014."""
 
     def __init__(self, sql):
@@ -66,8 +61,8 @@ class PlansDatabase:
 
     # Signature commune avec FileCheck (simulation d'import) : config et with_deleted ne servent pas ici.
     def plans(self, tome=None, file_id=None, config=None, with_deleted=False) -> list[dict[str, Any]]:
-        """Plans chargés, éventuellement ceux d'un tome ou d'un fichier : [{file_id, name, tome, releases, stale}] ;
-        `stale` : les exigences du tome ont changé depuis le chargement (plan à recharger)."""
+        """Plans importés, éventuellement ceux d'un tome ou d'un fichier : [{file_id, name, tome, releases, stale}] ;
+        `stale` : les exigences du tome ont changé depuis l'import (plan à réimporter)."""
         conditions, params = ["f.source = 'plan'"], []
         if tome is not None:
             conditions.append("tm.name = ?")
@@ -105,7 +100,7 @@ class PlansDatabase:
         return {"plans": {str(p["file_id"]): p for p in self.plans()}}
 
     def mark_stale(self, tomes):
-        """Les plans des tomes donnés sont à recharger : leurs exigences ont changé.
+        """Les plans des tomes donnés sont à réimporter : leurs exigences ont changé.
         Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_036."""
         tomes = [t for t in tomes if t]
         if tomes:
@@ -300,7 +295,7 @@ class PlansDatabase:
                WHERE t.name = ? AND q.deleted = 0 ORDER BY q.id""", (tome,))]
 
     # ------------------------------------------------------------------ #
-    # Chargement d'un fichier de plan
+    # Import d'un fichier de plan
     # ------------------------------------------------------------------ #
 
     @staticmethod
@@ -341,7 +336,7 @@ class PlansDatabase:
 
     # Signature commune aux bases de fichiers : tome, releases et name ne servent pas pour un plan.
     def analyse(self, content, config=None, tome=None, releases=(), name=None):
-        """Ce que ferait le chargement d'un fichier de plan : le nombre d'exigences lues, les plateformes nommées, les
+        """Ce que ferait l'import d'un fichier de plan : le nombre d'exigences lues, les plateformes nommées, les
         tableaux sautés, son tome (celui des exigences qu'il cite, voir cited_tome ; `tome` n'est pas utilisé) et les
         différences avec les exigences de ce tome. Refusé (ValueError) quand le document est illisible ou n'a aucun
         tableau de plan valide.
@@ -380,9 +375,9 @@ class PlansDatabase:
                         for e in entries if e["requirement"] in known])
 
     def read_missing(self, files, config=None, again=False):
-        """Relit les plans chargés qui n'ont encore aucune ligne de traçabilité, et tous avec `again` (exigences
+        """Relit les plans importés qui n'ont encore aucune ligne de traçabilité, et tous avec `again` (exigences
         changées : leurs lignes partent en cascade quand l'import réécrit les exigences). Les lignes sont rattachées
-        aux exigences de même numéro du tome du plan ; un plan devenu différent reste marqué à recharger (stale).
+        aux exigences de même numéro du tome du plan ; un plan devenu différent reste marqué à réimporter (stale).
         Renvoie les noms relus ; un plan illisible est laissé tel quel."""
         stored = {r["file_id"] for r in self.sql.query("SELECT DISTINCT file_id FROM plan_exi")}
         done = []
@@ -407,7 +402,7 @@ class PlansDatabase:
 
     # Signature commune aux bases de fichiers : le tome d'un plan est celui de ses exigences ; decisions ne sert pas.
     def load_file(self, files, requirements, content, name, tome, releases, config=None, decisions=None):
-        """Charge un plan d'acceptation. Son tome est celui des exigences qu'il cite (voir cited_tome ; `tome` n'est
+        """Importe un plan d'acceptation. Son tome est celui des exigences qu'il cite (voir cited_tome ; `tome` n'est
         pas utilisé : le tome ne se choisit qu'à l'import des exigences). Il est comparé à toutes les exigences de ce
         tome (differences) et refusé (ValueError) à la moindre différence. Accepté, son fichier est enregistré
         (FileDatabase `files`) avec sa traçabilité (plan_exi : chaque exigence et ses lignes), et remplace les autres
@@ -418,7 +413,7 @@ class PlansDatabase:
         # Un tableau de plan incomplet (une colonne attendue manque à son en-tête) refuse le plan.
         if data["skipped"]:
             raise ValueError("tableau de plan incomplet : " + " ; ".join(data["skipped"])
-                             + " — compléter ses en-têtes : plan non chargé")
+                             + " — compléter ses en-têtes : plan non importé")
         entries = self.entries(data["rows"])
         tome_of = self.base_tomes()
         tome = self.cited_tome(entries, tome_of)

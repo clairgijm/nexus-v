@@ -36,7 +36,7 @@ constructeur de l'installeur refuse un fichier qui ne le respecte pas).
 Variables :
   slogan                          slogan affiché sous le nom NEXUS-V
   server_port, open_browser       serveur.py
-  chart_max_parts                 parts au plus d'un camembert de la page Vérification, NOT RUN
+  chart_max_parts                 parts au plus d'un camembert de la page Accueil, NOT RUN
                                   non compté (toujours montré) ; au-delà : « Autres »
   chart_max_parts_platforms       la même chose pour les camemberts à une part par plateforme
   qualified_color,                couleurs (#rrggbb) des exigences qualifiées et hors scope dans les statistiques et
@@ -56,7 +56,7 @@ Variables :
     evolution_hidden_tomes        courbes masquées dans les graphiques de couverture : noms de tome, et
                                   EVOLUTION_TOTAL pour la courbe de l'ensemble des tomes
     evolution_show_stdhl,         graphiques montrés : couverture des tomes par le STDHL, par les fiches,
-    evolution_show_fiches,        nombre de fiches d'essai (tests), nombre de test cases
+    evolution_show_fiches,        nombre de fichiers de résultats (tests), nombre de test cases
     evolution_show_tests,         nombre de test cases, résultats des tests
     evolution_show_test_cases,
     evolution_show_results
@@ -78,7 +78,7 @@ Variables :
   stdhl_skip_other_platform       STDHL des deux formats, exigence citée déléguée à une autre plateforme que celle de
                                   niveau système : non, le fichier est refusé ; oui, elle est signalée (Dérogation)
                                   et non importée
-  robot_*                         fiches Robot (code Robot Framework qui produit les fiches d'essai XML), partie
+  robot_*                         fiches Robot (code Robot Framework qui produit les fichiers de résultats XML), partie
                                   « robot » du fichier :
     robot_test_name_regex         nom du test d'après le nom du fichier (sans .robot), groupe 1 (une date en tête
                                   est laissée de côté)
@@ -99,7 +99,7 @@ Variables :
   iadt_moc_rules                  MOC attendus pour chaque IADT, dans le fichier d'exigences (un autre MOC le refuse)
   et
                                   dans un plan : au moins un ; un autre MOC, ou aucun, est à régler à l'import
-  test_tag                        fiches d'essai (XML) : balise d'un test ; elle contient
+  test_tag                        fichiers de résultats (XML) : balise d'un test ; elle contient
   test_case_tag                   la balise d'un test case, qui contient
   step_tag                        la balise de ses étapes
   title_property                  propriété du nom d'un test case (et d'un test sans attribut name)
@@ -109,12 +109,12 @@ Variables :
                                   correspondance)
   use_moc                         MOC utilisé (onglet Général) : non, la colonne MOC n'est ni recherchée ni
                                   lue (exigences, plans) et le MOC n'est ni contrôlé ni montré ; se décoche à tout
-                                  moment, ne se coche que tant qu'aucune exigence n'est chargée
+                                  moment, ne se coche que tant qu'aucune exigence n'est importée
   process_plan, process_stdhl,    processus retenu pour la release (onglet Général) : étapes Plan
   process_robot                   d'acceptation, STDHL et Robot vérifiées ou non ; quand le STDHL entre dans le processus
                                   ou en sort, les fiches enregistrées sont relues (avec ou sans ses règles)
   skip_non_delegated_req          une exigence déléguée à une autre plateforme que celle d'un fichier de fiches :
-                                  ignorée (signalée Dérogation) au lieu de refuser le fichier (onglet Fiches d'Essai).
+                                  ignorée (signalée Dérogation) au lieu de refuser le fichier (onglet Résultats).
                                   Une exigence inconnue de la base refuse les fiches de la plateforme de niveau
                                   système ; dans celles des autres plateformes, elle est ignorée (une information)
   system_platform                 la plateforme de niveau système (paramètre général) : les STDHL s'appliquent à
@@ -123,7 +123,7 @@ Variables :
                                   fiches sont vérifiées par rapport aux tests du STDHL. Non définie par défaut (aucune
                                   exigence attendue dans un STDHL) ; seulement une plateforme des délégations des
                                   exigences importées
-  release                         release unique de la base (ne change que tant qu'aucun fichier n'est chargé)
+  release                         release unique de la base (ne change que tant qu'aucun fichier n'est importé)
   tomes                           tomes auxquels appartiennent les fichiers d'exigences
   platforms                       plateformes de test (délégations)
   iadt                            codes IADT -> signification
@@ -152,7 +152,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Optional
 
-from nexus_db import OBSOLETE_SETTINGS
+from nexus_db import OBSOLETE_SETTINGS, error_text
 
 # Les mêmes valeurs que config_default.json, le fichier d'une installation neuve (NXV_CONF_REQ_014).
 # Exigences : NXV_CONF_REQ_012, NXV_CONF_REQ_013, NXV_CONF_REQ_018, NXV_CONF_REQ_019.
@@ -239,7 +239,7 @@ DEFAULT_CONFIG = {
     "plan_validation_out_of_scope": "hors scope",
     # Règles IADT / MOC : pour chaque code IADT, les codes MOC attendus (au moins l'un d'eux, et aucun autre).
     "iadt_moc_rules": {"D": ["MOC4"], "T": ["MOC4"], "I": ["MOC7"], "A": ["MOC2", "MOC3"]},
-    # Fiches d'Essai (XML, export de l'outil de campagne) : un test contient des test cases, qui contiennent des
+    # Résultats (XML, export de l'outil de campagne) : un test contient des test cases, qui contiennent des
     # étapes ; le nom, les exigences testées et le résultat sont des propriétés <Property name="...">.
     "test_tag": "TestSuite",
     "test_case_tag": "TestCase",
@@ -249,7 +249,7 @@ DEFAULT_CONFIG = {
     "result_property": "RunResult",
     "system_platform": "",
     # Processus retenu pour la release : les étapes Plan d'acceptation, STDHL et Robot sont facultatives (Exigences et
-    # Fiches d'essai toujours là). Retenues par défaut.
+    # Résultats toujours là). Retenues par défaut.
     "process_plan": True,
     "use_moc": True,
     "process_stdhl": True,
@@ -257,7 +257,7 @@ DEFAULT_CONFIG = {
     # Exigences non déléguées : cochée, une exigence déléguée à une autre plateforme que celle d'un fichier de fiches
     # ne le refuse plus ; ses données sont ignorées (signalées Dérogation dans le rapport).
     "skip_non_delegated_req": True,
-    # La release sur laquelle travaille la base : chaque exigence importée et chaque fichier chargé lui appartient.
+    # La release sur laquelle travaille la base : chaque exigence importée et chaque fichier importé lui appartient.
     "release": "",
     "tomes": [],
     # Les méthodes de test s'écrivent « V&V [PLATEFORME] : ... ».
@@ -348,7 +348,7 @@ SECTION_VARIABLES = tuple(var for names in SECTIONS.values() for var in names.va
 FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "robot_folder", "fiches_folder")
 
 # Variables qui contiennent le nom d'une balise XML, ou d'une propriété (attribut name d'une balise Property), des
-# fiches d'essai.
+# fichiers de résultats.
 TAG_VARIABLES = ("test_tag", "test_case_tag", "step_tag", "title_property", "requirement_property", "result_property")
 
 # Variables qui contiennent une expression régulière.
@@ -372,7 +372,7 @@ def creation_values(path=CREATION_PATH) -> dict:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise ValueError(f"{Path(path).name} illisible : {e}") from None
+        raise ValueError(f"{Path(path).name} illisible : {error_text(e)}") from None
     if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
         raise ValueError(f"{Path(path).name} : chaque partie doit être un objet JSON")
     values = {}
@@ -638,7 +638,7 @@ class Configuration:
         try:
             values = json.loads(self.path.read_text(encoding="utf-8"))
         except ValueError as e:
-            raise ValueError(f"{self.path} : JSON invalide ({e})") from None
+            raise ValueError(f"{self.path} : fichier illisible ({error_text(e)})") from None
         if not isinstance(values, dict):
             raise ValueError(f"{self.path} : un objet JSON est attendu")
         return values
@@ -727,13 +727,15 @@ class Configuration:
         clean: dict[str, Any] = {name: self._check(name, value) for name, value in values.items()}
         if "release" in clean and clean["release"] != self.get("release") and self.database is not None \
                 and self.database.scalar("SELECT COUNT(*) FROM files"):
-            raise ValueError("la release ne peut changer que si aucun fichier n'est chargé : supprimer d'abord les fichiers")
+            raise ValueError("la release ne peut changer que si aucun fichier n'est importé : supprimer d'abord les "
+                             "fichiers")
         # Le MOC peut toujours cesser d'être utilisé (les MOC enregistrés sont alors ignorés et masqués). Il ne peut
-        # devenir utilisé que tant qu'aucune exigence n'est chargée : celles lues sans MOC n'en ont pas.
+        # devenir utilisé que tant qu'aucune exigence n'est importée : celles lues sans MOC n'en ont pas.
         if clean.get("use_moc") and not self.get("use_moc") and self.database is not None \
                 and self.database.scalar("SELECT COUNT(*) FROM requirements"):
-            raise ValueError("le MOC ne peut être utilisé que si aucune exigence n'est chargée : les exigences déjà "
-                             "chargées ont été lues sans leur colonne MOC ; supprimer d'abord les fichiers d'exigences")
+            raise ValueError("le MOC ne peut être utilisé que si aucune exigence n'est importée : les exigences déjà "
+                             "importées ont été lues sans leur colonne MOC ; supprimer d'abord les fichiers "
+                             "d'exigences")
         # Un code IADT ou MOC renommé garde ses règles.
         # Les règles IADT → MOC sont écrites avec des codes : un code renommé l'est aussi dans les règles.
         moved = {kind: {o.upper(): n.upper() for o, n in (renames.get(kind) or {}).items()} for kind in ("iadt", "mocs")}
@@ -872,7 +874,7 @@ class Configuration:
             try:
                 re.compile(value)
             except re.error as e:
-                raise ValueError(f"expression régulière invalide ({name}) : {e}") from None
+                raise ValueError(f"expression régulière invalide ({name}) : {error_text(e)}") from None
         elif name == "server_port" and not 1 <= value <= 65535:
             raise ValueError("server_port doit être compris entre 1 et 65535")
         elif name == "release":

@@ -188,7 +188,7 @@ def test_unknown_numbers_are_named():
     Exigence : NXV_IMPORT_REQ_005."""
     assert FileDatabase.unknown_refusal([]) is None
     message = FileDatabase.unknown_refusal([R1, R2])
-    assert R1 in message and R2 in message and "fichier non chargé" in message
+    assert R1 in message and R2 in message and "fichier non importé" in message
 
 
 def test_unknown_numbers_are_tolerated_on_other_platforms_only(chain):

@@ -8,7 +8,7 @@
 """Journal de NEXUS-V : chaque action qui modifie quelque chose, dans nexus-v.log, à côté de la base (nexus-v.db).
 
 Une entrée par action : « date | niveau | catégorie | message », le message éventuellement sur plusieurs lignes (les
-lignes suivantes commencent par quatre espaces). Niveaux : INFO, REFUS (fichier refusé), ERREUR (erreur inattendue du
+lignes suivantes commencent par quatre espaces). Niveaux : INFO, REFUS (fichier rejeté), ERREUR (erreur inattendue du
 serveur). Catégories : SERVEUR, IMPORT, FICHIER, EXIGENCE, STDHL, FICHE, FAIT, CONFIG, TABLE, EXPORT. Les consultations
 (pages, lectures, vérification recalculée, vérification avant import) ne sont pas tracées.
 
@@ -27,7 +27,7 @@ from typing import Any, Optional
 LOG_NAME = "nexus-v.log"
 MAX_BYTES = 5 * 1024 * 1024   # taille d'un fichier du journal
 BACKUPS = 5                   # anciens fichiers gardés
-REFUS = 25                    # niveau d'un fichier refusé, entre INFO et WARNING
+REFUS = 25                    # niveau d'un fichier rejeté, entre INFO et WARNING
 logging.addLevelName(REFUS, "REFUS")
 logging.addLevelName(logging.ERROR, "ERREUR")
 
@@ -72,7 +72,7 @@ def info(category, message):
 
 
 def refus(category, message):
-    """Un fichier refusé, avec son motif.
+    """Un fichier rejeté, avec son motif.
     Exigence : NXV_JOURNAL_REQ_001."""
     _write(REFUS, category, message)
 

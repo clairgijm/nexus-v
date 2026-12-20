@@ -9,19 +9,19 @@
 dans le temps (page Évolution).
 
 Un relevé est enregistré par le bouton « Enregistrer les statistiques » de la page d'accueil, d'après la vérification
-de toute la base (Verification.run), les fiches Robot et les fiches d'essai chargées. Il y en a un par jour au plus : un
-nouveau relevé du même jour remplace le précédent.
+de toute la base (Verification.run), les fiches Robot et les fichiers de résultats importés. Il y en a un par jour au
+plus : un nouveau relevé du même jour remplace le précédent.
 
 Les fiches Robot sont la référence de la couverture : les nombres de tests (une fiche Robot est un test) et de test
-cases sont ceux des fiches Robot de la plateforme, les fiches d'essai XML (les mêmes tests, exécutés) ne donnant que
-les résultats PASSED, FAILED...
+cases sont ceux des fiches Robot de la plateforme, les fichiers de résultats XML (les mêmes tests, exécutés) ne donnant
+que les résultats PASSED, FAILED...
 
 Tables (programme/nexus-v-schema.sql) : releves (date, heure, release, plateforme, STDHL et Robot retenus, nombre de
-fichiers XML de fiches (gardé, non montré), de tests et de test cases des fiches Robot de la plateforme ; pour un
-relevé enregistré avant, ceux des fiches d'essai) et releves_tomes (une ligne par tome : exigences déléguées à la plateforme,
-dont à qualifier, citées par un STDHL, couvertes par les fiches, puis le résultat de leurs tests par les fiches de la
-plateforme, comme l'onglet Couverture des statistiques : PASSED, PARTIALLY PASSED, FAILED, NOT RUN, non couverte ;
-en cascade).
+fichiers XML de fiches (gardé, non montré), de tests et de test cases des fiches Robot de la plateforme ; pour un relevé
+enregistré avant, ceux des fichiers de résultats) et releves_tomes (une ligne par tome : exigences déléguées à la
+plateforme, dont à qualifier, citées par un STDHL, couvertes par les fiches, puis le résultat de leurs tests par les
+fiches de la plateforme, comme l'onglet Couverture des statistiques : PASSED, PARTIALLY PASSED, FAILED, NOT RUN, non
+couverte ; en cascade).
 
 Pour la page (to_dict), les relevés du plus ancien au plus récent :
 
@@ -35,6 +35,7 @@ import time
 from typing import Any
 
 from configuration import fold
+from nexus_db import natural_key
 from verification import FAILED, NOT_COVERED, NOT_RUN, OK, PARTIAL, PASSED, STAGE_FICHES, STAGE_ROBOT, STAGE_STDHL
 
 # Validations des exigences qui ne sont attendues ni dans les STDHL ni dans les fiches.
@@ -86,7 +87,8 @@ class RelevesDatabase:
         for r in result.get("rows") or []:
             if fold(r.get("delegation") or "") == fold(platform):
                 by_tome.setdefault(r["tome"], []).append(r)
-        order = [t for t in tomes_order if t in by_tome] + sorted(t for t in by_tome if t not in tomes_order)
+        order = [t for t in tomes_order if t in by_tome] + sorted((t for t in by_tome if t not in tomes_order),
+                                                                  key=natural_key)
         ok_at = lambda req, stage: stage in at and req["statuses"][at[stage]] == OK
         tomes = []
         for tome in order:
@@ -102,7 +104,7 @@ class RelevesDatabase:
         # Fichiers XML de fiches de la plateforme (leur nombre est gardé, non montré).
         own = [x for x in fiches if fold(x.get("platform") or "") == fold(platform)]
         # Tests et test cases : ceux des fiches Robot de la plateforme, la référence de la couverture ; un test est
-        # compté une fois par nom, avec les test cases de sa fiche (la dernière chargée s'il y en a plusieurs) ; le
+        # compté une fois par nom, avec les test cases de sa fiche (la dernière importée s'il y en a plusieurs) ; le
         # nombre de test cases d'une fiche est enregistré en texte (« 11 test cases »).
         cases = {}
         for x in robots:

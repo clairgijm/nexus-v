@@ -7,7 +7,7 @@
  * (__d_b__)   (___d_b___)  All rights reserved.
  */
 
-// Code de la page NEXUS-V (Verification_coherence.html) : chargement des fichiers, vérification, statistiques,
+// Code de la page NEXUS-V (Verification_coherence.html) : import des fichiers, vérification, statistiques,
 // évolution, configuration et tables de la base, par l'API du serveur (serveur.py). Script classique, chargé en
 // fin de page : les éléments de la page existent déjà quand il s'exécute.
 // Exigences : NXV_CONC_REQ_005, NXV_CONC_REQ_008, NXV_CONC_REQ_012.
@@ -20,16 +20,16 @@
 //    4. Vérification : check() et l'avancement des tomes
 //    5. Accueil : statistiques : verdict, tuiles, camemberts, exigences en défaut, liste d'une part
 //    6. Accueil : vérification avant import : loupes des boîtes, rapport de vérification
-//    7. Fenêtres de chargement : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
-//    8. En-tête et boîtes de chargement : MOC, release, boîtes, dernier chargement
+//    7. Fenêtres d'import : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
+//    8. En-tête et boîtes d'import : MOC, release, boîtes, dernier import
 //    9. Page Exigences : tableau et filtres
 //   10. Page Faits techniques : liste, ajout, modification
 //   11. Page Statistiques : barres par tome et par plateforme, onglet Couverture
 //   12. Exigences : modifications à la main : ajout, modification, suppression, fait technique
-//   13. Pages STDHL, Robot et Fiches d'essai : tableaux, recherche, résultats modifiés
+//   13. Pages STDHL, Robot et Résultats : tableaux, recherche, résultats modifiés
 //   14. Page Fichiers : liste par type, sélection, suppression
 //   15. Page Tables de la base : un onglet par table, lignes modifiables
-//   16. Chargement des fichiers et rafraîchissement : refresh(), loadFiles(), rapports
+//   16. Import des fichiers et rafraîchissement : refresh(), loadFiles(), rapports
 //   17. Fenêtre des nouveaux référentiels : plateformes et autres valeurs inconnues à ajouter
 //   18. Suppression d'un fichier : et dépôt d'un fichier sur une boîte
 //   19. Page Configuration : brouillon, onglets, enregistrement, dossier des fichiers
@@ -46,10 +46,10 @@
 const SOURCE_NAME = "Exigences";
 const STAGES = ["plan", "stdhl", "robot", "xml"];
 // Exigence : NXV_PROCESS_REQ_001.
-const STAGE_NAMES = {plan: "Plan d'acceptation", stdhl: "STDHL", robot: "Robot", xml: "Fiches d'Essai"};
+const STAGE_NAMES = {plan: "Plan d'acceptation", stdhl: "STDHL", robot: "Robot", xml: "Résultats"};
 const SLOT_NAMES = {requirements: SOURCE_NAME, ...STAGE_NAMES};
 const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "robot", "xml"]);   // plusieurs fichiers à la fois
-// Fichiers rattachés, au chargement, à un tome (avec des exigences) et à des releases ; ils sont tous utilisés (pas de
+// Fichiers rattachés, à l'import, à un tome (avec des exigences) et à des releases ; ils sont tous utilisés (pas de
 // « Utilisé »).
 const ATTACHED = new Set(["plan", "stdhl", "robot", "xml"]);
 // Emplacements sans boîte à eux (aucun aujourd'hui) : {emplacement: boîte où ses fichiers sont déposés}.
@@ -185,7 +185,7 @@ const state = {
     plans: [],           // plans d'acceptation utilisés : { name, text, rows }
     stdhl: [],           // documents STDHL utilisés : { name, tome, rows, issues }
     robot: [],           // fiches Robot : { id, name, test, platform, cases, rows, issues }
-    xml: null,           // Fiches d'Essai utilisées : { name, text }
+    xml: null,           // Résultats utilisés : { name, text }
     config: {},          // lue sur le serveur au démarrage de la page
     draft: /** @type {?ConfigDraft} */ (null),   // configuration en cours de modification dans l'onglet Configuration
     result: /** @type {?VerificationResult} */ (null),
@@ -235,12 +235,18 @@ function applyConfigDefaults() {
 // Magasin : fichiers et configuration gardés par serveur.py dans son dossier des fichiers,
 // ou en mémoire quand la page est ouverte sans le serveur.
 // Enregistrement : { id, slot, name, stored_name, tome }
+// Exigences : NXV_GEN_REQ_005, NXV_GEN_REQ_015.
 async function request(url, options) {
-    const response = await fetch(url, options);
-    // Un refus (400) porte un message destiné à l'utilisateur ; les autres erreurs gardent leur statut HTTP.
+    let response;
+    try {
+        response = await fetch(url, options);
+    } catch {   // le navigateur ne donne qu'un texte anglais (« Failed to fetch »)
+        throw new Error("le serveur NEXUS-V ne répond pas : vérifier qu'il est démarré (nexus-v.py), puis recommencer");
+    }
+    // Le serveur donne toujours un message en français ; le statut distingue un fichier rejeté (400).
     if (!response.ok) {
         const text = await response.text();
-        const error = new Error(response.status === 400 ? text : `serveur : ${response.status} ${text}`);
+        const error = new Error(text || `réponse incorrecte du serveur (code ${response.status})`);
         error.status = response.status;   // 400 : fichier rejeté
         throw error;
     }
@@ -357,7 +363,7 @@ async function check() {
     const $results = $("#results");
     $("#msg").hidden = true;
     renderReleasePicker();
-    // Plusieurs vérifications peuvent tourner à la fois (chargements rapides) : seule la réponse de la dernière demandée
+    // Plusieurs vérifications peuvent tourner à la fois (imports rapides) : seule la réponse de la dernière demandée
     // est montrée, une réponse plus ancienne arrivée en retard est abandonnée.
     const ticket = ++checkTicket;
     let result;
@@ -389,7 +395,7 @@ async function check() {
 // Exigences : NXV_PROCESS_REQ_001, NXV_TRACE_REQ_021.
 const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte du fichier, nom, réglage qui la retient,
                        //  types de fichier de l'étape (rapports de rejet)]
-    ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["RB", "robot", "robot", "Robot", "process_robot", ["robot"]], ["FE", "fiches", "xml", "Fiches d'essai", null, ["fiches"]]];
+    ["EX", "requirements", "requirements", "Exigences", null, ["requirements"]], ["PL", "plan", "plan", "Plan d'acceptation", "process_plan", ["plans"]], ["ST", "stdhl", "stdhl", "STDHL", "process_stdhl", ["stdhl"]], ["RB", "robot", "robot", "Robot", "process_robot", ["robot"]], ["FE", "fiches", "xml", "Résultats", null, ["fiches"]]];
 // Icône de chaque étape dans son chevron : celle de sa page dans le menu ; le plan d'acceptation n'a plus de page.
 // Plan d'acceptation : un sceau de validation, la rosette cochée (icône « rosette-discount-check » de Tabler Icons,
 // licence MIT) réduite, avec deux rubans en dessous.
@@ -400,7 +406,7 @@ const CHEV_COLORS = {todo: "var(--chev-todo)", doing: "var(--chev-doing)", done:
 const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", robot: "RB", xml: "FE"};   // boîte de l'accueil → étape
 const stepIcon = code => code === "PL" ? PLAN_ICON : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
 
-// Titre de chaque page (sauf Vérification, aux titres numérotés) précédé de l'icône de la page dans la barre latérale,
+// Titre de chaque page (sauf Accueil, aux titres numérotés) précédé de l'icône de la page dans la barre latérale,
 // à la taille et à la couleur du texte.
 for (const panel of document.querySelectorAll('[data-panel]:not([data-panel="check"])')) {
     const title = panel.querySelector(":scope > section > h2:first-child, :scope > section > .page-head > h2");
@@ -542,7 +548,7 @@ function showResults() {
     $("#tiles").style.gridTemplateColumns = `repeat(${tiles.length}, 1fr)`;   // une tuile par étape retenue
     // Une tuile d'étape en défaut (moins d'OK que d'attendues) est cliquable : elle liste les exigences en cause
     // (showStage) ; la tuile k (après celle des exigences) est l'étape names[k - 1].
-    $("#tiles").innerHTML = tiles.map((t, k) => t.waiting ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">—<small> à charger</small></div></div>` : t.expected === undefined ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">${t.value}</div></div>` : `<div class="tile ${t.value < t.expected ? `ko clickable" data-stage="${k - 1}" role="button" tabindex="0" title="Voir les ${t.expected - t.value} exigences en défaut à cette étape` : ""}"><div class="lbl">${escapeHtml(t.label)}</div>
+    $("#tiles").innerHTML = tiles.map((t, k) => t.waiting ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">—<small> à importer</small></div></div>` : t.expected === undefined ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">${t.value}</div></div>` : `<div class="tile ${t.value < t.expected ? `ko clickable" data-stage="${k - 1}" role="button" tabindex="0" title="Voir les ${t.expected - t.value} exigences en défaut à cette étape` : ""}"><div class="lbl">${escapeHtml(t.label)}</div>
         <div class="val">${t.value}<small> / ${t.expected}</small> <small class="pct">${t.percent} %</small></div></div>`).join("");
 
     // Une colonne par camembert ; ceux qui ont la même « column » (IADT et MOC) sont empilés dans la même colonne.
@@ -596,10 +602,10 @@ const traceLink = (id, title = "", known = true) => `<span class="req-id"${title
         aria-label="Traçabilité de ${escapeHtml(id)}">${TRACE_ICON}</button>` : "");
 
 // Info-bulle d'un statut PARTIEL : les tests demandés par le STDHL et ceux trouvés, dans les fiches Robot (étape
-// Robot) ou dans les fiches d'essai.
+// Robot) ou dans les fichiers de résultats.
 const testsTitle = (r, status, stage) => status !== "test" ? "" : stage === STAGE_NAMES.robot
     ? `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — sans fiche Robot qui la cite : ${(r.tests_uncoded ?? []).join(", ")}` + ((r.tests_coded ?? []).length ? ` — fiches Robot : ${r.tests_coded.join(", ")}` : ""))}"`
-    : `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — manquants dans les fiches : ${r.tests_absent.join(", ")}` + (r.tests_found.length ? ` — trouvés : ${r.tests_found.join(", ")}` : ""))}"`;
+    : `title="${escapeHtml(`Tests demandés par le STDHL : ${r.tests_asked.join(", ")} — manquants dans les résultats : ${r.tests_absent.join(", ")}` + (r.tests_found.length ? ` — trouvés : ${r.tests_found.join(", ")}` : ""))}"`;
 
 // Résultat des tests d'une exigence, en étiquette (PASSED vert, PARTIALLY PASSED vert clair, FAILED rouge, NOT RUN gris) : celui de toutes les
 // plateformes qui la couvrent (FAILED dès qu'un test a échoué), le détail par plateforme au survol ; avec `platform`,
@@ -612,7 +618,7 @@ function resultTag(r, platform) {
 }
 
 // Les exigences d'une étape qui ne sont pas OK alors qu'elles y sont attendues (tuile cliquée) : manquantes, test
-// manquant, plan à recharger, sans document... ; les qualifiées, hors scope, d'une autre plateforme et à charger n'y
+// manquant, plan à réimporter, sans document... ; les qualifiées, hors scope, d'une autre plateforme et à importer n'y
 // sont pas, comme dans le calcul de la tuile.
 const NOT_IN_TILE = new Set(["ok", "qualified", "scope", "other", "wait"]);
 
@@ -693,7 +699,7 @@ const CHECKS = {
     plans: {accept: ".docx", what: "de plan"},
     stdhl: {accept: ".docx,.docm", what: "STDHL"},
     robot: {accept: ".robot", what: "Robot"},
-    fiches: {accept: ".xml", what: "de fiches d'essai"}
+    fiches: {accept: ".xml", what: "de résultats"}
 };
 /** @type {?{summary: {text: string}, file_name: string, html: string}} */
 let checkReport = null;   // dernière réponse du serveur : {summary, file_name, html}
@@ -712,7 +718,7 @@ function checkButton(step) {
 // Exigence : NXV_VERIF_REQ_001.
 for (const card of document.querySelectorAll(".drop[data-check]")) {
     card.insertAdjacentHTML("afterbegin", checkButton(card.dataset.check));
-    // Plan d'acceptation : il n'est que vérifié, le charger c'est le vérifier ; sa loupe fait comme le reste de la boîte.
+    // Plan d'acceptation : il n'est que vérifié, l'importer c'est le vérifier ; sa loupe fait comme le reste de la boîte.
     if (card.dataset.slot === "plan") {
         const loupe = card.querySelector(".drop-check");
         loupe.title = loupe.ariaLabel = "Vérifier un plan d'acceptation par rapport aux exigences de son tome";
@@ -838,7 +844,7 @@ $("#check-save").addEventListener("click", () => {
 $("#check-close").addEventListener("click", () => $("#check-dialog").close());
 
 // ==================================================================================================================
-// 7. FENÊTRES DE CHARGEMENT : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
+// 7. FENÊTRES D'IMPORT : export Excel, choix du tome et de la feuille, plateforme, différences, conflits, lignes de plan
 // ==================================================================================================================
 // Le serveur écrit le rapport Excel complet ; le navigateur l'enregistre.
 // Exigences : NXV_EXPORT_REQ_001, NXV_EXPORT_REQ_007.
@@ -927,9 +933,9 @@ function chooseImport(fileName, sheetNames) {
     });
 }
 
-// Demande, au chargement d'un fichier de fiches XML, la plateforme d'où il vient : le seul choix d'un
-// chargement hors exigences (le tome ne se choisit qu'à l'import des exigences, la release est celle de la base).
-// previous = la plateforme du fichier précédent du même chargement, proposée à nouveau. Résout en la plateforme, ou
+// Demande, à l'import d'un fichier de fiches XML, la plateforme d'où il vient : le seul choix d'un
+// import hors exigences (le tome ne se choisit qu'à l'import des exigences, la release est celle de la base).
+// previous = la plateforme du fichier précédent du même import, proposée à nouveau. Résout en la plateforme, ou
 // null en cas d'annulation.
 // Exigence : NXV_IMPORT_REQ_047.
 function choosePlatform(fileName, previous, slot) {
@@ -1000,7 +1006,7 @@ function askSetting({title, hint, body, ok, cancel, columns = false, read = () =
     });
 }
 
-// Réglages de la configuration enregistrés depuis une fenêtre de chargement : la page et l'onglet Configuration les
+// Réglages de la configuration enregistrés depuis une fenêtre d'import : la page et l'onglet Configuration les
 // reprennent.
 async function saveSettings(values) {
     state.config = await store.saveConfig(values);
@@ -1009,8 +1015,8 @@ async function saveSettings(values) {
     renderReleasePicker();   // l'en-tête montre aussitôt la release définie
 }
 
-// Réglages sans lesquels rien ne se charge, demandés au premier chargement au lieu d'un refus du serveur : la release de
-// la base (chaque exigence importée et chaque fichier chargé lui appartiennent), puis, pour un STDHL ou une fiche Robot,
+// Réglages sans lesquels rien ne s'importe, demandés au premier import au lieu d'un refus du serveur : la release de
+// la base (chaque exigence importée et chaque fichier importé lui appartiennent), puis, pour un STDHL ou une fiche Robot,
 // la plateforme de niveau système, choisie parmi les plateformes auxquelles les exigences importées sont déléguées.
 // `step` : la boîte (requirements, plan, stdhl, robot, xml) ou l'étape vérifiée (requirements, plans, stdhl, robot,
 // fiches). Résout en "" quand tout est réglé, sinon en la raison de l'annulation.
@@ -1018,13 +1024,13 @@ async function saveSettings(values) {
 async function ensureSettings(step) {
     if (!state.config.release && !await askSetting({
         title: "Release de la base",
-        hint: "Aucune release n'est encore définie. Chaque exigence importée et chaque fichier chargé appartiennent à la " +
-            "release de la base : la saisir avant le premier chargement. Elle ne pourra plus changer tant que des " +
-            "fichiers seront chargés (Configuration > Général).",
+        hint: "Aucune release n'est encore définie. Chaque exigence importée et chaque fichier importé appartiennent à la " +
+            "release de la base : la saisir avant le premier import. Elle ne pourra plus changer tant que des " +
+            "fichiers seront importés (Configuration > Général).",
         body: `<label class="release-row"><strong>Release</strong><input type="text" id="setting-release" autocomplete="off"
             placeholder="Nom de la release (sans espace, virgule ni point-virgule)"></label>`,
         ok: "Définir la release",
-        cancel: "Annuler le chargement",
+        cancel: "Annuler l'import",
         read: fail => {
             const release = $("#setting-release").value.trim().toUpperCase();
             if (!release) return fail("Saisir le nom de la release.");
@@ -1032,7 +1038,7 @@ async function ensureSettings(step) {
             return release;
         },
         save: release => saveSettings({release})
-    })) return "release non définie : chargement annulé";
+    })) return "release non définie : import annulé";
     const platforms = sortedNames(state.config.system_platforms ?? []);
     // Sans exigence déléguée, aucune plateforme à proposer : le refus du serveur dit d'importer d'abord les exigences.
     if (["stdhl", "robot"].includes(step) && !state.config.system_platform && platforms.length && !await askSetting({
@@ -1044,10 +1050,10 @@ async function ensureSettings(step) {
             value="${escapeHtml(p)}" ${platforms.length === 1 ? "checked" : ""}><strong>${escapeHtml(p)}</strong></label>`).join(""),
         columns: platforms.length > 5,
         ok: "Définir la plateforme",
-        cancel: "Annuler le chargement",
+        cancel: "Annuler l'import",
         read: fail => document.querySelector("[name=setting-platform]:checked")?.value ?? fail("Choisir la plateforme."),
         save: platform => saveSettings({system_platform: platform})
-    })) return "plateforme de niveau système non définie : chargement annulé";
+    })) return "plateforme de niveau système non définie : import annulé";
     return "";
 }
 
@@ -1175,7 +1181,7 @@ function chooseConflicts(fileName, analysis) {
     });
 }
 
-// Lignes de plan que l'utilisateur doit régler avant le chargement : un IADT, un MOC ou une délégation vide ou inconnu,
+// Lignes de plan que l'utilisateur doit régler avant l'import : un IADT, un MOC ou une délégation vide ou inconnu,
 // un MOC qui ne respecte pas les règles IADT/MOC ou plusieurs délégations sont remplacés par une valeur de la
 // configuration — le MOC parmi ceux attendus pour l'IADT —, ou la ligne est ignorée. Renvoie {rows: {clé: décision}},
 // null en cas d'annulation.
@@ -1276,7 +1282,7 @@ function confirmPlanRows(fileName, rows, slot = "plan") {
 const selectedReleases = new Set();   // plus de sélection de releases : tout est vérifié
 
 // ==================================================================================================================
-// 8. EN-TÊTE ET BOÎTES DE CHARGEMENT : MOC, release, boîtes, dernier chargement
+// 8. EN-TÊTE ET BOÎTES D'IMPORT : MOC, release, boîtes, dernier import
 // ==================================================================================================================
 // Noms triés par ordre alphabétique, nombres dans l'ordre naturel (VS2 avant VS10).
 // Exigence : NXV_GEN_REQ_008.
@@ -1285,9 +1291,9 @@ const byName = (a, b) => a.localeCompare(b, "fr", {numeric: true});
 // fct10), pour les menus et listes de choix.
 const sortedNames = names => [...names].sort(byName);
 
-// La release ne change que tant qu'aucun fichier n'est chargé (le serveur le refuse aussi).
+// La release ne change que tant qu'aucun fichier n'est importé (le serveur le refuse aussi).
 // La case « MOC utilisé » : elle se décoche toujours ; décochée (dans la configuration enregistrée), elle ne se coche
-// plus dès qu'un fichier d'exigences est chargé (ses exigences ont été lues sans MOC). Le MOC enregistré (pas celui en
+// plus dès qu'un fichier d'exigences est importé (ses exigences ont été lues sans MOC). Le MOC enregistré (pas celui en
 // cours de saisie) masque ou montre ce qui le concerne.
 // Exigence : NXV_PROCESS_REQ_005.
 function applyMoc() {
@@ -1295,7 +1301,7 @@ function applyMoc() {
     const box = $("#cfg-use-moc");
     if (box) {
         box.disabled = locked;
-        box.closest("label").title = locked ? "Des exigences sont chargées, lues sans MOC : supprimer les fichiers d'exigences pour utiliser le MOC." : "";
+        box.closest("label").title = locked ? "Des exigences sont importées, lues sans MOC : supprimer les fichiers d'exigences pour utiliser le MOC." : "";
     }
     document.body.classList.toggle("no-moc", state.config?.use_moc === false);
 }
@@ -1305,7 +1311,7 @@ function lockRelease() {
     const $cfgRelease = $("#cfg-release");
     const loaded = state.records.length > 0;
     $cfgRelease.disabled = loaded;
-    $cfgRelease.title = loaded ? "Des fichiers sont chargés : les supprimer pour changer de release." : "";
+    $cfgRelease.title = loaded ? "Des fichiers sont importés : les supprimer pour changer de release." : "";
 }
 
 // Montre la release de la base dans l'en-tête.
@@ -1321,7 +1327,7 @@ function renderReleasePicker() {
 // Contenu d'un fichier de plan, STDHL ou fiches dans la base.
 const stored = r => r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id] : r.slot === "robot" ? state.robotDb.robot[r.id] : state.fichesDb.fiches[r.id];
 
-// Dessine les boîtes de chargement de la page d'accueil : nombre de fichiers et dernier message.
+// Dessine les boîtes d'import de la page d'accueil : nombre de fichiers et dernier message.
 // Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_004, NXV_IMPORT_REQ_003, NXV_IMPORT_REQ_004, NXV_ROBOT_REQ_001.
 function renderCards() {
     // Étapes du processus retenu : les boîtes Plan d'acceptation, STDHL et Robot (et les pages STDHL et Robot)
@@ -1333,7 +1339,7 @@ function renderCards() {
     document.querySelector('.nav-item[data-tab="stdhl"]').hidden = !retained.stdhl;
     document.querySelector('.nav-item[data-tab="robot"]').hidden = !retained.robot;
     // La ligne sous le nom NEXUS-V : les étapes du processus retenu.
-    $("#process-line").textContent = ["Exigences", retained.plan && "Plan d'acceptation", retained.stdhl && "STDHL", retained.robot && "Robot", "Fiches d'Essai"].filter(Boolean).join(" → ") + ".";
+    $("#process-line").textContent = ["Exigences", retained.plan && "Plan d'acceptation", retained.stdhl && "STDHL", retained.robot && "Robot", "Résultats"].filter(Boolean).join(" → ") + ".";
     $(".chain").style.gridTemplateColumns = `repeat(${2 + retained.plan + retained.stdhl + retained.robot}, 1fr)`;
     for (const card of document.querySelectorAll(".drop")) {
         const slot = card.dataset.slot, slots = SLOTS_OF_CARD[slot] ?? [slot];
@@ -1341,7 +1347,7 @@ function renderCards() {
         const error = slots.map(s => state.errors[s]).filter(Boolean).join(" ; ");
         card.classList.toggle("loaded", count > 0 && !error);
         card.classList.toggle("error", !!error);
-        // Le nombre de fichiers chargés ; après un rejet, le rejet (« import rejeté », la boîte en rouge). Les rapports se
+        // Le nombre de fichiers importés ; après un rejet, le rejet (« import rejeté », la boîte en rouge). Les rapports se
         // choisissent dans la liste sous la boîte ; le détail est dans les autres pages.
         const last = prefs.lastLoad?.[slot];
         const {
@@ -1349,7 +1355,7 @@ function renderCards() {
         } = typeof last === "object" && last ? last : {text: last ?? ""};
         card.classList.toggle("rejected", !error && rejected);
         if (rejected) card.classList.remove("loaded");   // un rejet s'affiche en rouge, pas en vert
-        const shown = error || (rejected ? text : count ? plural(slot === "requirements" ? state.records.filter(r => r.slot === "requirements").length : count, "fichier chargé", "fichiers chargés") : "") || (MULTI_SLOTS.has(slot) ? "Déposer un ou plusieurs documents…" : "Déposer ou cliquer…");
+        const shown = error || (rejected ? text : count ? plural(slot === "requirements" ? state.records.filter(r => r.slot === "requirements").length : count, "fichier importé", "fichiers importés") : "") || (MULTI_SLOTS.has(slot) ? "Déposer un ou plusieurs documents…" : "Déposer ou cliquer…");
         const name = card.querySelector(".name");
         name.textContent = shown;
         name.title = !error && rejected && file ? `${file} : ${shown}` : shown;   // le fichier rejeté au survol
@@ -1359,7 +1365,7 @@ function renderCards() {
 // « 1 ligne », « 3 lignes » (singulier jusqu'à 1, comme en français).
 const plural = (n, singular, several = singular + "s") => `${n} ${n > 1 ? several : singular}`;
 
-// Mémorise le dernier chargement d'une boîte (gardé dans ce navigateur seulement) : son texte (« import fct1 »,
+// Mémorise le dernier import d'une boîte (gardé dans ce navigateur seulement) : son texte (« import fct1 »,
 // « complément fct1 », « import rejeté »), l'adresse de son rapport, s'il a été rejeté, et le nom du fichier (montré au
 // survol).
 function setLastLoad(slot, text, report = null, rejected = false, file = "") {
@@ -1446,10 +1452,10 @@ function showTomeOnly(tome) {
 // Exigences : NXV_GEN_REQ_007, NXV_EXIG_REQ_001, NXV_EXIG_REQ_003, NXV_EXIG_REQ_004.
 function renderTomes() {
     const tomes = sortedNames(Object.keys(state.reqDb.tomes));
-    // Pastille de la barre latérale : nombre de tomes, comme le nombre de fichiers chargés ; l'info-bulle ajoute les
-    // exigences.
+    // Pastille du menu : le nombre de fichiers d'exigences importés ; l'info-bulle donne les tomes et les exigences.
+    // Exigences : NXV_GEN_REQ_007, NXV_GEN_REQ_020.
     const total = tomes.reduce((n, t) => n + state.reqDb.tomes[t].requirements.length, 0);
-    $("#tomes-count").textContent = tomes.length || "";
+    $("#requirements-count").textContent = state.records.filter(r => r.slot === "requirements").length || "";
     document.querySelector('.nav-item[data-tab="requirements"]').title = "Exigences" + (tomes.length ? ` : ${plural(tomes.length, "tome")}, ${plural(total, "exigence")}` : "");
     // Toutes les exigences des releases choisies, tome par tome dans l'ordre des tomes.
     const all = tomes.flatMap(t => state.reqDb.tomes[t].requirements.filter(r => inSelection(r.releases)).map(r => ({...r, tome: t})));
@@ -1502,7 +1508,7 @@ function renderTomes() {
     $("#req-export").title = filtering ? `Les ${plural(reqExport.length, "exigence affichée", "exigences affichées")} par le filtre, non supprimées : une feuille par plateforme de délégation` : "Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique";
     // Seule la sélection des releases est rappelée (le nombre d'exigences affichées est à côté de l'export).
     const raw = tomes.reduce((n, t) => n + state.reqDb.tomes[t].requirements.length, 0);
-    $("#tome-hint").textContent = tomes.length ? selectionNote(all.length, raw, "exigence").replace(/^ — /, "") : "Aucun tome : importer un fichier d'Exigences depuis la page Vérification.";
+    $("#tome-hint").textContent = tomes.length ? selectionNote(all.length, raw, "exigence").replace(/^ — /, "") : "Aucun tome : importer un fichier d'Exigences depuis la page Accueil.";
     $("#tome-hint").hidden = !$("#tome-hint").textContent;
     if (!tomes.length) {
         $("#tome-table").innerHTML = "";
@@ -1618,7 +1624,7 @@ async function saveFait(body) {
         faitConfirm = null;
         await refresh();
     } catch (e) {
-        $("#faits-status").textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+        $("#faits-status").textContent = (e.message || String(e));
     }
 }
 
@@ -1811,7 +1817,7 @@ function renderStats() {
         total: c.parts.reduce((n, p) => n + p.count, 0),
         parts: c.parts.map((p, j) => ({...p, part: `${list}:${i}:${j}`}))
     }));
-    const noFiches = `<p class="hint">Aucune fiche d'essai chargée.</p>`;
+    const noFiches = `<p class="hint">Aucun fichier de résultats importé.</p>`;
     $("#fiches-tomes").innerHTML = shareBars(fromCharts("tome_charts"), {segment: p => `data-part="${p.part}"`}) || noFiches;
     $("#fiches-charts").innerHTML = shareBars(fromCharts("platform_charts"), {segment: p => `data-part="${p.part}"`}) || noFiches;
     $("#result-tomes").innerHTML = shareBars(fromCharts("result_tome_charts"), {segment: p => `data-part="${p.part}"`}) || noFiches;
@@ -1843,7 +1849,7 @@ function renderCoverage() {
         total: c.parts.reduce((n, p) => n + p.count, 0),
         parts: c.parts.map((p, j) => ({...p, part: `platform_tome_charts:${i}:${j}`}))
     }));
-    $("#coverage-tomes").innerHTML = shareBars(rows, {segment: p => `data-part="${p.part}"`}) || `<p class="hint">Aucune fiche d'essai chargée.</p>`;
+    $("#coverage-tomes").innerHTML = shareBars(rows, {segment: p => `data-part="${p.part}"`}) || `<p class="hint">Aucun fichier de résultats importé.</p>`;
 }
 
 $("#coverage-platform").addEventListener("change", () => renderCoverage());
@@ -1944,7 +1950,7 @@ async function linkFait(reqId, number, action) {
         await refresh();
         if (action === "add") $(`#tome-table tr[data-req="${CSS.escape(reqId)}"] [data-ft-add]`)?.focus();
     } catch (e) {
-        $reqStatus.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+        $reqStatus.textContent = (e.message || String(e));
     }
 }
 
@@ -1963,7 +1969,7 @@ async function saveRequirementChange(tome, body) {
         reqConfirm = null;
         await refresh();
     } catch (e) {
-        $reqStatus.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+        $reqStatus.textContent = (e.message || String(e));
     }
 }
 
@@ -2122,7 +2128,7 @@ function renderStdhl() {
     stdhlExport = shown.filter(l => !l.deleted).map(l => [l.tome, l.doc, l.id, l.title, l.test]);
     $("#stdhl-export").title = `${filtering ? "Les lignes affichées par le filtre" : "Toutes les lignes"}, non supprimées (${stdhlExport.length}) : une seule feuille`;
     $("#stdhl-filter-count").textContent = filtering ? `${plural(shown.length, "ligne affichée", "lignes affichées")} sur ${all.length}` : "";
-    $("#stdhl-hint").textContent = docs.length ? selectionNote(docs.length, state.stdhl.length, "STDHL").replace(/^ — /, "") : "Aucun STDHL : en charger depuis la page Vérification (après les Exigences).";
+    $("#stdhl-hint").textContent = docs.length ? selectionNote(docs.length, state.stdhl.length, "STDHL").replace(/^ — /, "") : "Aucun STDHL : en importer depuis la page Accueil (après les Exigences).";
     $("#stdhl-hint").hidden = !$("#stdhl-hint").textContent;
     // Anomalies des documents montrés par le filtre STDHL.
     const issues = docs.filter(d => !stdhlShowDoc || !hiddenIn("doc").has(docName(d))).flatMap(d => d.issues.map(e => `<div class="doc"><b>${escapeHtml(docName(d))}</b> : ${escapeHtml(e)}</div>`));
@@ -2221,7 +2227,7 @@ $("#stdhl-export").addEventListener("click", async () => {
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
         $("#stdhl-status").textContent = "";
     } catch (e) {
-        $("#stdhl-status").textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+        $("#stdhl-status").textContent = (e.message || String(e));
     }
 });
 
@@ -2271,12 +2277,12 @@ let fichesTab = (() => {
     }
 })();
 
-// Dessine la page Fiches d'Essai : un onglet par fichier, avec ses tests, test cases et exigences.
+// Dessine la page Résultats : un onglet par fichier, avec ses tests, test cases et exigences.
 // Exigences : NXV_GEN_REQ_018, NXV_RESULT_REQ_001, NXV_RESULT_REQ_002, NXV_RESULT_REQ_006.
 function renderFiches() {
     const docs = state.xmls.filter(d => inSelection(d.releases));
     $("#fiches-count").textContent = docs.length || "";
-    document.querySelector('.nav-item[data-tab="fiches"]').title = "Fiches d'Essai" + (docs.length ? ` : ${plural(docs.length, "fichier")}` : "");
+    document.querySelector('.nav-item[data-tab="fiches"]').title = "Résultats" + (docs.length ? ` : ${plural(docs.length, "fichier")}` : "");
     const byId = new Map(state.requirements.map(r => [r.id, r]));
     const label = r => (r || "NOT_RUN").replace("_", " ");
     const cls = r => label(r).toLowerCase().replace(" ", "-");
@@ -2308,7 +2314,7 @@ function renderFiches() {
     const tab = tabs.find(t => t.key === fichesTab);
     if (!tab) {
         searched([], "fiches", () => []);
-        $("#fiches-hint").textContent = "Aucune Fiche d'Essai : en charger depuis la page Vérification (après les Exigences).";
+        $("#fiches-hint").textContent = "Aucun fichier de résultats : en importer depuis la page Accueil (après les Exigences).";
         $("#fiches-table").innerHTML = "";
         return;
     }
@@ -2358,7 +2364,7 @@ function renderRobot() {
     const doc = docs.find(d => d.name === robotTab);
     if (!doc) {
         searched([], "robot", () => []);
-        $("#robot-hint").textContent = "Aucune fiche Robot : en charger depuis la page Vérification (après les Exigences).";
+        $("#robot-hint").textContent = "Aucune fiche Robot : en importer depuis la page Accueil (après les Exigences).";
         $("#robot-table").innerHTML = "";
         $("#robot-issues").innerHTML = "";
         return;
@@ -2453,7 +2459,6 @@ if (!(filesTab in SLOT_NAMES)) filesTab = "requirements";
 // Dessine la page Gestion des fichiers pour le type de fichier en cours.
 // Exigences : NXV_IMPORT_REQ_052, NXV_IMPORT_REQ_055.
 function renderFiles() {
-    $("#files-count").textContent = state.records.length || "";
     $("#files-tabs").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) => `<button class="subtab ${slot === filesTab ? "active" : ""}" role="tab" aria-selected="${slot === filesTab}" data-files-tab="${slot}">` + `${escapeHtml(name)}<span class="n">(${state.records.filter(r => r.slot === slot).length})</span></button>`).join("");
     const all = state.records.filter(r => r.slot === filesTab);
     // Les plans, STDHL et fiches s'appliquent à des releases : seuls ceux de la sélection sont montrés.
@@ -2468,7 +2473,7 @@ function renderFiles() {
         <td>${escapeHtml(r.tome ?? (filesTab === "requirements" || filesTab === "plan" ? "" : "tous"))}</td>
         ${filesTab === "stdhl" || filesTab === "xml" || filesTab === "robot" ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
         <td>${r.report ? `<button class="small" data-report="${r.id}">Ouvrir</button>` : "—"}</td>
-        <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucun fichier de ce type chargé.</td></tr>`}</tbody>`;
+        <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucun fichier de ce type importé.</td></tr>`}</tbody>`;
     drawFilesSelection();
 }
 
@@ -2489,6 +2494,9 @@ function drawFilesSelection() {
     const files = plural(n, "fichier sélectionné", "fichiers sélectionnés");
     const more = extra ? `, avec ${plural(extra, "autre fichier")} du même tome (premier import ou complément)` : "";
     $("#files-selection").textContent = filesConfirm ? `Supprimer ${plural(grouped.size, "fichier")}${linked ? ` et ${plural(linked, "exigence")} de la base` : ""} ?` : files + more + (linked ? ` (${plural(linked, "exigence liée", "exigences liées")})` : "");
+    // La confirmation nomme tous les fichiers supprimés (NXV_IMPORT_REQ_054).
+    $("#files-names").hidden = !filesConfirm;
+    $("#files-names").innerHTML = state.records.filter(r => grouped.has(r.id)).map(r => `<li>${escapeHtml(r.stored_name)}</li>`).join("");
     $("#files-delete").hidden = filesConfirm;
     $("#files-delete-ok").hidden = $("#files-delete-cancel").hidden = !filesConfirm;
 }
@@ -2678,7 +2686,7 @@ $("#db-search").addEventListener("input", e => {
 });
 
 // ==================================================================================================================
-// 16. CHARGEMENT DES FICHIERS ET RAFRAÎCHISSEMENT : refresh(), loadFiles(), rapports
+// 16. IMPORT DES FICHIERS ET RAFRAÎCHISSEMENT : refresh(), loadFiles(), rapports
 // ==================================================================================================================
 // Recharge tout depuis le serveur et lance la vérification.
 // Exigence : NXV_TRACE_REQ_001.
@@ -2690,8 +2698,8 @@ async function refresh() {
     } catch (e) {
         showMessage("Liste des fichiers indisponible : " + (e.message || e));
     }
-    lockRelease();   // la release ne change que tant qu'aucun fichier n'est chargé
-    applyMoc();      // de même pour le MOC utilisé, dès qu'une exigence est chargée
+    lockRelease();   // la release ne change que tant qu'aucun fichier n'est importé
+    applyMoc();      // de même pour le MOC utilisé, dès qu'une exigence est importée
     if (state.draft) renderProcess();
     try {
         [state.plansDb, state.stdhlDb, state.robotDb, state.fichesDb] = // Les contenus sont demandés en même temps.
@@ -2716,7 +2724,7 @@ async function refresh() {
     state.requirements = Object.entries(state.reqDb.tomes)
         .flatMap(([tome, t]) => t.requirements.filter(r => !r.deleted).map(r => ({...r, tome})));
     renderTomes();
-    // Plans : contenu et lignes vérifiées donnés par le serveur ; tome et releases sont ceux choisis au chargement.
+    // Plans : contenu et lignes vérifiées donnés par le serveur ; tome et releases sont ceux choisis à l'import.
     state.plans = Object.values(state.plansDb.plans).map(p => ({
         id: p.file_id, name: p.name, tome: p.tome, releases: p.releases, rows: p.rows
     }));
@@ -2732,7 +2740,7 @@ async function refresh() {
         rows: d.rows, issues: d.issues
     }));
     renderRobot();
-    // Fiches d'essai : fichiers XML, chacun de la plateforme choisie à son import.
+    // Résultats : fichiers XML, chacun de la plateforme choisie à son import.
     state.xmls = Object.values(state.fichesDb.fiches)
         .map(x => ({
             id: x.file_id,
@@ -2753,16 +2761,16 @@ async function refresh() {
     await check();
 }
 
-// Charge les fichiers déposés sur une boîte : analyse, demande du rattachement, puis enregistrement de chacun.
+// Importe les fichiers déposés sur une boîte : analyse, demande du rattachement, puis enregistrement de chacun.
 // Exigences : NXV_IMPORT_REQ_002, NXV_IMPORT_REQ_035, NXV_IMPORT_REQ_056.
 async function loadFiles(slot, files) {
     const $itemsDialog = $("#items-dialog");
     const card = document.querySelector(`.drop[data-slot="${CARD_OF[slot] ?? slot}"]`);
-    // Avancement dans la boîte : le rang et le nom du fichier en cours (« 3/52 : nom »), pour qu'un long import ne
+    // Avancement dans la boîte : le rang et le nom du fichier en cours (« import 3/52 : nom »), pour qu'un long import ne
     // paraisse pas bloqué.
     const progress = (k, file) => {
         const name = card.querySelector(".name");
-        name.textContent = `${k + 1}/${files.length} : ${file.name}`;
+        name.textContent = `import ${k + 1}/${files.length} : ${file.name}`;
         name.title = name.textContent;
     };
     card.querySelector(".name").textContent = "Lecture…";
@@ -2772,7 +2780,7 @@ async function loadFiles(slot, files) {
         state.errors[slot] = "importer d'abord les exigences";
         return refresh();
     }
-    // Premier chargement : la release de la base, et pour un STDHL ou une fiche Robot la plateforme de niveau système,
+    // Premier import : la release de la base, et pour un STDHL ou une fiche Robot la plateforme de niveau système,
     // sont demandées ici plutôt que refusées par le serveur.
     const missing = await ensureSettings(slot);
     if (missing) {
@@ -2780,7 +2788,7 @@ async function loadFiles(slot, files) {
         return refresh();
     }
     let platformChoice = null;   // plateforme du fichier de fiches précédent, proposée à nouveau pour le suivant
-    const release = state.config.release;   // tout fichier est chargé dans la release de la base
+    const release = state.config.release;   // tout fichier est importé dans la release de la base
     // Plans : un tome concerné par plusieurs plans de la même sélection les fait tous refuser, comme dans la
     // vérification avant import (le serveur donne le tome de chaque plan : celui des exigences qu'il cite).
     const refusedPlans = new Set();
@@ -2791,14 +2799,14 @@ async function loadFiles(slot, files) {
             let tome = "";
             try {
                 tome = (await store.analyseFile(slot, f, await f.arrayBuffer())).tome_name || "";
-            } catch { /* illisible : refusé plus bas, à son chargement */
+            } catch { /* illisible : refusé plus bas, à son import */
             }
             if (tome) (byTome[tome] ??= []).push(f);
         }
         for (const [tome, same] of Object.entries(byTome)) {
             if (same.length < 2) continue;
             same.forEach(f => refusedPlans.add(f));
-            errors.push(`tome ${tome} concerné par ${same.length} plans (${same.map(f => f.name).join(", ")}) : aucun n'est ` + "chargé, n'en choisir qu'un");
+            errors.push(`tome ${tome} concerné par ${same.length} plans (${same.map(f => f.name).join(", ")}) : aucun n'est ` + "importé, n'en choisir qu'un");
         }
     }
     for (const [k, file] of [...files].entries()) {
@@ -2826,7 +2834,7 @@ async function loadFiles(slot, files) {
                     errors.push(`${file.name} — aucune exigence trouvée dans la feuille « ${analysis.sheet} » : fichier non importé`);
                     continue;
                 }
-                // Lignes sans la release de la base : rejetées par le serveur, rien à choisir.
+                // Lignes sans la release de la base : ignorées par le serveur, rien à choisir.
                 const choices = {};
                 if (!analysis.count) {
                     errors.push(`${file.name} — aucune exigence de la release ${state.config.release} à importer : fichier non importé`);
@@ -2865,15 +2873,15 @@ async function loadFiles(slot, files) {
                 setLastLoad(slot, `${summary.mode === "complement" && !summary.created ? "complément" : "import"} ${summary.tome}`, summary.report ? `api/files/${summary.file_id}/rapport` : null, false, file.name);
                 continue;
             }
-            // Étapes d'un chargement de plan, STDHL ou fiches : une lecture pour refuser un fichier illisible avant de rien
+            // Étapes d'un import de plan, STDHL ou fiches : une lecture pour refuser un fichier illisible avant de rien
             // demander ; pour des fiches, la plateforme d'où elles viennent (le seul choix : le tome se déduit des
-            // exigences, la release est celle de la base) ; les plateformes inconnues d'un plan, les lignes à régler, et le
-            // chargement.
+            // exigences, la release est celle de la base) ; les plateformes inconnues d'un plan, les lignes à régler, et
+            // l'import.
             const analysis = await store.analyseFile(slot, file, buffer);
-            const fichesFile = slot === "xml";   // un fichier de fiches d'essai : sa plateforme est demandée
+            const fichesFile = slot === "xml";   // un fichier de résultats : sa plateforme est demandée
             if (fichesFile) {
                 platformChoice = await choosePlatform(file.name, platformChoice, slot);
-                if (!platformChoice) continue;   // annulé : la boîte garde son dernier chargement
+                if (!platformChoice) continue;   // annulé : la boîte garde son dernier import
             }
             // Plan : les délégations inconnues de la configuration sont d'abord proposées à l'ajout ; celles non ajoutées
             // sont ensuite réglées avec les autres lignes (une autre plateforme, ou la ligne ignorée).
@@ -2885,7 +2893,7 @@ async function loadFiles(slot, files) {
             const settle = slot === "plan" || fichesFile ? (await store.analyseFile(slot, file, buffer, {releases: release})).to_confirm ?? [] : [];
             const decisions = settle.length ? await confirmPlanRows(file.name, settle, slot) : null;
             if (settle.length && !decisions) continue;   // annulé
-            // Chargé avec les décisions (et la plateforme des fiches) ; un message par fichier dit ce qui a été enregistré,
+            // Importé avec les décisions (et la plateforme des fiches) ; un message par fichier dit ce qui a été enregistré,
             // ignoré ou mérite une vérification.
             const result = await store.loadFile(slot, file, buffer, {
                 releases: release,
@@ -3028,7 +3036,7 @@ $("#about-docs").addEventListener("click", async e => {
         $("#about-status").textContent = `${button.textContent.trim()} ouvert`;
     } catch (err) {
         $("#about-status").className = "cfg-status ko";
-        $("#about-status").textContent = (err.message || String(err)).replace(/^serveur : \d+ /, "");
+        $("#about-status").textContent = (err.message || String(err));
     }
 });
 $("#note-close").addEventListener("click", () => $("#note-dialog").close());
@@ -3050,7 +3058,7 @@ function openReport(id) {
     window.open(`api/files/${id}/rapport`, "_blank", "noopener");
 }
 
-// Sous chaque boîte de l'accueil, la liste de ses fichiers chargés qui ont un rapport, le plus récent d'abord ;
+// Sous chaque boîte de l'accueil, la liste de ses fichiers importés qui ont un rapport, le plus récent d'abord ;
 // une boîte masquée (étape non retenue) masque aussi sa liste. Les colonnes sont celles des boîtes.
 // Exigence : NXV_IMPORT_REQ_010.
 function renderReportList() {
@@ -3078,7 +3086,7 @@ $("#report-row").addEventListener("change", e => {
 // ==================================================================================================================
 // 17. FENÊTRE DES NOUVEAUX RÉFÉRENTIELS : plateformes et autres valeurs inconnues à ajouter
 // ==================================================================================================================
-// Fenêtre montrée après le chargement de plans : liste les plateformes qu'ils nomment ; les inconnues que
+// Fenêtre montrée après l'import de plans : liste les plateformes qu'ils nomment ; les inconnues que
 // l'utilisateur coche sont ajoutées à la configuration, les autres restent signalées comme erreurs.
 const ITEM_KINDS = {
     platforms: {
@@ -3414,7 +3422,7 @@ function fromDraft(draft) {
 
 // Dessine les listes et les champs de la page Configuration d'après le brouillon.
 // Étapes du processus : [réglage qui la retient (null : toujours là), nom, code de l'étape (son icône)].
-const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], ["process_robot", "Robot", "RB"], [null, "Fiches d'essai", "FE"]];
+const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], ["process_robot", "Robot", "RB"], [null, "Résultats", "FE"]];
 
 // Exigences : NXV_PROCESS_REQ_002, NXV_GEN_REQ_009.
 function renderProcess() {
@@ -3422,7 +3430,7 @@ function renderProcess() {
     const lock = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
     $("#cfg-process").innerHTML = PROCESS_STEPS.map(([key, name, code], i) => {
         const on = !key || !!d.vars[key];
-        // Étape obligatoire (Exigences, Fiches d'essai) : cadenas ; étape au choix : interrupteur, retenue ou non.
+        // Étape obligatoire (Exigences, Résultats) : cadenas ; étape au choix : interrupteur, retenue ou non.
         const title = !key ? "Étape obligatoire : toujours dans le processus" : on ? "Retenu : cliquer pour ne plus le retenir" : "Non retenu : cliquer pour le retenir";
         const box = key ? `<button type="button" class="step-box ${on ? "on" : ""}" data-process="${key}" title="${escapeHtml(title)}"
            aria-pressed="${on}"><span class="step-text"><b>${escapeHtml(name)}</b><small><span class="switch"></span>${on ? "retenu" : "non retenu"}</small></span>${stepIcon(code)}</button>` : `<div class="step-box on fixed" title="${escapeHtml(title)}"><span class="step-text"><b>${escapeHtml(name)}</b>
@@ -3696,7 +3704,7 @@ $("#req-export").addEventListener("click", async () => {
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
         $status.textContent = "";
     } catch (e) {
-        $status.textContent = (e.message || String(e)).replace(/^serveur : \d+ /, "");
+        $status.textContent = (e.message || String(e));
     }
 });
 const $storeWarning = $("#store-warning");
@@ -3716,6 +3724,9 @@ const TOTAL_SERIES = "*", TOTAL_NAME = "Ensemble des tomes";   // « * » : nom 
 // Exigence : NXV_CONF_REQ_009.
 const SERIES_COLORS = ["#2a6fdb", "#e07b00", "#1d9a52", "#c0392b", "#7d3cc8", "#0f9aa8", "#b7860b", "#d63384", "#4b5563", "#6b8e23"];
 const frDate = d => d.split("-").reverse().join("/");
+// Date et heure du journal (AAAA-MM-JJ HH:MM:SS) telles qu'affichées : JJ/MM/AAAA HH:MM.
+// Exigence : NXV_GEN_REQ_017.
+const frDateTime = d => `${frDate(d.slice(0, 10))} ${d.slice(11, 16)}`;
 const pctOf = (n, d) => d ? 100 * n / d : null;
 const pctText = v => `${v.toFixed(1).replace(".", ",")} %`;
 
@@ -3813,7 +3824,7 @@ async function loadReleves() {
 }
 
 // Totaux d'un relevé, tous tomes : exigences, à qualifier, citées par un STDHL, couvertes par les fiches Robot,
-// couvertes par les fiches d'essai (strictement, puis test manquant compris : covered, voir loadReleves).
+// couvertes par les fichiers de résultats (strictement, puis test manquant compris : covered, voir loadReleves).
 const releveTotals = r => r.tomes.reduce((t, x) => ({
     requirements: t.requirements + x.requirements,
     expected: t.expected + x.expected,
@@ -3882,7 +3893,7 @@ function lineChart(dates, series, {percent = false, width = 640} = {}) {
 }
 
 // Page Évolution : tuiles du dernier relevé (avec l'écart au précédent), courbes de couverture par tome, courbes des
-// fiches d'essai (tests) et des test cases, puis la liste des relevés.
+// fichiers de résultats (tests) et des test cases, puis la liste des relevés.
 // Exigences : NXV_EVOL_REQ_003, NXV_EVOL_REQ_004.
 function renderEvolution() {
     const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
@@ -3895,7 +3906,13 @@ function renderEvolution() {
     // Réglages de la page, d'après la configuration.
     $("#evolution-toolbar").hidden = !releves.length;
     $("#evolution-months").value = String(config.evolution_months ?? 0);
-    for (const box of document.querySelectorAll("[data-evo-show]")) box.checked = config[box.dataset.evoShow] !== false;
+    // L'interrupteur d'un graphique du STDHL ou des fiches Robot n'est montré que si son étape est retenue.
+    const steps = {evolution_show_stdhl: "process_stdhl", evolution_show_fiches: "process_robot",
+        evolution_show_tests: "process_robot", evolution_show_test_cases: "process_robot"};
+    for (const box of document.querySelectorAll("[data-evo-show]")) {
+        box.checked = config[box.dataset.evoShow] !== false;
+        box.closest("label").hidden = steps[box.dataset.evoShow] in config && !config[steps[box.dataset.evoShow]];
+    }
     if (!releves.length) {
         $body.hidden = true;
         $hint.textContent = "Aucun relevé : enregistrer les statistiques depuis la page d'accueil (bouton « Enregistrer les statistiques »).";
@@ -3924,10 +3941,12 @@ function renderEvolutionOf(releves, total) {
     const platforms = [...new Set(releves.map(r => r.platform))];
     $hint.textContent = `${plural(releves.length, "relevé")}${releves.length < total ? ` sur ${total}` : ""} de la plateforme ${platforms.join(", ")}, du ${frDate(releves[0].date)} au ${frDate(last.date)}. `;
     const dates = releves.map(r => r.date);
-    const withStdhl = releves.some(r => r.stdhl);
-    // La couverture par les fiches Robot remplace celle par les fiches d'essai : seulement les relevés faits avec
+    // Les graphiques du STDHL et des fiches Robot suivent le processus retenu aujourd'hui, pas celui des relevés.
+    const withStdhl = Boolean(config.process_stdhl) && releves.some(r => r.stdhl);
+    // La couverture par les fiches Robot remplace celle par les fichiers de résultats : seulement les relevés faits avec
     // l'étape Robot retenue (r.robot) en ont une.
-    const withRobot = releves.some(r => r.robot);
+    const robotKept = Boolean(config.process_robot);
+    const withRobot = robotKept && releves.some(r => r.robot);
 
     // Tuiles : le dernier relevé, et l'écart au précédent.
     const now = releveTotals(last), before = previous && releveTotals(previous);
@@ -3942,7 +3961,7 @@ function renderEvolutionOf(releves, total) {
         const now_ = releveResults(last, null), before_ = previous && releveResults(previous, null);
         if (!now_) return null;
         return tile("Tests PASSED", pctText(100 * now_.passed / now_.total), `<span class="delta">${now_.passed} exigences sur ${now_.total}</span>` + delta(100 * now_.passed / now_.total, before_ ? 100 * before_.passed / before_.total : null, true));
-    })(), tile("Fiches Robot (tests)", last.tests, delta(last.tests, previous?.tests)), tile("Test cases", last.test_cases, delta(last.test_cases, previous?.test_cases)),].filter(Boolean);
+    })(), robotKept && tile("Fiches Robot (tests)", last.tests, delta(last.tests, previous?.tests)), robotKept && tile("Test cases", last.test_cases, delta(last.test_cases, previous?.test_cases)),].filter(Boolean);
     $("#evolution-tiles").style.gridTemplateColumns = `repeat(${tiles.length}, 1fr)`;
     $("#evolution-tiles").innerHTML = tiles.join("");
 
@@ -3971,14 +3990,14 @@ function renderEvolutionOf(releves, total) {
         color: "var(--text)"
     }, ...tomes.map((tome, i) => ({key: tome, name: tome, color: colorOf(tome, i)}))]
         .map(s => `<span data-series="${escapeHtml(s.key)}" class="${hiddenSeries.has(s.key) ? "off" : ""}" title="Montrer ou masquer cette courbe"><i style="background: ${escapeHtml(s.color)}"></i>${escapeHtml(s.name)}</span>`).join("");
-    // Graphiques montrés (configuration) ; la couverture STDHL seulement si le STDHL a été retenu un jour. Deux
+    // Graphiques montrés (configuration) ; ceux du STDHL et des fiches Robot seulement si leur étape est retenue. Deux
     // colonnes par rangée : un graphique seul garde la même taille ; une rangée vide est masquée.
     const shown = {
         evolution_show_results: config.evolution_show_results !== false,
         evolution_show_stdhl: withStdhl && config.evolution_show_stdhl !== false,
         evolution_show_fiches: withRobot && config.evolution_show_fiches !== false,   // couverture Robot
-        evolution_show_tests: config.evolution_show_tests !== false,
-        evolution_show_test_cases: config.evolution_show_test_cases !== false
+        evolution_show_tests: robotKept && config.evolution_show_tests !== false,
+        evolution_show_test_cases: robotKept && config.evolution_show_test_cases !== false
     };
     for (const box of document.querySelectorAll("[data-evo-box]")) box.hidden = !shown[box.dataset.evoBox];
     for (const grid of document.querySelectorAll("#evolution-body .evo-grid")) {
@@ -3991,8 +4010,8 @@ function renderEvolutionOf(releves, total) {
     if (shown.evolution_show_fiches) $("#evolution-fiches").innerHTML = lineChart(dates, tomeSeries("robot"), {percent: true});
 
     // Fiches Robot (une fiche est un test) et leurs test cases, la référence de la couverture (les relevés plus
-    // anciens comptaient ceux des fiches d'essai) : une courbe chacun, à sa propre échelle. Le nombre de fichiers XML
-    // (champ fiches du relevé) n'est pas montré ; les résultats des tests restent ceux des fiches d'essai.
+    // anciens comptaient ceux des fichiers de résultats) : une courbe chacun, à sa propre échelle. Le nombre de fichiers XML
+    // (champ fiches du relevé) n'est pas montré ; les résultats des tests restent ceux des fichiers de résultats.
     const count = (field, name) => lineChart(dates, [{
         key: `count:${field}`,
         name,
@@ -4022,12 +4041,12 @@ function renderEvolutionOf(releves, total) {
     const cell = v => `<td class="num">${v}</td>`;
     $("#evolution-table").innerHTML = `<thead><tr><th>Date</th><th>Heure</th><th>Release</th><th>Plateforme</th>
       <th class="num">Exigences</th><th class="num">À qualifier</th>${withStdhl ? `<th class="num">Couverture STDHL</th>` : ""}
-      ${withRobot ? `<th class="num">Couverture Robot</th>` : ""}<th class="num">PASSED</th><th class="num">Fiches Robot (tests)</th><th class="num">Test cases</th><th></th></tr></thead>
+      ${withRobot ? `<th class="num">Couverture Robot</th>` : ""}<th class="num">PASSED</th>${robotKept ? `<th class="num">Fiches Robot (tests)</th><th class="num">Test cases</th>` : ""}<th></th></tr></thead>
     <tbody>${[...releves].reverse().map(r => {
         const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), b = pctOf(t.robot, t.expected);
         return `<tr><td>${frDate(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.release)}</td><td>${escapeHtml(r.platform)}</td>
         ${cell(t.requirements)}${cell(t.expected)}${withStdhl ? cell(r.stdhl && s != null ? pctText(s) : "—") : ""}
-        ${withRobot ? cell(r.robot && b != null ? pctText(b) : "—") : ""}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${cell(r.tests)}${cell(r.test_cases)}
+        ${withRobot ? cell(r.robot && b != null ? pctText(b) : "—") : ""}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${robotKept ? cell(r.tests) + cell(r.test_cases) : ""}
         <td><button class="small danger" data-releve-delete="${r.id}" data-date="${escapeHtml(r.date)}">Supprimer</button></td></tr>`;
     }).join("")}</tbody>`;
 }
@@ -4117,9 +4136,9 @@ async function loadJournal() {
 function renderJournal(truncated = false) {
     const words = fold($("#journal-search").value).split(" ").filter(Boolean);
     const category = $("#journal-category").value, level = $("#journal-level").value;
-    const shown = journalEntries.filter(x => (!category || x.category === category) && (!level || x.level === level) && words.every(w => fold(`${x.date} ${x.category} ${x.message}`).includes(w)));
+    const shown = journalEntries.filter(x => (!category || x.category === category) && (!level || x.level === level) && words.every(w => fold(`${frDateTime(x.date)} ${x.category} ${x.message}`).includes(w)));
     $("#journal-count").textContent = `${plural(shown.length, "entrée")}${shown.length < journalEntries.length ? ` sur ${journalEntries.length}` : ""}${truncated ? " (les plus récentes)" : ""}`;
-    $("#journal-table").innerHTML = shown.length ? `<thead><tr><th>Date</th><th>Niveau</th><th>Catégorie</th><th>Action</th></tr></thead><tbody>${shown.map(x => `<tr><td class="when">${escapeHtml(x.date)}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
+    $("#journal-table").innerHTML = shown.length ? `<thead><tr><th>Date</th><th>Niveau</th><th>Catégorie</th><th>Action</th></tr></thead><tbody>${shown.map(x => `<tr><td class="when">${escapeHtml(frDateTime(x.date))}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
          <td class="cat">${escapeHtml(x.category)}</td><td class="jmsg">${escapeHtml(x.message)}</td></tr>`).join("")}</tbody>` : `<tbody><tr><td class="hint">${journalEntries.length ? "Aucune entrée ne correspond au filtre." : "Le journal est vide."}</td></tr></tbody>`;
 }
 
@@ -4139,7 +4158,7 @@ async function openTrace(reqId) {
     try {
         t = await store.getTrace(reqId);
     } catch (e) {
-        // L'erreur dans la fenêtre elle-même : la zone de messages est sur la page Vérification, invisible d'ici.
+        // L'erreur dans la fenêtre elle-même : la zone de messages est sur la page Accueil, invisible d'ici.
         $("#trace-title").textContent = `Traçabilité de ${reqId}`;
         $("#trace-body").innerHTML = `<p class="cfg-status ko">Traçabilité indisponible : ${escapeHtml(e.message || String(e))}
       — si le serveur vient d'être mis à jour, le redémarrer, puis recharger la page (Ctrl+F5).</p>`;
@@ -4162,25 +4181,25 @@ async function openTrace(reqId) {
       <div style="margin-top: 4px">${t.statuses.filter(s => s.stage !== "Plan d'acceptation").map(status).join("")}</div></div>`;
     const stdhlBox = s => `<div class="tr-node ${s.found ? "" : ended ? "ended" : "missing"}" data-node="${s.key}">
       <div class="mono">${escapeHtml(s.test || "(sans test)")}</div><div class="hint">${escapeHtml(s.document)}</div>
-      ${s.found ? "" : `<div class="hint">${s.test ? "absent des fiches" : "aucun test demandé"}${ended ? " — non attendu, exigence " + (r.validation === "qualified" ? "qualifiée" : "hors scope") : ""}</div>`}</div>`;
-    // Une fiche Robot qui cite l'exigence : son test et les test cases qui la citent ; bord rouge quand aucune fiche
-    // d'essai n'a ce test. Un test demandé par le STDHL dont aucune fiche Robot ne cite l'exigence : bord rouge.
+      ${s.found ? "" : `<div class="hint">${s.test ? "absent des résultats" : "aucun test demandé"}${ended ? " — non attendu, exigence " + (r.validation === "qualified" ? "qualifiée" : "hors scope") : ""}</div>`}</div>`;
+    // Une fiche Robot qui cite l'exigence : son test et les test cases qui la citent ; bord rouge quand aucun fichier
+    // de résultats n'a ce test. Un test demandé par le STDHL dont aucune fiche Robot ne cite l'exigence : bord rouge.
     const robotBox = x => x.absent ? `<div class="tr-node ${ended ? "ended" : "missing"}" data-node="${x.key}">
       <div class="mono">${escapeHtml(x.test)}</div><div class="hint">aucune fiche Robot de ce test ne cite l'exigence</div></div>`
       : `<div class="tr-node ${x.found ? "" : ended ? "ended" : "missing"}" data-node="${x.key}">
       <div class="mono">${escapeHtml(x.test)}</div><div class="hint">${escapeHtml(x.document)}</div>
       ${x.test_cases ? `<div class="hint">test cases : ${escapeHtml(x.test_cases)}</div>` : ""}
-      ${x.found ? "" : `<div class="hint">absent des fiches d'essai</div>`}</div>`;
+      ${x.found ? "" : `<div class="hint">absent des fichiers de résultats</div>`}</div>`;
     const caseBox = c => `<div class="tr-node ${c.delegated ? "" : "other"} ${String(c.result ?? "").toUpperCase() === "FAILED" ? "failed" : ""}" data-node="${c.key}"
       title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
       <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
       ${c.test_case ? `<div>${escapeHtml(c.test_case)} ${result(c.result)}</div>` : ""}
       <div class="hint">${escapeHtml(c.platform || "plateforme inconnue")} — ${escapeHtml(c.file)}</div></div>`;
-    // Le plan d'acceptation qui la cite (traçabilité gardée à son chargement) et ses lignes dans le document.
+    // Le plan d'acceptation qui la cite (traçabilité gardée à son import) et ses lignes dans le document.
     const planBox = p => `<div class="tr-node ${p.stale ? "missing" : ""}" data-node="${p.key}"
-      title="${p.stale ? "les exigences du tome ont changé depuis son chargement : plan à recharger" : ""}">
+      title="${p.stale ? "les exigences du tome ont changé depuis son import : plan à réimporter" : ""}">
       <div class="mono">${escapeHtml(p.document)}</div><div class="hint">${escapeHtml(p.places)}</div>
-      ${p.stale ? `<div class="hint">plan à recharger</div>` : ""}</div>`;
+      ${p.stale ? `<div class="hint">plan à réimporter</div>` : ""}</div>`;
     // Un fait technique tient lieu de test : une exigence à qualifier qui en a un est hors scope (qualifiée, elle le
     // reste). Ses boîtes vont dans la colonne des tests, reliées à l'exigence à laquelle il est associé.
     const ftBox = (f, k) => `<div class="tr-node ft" data-node="ft${k}" title="${escapeHtml(f.title)}">

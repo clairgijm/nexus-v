@@ -5,7 +5,7 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Vérification de la traçabilité de NEXUS-V : toute la chaîne, des exigences aux fiches d'essai, et son rapport.
+"""Vérification de la traçabilité de NEXUS-V : toute la chaîne, des exigences aux fichiers de résultats, et son rapport.
 
 Pour chaque exigence, run() donne un statut à chaque étape (plan d'acceptation, STDHL, fiches), l'étape où elle est
 perdue et sa couverture, puis le verdict, les tuiles et les camemberts que la page montre tels quels. report() écrit
@@ -14,9 +14,9 @@ liste d'anomalies.
 
 Règles :
 
-  - un plan d'acceptation n'est chargé que s'il est identique aux exigences de son tome (plans_db.py) : un tome qui a
-    un plan a toutes ses exigences à l'étape Plan ; un plan dont les exigences ont changé depuis est à recharger
-    (PLAN À RECHARGER) ;
+  - un plan d'acceptation n'est importé que s'il est identique aux exigences de son tome (plans_db.py) : un tome qui a
+    un plan a toutes ses exigences à l'étape Plan ; un plan dont les exigences ont changé depuis est à réimporter
+    (PLAN À RÉIMPORTER) ;
   - un STDHL ou un fichier de fiches couvre une exigence de son tome, ou de tous les tomes quand il n'appartient à
     aucun ;
   - une exigence qualifiée ou hors scope (champ validation, d'après « Validation releases ») n'est attendue ni dans
@@ -28,7 +28,7 @@ Règles :
   - une fiche Robot (étape Robot, entre le STDHL et les fiches) couvre les exigences de la plateforme de niveau
     système qu'elle cite ; avec le STDHL, chaque test qu'il demande pour une exigence doit avoir sa fiche Robot qui la
     cite (sinon PARTIEL) ;
-  - une étape sans aucun fichier chargé est à charger : ce n'est pas un défaut ;
+  - une étape sans aucun fichier importé est à importer : ce n'est pas un défaut ;
   - seules les étapes du processus retenu pour la release sont vérifiées (configuration process_plan, process_stdhl,
     process_robot : Plan d'acceptation, STDHL et Robot facultatifs) ; sans STDHL, les fiches ne sont pas comparées aux tests demandés.
 
@@ -46,7 +46,7 @@ from configuration import fold, plural, uses_moc
 from requirements_db import effective_validation, write_sheet
 
 SOURCE_NAME = "Exigences"
-STAGE_PLAN, STAGE_STDHL, STAGE_ROBOT, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Robot", "Fiches d'Essai"
+STAGE_PLAN, STAGE_STDHL, STAGE_ROBOT, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Robot", "Résultats"
 STAGES = [STAGE_PLAN, STAGE_STDHL, STAGE_ROBOT, STAGE_FICHES]
 
 # Statuts d'une exigence à une étape ; les codes sont aussi les noms de styles de la page.
@@ -55,13 +55,13 @@ QUALIFIED, OUT_OF_SCOPE = "qualified", "scope"   # étapes STDHL et fiches : non
 NOT_EXPECTED = (QUALIFIED, OUT_OF_SCOPE)
 OTHER = "other"   # étapes STDHL et Robot d'une exigence d'une autre plateforme que celle de niveau système
 TEST_MISSING = "test"   # étapes Robot et Fiches : couverte, mais pas par chaque test demandé par le STDHL
-STALE = "stale"   # étape Plan : le plan du tome a été chargé avant le dernier changement de ses exigences
+STALE = "stale"   # étape Plan : le plan du tome a été importé avant le dernier changement de ses exigences
 # Exigences : NXV_TRACE_REQ_002, NXV_TRACE_REQ_010.
-STATUS_LABELS = {OK: "OK", MISSING: "MANQUANT", NO_DOC: "DOC NON CHARGÉ", ERROR: "ERREUR", PENDING: "À CHARGER",
+STATUS_LABELS = {OK: "OK", MISSING: "MANQUANT", NO_DOC: "DOC NON IMPORTÉ", ERROR: "ERREUR", PENDING: "À IMPORTER",
                  QUALIFIED: "QUALIFIÉE", OUT_OF_SCOPE: "HORS SCOPE", OTHER: "AUTRE PLATEFORME",
-                 TEST_MISSING: "PARTIEL", STALE: "PLAN À RECHARGER"}
+                 TEST_MISSING: "PARTIEL", STALE: "PLAN À RÉIMPORTER"}
 
-# Camembert de couverture des Fiches d'essai, par rapport à la délégation des exigences : les exigences couvertes par
+# Camembert de couverture des Résultats, par rapport à la délégation des exigences : les exigences couvertes par
 # les fiches de leur plateforme de délégation, et les autres (NOT RUN, voir plus bas). Libellés courts (les aides des
 # camemberts les expliquent).
 NO_PLAN = "Absent"
@@ -181,10 +181,10 @@ class Verification:
         # Contenu de chaque document, lu une fois dans la base ; chaque ligne y cherche ensuite son exigence.
         plans = self.plans.plans(config=self.config)
         stdhl = self.stdhl.documents()
-        # Fiches d'essai : les XML et les Excel, chacune de la plateforme choisie à son import.
+        # Résultats : les XML et les Excel, chacune de la plateforme choisie à son import.
         fiches = self.fiches.documents()
         rows = self._rows(requirements, plans, stdhl, fiches, selected, self._robot_documents())
-        # Étapes qui n'ont encore aucun fichier : nommées dans le verdict, et leurs tuiles disent « à charger ».
+        # Étapes qui n'ont encore aucun fichier : nommées dans le verdict, et leurs tuiles disent « à importer ».
         stages = self.stages()
         waiting = [name for k, name in enumerate(stages) if any(r["statuses"][k] == PENDING for r in rows)]
         return {"names": stages, "rows": rows, "releases": releases, "waiting": waiting,
@@ -293,7 +293,7 @@ class Verification:
         et fiches (celles du processus retenu). Chaque étape est jugée seule, d'après les exigences du tome : plan quand
         toutes sont dans un plan à jour, stdhl quand toutes celles de la plateforme de niveau système sont citées par
         un STDHL (les autres ne sont pas attendues), fiches quand toutes celles à qualifier sont couvertes par les
-        fiches. Une étape n'attend pas la précédente. `loaded` : les étapes qui ont au moins un fichier chargé (None :
+        fiches. Une étape n'attend pas la précédente. `loaded` : les étapes qui ont au moins un fichier importé (None :
         toutes) ; une étape sans fichier n'est jamais validée, même quand aucune exigence du tome n'y est attendue
         (plateforme de niveau système non réglée, exigences toutes qualifiées ou hors scope).
         Exigences : NXV_TRACE_REQ_021, NXV_TRACE_REQ_023, NXV_TRACE_REQ_024."""
@@ -310,7 +310,7 @@ class Verification:
 
     def stages(self):
         """Étapes du processus retenu pour la release, dans l'ordre : Plan d'acceptation, STDHL et Robot quand ils
-        sont retenus (configuration process_plan, process_stdhl, process_robot), puis Fiches d'essai.
+        sont retenus (configuration process_plan, process_stdhl, process_robot), puis Résultats.
         Exigences : NXV_PROCESS_REQ_001, NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_004."""
         return ([STAGE_PLAN] if self.config.get("process_plan") else []) \
             + ([STAGE_STDHL] if self.config.get("process_stdhl") else []) \
@@ -325,7 +325,7 @@ class Verification:
         Exigences : NXV_IMPORT_REQ_040, NXV_TRACE_REQ_002, NXV_TRACE_REQ_003, NXV_TRACE_REQ_004, NXV_TRACE_REQ_005,
         NXV_TRACE_REQ_006, NXV_TRACE_REQ_007, NXV_TRACE_REQ_008, NXV_TRACE_REQ_009, NXV_TRACE_REQ_011,
         NXV_TRACE_REQ_012, NXV_TRACE_REQ_016."""
-        # Plans chargés de chaque tome : un plan chargé est identique aux exigences de son tome ; il est à recharger
+        # Plans importés de chaque tome : un plan importé est identique aux exigences de son tome ; il est à réimporter
         # quand elles ont changé depuis (stale).
         plans_of = {}
         for plan in plans:
@@ -348,7 +348,7 @@ class Verification:
         use_stdhl = STAGE_STDHL in stages   # sans STDHL, les fiches ne sont pas comparées aux tests qu'il demande
         for r in requirements:
             req_id = r["id"]
-            # Plans de son tome : à jour, ou seulement à recharger.
+            # Plans de son tome : à jour, ou seulement à réimporter.
             own_plans = plans_of.get(r["tome"], [])
             planned = any(not p["stale"] for p in own_plans)
             # STDHL qui s'appliquent à l'exigence (son tome, ou aucun tome) et fichiers de fiches qui la citent.
@@ -383,9 +383,9 @@ class Verification:
             # Couverte par des fiches de la plateforme de niveau système, mais pas par chaque test demandé par le STDHL
             # : PARTIEL, pas MANQUANT.
             partial = not own and default in platforms and bool(tested) and bool(absent)
-            # Un statut par étape, dans l'ordre de STAGES. Plan : à charger, manquant, à recharger, ou OK. STDHL
-            # : qualifiée ou hors scope, autre plateforme, non demandé, à charger, trouvée, manquante dans les STDHL de
-            # son tome, ou aucun STDHL chargé pour son tome. Fiches : qualifiée ou hors scope, à charger, couverte, un
+            # Un statut par étape, dans l'ordre de STAGES. Plan : à importer, manquant, à réimporter, ou OK. STDHL
+            # : qualifiée ou hors scope, autre plateforme, non demandé, à importer, trouvée, manquante dans les STDHL de
+            # son tome, ou aucun STDHL importé pour son tome. Fiches : qualifiée ou hors scope, à importer, couverte, un
             # test manquant, ou manquante.
             every = {
                 STAGE_PLAN: PENDING if not plans else OK if planned else STALE if own_plans else MISSING,
@@ -399,7 +399,7 @@ class Verification:
             }
             # Seules les étapes du processus retenu.
             statuses = [every[name] for name in stages]
-            # L'étape où l'exigence est perdue : la première qui est un défaut (OK, à charger, qualifiée, hors scope,
+            # L'étape où l'exigence est perdue : la première qui est un défaut (OK, à importer, qualifiée, hors scope,
             # autre plateforme et non demandé ne sont pas des défauts).
             lost = next((name for name, s in zip(stages, statuses)
                          if s not in (OK, PENDING, *NOT_EXPECTED, OTHER)), "")
@@ -447,10 +447,10 @@ class Verification:
     def _verdict(self, rows, waiting, releases):
         """{kind: style du verdict, text}.
         Exigences : NXV_STAT_REQ_001, NXV_STAT_REQ_008."""
-        # Trois cas : des défauts (rouge), rien de faux pour l'instant mais des fichiers à charger (attente), tout est
+        # Trois cas : des défauts (rouge), rien de faux pour l'instant mais des fichiers à importer (attente), tout est
         # cohérent (vert).
         total, defects, scope = len(rows), sum(1 for r in rows if r["lost_at"]), self._scope(releases)
-        to_load = f" Reste à charger : {', '.join(waiting)}." if waiting else ""
+        to_load = f" Reste à importer : {', '.join(waiting)}." if waiting else ""
         if defects:
             return {"kind": "ko", "text": f"Incohérences détectées{scope} : {plural(defects, 'exigence')} sur {total} "
                                           f"en défaut.{to_load}"}
@@ -524,16 +524,15 @@ class Verification:
 
     def _expected_platforms(self, rows):
         """Les exigences à qualifier (les qualifiées et les hors scope, covered_by None, ne sont attendues dans aucune
-        fiche) et les plateformes de leur délégation : celles de la configuration d'abord, dans son ordre, puis les
-        autres.
-        Exigence : NXV_STAT_REQ_009."""
+        fiche) et les plateformes de leur délégation : par ordre alphabétique.
+        Exigences : NXV_GEN_REQ_008, NXV_STAT_REQ_009."""
         expected = [r for r in rows if r["covered_by"] is not None]
         known = list(self.config.get("platforms"))
-        return expected, known + sorted({p for r in expected for p in r["delegated_to"]} - set(known), key=by_name)
+        return expected, sorted({p for r in expected for p in r["delegated_to"]} | set(known), key=by_name)
 
     def _platform_charts(self, rows, fiches):
         """Un camembert par plateforme à laquelle des exigences sont déléguées : couvertes par ses
-        fiches ou non (page Fiches d'Essai). Les exigences qualifiées ou hors scope ne comptent pas.
+        fiches ou non (page Résultats). Les exigences qualifiées ou hors scope ne comptent pas.
         Exigence : NXV_STAT_REQ_003."""
         if not fiches:
             return []
@@ -561,10 +560,9 @@ class Verification:
         Exigence : NXV_STAT_REQ_011."""
         if not fiches:
             return []
-        tomes = list(self.config.get("tomes"))
-        tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
+        tomes = sorted({r["tome"] for r in rows} | set(self.config.get("tomes")), key=by_name)
         known = list(self.config.get("platforms"))
-        platforms = known + sorted({p for r in rows for p in r["covered_by"] or []} - set(known), key=by_name)
+        platforms = sorted({p for r in rows for p in r["covered_by"] or []} | set(known), key=by_name)
         tail = (NOT_RUN, ENDED_OUT)
         charts = []
         for tome in tomes:
@@ -573,7 +571,7 @@ class Verification:
             if own:
                 chart = self._chart(
                     f"Tome {tome}", f"Exigences du tome {tome} : les qualifiées, puis celles à qualifier par plateforme "
-                                    "dont les fiches les couvrent, ou NOT RUN, puis les hors scope.",
+                                    "dont les fichiers de résultats les couvrent, ou NOT RUN, puis les hors scope.",
                     [(p, [r for r in expected if p in r["covered_by"]]) for p in platforms]
                     + [(NOT_RUN, [r for r in expected if not r["covered_by"]])]
                     + self._ended_parts(own), by_platform=True, names=self.config.get("platform_labels"))
@@ -598,8 +596,7 @@ class Verification:
         Exigence : NXV_STAT_REQ_011."""
         if not fiches:
             return []
-        tomes = list(self.config.get("tomes"))
-        tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
+        tomes = sorted({r["tome"] for r in rows} | set(self.config.get("tomes")), key=by_name)
         order = (ENDED_QUALIFIED, PASSED, PARTIAL, FAILED, NOT_RUN, ENDED_OUT)
         charts = []
         for tome in tomes:
@@ -626,9 +623,8 @@ class Verification:
         if not fiches:
             return []
         known = list(self.config.get("platforms"))
-        platforms = known + sorted({p for r in rows for p in r["delegated_to"]} - set(known), key=by_name)
-        tomes = list(self.config.get("tomes"))
-        tomes += sorted({r["tome"] for r in rows} - set(tomes), key=by_name)
+        platforms = sorted({p for r in rows for p in r["delegated_to"]} | set(known), key=by_name)
+        tomes = sorted({r["tome"] for r in rows} | set(self.config.get("tomes")), key=by_name)
         order = (ENDED_QUALIFIED, PASSED, PARTIAL, FAILED, NOT_RUN, NOT_COVERED, ENDED_OUT)
         charts = []
         for platform in platforms:
@@ -640,7 +636,7 @@ class Verification:
                 expected = [r for r in own if r["covered_by"] is not None]   # à qualifier
                 chart = self._chart(
                     f"Tome {tome}", f"Exigences du tome {tome} déléguées à {platform} : état de leurs tests par les "
-                                    f"fiches de {platform}, puis les qualifiées et les hors scope.",
+                                    f"fichiers de {platform}, puis les qualifiées et les hors scope.",
                     [(label, [r for r in expected if state(r) == label])
                      for label in (PASSED, PARTIAL, FAILED, NOT_RUN, NOT_COVERED)] + self._ended_parts(own))
                 # Toujours dans le même ordre : les barres des tomes se comparent.
@@ -652,7 +648,7 @@ class Verification:
         """Une barre par plateforme à laquelle des exigences à qualifier sont déléguées (page Statistiques, onglet
         Résultats) : l'état des tests de ces exigences par les fiches de la plateforme, PASSED, FAILED, puis NOT RUN
         (aucun test exécuté, ou pas encore couverte par une fiche de la plateforme). Toutes les plateformes y sont,
-        même celles dont aucune fiche n'est encore chargée.
+        même celles dont aucune fiche n'est encore importée.
         Exigence : NXV_STAT_REQ_011."""
         if not fiches:
             return []
@@ -713,15 +709,15 @@ class Verification:
         # Couverture par les fiches : couvertes (vert) ou non (rouge), les exigences qualifiées ou hors scope laissées
         # de côté. Une exigence est couverte par une fiche de la plateforme à laquelle elle est déléguée.
         tested = [r for r in rows if r["covered_by"] is not None]
-        # Le camembert de couverture n'a de sens qu'une fois des fiches chargées et des exigences à tester.
+        # Le camembert de couverture n'a de sens qu'une fois des fiches importées et des exigences à tester.
         if fiches and tested:
             # Une part par plateforme (ses exigences couvertes par ses fiches, à sa couleur), puis NOT RUN.
             known = list(self.config.get("platforms"))
-            covering = known + sorted({p for r in tested for p in r["covered_by"]} - set(known), key=by_name)
+            covering = sorted({p for r in tested for p in r["covered_by"]} | set(known), key=by_name)
             charts.append(("show_coverage_chart", self._chart(
-                "Couverture fiches",
-                "Exigences à qualifier, par plateforme dont les fiches les couvrent (celle à laquelle elles sont "
-                "déléguées ; une fiche d'une autre plateforme ne compte pas), ou NOT RUN : aucune fiche de leur "
+                "Couverture résultats",
+                "Exigences à qualifier, par plateforme dont les résultats les couvrent (celle à laquelle elles sont "
+                "déléguées ; un fichier d'une autre plateforme ne compte pas), ou NOT RUN : aucun fichier de leur "
                 "plateforme ne les couvre encore.",
                 [(p, [r for r in tested if p in r["covered_by"]]) for p in covering]
                 + [(NOT_RUN, [r for r in tested if not r["covered_by"]])], by_platform=True, names=self.config.get("platform_labels"))))
@@ -732,7 +728,7 @@ class Verification:
                 "Résultats globaux",
                 "Exigences à qualifier, toutes plateformes : PASSED si tous leurs tests sont passés, PARTIALLY PASSED "
                 "s'il manque un test demandé par le STDHL et que les autres sont passés, FAILED si l'un a échoué, NOT "
-                "RUN si aucun n'est exécuté ou si aucune fiche de leur plateforme ne les couvre.",
+                "RUN si aucun n'est exécuté ou si aucun fichier de leur plateforme ne les couvre.",
                 result_parts(tested))))
             # Résultats de la plateforme de niveau système seule, comme la page Évolution et l'onglet Couverture des
             # statistiques : le résultat par ses fiches (results_by), et Non couverte quand aucune ne cite l'exigence.
@@ -744,8 +740,9 @@ class Verification:
                     f"Résultats {system}",
                     f"Exigences à qualifier de la plateforme de niveau système ({system}) : PASSED si tous leurs tests "
                     "sont passés, PARTIALLY PASSED s'il manque un test demandé par le STDHL et que les autres sont "
-                    "passés, FAILED si l'un a échoué, NOT RUN si une fiche les cite sans test exécuté, Non couverte si "
-                    "aucune fiche de la plateforme ne les cite.",
+                    "passés, FAILED si l'un a échoué, NOT RUN si un fichier les cite sans test exécuté, Non couverte "
+                    "si "
+                    "aucun fichier de la plateforme ne les cite.",
                     [(name, [r for r in own if state(r) == name]) for name in (PASSED, PARTIAL, FAILED, NOT_RUN,
                                                                                NOT_COVERED)])))
         return [chart for name, chart in charts if self.config.get(name)]
@@ -773,13 +770,13 @@ class Verification:
         in_plan = {}
         for t in self.plans.traces() if use_plan else []:
             in_plan.setdefault(t["requirement"], []).append(
-                f"{t['name']} ({t['places']})" + (" — à recharger" if t["stale"] else ""))
+                f"{t['name']} ({t['places']})" + (" — à réimporter" if t["stale"] else ""))
         write_sheet(workbook, "Traçabilité", [
             ["Exigence", "Titre", "Tome", "Releases", "IADT", *(["MOC"] if moc else []), "Délégation",
              *result["names"], "Perdue à l'étape", "Résultat des tests", "Résultat par plateforme",
              *(["Plan d'acceptation (lignes)"] if use_plan else []),
              "Tests demandés (STDHL)", *(["Tests Robot", "Tests sans fiche Robot"] if use_robot else []),
-             "Tests des fiches", "Tests manquants"],
+             "Tests des résultats", "Tests manquants"],
             *([r["id"], r["title"], r["tome"], ", ".join(r["releases"]), r["iadt"], *([r["moc"]] if moc else []),
                r["delegation"], *(labels[s] for s in r["statuses"]), r["lost_at"],
                # Résultat des fiches (comme la page d'accueil) : FAILED dès qu'un test a échoué ; vide sans fiche.
@@ -789,7 +786,7 @@ class Verification:
                *([", ".join(r["tests_coded"]), ", ".join(r["tests_uncoded"])] if use_robot else []),
                ", ".join(r["tests_found"]), ", ".join(r["tests_absent"])] for r in result["rows"])])
         # Cellules de statut colorées comme les badges de la page : vert OK, rouge manquant ou erreur, jaune document
-        # non chargé ; le résultat des tests en vert (PASSED), vert clair (PARTIALLY PASSED) ou rouge (FAILED).
+        # non importé ; le résultat des tests en vert (PASSED), vert clair (PARTIALLY PASSED) ou rouge (FAILED).
         first = 8 if moc else 7   # première colonne des statuts
         outcome = first + len(result["names"]) + 1   # colonne « Résultat des tests »
         for line, r in enumerate(result["rows"], 2):

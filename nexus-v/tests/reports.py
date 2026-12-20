@@ -75,7 +75,7 @@ class Report:
         return [(cells[0][1], [text for _, text in cells[2:-6]]) for _, cells in table_rows(self.part(SUMMARY))]
 
     def counts(self):
-        """Les nombres de chaque fichier de la synthèse : [[bloquants, dérogations, à régler, rejetés, à vérifier,
+        """Les nombres de chaque fichier de la synthèse : [[bloquants, dérogations, à régler, ignorés, à vérifier,
         informations]]."""
         return [[int(text) for _, text in cells[-6:]] for _, cells in table_rows(self.part(SUMMARY))]
 

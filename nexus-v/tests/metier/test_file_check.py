@@ -14,7 +14,7 @@ from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
 from documents import (PLAN_HEADERS, REQUIREMENT_HEADERS, plan_file, plan_row, requirement_row, requirements_file,
                        results_file, robot_file, single_stdhl_file, stdhl_file, word, workbook)
 from file_check import FileCheck, listed, robot_date
-from reports import BETWEEN, COMPLEMENT, COVERAGE, REPLACE, SUMMARY, Report
+from reports import BETWEEN, COMPLEMENT, COVERAGE, REPLACE, SUMMARY, Report, table_rows, text_of
 
 R1, R2, R3, R4, GHOST = "SSS_COM_REQ_1", "SSS_COM_REQ_2", "SSS_COM_REQ_3", "SSS_COM_REQ_4", "SSS_COM_REQ_99"
 T1, T2 = "SYS_COM_A_1", "SYS_COM_A_2"
@@ -100,7 +100,6 @@ def test_an_ignored_line_is_listed(base, row, words):
     assert report.summary["blocking"] == 0
 
 
-@planned_gap(1, "NXV_VERIF_REQ_006", "la sévérité « Ignoré » est écrite « Rejeté »")
 @pytest.mark.parametrize("row, words", IGNORED_LINES)
 def test_an_ignored_line_has_its_severity(base, row, words):
     """Une ligne qui ne serait pas importée porte la sévérité Ignoré.
@@ -108,11 +107,53 @@ def test_an_ignored_line_has_its_severity(base, row, words):
     assert IGNORED in requirements_report(base, requirement_row(R1), row).severities("e.xlsx", words)
 
 
-@planned_gap(1, "NXV_IMPORT_REQ_028", "une exigence sans titre est importée")
 def test_a_line_without_title_is_ignored(base):
     """Une ligne sans titre est ignorée et listée.
     Exigence : NXV_IMPORT_REQ_028."""
     assert requirements_report(base, requirement_row(R1, "")).severities("e.xlsx", "sans titre") == [IGNORED]
+
+
+def test_a_line_without_id_is_ignored(base):
+    """Une ligne sans ID est ignorée et listée par son numéro de ligne, et le bilan la compte.
+    Exigences : NXV_IMPORT_REQ_027, NXV_IMPORT_REQ_028."""
+    report = requirements_report(base, requirement_row(R1), requirement_row(""), requirement_row(R2, ""))
+    assert report.severities("e.xlsx", "1 ligne sans ID d'exigence, ignorée à l'import : ligne 3") == [IGNORED]
+    assert "2 ignorées" in text_of(report.part("e.xlsx"))
+
+
+def test_the_balance_of_an_import(base):
+    """Le rapport compte les exigences ajoutées, mises à jour, retirées et ignorées de chacun des deux imports ; rien
+    pour un fichier rejeté.
+    Exigence : NXV_IMPORT_REQ_027."""
+    rows = requirement_row(R1, "Changé"), requirement_row(GHOST), requirement_row("SSS_COM_REQ_98", releases="B")
+    text = text_of(requirements_report(base, *rows).part("e.xlsx"))
+    assert "bilan de l'import : 1 ajoutée, 1 mise à jour, 2 retirées, 1 ignorée (0 inchangée)" in text
+    assert "bilan de l'import : 1 ajoutée, 1 mise à jour, 0 retirée, 1 ignorée (0 inchangée)" in text
+    refused = text_of(requirements_report(base, requirement_row(R1), requirement_row(R4)).part("e.xlsx"))
+    assert "fichier rejeté, rien n'est importé" in refused and "bilan de l'import" not in refused
+
+
+def test_the_differences_have_their_reason(base):
+    """Chaque différence avec le tome est donnée avec sa raison.
+    Exigence : NXV_VERIF_REQ_009."""
+    base.requirements.edit("tome1", "update", R2, {"id": R2, "title": "À la main"}, base.config)
+    base.add_requirements("SSS_COM_REQ_5", "SSS_COM_REQ_6", "SSS_COM_REQ_7")
+    base.requirements.edit("tome1", "delete", "SSS_COM_REQ_5")
+    report = requirements_report(
+        base, requirement_row(R1, "Changé", validation="B"), requirement_row(R2), requirement_row(GHOST),
+        requirement_row("SSS_COM_REQ_5"), requirement_row("SSS_COM_REQ_6", ""),
+        requirement_row("SSS_COM_REQ_7", releases="B"))
+    rows = [[text for _, text in cells] for _, cells in table_rows(report.part("e.xlsx"))]
+    for expected in (["", "Validation", "à qualifier", "hors scope", "« Validation releases » du fichier : B"],
+                     [R1, "Titre", "Titre", "Changé", "valeur différente dans le fichier"],
+                     [R2, "Titre", "À la main", "Titre", "valeur différente dans le fichier ; la correction faite à la "
+                                                         "main dans la base est remplacée"],
+                     [GHOST, "Titre", "A", "absente du tome"],
+                     ["SSS_COM_REQ_5", "Titre", "A", "supprimée à la main dans la base, rétablie par le fichier"],
+                     [R3, "Titre", "A", "absente du fichier"],
+                     ["SSS_COM_REQ_6", "Titre", "A", "sans titre dans le fichier : ligne ignorée"],
+                     ["SSS_COM_REQ_7", "Titre", "A", "hors de la release de la base dans le fichier"]):
+        assert expected in rows, expected
 
 
 def test_a_workbook_without_a_column_is_refused(base):
@@ -200,24 +241,24 @@ def test_the_place_of_a_plan_difference(base):
 
 
 @pytest.mark.parametrize("content, words", [
-    (b"pas un document", "fichier illisible ou refusé"),
-    (word("Sans tableau"), "fichier illisible ou refusé"),
+    (b"pas un document", "fichier illisible ou rejeté"),
+    (word("Sans tableau"), "fichier illisible ou rejeté"),
     (plan_file(plan_row(GHOST)), "aucune exigence du plan n'est dans la base"),
     (word([PLAN_HEADERS, P1, P2, P3], [PLAN_HEADERS[:3], P1[:3]]), "tableau de plan incomplet"),
 ], ids=["illisible", "sans tableau", "inconnu", "incomplet"])
 def test_a_plan_that_cannot_be_compared_is_blocking(base, content, words):
-    """Un plan illisible, sans exigence de la base ou au tableau incomplet est refusé, avec la cause.
+    """Un plan illisible, sans exigence de la base ou au tableau incomplet est rejeté, avec la cause.
     Exigences : NXV_IMPORT_REQ_034, NXV_IMPORT_REQ_059."""
     assert check(base, "plans", ("plan.docx", content)).severities("plan.docx", words) == [BLOCKING]
 
 
 def test_a_plan_replaces_the_plan_of_its_tome(base):
-    """Un plan accepté annonce celui qu'il remplace ; deux plans d'un tome sont tous les deux refusés.
+    """Un plan accepté annonce celui qu'il remplace ; deux plans d'un tome sont tous les deux rejetés.
     Exigence : NXV_IMPORT_REQ_035."""
     base.add_plan(R1, R2, R3)
     content = plan_file(P1, P2, P3)
     assert check(base, "plans", ("neuf.docx", content)).problems("neuf.docx") == \
-        [(INFO, "remplace le plan du tome tome1 déjà chargé : plan-tome1.docx", "")]
+        [(INFO, "remplace le plan du tome tome1 déjà importé : plan-tome1.docx", "")]
     report = check(base, "plans", ("a.docx", content), ("b.docx", content))
     assert [report.severities(n, "concerné par 2 plans") for n in ("a.docx", "b.docx")] == [[BLOCKING], [BLOCKING]]
 
@@ -238,7 +279,7 @@ def test_the_requirements_no_stdhl_would_cite(base):
     missing = [text for severity, text, _ in report.problems("s.docx") if severity == CHECK]
     assert [(t.split(" citée")[0], t[t.rindex(" : ") + 3:]) for t in missing] == \
         [("1 exigence de TOP du tome tome1", R2), ("1 exigence de TOP du tome tome2", "SSS_COM_REQ_5")]
-    assert report.severities("s.docx", "tome tome1 : 1 exigence citée par ce fichier et par aucun STDHL déjà chargé : "
+    assert report.severities("s.docx", "tome tome1 : 1 exigence citée par ce fichier et par aucun STDHL déjà importé : "
                              + R1) == [INFO]
 
 
@@ -247,7 +288,7 @@ def test_a_stdhl_of_the_same_name(base):
     Exigences : NXV_VERIF_REQ_008, NXV_IMPORT_REQ_060."""
     base.add_stdhl({T1: [R1, R2]}, name="s.docx")
     report = stdhl_report(base, {T2: [R1]})
-    assert report.severities("s.docx", "un fichier STDHL de même nom est déjà chargé") == [INFO]
+    assert report.severities("s.docx", "un fichier STDHL de même nom est déjà importé") == [INFO]
     assert report.severities("s.docx", f"plus par aucun après l'import : {R2}") == [CHECK]
     assert report.severities("s.docx", f"au test demandé modifié : {R1}") == [INFO]
 
@@ -261,12 +302,12 @@ def test_a_requirement_in_several_stdhl_is_accepted(base):
 
 
 def test_the_anomalies_of_a_stdhl(base):
-    """Une exigence qualifiée est signalée, une exigence sans test aussi, un document illisible est refusé.
+    """Une exigence qualifiée est signalée, une exigence sans test aussi, un document illisible est rejeté.
     Exigences : NXV_TRACE_REQ_004, NXV_VERIF_REQ_006."""
     report = stdhl_report(base, {"Paragraphe sans nom de test": [R1, R4]})
     assert report.severities("s.docx", "sans test SYS_") == [CHECK]
     assert report.severities("s.docx", f"1 exigence qualifiée citée par ce STDHL : {R4}") == [INFO]
-    assert check(base, "stdhl", ("s.docx", b"rien")).severities("s.docx", "fichier illisible ou refusé") == [BLOCKING]
+    assert check(base, "stdhl", ("s.docx", b"rien")).severities("s.docx", "fichier illisible ou rejeté") == [BLOCKING]
 
 
 # ------------------------------------------------------------------------------------------------------------ Robot
@@ -307,12 +348,12 @@ def test_the_requirements_no_robot_file_would_cite(base):
     Exigences : NXV_IMPORT_REQ_045, NXV_VERIF_REQ_005."""
     base.add_robot(T1, R1)
     report = robot_report(base, R4)
-    assert report.severities(f"{T1}.robot", f"ni celles déjà chargées ni ces fichiers : {R2}") == [CHECK]
+    assert report.severities(f"{T1}.robot", f"ni celles déjà importées ni ces fichiers : {R2}") == [CHECK]
     assert report.severities(f"{T1}.robot", f"plus par aucune après l'import : {R1}") == [CHECK]
     content = robot_file({"cas 1": R1})
     report = check(base, "robot", (f"{T1}.robot", content), (f"2026-01-01_{T1}.robot", content))
     assert report.severities(BETWEEN, f"test {T1} donné par plusieurs fichiers") == [CHECK]
-    assert check(base, "robot", ("x.robot", b"rien")).severities("x.robot", "fichier refusé") == [BLOCKING]
+    assert check(base, "robot", ("x.robot", b"rien")).severities("x.robot", "fichier rejeté") == [BLOCKING]
 
 
 # ---------------------------------------------------------------------------------------------- fichiers de résultats
@@ -329,9 +370,9 @@ def test_the_information_of_a_results_file(base):
                          ["A"], base.config)
     report = results_report(base, (T1, "TEST CASE #1", [R1], ["FAILED"]), (T1, "cas 7", [R1], []),
                             (T2, "cas 1", [R4], ["PASSED"]), (T1, "", [R1], ["PASSED"]))
-    for words in (f"1 test qu'aucun STDHL ne demande, chargé : {T2}", f"1 test case FAILED : {T1} / TEST CASE #1",
+    for words in (f"1 test qu'aucun STDHL ne demande, importé : {T2}", f"1 test case FAILED : {T1} / TEST CASE #1",
                   f"1 test case non exécuté : {T1} / cas 7", "1 test case sans titre, ignoré", "du STDHL de leur test",
-                  f"1 exigence qualifiée citée par ces fiches : {R4}"):
+                  f"1 exigence qualifiée citée par ces fichiers : {R4}"):
         assert report.severities("r.xml", words) == [INFO], words
     assert report.summary["blocking"] == 0
 
@@ -352,11 +393,17 @@ def test_the_tests_still_missing(base):
     assert report.severities("r.xml", f"après import (PARTIEL) : {R1} ({T2})") == [CHECK]
 
 
-@planned_gap(1, "NXV_IMPORT_REQ_051", "un résultat inconnu est traité comme NOT RUN sans être signalé")
 def test_an_unknown_result_is_announced(base):
     """Un résultat autre que PASSED, FAILED ou NOT RUN est signalé.
     Exigence : NXV_IMPORT_REQ_051."""
     assert CHECK in results_report(base, (T1, "x", [R1], ["SKIPPED"])).severities("r.xml", "SKIPPED")
+
+
+@pytest.mark.parametrize("value", ["NOT RUN", "not_run", "Passed", "FAILED", ""])
+def test_a_known_result_is_not_announced(base, value):
+    """PASSED, FAILED, NOT RUN (quelle que soit la casse) et un résultat vide ne sont pas signalés comme inconnus.
+    Exigence : NXV_IMPORT_REQ_051."""
+    assert results_report(base, (T1, "x", [R1], [value])).severities("r.xml", "résultat inconnu") == []
 
 
 @pytest.mark.parametrize("platform", ["", "PLT9"])
@@ -368,7 +415,7 @@ def test_a_results_file_needs_a_known_platform(base, platform):
 
 
 def test_results_files_that_cannot_be_read(base):
-    """Un XML mal formé est refusé ; le même fichier choisi deux fois est signalé.
+    """Un XML mal formé est rejeté ; le même fichier choisi deux fois est signalé.
     Exigences : NXV_IMPORT_REQ_059, NXV_VERIF_REQ_005."""
     assert [p[0] for p in check(base, "fiches", ("r.xml", b"<a>")).problems("r.xml")] == [BLOCKING]
     twice = [("r.xml", results_file((T1, "x", [R1], [])))] * 2
@@ -453,12 +500,11 @@ def test_a_waiver_is_counted_among_the_importable_files(base):
     base.config.update({"stdhl_skip_unknown": True})
     report = check(base, "stdhl", ("a.docx", stdhl_file({T1: [R1, GHOST]})), ("b.docx", stdhl_file({T1: [R1]})),
                    ("c.docx", b""))
-    assert [verdict for _, (verdict,) in report.verdicts()][2] == "Refusé à l'import"
-    assert report.summary["text"].startswith("3 fichiers vérifiés : 1 refusé, 0 avec des choix à faire, 2 ")
+    assert [verdict for _, (verdict,) in report.verdicts()][2] == "Rejeté à l'import"
+    assert report.summary["text"].startswith("3 fichiers vérifiés : 1 rejeté, 0 avec des choix à faire, 2 ")
     assert "dont 1 avec dérogation" in report.summary["text"]
 
 
-@planned_gap(1, "NXV_VERIF_REQ_014", "le programme écrit « Chargeable » au lieu d'« Importable »")
 def test_the_verdict_of_a_waived_file(base):
     """Le résultat d'un fichier avec dérogation est « Importable, avec dérogation ».
     Exigence : NXV_VERIF_REQ_014."""
@@ -469,8 +515,8 @@ def test_the_verdict_of_a_waived_file(base):
 # ---------------------------------------------------------------------------------------------------------- rapport
 
 @pytest.mark.parametrize("severities, expected", [
-    ([], "info"), (["info", "verifier"], "verifier"), (["verifier", "rejete"], "rejete"),
-    (["rejete", "regler"], "regler"),
+    ([], "info"), (["info", "verifier"], "verifier"), (["verifier", "ignore"], "ignore"),
+    (["ignore", "regler"], "regler"),
     (["regler", "derogation"], "derogation"), (["derogation", "bloquant"], "bloquant"),
 ])
 def test_the_verdict_is_the_worst_severity(severities, expected):
@@ -516,7 +562,7 @@ def test_the_coverage_shows_its_trend(base):
     assert stdhl_report(base, {T1: [R1, R2]}, name="b.docx").trends()["STDHL"] == ""
     report = robot_report(base, R1)
     assert report.trends()["Robot"] == "up" and report.coverage(1)["Robot"] == "—"
-    assert "Fiches d'Essai" not in report.coverage()
+    assert "Résultats" not in report.coverage()
     assert "td.up { background: #d7f0df; } td.down { background: #fde0c2; }" in report.html
 
 

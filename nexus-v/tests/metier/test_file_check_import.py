@@ -103,7 +103,7 @@ REFUSED = {
     "plan avec un inconnu": ("plans", plan_file(plan_row(R4), plan_row(GHOST)), {"name": "plan2.docx"}),
     "STDHL avec un inconnu": ("stdhl", stdhl_file({T2: [R2, GHOST]}), {"name": "autre.docx"}),
     "STDHL d'une autre plateforme": ("stdhl", stdhl_file({T2: [R2, R3]}), {"name": "autre.docx"}),
-    "STDHL refusé de même nom": ("stdhl", stdhl_file({T2: [GHOST]}), {}),
+    "STDHL rejeté de même nom": ("stdhl", stdhl_file({T2: [GHOST]}), {}),
     "STDHL unique avec un écart": ("stdhl", single_stdhl_file({T2: ([R1], {1: [R2]})}), {"name": "unique.docx"}),
     "fiche Robot avec un inconnu": ("robot", robot_file({"cas 1": f"{R2} {GHOST}"}), {"name": f"{T2}.robot"}),
     "fiche Robot d'une autre plateforme": ("robot", robot_file({"cas 1": f"{R2} {R3}"}), {"name": f"{T2}.robot"}),
@@ -126,19 +126,19 @@ def test_an_accepted_file_gives_the_announced_coverage(base, case):
 
 @pytest.mark.parametrize("case", REFUSED)
 def test_a_refused_file_is_announced(base, case):
-    """Un fichier que l'import refuse a au moins un problème bloquant et le résultat « Refusé ».
+    """Un fichier que l'import refuse a au moins un problème bloquant et le résultat « Rejeté ».
     Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_006, NXV_IMPORT_REQ_011."""
     kind, content, options = REFUSED[case]
     report = check(base, kind, content, **options)
     assert report.counts()[0][0] > 0 and report.summary["blocking"] > 0
-    assert all(text == "Refusé à l'import" for text in report.verdicts()[0][1])
+    assert all(text == "Rejeté à l'import" for text in report.verdicts()[0][1])
     with pytest.raises(ValueError):
         load(base, kind, content, **options)
 
 
 @pytest.mark.parametrize("case", REFUSED)
 def test_a_refused_file_leaves_the_coverage_unchanged(base, case):
-    """Un fichier refusé ne change rien : la couverture après import est celle d'avant.
+    """Un fichier rejeté ne change rien : la couverture après import est celle d'avant.
     Exigences : NXV_VERIF_REQ_005, NXV_VERIF_REQ_011, NXV_IMPORT_REQ_011."""
     kind, content, options = REFUSED[case]
     report = check(base, kind, content, **options)
@@ -147,11 +147,11 @@ def test_a_refused_file_leaves_the_coverage_unchanged(base, case):
 
 
 def test_two_plans_of_a_tome_leave_the_coverage_unchanged(base):
-    """Deux plans d'un même tome vérifiés ensemble sont refusés tous les deux : la couverture ne change pas.
+    """Deux plans d'un même tome vérifiés ensemble sont rejetés tous les deux : la couverture ne change pas.
     Exigences : NXV_IMPORT_REQ_035, NXV_VERIF_REQ_005."""
     content = plan_file(plan_row(R4))
     report = Report(base.file_check.check_plans([("a.docx", content), ("b.docx", content)]))
-    assert report.verdicts() == [("a.docx", ["Refusé à l'import"]), ("b.docx", ["Refusé à l'import"])]
+    assert report.verdicts() == [("a.docx", ["Rejeté à l'import"]), ("b.docx", ["Rejeté à l'import"])]
     assert reported(report, 2) == coverage(base)
 
 
@@ -179,18 +179,18 @@ def test_the_plan_to_import_again_is_announced(base, column):
 
 
 def test_a_refused_requirements_file_does_not_touch_the_tome(base):
-    """Un fichier sans exigence de la release est refusé : il n'annonce ni exigence retirée, ni plan à réimporter.
+    """Un fichier sans exigence de la release est rejeté : il n'annonce ni exigence retirée, ni plan à réimporter.
     Exigences : NXV_VERIF_REQ_005, NXV_IMPORT_REQ_011."""
     part = check(base, "requirements", requirements_file(requirement_row(R1, releases="B"))).part(NAMES["requirements"])
     assert "à réimporter" not in part and "Différences avec le tome" not in part and "seront retirées" not in part
 
 
 def test_a_file_after_a_refused_one_is_judged_on_the_unchanged_base(base):
-    """Un STDHL refusé ne compte pas pour le suivant : l'exigence qu'il citait reste spécifiée pour la première fois.
+    """Un STDHL rejeté ne compte pas pour le suivant : l'exigence qu'il citait reste spécifiée pour la première fois.
     Exigences : NXV_VERIF_REQ_008, NXV_VERIF_REQ_011."""
     report = Report(base.file_check.check_stdhl([("a.docx", stdhl_file({T2: [R2, GHOST]})),
                                                  ("b.docx", stdhl_file({T2: [R2]}))]))
-    assert report.severities("b.docx", f"par aucun STDHL déjà chargé : {R2}") == ["Information"]
+    assert report.severities("b.docx", f"par aucun STDHL déjà importé : {R2}") == ["Information"]
 
 
 def test_a_requirement_lost_between_two_robot_files_is_announced(base):
@@ -203,7 +203,7 @@ def test_a_requirement_lost_between_two_robot_files_is_announced(base):
 
 
 def test_the_requirements_of_a_refused_robot_file_are_not_said_missing(base):
-    """Une exigence citée par une fiche Robot refusée n'est pas annoncée comme absente de ces fichiers.
+    """Une exigence citée par une fiche Robot rejetée n'est pas annoncée comme absente de ces fichiers.
     Exigence : NXV_VERIF_REQ_005."""
     name = f"{T2}.robot"
     problems = check(base, "robot", robot_file({"cas 1": f"{R2} {GHOST}"}), name).problems(name)
@@ -219,7 +219,7 @@ def test_the_requirements_of_a_refused_robot_file_are_not_said_missing(base):
                 ("resultats.xml", results_file((T2, "cas 1", [R4], ["PASSED"])))]),
 ], ids=["stdhl", "robot", "plans", "fiches"])
 def test_several_files_are_imported_one_after_the_other(base, kind, files):
-    """Chaque fichier est jugé sur la base laissée par les précédents ; un fichier refusé n'arrête pas les autres.
+    """Chaque fichier est jugé sur la base laissée par les précédents ; un fichier rejeté n'arrête pas les autres.
     Exigences : NXV_VERIF_REQ_011, NXV_IMPORT_REQ_056."""
     extra = (SYSTEM,) if kind == "fiches" else ()
     report = Report(getattr(base.file_check, f"check_{kind}")([(*f, *extra) for f in files]))
@@ -229,7 +229,7 @@ def test_several_files_are_imported_one_after_the_other(base, kind, files):
             load(base, kind, content, name)
         except ValueError:
             refused.append(name)
-    assert [n for n, verdict in report.verdicts() if verdict == ["Refusé à l'import"]] == refused
+    assert [n for n, verdict in report.verdicts() if verdict == ["Rejeté à l'import"]] == refused
     assert reported(report, 2) == coverage(base)
 
 
@@ -251,7 +251,7 @@ def test_the_corrections_by_hand_are_kept_by_a_complement(base):
         assert check(base, "requirements", requirements_file(*rows)).coverage(3)["Exigences"] == expected
 
 
-@pytest.mark.parametrize("cases", [ACCEPTED, REFUSED], ids=["acceptés", "refusés"])
+@pytest.mark.parametrize("cases", [ACCEPTED, REFUSED], ids=["acceptés", "rejetés"])
 def test_a_check_writes_nothing(base, cases, tmp_path):
     """La vérification ne change ni la base, ni les fichiers.
     Exigences : NXV_VERIF_REQ_001, NXV_IMPORT_REQ_062."""
