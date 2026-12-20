@@ -30,13 +30,15 @@ from robot_db import RobotDatabase
 from stdhl_db import StdhlDatabase, unique
 from verification import Verification
 
-# Criticité d'un problème, du plus grave : un fichier refusé, un choix demandé à l'import, des lignes que l'import
-# rejette, un point à regarder, une remarque.
-BLOCKING, SETTLE, REJECTED, CHECK, INFO = "bloquant", "regler", "rejete", "verifier", "info"
-SEVERITIES = (BLOCKING, SETTLE, REJECTED, CHECK, INFO)
-SEVERITY_LABELS = {BLOCKING: "Bloquant", SETTLE: "À régler", REJECTED: "Rejeté", CHECK: "À vérifier", INFO: "Information"}
-# Verdict d'un fichier, d'après son problème le plus grave.
-VERDICTS = {BLOCKING: "Refusé à l'import", SETTLE: "Chargeable, avec des choix à faire",
+# Sévérité d'un problème, du plus grave : un fichier refusé, une règle bloquante dont la configuration
+# lève le rejet, un choix demandé à l'import, des lignes que l'import rejette, un point à regarder, une remarque
+# (NXV_VERIF_REQ_006).
+BLOCKING, WAIVED, SETTLE, REJECTED, CHECK, INFO = "bloquant", "derogation", "regler", "rejete", "verifier", "info"
+SEVERITIES = (BLOCKING, WAIVED, SETTLE, REJECTED, CHECK, INFO)
+SEVERITY_LABELS = {BLOCKING: "Bloquant", WAIVED: "Dérogation", SETTLE: "À régler", REJECTED: "Rejeté", CHECK: "À vérifier",
+                   INFO: "Information"}
+# Verdict d'un fichier, d'après son problème le plus grave (NXV_VERIF_REQ_014 pour une dérogation).
+VERDICTS = {BLOCKING: "Refusé à l'import", WAIVED: "Chargeable, avec dérogation", SETTLE: "Chargeable, avec des choix à faire",
             REJECTED: "Chargeable, avec des lignes rejetées", CHECK: "Chargeable, à vérifier", INFO: "Chargeable"}
 STEP_TITLES = {"requirements": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "robot": "Fiches Robot",
                "fiches": "Fiches d'essai"}
@@ -81,8 +83,14 @@ REFERENCE_FIELDS = (("iadt", "IADT"), ("moc", "MOC"), ("delegation", "Délégati
 
 
 def problem(severity, text, correction="", place=""):
-    """Un problème d'un fichier : sa criticité, ce qui ne va pas, la correction à faire et où (tableau, ligne)."""
+    """Un problème d'un fichier : sa sévérité, ce qui ne va pas, la correction à faire et où (tableau, ligne)."""
     return {"severity": severity, "text": text, "correction": correction, "place": place}
+
+
+def waived_by(option, place):
+    """La fin du texte d'une dérogation : l'option (Configuration > `place`) qui l'accorde.
+    Exigence : NXV_VERIF_REQ_012."""
+    return f" — dérogation accordée par l'option « {option} » (Configuration > {place})"
 
 
 def robot_date(name):
@@ -614,7 +622,8 @@ class FileCheck:
             for issue in data["issues"]:
                 p.append(problem(CHECK, issue, "corriger le document"))
             # Format « unique » : les exigences associées d'un test doivent être celles de ses test cases ; un écart
-            # refuse le fichier à l'import, sauf avec stdhl2_skip_gaps (seulement signalé, une Information).
+            # refuse le fichier à l'import, sauf avec stdhl2_skip_gaps (l'écart est alors une Dérogation) :
+            # NXV_IMPORT_REQ_042, NXV_CONF_REQ_012.
             skip_gaps = bool(self.config.get("stdhl2_skip_gaps"))
             gaps = {}
             for x in data["gaps"]:
@@ -622,8 +631,9 @@ class FileCheck:
             for (test, side), ids in gaps.items():
                 where = ("citée{s} dans les test cases mais absente{s} des exigences associées" if side == "test case"
                          else "associée{s} citée{s} dans aucun test case").format(s="s" if len(ids) > 1 else "")
-                p.append(problem(INFO if skip_gaps else BLOCKING,
-                                 f"test {test} : {plural(len(ids), 'exigence')} {where} : " + listed(ids),
+                p.append(problem(WAIVED if skip_gaps else BLOCKING,
+                                 f"test {test} : {plural(len(ids), 'exigence')} {where} : " + listed(ids)
+                                 + (waived_by("Ne pas bloquer sur un écart", "STDHL") if skip_gaps else ""),
                                  "mettre dans les exigences associées exactement les exigences des test cases"
                                  + (" ; le test couvre les exigences de ses test cases" if skip_gaps
                                     else " : le fichier n'est pas importable (ou cocher l'option dans Configuration > "
@@ -636,32 +646,31 @@ class FileCheck:
                                      f"{plural(data['tables'], 'tableau valide', 'tableaux valides')} · ")
                                   + f"{plural(len({i for i, _ in pairs}), 'exigence')}, "
                                   f"{plural(len({t for _, t in pairs if t}), 'test')}")
-            # Une exigence inconnue de la base refuse le fichier ; avec stdhl_skip_unknown (les deux formats), elle est
-            # seulement signalée et n'est pas importée.
+            # Une exigence inconnue de la base refuse le fichier ; avec stdhl_skip_unknown (les deux formats),
+            # elle est signalée (Dérogation) et n'est pas importée (NXV_IMPORT_REQ_041, NXV_CONF_REQ_012).
             unknown = list(dict.fromkeys(i for i, _ in pairs if i not in tome_of))
             skip_unknown = bool(self.config.get("stdhl_skip_unknown"))
             if unknown:
-                p.append(problem(INFO if skip_unknown else BLOCKING,
+                p.append(problem(WAIVED if skip_unknown else BLOCKING,
                                  f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la base : "
                                  + listed(unknown) + (" — non importée" + ("s" if len(unknown) > 1 else "")
+                                                      + waived_by("Ignorer les exigences inconnues", "STDHL")
                                                       if skip_unknown else " — le STDHL serait refusé"),
-                                 "corriger les numéros, ou importer d'abord ces exigences"
-                                 + (" (option « Ignorer les exigences inconnues », Configuration > STDHL)"
-                                    if skip_unknown else "")))
+                                 "corriger les numéros, ou importer d'abord ces exigences"))
             # Une exigence déléguée à une autre plateforme refuse le fichier (les deux formats) ; avec
-            # stdhl_skip_other_platform, elle est seulement signalée et n'est pas importée.
+            # stdhl_skip_other_platform, elle est signalée (Dérogation) et n'est pas importée (NXV_IMPORT_REQ_041,
+            # NXV_CONF_REQ_012).
             skip_other = bool(self.config.get("stdhl_skip_other_platform"))
             elsewhere = list(dict.fromkeys(i for i, _ in pairs if i in other))
             if elsewhere:
-                p.append(problem(INFO if skip_other else BLOCKING,
+                p.append(problem(WAIVED if skip_other else BLOCKING,
                                  f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {default} : " + listed(elsewhere)
                                  + (" — non importée" + ("s" if len(elsewhere) > 1 else "")
+                                    + waived_by("Ignorer les exigences d'une autre plateforme", "STDHL")
                                     if skip_other else " — le STDHL serait refusé"),
                                  f"un STDHL ne spécifie que les exigences de {default} : les retirer, ou corriger la "
-                                 "délégation dans le fichier d'exigences"
-                                 + (" (option « Ignorer les exigences d'une autre plateforme », Configuration > STDHL)"
-                                    if skip_other else "")))
+                                 "délégation dans le fichier d'exigences"))
             # Les exigences laissées de côté par ces options ne comptent plus dans la suite : elles ne sont pas importées.
             dropped = set(unknown if skip_unknown else []) | set(elsewhere if skip_other else [])
             if dropped:
@@ -806,26 +815,26 @@ class FileCheck:
                                   f"{plural(len(cited), 'exigence')}"
                                   + (f", dont {len(twice)} citée{'s' if len(twice) > 1 else ''} par plusieurs test "
                                      f"cases" if twice else ""))
+            # Exigence inconnue ou d'une autre plateforme : refus, ou Dérogation avec l'option (NXV_IMPORT_REQ_046,
+            # NXV_CONF_REQ_012).
             unknown = [i for i in cited if i not in tome_of]
             if unknown:
-                p.append(problem(INFO if skip_unknown else BLOCKING,
+                p.append(problem(WAIVED if skip_unknown else BLOCKING,
                                  f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} de la base : "
                                  + listed(unknown) + (" — non importée" + ("s" if len(unknown) > 1 else "")
+                                                      + waived_by("Ignorer les exigences inconnues", "Robot")
                                                       if skip_unknown else " — la fiche Robot serait refusée"),
-                                 "corriger les numéros, ou importer d'abord ces exigences"
-                                 + (" (option « Ignorer les exigences inconnues », Configuration > Robot)"
-                                    if skip_unknown else "")))
+                                 "corriger les numéros, ou importer d'abord ces exigences"))
             elsewhere = [i for i in cited if i in other]
             if elsewhere:
-                p.append(problem(INFO if skip_other else BLOCKING,
+                p.append(problem(WAIVED if skip_other else BLOCKING,
                                  f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {default} : " + listed(elsewhere)
                                  + (" — non importée" + ("s" if len(elsewhere) > 1 else "")
+                                    + waived_by("Ignorer les exigences d'une autre plateforme", "Robot")
                                     if skip_other else " — la fiche Robot serait refusée"),
                                  f"une fiche Robot ne couvre que les exigences de {default} : les retirer, ou corriger "
-                                 "la délégation dans le fichier d'exigences"
-                                 + (" (option « Ignorer les exigences d'une autre plateforme », Configuration > Robot)"
-                                    if skip_other else "")))
+                                 "la délégation dans le fichier d'exigences"))
             dropped = set(unknown if skip_unknown else []) | set(elsewhere if skip_other else [])
             kept = [i for i in cited if i not in dropped and i in tome_of]
             p.extend(self._not_expected(kept, "cette fiche Robot"))
@@ -951,7 +960,8 @@ class FileCheck:
                 continue
             found = self.fiches.screen(data, None, self.config, platform)
             # Une exigence inconnue refuse les fiches de la plateforme de niveau système ; ailleurs, elle est
-            # ignorée. Une exigence déléguée ailleurs refuse le fichier, sauf avec skip_non_delegated_req.
+            # ignorée. Une exigence déléguée ailleurs refuse le fichier, sauf avec skip_non_delegated_req
+            # (Dérogation : NXV_IMPORT_REQ_049, NXV_CONF_REQ_012).
             skip = FileDatabase.skip_unknown(self.config, platform)
             skip_delegated = FileDatabase.skip_non_delegated(self.config)
             if found["not_specified"]:   # une information : leurs lignes sont chargées
@@ -969,13 +979,15 @@ class FileCheck:
             if found["delegated"]:
                 # Une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est déléguée.
                 s_ = "s" if len(found["delegated"]) > 1 else ""
-                p.append(problem(INFO if skip_delegated else BLOCKING,
+                p.append(problem(WAIVED if skip_delegated else BLOCKING,
                                  f"{plural(len(found['delegated']), 'exigence')} déléguée{s_} à une autre plateforme "
                                  f"que {platform} : " + listed(found["delegated"])
-                                 + (f" — ignorée{s_}" if skip_delegated else " — la fiche serait refusée"),
+                                 + (f" — ignorée{s_}" + waived_by("Ignorer les exigences non déléguées", "Fiches d'Essai")
+                                    if skip_delegated else " — la fiche serait refusée"),
                                  "une exigence n'est couverte que par une fiche de la plateforme à laquelle elle est "
-                                 "déléguée (fichier d'exigences) ; pour les ignorer, cocher « Ignorer les exigences "
-                                 "non déléguées » (Configuration > Fiches d'Essai)"))
+                                 "déléguée (fichier d'exigences)"
+                                 + ("" if skip_delegated else " ; pour les ignorer, cocher « Ignorer les exigences non "
+                                                              "déléguées » (Configuration > Fiches d'Essai)")))
             if found["unasked_tests"]:
                 p.append(problem(INFO, f"{plural(len(found['unasked_tests']), 'test')} qu'aucun STDHL ne demande, "
                                        "chargé" + ("s" if len(found["unasked_tests"]) > 1 else "") + " : "
@@ -1011,10 +1023,9 @@ class FileCheck:
                 p.append(problem(INFO, f"une fiche de même nom est déjà chargée : elle sera remplacée"))
             facts = [f"plateforme {platform}", f"format {data['format']}", plural(len({t for t, _ in cases}), "test"),
                      plural(len(cases), "test case"), plural(len(kept), "exigence chargée", "exigences chargées")]
-            # Les fiches après ce fichier : un fichier de même nom lui laisse la place ; refusé, la base reste telle
-            # qu'elle était.
-            blocked = bool(found["unknown"]) and not skip   # refusé : un numéro inconnu de la base
-            if not blocked:
+            # Les fiches après ce fichier : un fichier de même nom lui laisse la place ; refusé (la même règle qu'à
+            # l'import), la base reste telle qu'elle était (NXV_VERIF_REQ_005).
+            if FichesDatabase.refusal(found, self.config, platform) is None:
                 docs = [d for d in docs if d["name"] != name]
                 rows: list[dict[str, Any]] = [{"test_id": 0, "test": t, "test_case": c, "result": r, "requirements": list(ids)}
                         for t, c, ids, r in found["rows"]]
@@ -1050,18 +1061,21 @@ class FileCheck:
 
     @staticmethod
     def _verdict(problems):
-        """(verdict, nombres par criticité) d'une liste de problèmes : sa criticité la plus grave."""
+        """(verdict, nombres par sévérité) d'une liste de problèmes : sa sévérité la plus grave."""
         severities = [x["severity"] for x in problems]
         return next((s for s in SEVERITIES if s in severities), INFO), {s: severities.count(s) for s in SEVERITIES}
 
     @staticmethod
     def _counts_text(results, key):
-        """« 1 refusé, 2 avec des choix à faire, 3 chargeables » pour les verdicts results[i][key]."""
+        """« 1 refusé, 2 avec des choix à faire, 3 chargeables, dont 1 avec dérogation » pour les verdicts
+        results[i][key]. Exigences : NXV_VERIF_REQ_003, NXV_VERIF_REQ_014."""
         refused = sum(r[key] == BLOCKING for r in results)
         settle = sum(r[key] == SETTLE for r in results)
-        loadable = sum(r[key] in (REJECTED, CHECK, INFO) for r in results)
+        loadable = sum(r[key] in (WAIVED, REJECTED, CHECK, INFO) for r in results)
+        waived = sum(r[key] == WAIVED for r in results)
         return (f"{refused} refusé{'s' if refused > 1 else ''}, {settle} avec des choix à faire, "
-                f"{loadable} chargeable{'s' if loadable > 1 else ''}")
+                f"{loadable} chargeable{'s' if loadable > 1 else ''}"
+                + (f", dont {waived} avec dérogation" if waived else ""))
 
     def _result(self, step, results, between, requirements, plans, hypothesis, modes=None, between_by_mode=None,
                 fiches=None, stdhl=None, robot=None):
@@ -1186,7 +1200,7 @@ class FileCheck:
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)}</title><style>
 :root {{ --text:#1c2330; --muted:#5e6878; --border:#d8dce3; --bg:#ffffff; --head:#eef0f4;
   --ko:#b42318; --ko-bg:#fde8e6; --warn:#8a5a00; --warn-bg:#fdf1d6; --ok:#1d7a46; --ok-bg:#e2f4ea;
-  --info:#1f5fbf; --info-bg:#e7f1fb; --rej:#6b2fb3; --rej-bg:#efe6fb; }}
+  --info:#1f5fbf; --info-bg:#e7f1fb; --rej:#6b2fb3; --rej-bg:#efe6fb; --waived:#b54708; --waived-bg:#ffe5c7; }}
 body {{ font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); margin: 24px auto;
   max-width: 1100px; padding: 0 16px; font-size: 14px; line-height: 1.45; }}
 h1 {{ font-size: 1.6rem; margin: 0 0 4px; color: #0569a3; padding-bottom: 6px; border-bottom: 3px solid #10aed6; }}
@@ -1204,7 +1218,12 @@ td.old {{ color: var(--ko); text-decoration: line-through; }} td.new {{ color: v
   white-space: nowrap; }}
 .bloquant {{ background: var(--ko-bg); color: var(--ko); }} .regler {{ background: var(--warn-bg); color: var(--warn); }}
 .verifier {{ background: var(--info-bg); color: var(--info); }} .info {{ background: var(--ok-bg); color: var(--ok); }}
-.rejete {{ background: var(--rej-bg); color: var(--rej); }}
+.rejete {{ background: var(--rej-bg); color: var(--rej); }} .derogation {{ background: var(--waived); color: #ffffff; }}
+/* Une dérogation : sa ligne, sa cellule de la synthèse et le bandeau en orange clair, gardé à l'impression
+   (NXV_VERIF_REQ_013). */
+tr.waived td, td.waived, .waived-note {{ background: var(--waived-bg); }}
+tr.waived td, td.waived, .waived-note, .badge, .verdict {{ print-color-adjust: exact; -webkit-print-color-adjust: exact; }}
+.waived-note {{ border-left: 5px solid var(--waived); border-radius: 4px; padding: 8px 12px; margin: 8px 0 12px; }}
 tr.changed td {{ font-weight: 600; }} td.up {{ background: #d7f0df; }} td.down {{ background: #fde0c2; }} .facts {{ color: var(--muted); margin: 0 0 6px; }}
 .hint {{ color: var(--muted); font-size: .9em; }}
 table.outcome th {{ width: 30%; }} table.outcome td {{ word-break: break-word; }}
@@ -1228,14 +1247,23 @@ rien n'a été importé</p>"""]
                           else "remplacement : les STDHL des tomes concernés sont remplacés par le fichier) et s'il "
                           "<b>modifie la base</b> (import en complément : ses lignes remplacent celles des mêmes "
                           "exigences, les autres restent).</p>"))
+        waived = sum(r["counts"][WAIVED] for r in results)
+        if waived:
+            # Les dérogations sont dites en tête du rapport : sans elles, ces fichiers seraient refusés
+            # (NXV_VERIF_REQ_013).
+            out.append(f'<p class="waived-note"><b>{plural(waived, "dérogation")}</b> à une règle bloquante, '
+                       f'accordée{"s" if waived > 1 else ""} par la configuration. Sans dérogation, '
+                       'le fichier serait refusé ; les lignes concernées sont en orange clair ci-dessous.</p>')
         out.append("<table><thead><tr><th>Fichier</th><th>Tomes de la base concernés</th>"
                    + (mode_head if modes else "<th>Résultat</th>")
-                   + "<th>Bloquants</th><th>À régler</th><th>Rejetés</th><th>À vérifier</th></tr></thead><tbody>")
+                   + "<th>Bloquants</th><th>Dérogations</th><th>À régler</th><th>Rejetés</th><th>À vérifier</th></tr></thead><tbody>")
         for k, r in enumerate(results):
             cells = ("".join(f"<td>{verdict(r.get('verdicts', {}).get(m, r['verdict']))}</td>" for m in modes)
                      if modes else f"<td>{verdict(r['verdict'])}</td>")
             out.append(f'<tr><td><a href="#f{k}">{e(r["name"])}</a></td><td>{e(r["tome"] or "—")}</td>{cells}'
-                       f'<td class="n">{r["counts"][BLOCKING]}</td><td class="n">{r["counts"][SETTLE]}</td>'
+                       f'<td class="n">{r["counts"][BLOCKING]}</td>'
+                       f'<td class="n{" waived" if r["counts"][WAIVED] else ""}">{r["counts"][WAIVED]}</td>'
+                       f'<td class="n">{r["counts"][SETTLE]}</td>'
                        f'<td class="n">{r["counts"][REJECTED]}</td><td class="n">{r["counts"][CHECK]}</td></tr>')
         out.append("</tbody></table>")
         if tiles:
@@ -1326,12 +1354,14 @@ rien n'a été importé</p>"""]
 
     @staticmethod
     def _problem_table(problems, e, badge):
-        """Tableau des problèmes, les plus graves d'abord."""
+        """Tableau des problèmes, les plus graves d'abord ; une dérogation est en orange clair.
+        Exigences : NXV_VERIF_REQ_006, NXV_VERIF_REQ_013."""
         order = {s: k for k, s in enumerate(SEVERITIES)}
         rows = sorted(problems, key=lambda x: order[x["severity"]])
         with_place = any(x["place"] for x in rows)
-        head = "<th>Criticité</th><th>Problème</th>" + ("<th>Emplacement</th>" if with_place else "") + "<th>Correction</th>"
-        body = "".join(f'<tr><td>{badge(x["severity"])}</td><td class="text">{e(x["text"])}</td>'
+        head = "<th>Sévérité</th><th>Problème</th>" + ("<th>Emplacement</th>" if with_place else "") + "<th>Correction</th>"
+        row = lambda x: '<tr class="waived">' if x["severity"] == WAIVED else "<tr>"
+        body = "".join(f'{row(x)}<td>{badge(x["severity"])}</td><td class="text">{e(x["text"])}</td>'
                        + (f'<td>{e(x["place"])}</td>' if with_place else "") + f'<td>{e(x["correction"])}</td></tr>'
                        for x in rows)
         return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"

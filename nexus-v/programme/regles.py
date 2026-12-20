@@ -36,11 +36,20 @@ li { margin: 3px 0; }
   white-space: nowrap; }
 .bloquant { background: var(--ko-bg); color: var(--ko); } .regler { background: var(--warn-bg); color: var(--warn); }
 .verifier { background: var(--info-bg); color: var(--info); } .info { background: var(--ok-bg); color: var(--ok); }
-.rejete { background: var(--rej-bg); color: var(--rej); }
+.rejete { background: var(--rej-bg); color: var(--rej); } .derogation { background: #b54708; color: #ffffff; }
+tr.waived td { background: #ffe5c7; }
 @media print { body { margin: 0; max-width: none; } h2 { break-after: avoid; } tr { break-inside: avoid; } }
 """
-BADGES = {"Bloquant": "bloquant", "À régler": "regler", "Rejeté": "rejete", "À vérifier": "verifier",
+BADGES = {"Bloquant": "bloquant", "Dérogation": "derogation", "À régler": "regler", "Rejeté": "rejete", "À vérifier": "verifier",
           "Information": "info"}
+
+
+def row(level) -> str:
+    """L'ouverture d'une ligne du tableau des vérifications : en orange clair pour une dérogation.
+    Exigences : NXV_VERIF_REQ_010, NXV_VERIF_REQ_013."""
+    return '<tr class="waived">' if level == "Dérogation" else "<tr>"
+
+
 FIELDS = {"id": "numéro de l'exigence", "title": "titre", "releases": "releases de la spécification",
           "validation": "validation", "iadt": "code IADT", "moc": "code MOC", "delegation": "délégation (plateforme)",
           "is_key": "exigence clé (facultative)", "is_special": "exigence spéciale (facultative)"}
@@ -138,7 +147,7 @@ la qualification de cette façon :
 </ul>
 
 <h2>Les vérifications</h2>
-<p>Chaque problème a une criticité :</p>
+<p>Chaque problème a une sévérité :</p>
 <ul>
   <li><strong>Bloquant</strong> : le fichier est refusé (rien n'est importé)</li>
   <li><strong>À régler</strong> : un choix est demandé à l'import</li>
@@ -146,7 +155,7 @@ la qualification de cette façon :
   <li><strong>À vérifier</strong> : importé, à contrôler ; <strong>Information</strong> : pour mémoire</li>
 </ul>
 
-<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>""")
+<table><thead><tr><th>Sévérité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>""")
     checks = [
         ("Bloquant", "Classeur illisible (pas un classeur Excel .xlsx ou .xlsm).", "Enregistrer le fichier en .xlsx."),
         ("Bloquant", "En-tête non conforme : une colonne attendue manque en ligne 1.",
@@ -182,7 +191,7 @@ la qualification de cette façon :
         ("Information", "Exigences nouvelles (absentes de la base) ; exigences de la base modifiées (titre, release, "
                         + ("IADT, MOC, " if moc else "IADT, ") + "délégation, validation, clé, spéciale), par champ.", "—"),
     ]
-    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out += [f"{row(level)}<td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
     out.append(f"""</tbody></table>
 <p class="meta">Le rapport donne aussi la couverture avant et après l'import (plan d'acceptation, STDHL, fiches
 d'essai) et la répartition des exigences par IADT, {"MOC " if moc else ""}et validation.</p>
@@ -279,9 +288,9 @@ règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel i
 </ul>
 
 <h2>Les vérifications</h2>
-<p>Chaque problème a une criticité : <strong>Bloquant</strong>, le plan est refusé (rien n'est chargé) ;
+<p>Chaque problème a une sévérité : <strong>Bloquant</strong>, le plan est refusé (rien n'est chargé) ;
 <strong>À régler</strong>, un choix est à faire ; <strong>Information</strong>, pour mémoire.</p>
-<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>""")
+<table><thead><tr><th>Sévérité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>""")
     checks = [
         ("Bloquant", "Fichier illisible, ou aucun tableau de plan valide.",
          "Mettre en première ligne d'un tableau les en-têtes attendus (tableau ci-dessus)."),
@@ -304,7 +313,7 @@ règlent dans Configuration &gt; Plan d'acceptation. Un tableau de plan auquel i
         ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
         ("Information", "Le plan remplace le plan du tome déjà chargé.", "—"),
     ]
-    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out += [f"{row(level)}<td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
     out.append("""</tbody></table>
 <p class="meta">Le rapport donne aussi le tome du plan, le nombre d'exigences lues et la couverture avant et après le
 chargement.</p>
@@ -327,7 +336,7 @@ def stdhl_rules_html(config) -> str:
     system = get("system_platform") or ""
     system_text = e(system) if system else "(non réglée : Configuration &gt; Général)"
     skip_gaps = bool(get("stdhl2_skip_gaps"))
-    gaps_level = "Information" if skip_gaps else "Bloquant"
+    gaps_level = "Dérogation" if skip_gaps else "Bloquant"
     # Options (les deux formats) : exigence inconnue et exigence d'une autre plateforme seulement signalées, et non
     # importées.
     skip_unknown = bool(get("stdhl_skip_unknown"))
@@ -385,11 +394,11 @@ def stdhl_rules_html(config) -> str:
 <h2>Les exigences citées</h2>
 <ul>
 <li>Un numéro qui n'est pas une exigence de la base refuse le fichier, sauf avec le réglage « Ignorer les exigences
-  inconnues » (Configuration &gt; STDHL, {ticked(skip_unknown)}, les deux formats) : il est alors seulement signalé
-  (Information) et n'est pas importé.</li>
+  inconnues » (Configuration &gt; STDHL, {ticked(skip_unknown)}, les deux formats) : le numéro
+  est alors signalé (Dérogation) et n'est pas importé.</li>
 <li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système refuse le fichier, sauf avec le
   réglage « Ignorer les exigences d'une autre plateforme » (Configuration &gt; STDHL, {ticked(skip_other)}, les deux
-  formats) : elle est alors seulement signalée (Information) et n'est pas importée.</li>
+  formats) : l'exigence est alors signalée (Dérogation) et n'est pas importée.</li>
 <li>Une exigence qualifiée ou hors scope n'est pas attendue dans un STDHL : elle est signalée.</li>
 <li>Toute exigence à qualifier déléguée à la plateforme de niveau système doit être citée par un STDHL : celles qui ne
   le seraient par aucun sont signalées, tome par tome.</li>
@@ -407,20 +416,22 @@ def stdhl_rules_html(config) -> str:
 </ul>
 
 <h2>Les vérifications</h2>
-<p>Chaque problème a une criticité : <strong>Bloquant</strong>, le STDHL est refusé (rien n'est chargé) ;
+<p>Chaque problème a une sévérité : <strong>Bloquant</strong>, le STDHL est refusé (rien n'est chargé) ;
+<strong>Dérogation</strong>, règle bloquante dont la configuration lève le rejet : signalée, et le fichier n'est pas refusé
+pour cette règle ;
 <strong>À régler</strong>, un choix est à faire ; <strong>À vérifier</strong>, chargé, à contrôler ;
 <strong>Information</strong>, pour mémoire.</p>
-<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
+<table><thead><tr><th>Sévérité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
     checks = [
         ("Bloquant", "Fichier illisible, ou format 1 ou 2 non trouvé.",
          "Vérifier les en-têtes des tableaux, ou les réglages du format 2 (Configuration > STDHL)."),
         ("Bloquant", "Plateforme de niveau système non réglée (vérification et chargement refusés).",
          "La choisir dans Configuration > Général."),
-        ("Information" if skip_unknown else "Bloquant",
+        ("Dérogation" if skip_unknown else "Bloquant",
          "Exigences inconnues de la base"
          + (", non importées (réglage « Ignorer les exigences inconnues » coché)." if skip_unknown else "."),
          "Corriger les numéros, ou importer d'abord ces exigences."),
-        ("Information" if skip_other else "Bloquant",
+        ("Dérogation" if skip_other else "Bloquant",
          "Exigences déléguées à une autre plateforme que la plateforme de niveau système"
          + (", non importées (réglage « Ignorer les exigences d'une autre plateforme » coché)." if skip_other else "."),
          "Les retirer du STDHL, ou corriger la délégation dans le fichier d'exigences."),
@@ -442,7 +453,7 @@ def stdhl_rules_html(config) -> str:
         ("Information", "Exigences citées par ce fichier et par aucun STDHL déjà chargé ; exigences de la base au test "
                         "demandé modifié.", "—"),
     ]
-    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out += [f"{row(level)}<td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
     out.append("""</tbody></table>
 <p class="meta">Le rapport donne aussi le format reconnu, le nombre de tests, de test cases et d'exigences, les tomes
 concernés et la couverture avant et après l'import.</p>
@@ -505,9 +516,9 @@ def robot_rules_html(config) -> str:
 <h2>Le chargement</h2>
 <ul>
 <li>La fiche Robot s'ajoute à celles de la base ; la fiche Robot du même test est remplacée (le test est le nom du fichier sans la date : <code>2026-02-01_SYS_COM_FCT1_001.robot</code> remplace <code>2026-01-01_SYS_COM_FCT1_001.robot</code>).</li>
-<li>Une exigence inconnue de la base est signalée et non importée (réglage « Ignorer les exigences inconnues »,
+<li>Une exigence inconnue de la base est signalée (Dérogation) et non importée (réglage « Ignorer les exigences inconnues »,
   Configuration &gt; Robot, {ticked(skip_unknown)} ; décoché, elle refuse le fichier).</li>
-<li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système est signalée et non importée
+<li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système est signalée (Dérogation) et non importée
   (réglage « Ignorer les exigences d'une autre plateforme », Configuration &gt; Robot, {ticked(skip_other)} ; décoché,
   elle refuse le fichier).</li>
 <li>Dans la vérification, une exigence à qualifier de la plateforme de niveau système est OK à l'étape Robot quand une
@@ -517,19 +528,21 @@ def robot_rules_html(config) -> str:
 </ul>
 
 <h2>Les vérifications</h2>
-<p>Chaque problème a une criticité : <strong>Bloquant</strong>, la fiche Robot est refusée (rien n'est chargé) ;
+<p>Chaque problème a une sévérité : <strong>Bloquant</strong>, la fiche Robot est refusée (rien n'est chargé) ;
+<strong>Dérogation</strong>, règle bloquante dont la configuration lève le rejet : signalée, et le fichier n'est pas refusé
+pour cette règle ;
 <strong>À régler</strong>, un choix est à faire ; <strong>À vérifier</strong>, chargée, à contrôler ;
 <strong>Information</strong>, pour mémoire.</p>
-<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
+<table><thead><tr><th>Sévérité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
     checks = [
         ("Bloquant", "Fichier vide, sans section des test cases ou sans test case, ou nom de fichier dont le test ne se "
                      "déduit pas.", "Corriger le fichier ou son nom (Configuration > Robot)."),
         ("Bloquant", "Plateforme de niveau système non réglée (vérification et chargement refusés).",
          "La choisir dans Configuration > Général."),
-        ("Information" if skip_unknown else "Bloquant",
+        ("Dérogation" if skip_unknown else "Bloquant",
          "Exigences inconnues de la base" + (", non importées." if skip_unknown else "."),
          "Corriger les numéros, ou importer d'abord ces exigences."),
-        ("Information" if skip_other else "Bloquant",
+        ("Dérogation" if skip_other else "Bloquant",
          "Exigences déléguées à une autre plateforme que la plateforme de niveau système"
          + (", non importées." if skip_other else "."),
          "Les retirer de la fiche Robot, ou corriger la délégation dans le fichier d'exigences."),
@@ -550,7 +563,7 @@ def robot_rules_html(config) -> str:
         ("À vérifier", "La fiche Robot du même test déjà chargée est plus récente (date au début du nom) : l'import "
                        "la remplacerait par une version plus ancienne.", "Vérifier la version de la fiche Robot."),
     ]
-    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out += [f"{row(level)}<td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
     out.append("""</tbody></table>
 <p class="meta">Le rapport donne aussi le test, le nombre de test cases et d'exigences (et celles citées par plusieurs
 test cases), les tomes concernés et la couverture avant et après l'import.</p>
@@ -615,8 +628,8 @@ def fiches_rules_html(config) -> str:
   système</strong> ({system_text}) ; dans les fiches d'une autre plateforme, il est seulement signalé (Information)
   et ses données sont ignorées.</li>
 <li>Une exigence déléguée à une autre plateforme que celle du fichier refuse le fichier, sauf avec le réglage
-  « Exigences non déléguées » (Configuration &gt; Fiches d'Essai, {ticked(skip_delegated)}) : elle est alors seulement
-  signalée (Information) et n'est pas importée.</li>
+  « Exigences non déléguées » (Configuration &gt; Fiches d'Essai, {ticked(skip_delegated)}) : l'exigence est
+  alors signalée (Dérogation) et n'est pas importée.</li>
 <li>Une exigence qualifiée ou hors scope n'est pas attendue dans les fiches : elle est signalée.</li>
 <li>Une exigence peut être citée par plusieurs test cases, plusieurs tests et plusieurs fichiers : elle est couverte
   dès qu'une fiche de sa plateforme de délégation la cite.</li>
@@ -646,10 +659,12 @@ n'est signalé.</p>
 </ul>
 
 <h2>Les vérifications</h2>
-<p>Chaque problème a une criticité : <strong>Bloquant</strong>, le fichier est refusé (rien n'est chargé) ;
+<p>Chaque problème a une sévérité : <strong>Bloquant</strong>, le fichier est refusé (rien n'est chargé) ;
+<strong>Dérogation</strong>, règle bloquante dont la configuration lève le rejet : signalée, et le fichier n'est pas refusé
+pour cette règle ;
 <strong>À régler</strong>, un choix est à faire ; <strong>À vérifier</strong>, chargé, à contrôler ;
 <strong>Information</strong>, pour mémoire.</p>
-<table><thead><tr><th>Criticité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
+<table><thead><tr><th>Sévérité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>"""]
     checks = [
         ("Bloquant", "Aucune exigence dans la base.", "Importer d'abord les exigences."),
         ("Bloquant", "XML mal formé, ou aucun numéro d'exigence trouvé dans les balises et propriétés attendues.",
@@ -658,7 +673,7 @@ n'est signalé.</p>
          "Choisir la plateforme d'où vient le fichier."),
         ("Bloquant", "Fiches de la plateforme de niveau système : numéros absents de la base des exigences.",
          "Corriger les numéros, ou importer d'abord ces exigences."),
-        ("Information" if skip_delegated else "Bloquant",
+        ("Dérogation" if skip_delegated else "Bloquant",
          "Exigences déléguées à une autre plateforme que celle du fichier"
          + (", non importées (réglage « Exigences non déléguées » coché)." if skip_delegated else "."),
          "Corriger la délégation dans le fichier d'exigences, ou cocher « Exigences non déléguées »."),
@@ -678,7 +693,7 @@ n'est signalé.</p>
         ("Information", "Exigences sans fiche dans la base, couvertes par ce fichier ; une fiche de même nom déjà "
                         "chargée, qui sera remplacée.", "—"),
     ]
-    out += [f"<tr><td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
+    out += [f"{row(level)}<td>{badge(level)}</td><td>{e(what)}</td><td>{e(fix)}</td></tr>" for level, what, fix in checks]
     out.append("""</tbody></table>
 <p class="meta">Le rapport donne aussi la plateforme, le format reconnu, le nombre de tests, de test cases et
 d'exigences chargées, les tomes concernés et la couverture avant et après l'import.</p>

@@ -1,6 +1,6 @@
 """Vérifie les fichiers erronés (generer_fichiers_erreur.py) : chacun passe par la vérification avant import d'un
-serveur NEXUS-V où le scénario de couverture partielle est chargé, et son rapport doit donner la criticité et les
-messages attendus (erreurs/cas.json). Rien n'est importé.
+serveur NEXUS-V où le scénario de couverture partielle est chargé, et son rapport doit donner la sévérité et les
+messages attendus (erreurs/cas.json). Rien n'est importé. Exigence : NXV_JEU_REQ_018.
 
 Usage : python verifier_fichiers_erreur.py <adresse de l'api, ex. http://127.0.0.1:8000/api> <dossier base-test>
 """
@@ -18,7 +18,7 @@ fold = lambda s: " ".join(s.casefold().split())
 
 
 def check(c):
-    """Le rapport de la loupe pour un fichier : (ses problèmes [(criticité, texte)], son texte), ou l'erreur du
+    """Le rapport de la loupe pour un fichier : (ses problèmes [(sévérité, texte)], son texte), ou l'erreur du
     serveur."""
     content = (BASE / "erreurs" / c["file"]).read_bytes()
     manifest = [{"name": Path(c["file"]).name, "size": len(content), "platform": c["platform"]}]
@@ -30,9 +30,9 @@ def check(c):
     except urllib.error.HTTPError as e:
         return None, None, e.read().decode("utf-8", "replace")
     page = result["html"]
-    # Chaque problème est une ligne : un badge pour sa criticité, puis son texte.
+    # Chaque problème est une ligne : un badge pour sa sévérité, puis son texte.
     rows = [(html.unescape(sev), html.unescape(re.sub(r"<[^>]+>", " ", txt))) for sev, txt in
-            re.findall(r'<tr><td><span class="badge [^"]*">([^<]*)</span></td><td[^>]*>(.*?)</td>', page, re.S)]
+            re.findall(r'<tr[^>]*><td><span class="badge [^"]*">([^<]*)</span></td><td[^>]*>(.*?)</td>', page, re.S)]
     return rows, html.unescape(re.sub(r"<[^>]+>", " ", page)), None
 
 
@@ -43,7 +43,7 @@ for c in json.loads((BASE / "erreurs" / "cas.json").read_text(encoding="utf-8"))
         print(f"ÉCHEC  {c['file']} : le serveur a refusé la vérification : {error[:200]}")
         failures += 1
         continue
-    # Chaque message attendu doit être le texte d'un problème de la criticité attendue.
+    # Chaque message attendu doit être le texte d'un problème de la sévérité attendue.
     missing = [f"« {e} » ({sev})" for e, sev in c["expected"]
                if not any(fold(e) in fold(txt) and fold(s) == fold(sev) for s, txt in rows)]
     # Un fichier Bloquant est refusé à l'import, et seulement lui : une erreur moins grave ne doit pas en cacher une

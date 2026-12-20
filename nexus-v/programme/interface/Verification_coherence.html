@@ -927,7 +927,7 @@
                     <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
                         <input type="checkbox" data-var="stdhl2_skip_gaps"> Ne pas bloquer sur un écart entre les
                         exigences
-                        associées d'un test et les exigences de ses test cases. Coché, l'écart est signalé (Information)
+                        associées d'un test et les exigences de ses test cases. Coché, l'écart est signalé (Dérogation)
                         et le fichier
                         est chargé : le test couvre les exigences de ses test cases. Décoché, le fichier est
                         refusé.</label>
@@ -937,7 +937,7 @@
                     <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
                         <input type="checkbox" data-var="stdhl_skip_unknown"> Ignorer les exigences inconnues. Coché,
                         une exigence
-                        citée qui n'est pas dans la base est signalée (Information) et n'est pas importée. Décoché, le
+                        citée qui n'est pas dans la base est signalée (Dérogation) et n'est pas importée. Décoché, le
                         fichier est
                         refusé.</label>
                     <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
@@ -945,7 +945,7 @@
                         plateforme.
                         Coché, une exigence citée déléguée à une autre plateforme que la plateforme de niveau système
                         est signalée
-                        (Information) et n'est pas importée. Décoché, le fichier est refusé.</label>
+                        (Dérogation) et n'est pas importée. Décoché, le fichier est refusé.</label>
                 </div>
             </div>
 
@@ -979,12 +979,12 @@
                 <div class="params">
                     <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
                         <input type="checkbox" data-var="robot_skip_unknown"> Ignorer les exigences inconnues. Coché,
-                        une exigence citée qui n'est pas dans la base est signalée (Information) et n'est pas importée.
+                        une exigence citée qui n'est pas dans la base est signalée (Dérogation) et n'est pas importée.
                         Décoché, le fichier est refusé.</label>
                     <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
                         <input type="checkbox" data-var="robot_skip_other_platform"> Ignorer les exigences d'une autre
                         plateforme. Coché, une exigence citée déléguée à une autre plateforme que la plateforme de
-                        niveau système est signalée (Information) et n'est pas importée. Décoché, le fichier est
+                        niveau système est signalée (Dérogation) et n'est pas importée. Décoché, le fichier est
                         refusé.</label>
                 </div>
             </div>
@@ -1027,9 +1027,9 @@
                 <h3>Exigences non déléguées</h3>
                 <div class="params">
                     <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
-                        <input type="checkbox" data-var="skip_non_delegated_req"> Coché, une exigence
+                        <input type="checkbox" data-var="skip_non_delegated_req"> Ignorer les exigences non déléguées. Coché, une exigence
                         déléguée à une autre plateforme ne fait plus refuser le fichier : ses données sont ignorées,
-                        avec une information dans le rapport. <br>Décoché, le fichier est refusé.</label>
+                        et signalées (Dérogation) dans le rapport. <br>Décoché, le fichier est refusé.</label>
                 </div>
             </div>
 

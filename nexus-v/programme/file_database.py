@@ -29,6 +29,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, List, Optional
 
+import journal
 from configuration import DEFAULT_CONFIG, fold, plural
 
 SLOTS = ("requirements", "plan", "stdhl", "robot", "xml")
@@ -339,6 +340,9 @@ class FileDatabase:
             # La copie est écrite dans la transaction : en cas d'échec, rien n'est inscrit.
             folder = self.folder(slot)
             folder.mkdir(parents=True, exist_ok=True)
+            # Si la transaction est annulée plus tard (un import refusé en cours de route), la copie est effacée
+            # (NXV_IMPORT_REQ_062).
+            self.sql.on_rollback(lambda: self._unlink(folder / stored_name))
             (folder / stored_name).write_bytes(content)
         return self.get(file_id)
 
@@ -382,8 +386,9 @@ class FileDatabase:
 
     @staticmethod
     def skip_non_delegated(config):
-        """Vrai quand les exigences déléguées à une autre plateforme que celle d'un fichier de fiches sont ignorées (une
-        information) au lieu de le refuser : option skip_non_delegated_req (onglet Fiches d'Essai)."""
+        """Vrai quand les exigences déléguées à une autre plateforme que celle d'un fichier de fiches sont ignorées
+        (signalées Dérogation) au lieu de le refuser : option skip_non_delegated_req (onglet Fiches d'Essai).
+        Exigences : NXV_IMPORT_REQ_049, NXV_CONF_REQ_012."""
         return bool(config is not None and config.get("skip_non_delegated_req"))
 
     @staticmethod
@@ -438,8 +443,18 @@ class FileDatabase:
             return False
         with self.sql.transaction() as db:
             db.execute("DELETE FROM files WHERE id = ?", (file_id,))
-        if delete_file:
-            (self.folder(record["slot"]) / record["stored_name"]).unlink(missing_ok=True)
-        # Le rapport de l'import part avec le fichier.
-        self.report_path(file_id).unlink(missing_ok=True)
+        # La copie et le rapport de l'import ne sont effacés qu'une fois la transaction validée : annulée, elle remet
+        # l'enregistrement, qui doit retrouver ses fichiers (NXV_IMPORT_REQ_060).
+        paths = [self.folder(record["slot"]) / record["stored_name"]] if delete_file else []
+        for path in paths + [self.report_path(file_id)]:
+            self.sql.on_commit(lambda p=path: self._unlink(p))
         return True
+
+    @staticmethod
+    def _unlink(path):
+        """Efface un fichier du disque. La base est déjà à jour : un fichier qui ne peut pas être effacé (ouvert dans
+        Excel ou Word) est laissé, et le journal le dit."""
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            journal.erreur("FICHIER", f"fichier non effacé : {path.name}")

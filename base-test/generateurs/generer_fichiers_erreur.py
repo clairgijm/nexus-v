@@ -3,8 +3,9 @@ fichier par erreur, pour chaque type de fichier (exigences, plans, STDHL, fiches
 
 Ils partent du jeu de test (generer_base_test.py) : à vérifier sur une base où le scénario de couverture partielle est
 chargé (exigences des 10 tomes, plans, STDHL par tome, fiches de fiches/plateformes). Écrit dans erreurs/<type>/, avec
-erreurs/LISEZMOI.html, qui donne pour chaque fichier l'erreur, sa criticité et le message attendu dans le rapport, et
-erreurs/cas.json, que verifier_fichiers_erreur.py relit pour vérifier chaque rapport.
+erreurs/LISEZMOI.html, qui donne pour chaque fichier l'erreur, sa sévérité et le message attendu dans le rapport, et
+erreurs/cas.json, que verifier_fichiers_erreur.py relit pour vérifier chaque rapport. Seuls les fichiers de la
+génération précédente sont retirés (generateurs/fichiers-produits-erreurs.json) : ceux ajoutés à la main restent.
 
 Usage (depuis nexus-v/programme) : python ../../base-test/generateurs/generer_fichiers_erreur.py ../../base-test
 """
@@ -23,12 +24,14 @@ sys.path.insert(0, ".")
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur.py, à côté de ce script
 from lisezmoi import write_html
 from classeur import save_workbook
+from fichiers_produits import ProducedFiles
 from configuration import Configuration
 from requirements_db import RequirementsDatabase
 from stdhl_db import StdhlDatabase
 
 BASE = Path(sys.argv[1])
 OUT = BASE / "erreurs"
+produced = ProducedFiles(BASE, "fichiers-produits-erreurs.json")
 SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
 # Lu sur une copie : Configuration complète et réécrit le fichier quand il lui manque une variable, et la base
 # réelle ne doit pas être touchée.
@@ -42,12 +45,13 @@ HEADER_PLAN = ["Exigence", "Méthodes de test V&V", "IADT", "MOC", "Délégation
 HEADER_STDHL = ["Description du test", "Résultat attendu", "Exigences associées"]
 PLAN_TEXT = {"to_qualify": cfg.get("plan_validation_to_qualify"), "qualified": cfg.get("plan_validation_qualified"),
              "out_of_scope": cfg.get("plan_validation_out_of_scope")}
-CASES = []   # (type, fichier, erreur, criticité, [textes attendus dans le rapport], plateforme)
+CASES = []   # (type, fichier, erreur, sévérité, [textes attendus dans le rapport], plateforme)
 
 
 def case(kind, name, what, severity, expected, platform=""):
-    """Un fichier erroné : `expected`, les messages attendus dans le rapport, chacun avec la criticité `severity` ou
-    donné comme (message, criticité)."""
+    """Un fichier erroné : `expected`, les messages attendus dans le rapport, chacun avec la sévérité `severity` ou
+    donné comme (message, sévérité).
+    Exigence : NXV_JEU_REQ_017."""
     pairs = [list(e) if isinstance(e, tuple) else [e, severity] for e in expected]
     CASES.append({"type": kind, "file": f"{kind}/{name}", "what": what, "severity": severity,
                   "expected": pairs, "platform": platform})
@@ -103,8 +107,7 @@ def write_xlsx(name, header, rows, sheets=None):
         ws.append(r)
     for title in sheets or []:
         wb.create_sheet(title).append(["Notes"])
-    path = OUT / "exigences" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = produced.add(OUT / "exigences" / name)
     save_workbook(wb, path)
 
 
@@ -123,7 +126,7 @@ def table(rows, width=1600):
 
 
 def write_docx(path, body):
-    path.parent.mkdir(parents=True, exist_ok=True)
+    produced.add(path)
     with zipfile.ZipFile(SKELETON) as z, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as w:
         for info in z.infolist():
             data = z.read(info.filename)
@@ -187,8 +190,7 @@ def write_stdhl(name, tests, header=HEADER_STDHL, orphan=None):
 
 def write_campaign(name, tests, raw=None):
     """tests : {test: [(titre du test case, [exigences], résultat PASSED | FAILED | "")]}."""
-    path = OUT / "fiches" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = produced.add(OUT / "fiches" / name)
     if raw is not None:
         path.write_text(raw, encoding="utf-8")
         return
@@ -212,7 +214,7 @@ def write_campaign(name, tests, raw=None):
 
 
 # ====================================================================== cas
-shutil.rmtree(OUT, ignore_errors=True)
+produced.clear()
 
 # ---------------- exigences (vérifiées sur la base : le tome cible est celui qui a le plus de leurs exigences)
 write_xlsx("2026-03-01-erreur-entetes.xlsx", [h if h != "Délégation" else "Plateforme" for h in HEADER_REQ], ROWS1)
@@ -339,7 +341,7 @@ case("stdhl", f"format2-ecart/{LOADED1}", f"format 2, à la place du STDHL de fc
      ["absente des exigences associées", "citée dans aucun test case"])
 # Le STDHL de fct1 au format 2 (chaque test : ses exigences dans la liste et dans un test case), avec une erreur dans
 # son premier test. Options stdhl_skip_unknown et stdhl_skip_other_platform décochées (défaut) : Bloquant ; cochées,
-# ces exigences sont seulement signalées (Information) et non importées.
+# ces exigences sont signalées (Dérogation) et non importées.
 for folder, added, what, message in (
         ("format2-inconnue", ["SSS_FCT1_REQ_990"], "SSS_FCT1_REQ_990, absente de la base", "exigence inconnue"),
         ("format2-plateforme", [r["id"] for r in OTHER1[:2]],
@@ -348,7 +350,7 @@ for folder, added, what, message in (
     tests = {t: (v + added, [v + added]) if t == first_test else (v, [v]) for t, v in TESTS1.items()}
     write_stdhl2(f"{folder}/{LOADED1}", tests)
     case("stdhl", f"{folder}/{LOADED1}", f"format 2, à la place du STDHL de fct1 : le test {first_test} cite {what} "
-         "(Information et non importée si l'option de Configuration > STDHL est cochée)", "Bloquant", [message])
+         "(Dérogation et non importée si l'option de Configuration > STDHL est cochée)", "Bloquant", [message])
 
 # ---------------- fiches d'essai (format campagne)
 write_campaign("2026-03-01_FE_ERREUR-xml_rev1.xml", {}, raw="<Project><Tcr><Campaign><TestSuites><TestSuite>\n")
@@ -397,7 +399,7 @@ if UNCITED_TOP1:
          "aucun STDHL", "Information", ["par aucun STDHL"], SYSTEM)
 
 # ====================================================================== LISEZMOI et cas.json
-(OUT / "cas.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=1), encoding="utf-8")
+produced.add(OUT / "cas.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=1), encoding="utf-8")
 labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Fiches d'essai"}
 lines = ["# Fichiers erronés", "",
          "Générés par `generateurs/generer_fichiers_erreur.py` à partir du jeu de test : un fichier par erreur, pour "
@@ -405,18 +407,19 @@ lines = ["# Fichiers erronés", "",
          "scénario de couverture partielle chargé (exigences des 10 tomes, plans, STDHL par tome, fiches de "
          "`fiches/plateformes/`).", "",
          "Vérifier chaque fichier avec la loupe de sa boîte (une fiche avec la plateforme indiquée) : le rapport "
-         "doit donner l'erreur avec la criticité attendue. Un fichier Bloquant est refusé à l'import, et son "
+         "doit donner l'erreur avec la sévérité attendue. Un fichier Bloquant est refusé à l'import, et son "
          "rapport de rejet s'affiche aussitôt ; un fichier qui n'est pas Bloquant n'est pas refusé.", "",
          f"Les fichiers STDHL rangés dans un sous-dossier sont des révisions du STDHL de fct1 chargé et portent son nom "
          f"({LOADED1}) : ils le remplacent, et le rapport ne porte que sur leur erreur.", "",
          "Vérification automatique, sur un serveur où le scénario est chargé : `python "
          "../../base-test/generateurs/verifier_fichiers_erreur.py http://127.0.0.1:8000/api ../../base-test`.", ""]
 for kind, label in labels.items():
-    lines += [f"## {label}", "", "| Fichier | Erreur | Criticité | Message attendu dans le rapport |",
+    lines += [f"## {label}", "", "| Fichier | Erreur | Sévérité | Message attendu dans le rapport |",
               "| --- | --- | --- | --- |"]
     lines += [f"| {c['file'].split('/', 1)[1]}{' (plateforme ' + c['platform'] + ')' if c['platform'] else ''} | "
               f"{c['what']} | {c['severity']} | {' ; '.join(f'« {e} » ({sev})' for e, sev in c['expected'])} |"
               for c in CASES if c["type"] == kind]
     lines.append("")
-write_html(OUT / "LISEZMOI.html", lines)
+write_html(produced.add(OUT / "LISEZMOI.html"), lines)
+produced.save()
 print(f"{len(CASES)} fichiers erronés dans {OUT}")

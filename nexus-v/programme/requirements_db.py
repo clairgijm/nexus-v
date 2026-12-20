@@ -82,6 +82,12 @@ def write_sheet(workbook, title, rows):
     ws = workbook.create_sheet(title)
     for row in rows:
         ws.append(row)
+        # Un texte reste un texte : « =1+1 » ne devient pas une formule, ni dans le fichier (data_type), ni quand la
+        # cellule est modifiée dans Excel (quotePrefix, l'apostrophe devant la valeur) : NXV_EXPORT_REQ_008.
+        for col, value in enumerate(row, 1):
+            if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+                cell = ws.cell(ws.max_row, col)
+                cell.data_type, cell.quotePrefix = "s", True
     for cell in ws[1]:
         cell.font = Font(bold=True)
     ws.freeze_panes = "A2"
@@ -831,7 +837,7 @@ class RequirementsDatabase:
                     if field not in (requirement or {}) or (field == "validation"
                                                             and requirement[field] not in VALIDATION_STATES):
                         req[field] = before[field]
-            self.check_reference([{**req, "row": "saisie"}], config)
+            self._check_input(req, config)
             if existing is None:
                 req["file_id"] = None
             else:
@@ -872,6 +878,22 @@ class RequirementsDatabase:
                                (req["id"], req["title"], *reference, req["validation"], *(int(req[f]) for f in FLAGS),
                                 "added" if existing["manual"] == "added" else "modified", existing["id"]))
             return req
+
+    def _check_input(self, req, config=None):
+        """Contrôle une exigence saisie à la main avec les règles de l'import : titre obligatoire, ID au format des
+        exigences, délégation vers une plateforme de la configuration, IADT et MOC (check_reference). ValueError
+        sinon. Exigence : NXV_EXIG_REQ_009."""
+        get = config.get if config is not None else DEFAULT_CONFIG.get
+        if not req["title"]:
+            raise ValueError(f"l'exigence {req['id']} n'a pas de titre")
+        if not re.fullmatch(get("requirement_regex"), req["id"]):
+            raise ValueError(f"ID « {req['id']} » hors du format des exigences (Configuration > Exigences)")
+        # check_reference accepte une plateforme inconnue, que l'import propose d'ajouter : pas une saisie. Il écrit les
+        # valeurs comme dans la configuration (« top » devient « TOP ») : reprises dans `req`.
+        checked = {**req, "row": "saisie"}
+        if new := self.check_reference([checked], config):
+            raise ValueError(f"plateforme {', '.join(new)} absente de la configuration")
+        req.update({f: checked[f] for f, _, _ in REFERENCE})
 
     def linked_to_file(self, file_id):
         """Nombre d'exigences venues d'un fichier, par tome : {tome: nombre} (seulement les tomes > 0)."""

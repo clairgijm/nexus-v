@@ -678,7 +678,7 @@ class Handler(SimpleHTTPRequestHandler):
                 data = json.loads(self.read_body() or b"{}")
                 result = stdhl.edit(int(data.get("file_id") or 0), data.get("action"),
                                     data.get("requirement"), data.get("test"),
-                                    data.get("new_requirement"), data.get("new_test"))
+                                    data.get("new_requirement"), data.get("new_test"), configuration)
                 record = database.get(int(data.get("file_id") or 0)) or {}
                 line = f"{data.get('requirement')} / {data.get('test') or 'sans test'}"
                 what = {"add": f"ligne ajoutée : {line}", "delete": f"ligne supprimée : {line}",
@@ -757,8 +757,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(result)
             return
         if url.path == "/api/requirements/edit":
-            # Modification à la main d'une exigence : {tome, action: add|update|delete, id, requirement}, et ses faits
-            # techniques (faits : [id]) quand la page les envoie.
+            # Modification à la main d'une exigence : {tome, action: add|update|delete|restore, id, requirement}, et ses
+            # faits techniques (faits : [id]) quand la page les envoie.
             try:
                 data = json.loads(self.read_body() or b"{}")
                 if "faits" in data:   # contrôlés d'abord : une saisie refusée ne modifie rien
@@ -766,19 +766,14 @@ class Handler(SimpleHTTPRequestHandler):
                 tome = str(data.get("tome") or "")
                 old = next((r for r in (requirements.get(tome) or {}).get("requirements", [])
                             if r["id"] == data.get("id")), None)
-                req = requirements.edit(tome, data.get("action"), data.get("id"),
-                                        data.get("requirement"), configuration)
+                with sql.transaction():   # le changement et la relecture : tout, ou rien (NXV_EXIG_REQ_011)
+                    req = requirements.edit(tome, data.get("action"), data.get("id"),
+                                            data.get("requirement"), configuration)
+                    # Les faits techniques envoyés : ceux de l'exigence (son id ne change pas quand son numéro change).
+                    if req is not None and data.get("action") in ("add", "update") and "faits" in data:
+                        faits.assign(req["id"], data.get("faits") or [])
+                    self.reread_documents(tome)   # un numéro cité peut être devenu connu, ou ne plus l'être
                 self.journal_requirement(tome, data.get("action"), data.get("id"), old, req)
-                # Les faits techniques envoyés : ceux de l'exigence (son id ne change pas quand son numéro change).
-                if req is not None and data.get("action") in ("add", "update") and "faits" in data:
-                    faits.assign(req["id"], data.get("faits") or [])
-                # Les exigences du tome ont changé : son plan d'acceptation est à recharger.
-                plans.mark_stale([str(data.get("tome") or "")])
-                if data.get("action") in ("add", "update"):   # un numéro cité peut être devenu connu
-                    plans.read_missing(database, configuration, again=True)
-                    stdhl.read_missing(database, configuration, again=True)
-                    robot.read_missing(database, configuration, again=True)
-                    fiches.read_missing(database, configuration, again=True)
             except ValueError as e:   # couvre aussi un JSON invalide
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
                 return
@@ -821,26 +816,23 @@ class Handler(SimpleHTTPRequestHandler):
                 # Calculé avec le tome choisi à l'import : le même rapport que la loupe pour ce tome.
                 report = self.import_report("requirements", query["name"], content, sheet=query.get("sheet") or "",
                                             tome=query["tome"].strip())
-                # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
-                stdhl_marks = stdhl.marks()
-                # Choix toujours donnés depuis la page ({} sans choix) : une nouvelle plateforme non acceptée refuse
-                # l'import.
-                summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
-                                                   query.get("mode", "replace"), query.get("sheet") or None,
-                                                   configuration, selected, choices or {})
+                # L'import et la relecture des documents : tout est enregistré, ou rien ne l'est
+                # (NXV_IMPORT_REQ_011, NXV_CONC_REQ_013).
+                with sql.transaction():
+                    # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
+                    stdhl_marks = stdhl.marks()
+                    # Choix toujours donnés depuis la page ({} sans choix) : une nouvelle plateforme non acceptée refuse
+                    # l'import.
+                    summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
+                                                       query.get("mode", "replace"), query.get("sheet") or None,
+                                                       configuration, selected, choices or {})
+                    # Les documents ne gardent que des exigences de la base : relus, avec les changements faits à la
+                    # main dans les STDHL.
+                    self.reread_documents(summary["tome"], stdhl_marks)
                 if report:
                     database.save_report(summary["file_id"], report)
                 summary["report"] = bool(report)   # la page propose de l'ouvrir
                 database.remove_reject("requirements")
-                # Les exigences du tome ont changé : son plan d'acceptation est à recharger.
-                plans.mark_stale([summary["tome"]])
-                # Les STDHL et fiches ne gardent que des exigences de la base : relus, avec les changements faits à la
-                # main dans les STDHL.
-                plans.read_missing(database, configuration, again=True)   # traçabilité rattachée aux nouvelles exigences
-                stdhl.read_missing(database, configuration, again=True)
-                stdhl.restore_marks(stdhl_marks)
-                robot.read_missing(database, configuration, again=True)
-                fiches.read_missing(database, configuration, again=True)
                 self.journal_import(query, summary, diff)
             except ValueError as e:
                 # Rejeté (analyse ou import) : son rapport de rejet est gardé.
@@ -904,8 +896,11 @@ class Handler(SimpleHTTPRequestHandler):
                     extra["platform"] = (query.get("platform") or "").strip()
                 # Le rapport du chargement : celui de la vérification avant import, sur la base d'avant le chargement.
                 report = self.import_report(m[1], query["name"], content, str(extra.get("platform") or ""))
-                result = base.load_file(database, requirements, content, query["name"], (query.get("tome") or "").strip(),
-                                        [configuration.get("release")], configuration, **extra)
+                # Le fichier, son contenu et ceux qu'il remplace : tout, ou rien (NXV_IMPORT_REQ_011).
+                with sql.transaction():
+                    result = base.load_file(database, requirements, content, query["name"],
+                                            (query.get("tome") or "").strip(), [configuration.get("release")],
+                                            configuration, **extra)
                 if report:
                     database.save_report(result["file_id"], report)
                 result["report"] = bool(report)   # la page propose de l'ouvrir
@@ -1064,6 +1059,19 @@ class Handler(SimpleHTTPRequestHandler):
         journal.refus("IMPORT", f"{KIND_LABELS.get(kind, kind)} {name} refusé : {message}")
         self.send_text_error(HTTPStatus.BAD_REQUEST, message)
         return
+
+    @staticmethod
+    def reread_documents(tome, stdhl_marks=()):
+        """Les exigences d'un tome ont changé (import ou saisie à la main) : son plan d'acceptation est à recharger, et
+        les documents enregistrés sont relus depuis leur copie. `stdhl_marks` : les changements faits à la main dans
+        les STDHL, à remettre avant de relire les fiches. Appelé dans la transaction qui change les exigences.
+        Exigences : NXV_IMPORT_REQ_012, NXV_EXIG_REQ_011."""
+        plans.mark_stale([tome])
+        plans.read_missing(database, configuration, again=True)
+        stdhl.read_missing(database, configuration, again=True)
+        stdhl.restore_marks(stdhl_marks)
+        robot.read_missing(database, configuration, again=True)
+        fiches.read_missing(database, configuration, again=True)
 
     @staticmethod
     def reread_fiches():

@@ -245,8 +245,11 @@ class StdhlDatabase:
         deleted = {f"{r[0] or ''}|{r[1]}" for r in db.execute(
             "SELECT t.name, q.req_id FROM stdhl_exi x JOIN requirements q ON q.id = x.requirement_id "
             "LEFT JOIN fe_tests t ON t.id = x.test_id WHERE x.file_id = ? AND x.deleted = 1", (file_id,))}
-        # Les lignes ajoutées à la main restent : elles ne viennent pas du document.
-        manual = db.execute("SELECT requirement_id, test_id, deleted FROM stdhl_exi WHERE file_id = ? AND manual = 1",
+        # Les lignes ajoutées à la main restent : elles ne viennent pas du document. Leur test est relevé par son nom :
+        # un test que plus rien ne cite est retiré par les déclencheurs pendant la relecture, et revient avec un autre
+        # id (NXV_IMPORT_REQ_012).
+        manual = db.execute("SELECT x.requirement_id, t.name, x.deleted FROM stdhl_exi x "
+                            "LEFT JOIN fe_tests t ON t.id = x.test_id WHERE x.file_id = ? AND x.manual = 1",
                             (file_id,)).fetchall()
         db.execute("DELETE FROM stdhl_exi WHERE file_id = ?", (file_id,))
         # Numéro d'exigence -> id, du tome du STDHL s'il en a un, de toute la base sinon : un numéro d'un autre tome
@@ -271,7 +274,8 @@ class StdhlDatabase:
                                    (file_id, known[number], test, int(key in deleted)))
                 elif number not in unknown:
                     unknown.append(number)
-        for requirement_id, test, gone in manual:
+        for requirement_id, name, gone in manual:
+            test = test_of(db, name) if name else None
             if not db.execute("SELECT 1 FROM stdhl_exi WHERE file_id = ? AND requirement_id = ? AND test_id IS ?",
                               (file_id, requirement_id, test)).fetchone():
                 db.execute("INSERT INTO stdhl_exi (file_id, requirement_id, test_id, deleted, manual) "
@@ -445,16 +449,17 @@ class StdhlDatabase:
                     db.execute("INSERT INTO stdhl_exi (file_id, requirement_id, test_id, deleted, manual) "
                                "VALUES (?, ?, ?, ?, 1)", (file_id, req[0], test_of(db, test) if test else None, deleted))
 
-    def edit(self, file_id, action, requirement, test="", new_requirement=None, new_test=None):
+    def edit(self, file_id, action, requirement, test="", new_requirement=None, new_test=None, config=None):
         """Modification à la main d'une ligne d'un STDHL (une exigence et le test demandé pour elle).
-        « add » : nouvelle ligne `requirement` / `test` (une exigence de la base, du tome du STDHL quand il en a un ;
-        test facultatif), marquée ajoutée à la main ; « update » : la ligne `requirement` / `test` devient
+        « add » : nouvelle ligne `requirement` / `test` (une exigence de la base, du tome du STDHL quand il en a un,
+        déléguée à la plateforme de niveau système de `config` ; test facultatif), marquée ajoutée à la main ; « update » : la ligne `requirement` / `test` devient
         `new_requirement` / `new_test` ; « delete » : ligne barrée, laissée de côté par la vérification (retirée pour
         de bon quand elle avait été ajoutée à la main) ; « restore » : suppression annulée. Les lignes ajoutées et les
         suppressions restent quand le fichier est relu. ValueError quand le changement est refusé."""
         if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
         from nexus_db import test_id as test_of
+        system = (config.get("system_platform") if config is not None else "") or ""
         with self.sql.transaction() as db:
             head = db.execute("SELECT tome_id FROM files WHERE id = ? AND source = 'stdhl'", (file_id,)).fetchone()
             if head is None:
@@ -470,10 +475,17 @@ class StdhlDatabase:
                 number, name = str(number or "").strip(), str(name or "").strip()
                 where, params = ("q.req_id = ?", [number]) if head[0] is None else ("q.req_id = ? AND q.tome_id = ?",
                                                                                    [number, head[0]])
-                req = db.execute(f"SELECT q.id FROM requirements q WHERE {where}", params).fetchone()
+                # Comme à l'import : une exigence supprimée n'est pas connue, et un STDHL ne spécifie que les exigences
+                # de la plateforme de niveau système (NXV_STDHL_REQ_005, NXV_EXIG_REQ_010). Les options d'import ne
+                # donnent pas de dérogation à la saisie.
+                req = db.execute("SELECT q.id, COALESCE(l.name, '') FROM requirements q LEFT JOIN list_plateformes l "
+                                 f"ON l.id = q.delegation_id WHERE q.deleted = 0 AND {where}", params).fetchone()
                 if req is None:
                     raise ValueError(f"exigence inconnue{'' if head[0] is None else ' dans le tome du STDHL'} : "
                                      f"« {number} »")
+                if system and req[1].casefold() != system.casefold():
+                    raise ValueError(f"l'exigence {number} est déléguée à {req[1] or 'aucune plateforme'} : un STDHL "
+                                     f"ne cite que les exigences de {system}")
                 existing = find(number, name)
                 if existing and not existing[2]:
                     raise ValueError(f"la ligne {number} / {name or 'sans test'} est déjà dans ce STDHL")

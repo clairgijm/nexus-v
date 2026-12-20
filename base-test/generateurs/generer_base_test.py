@@ -43,8 +43,10 @@ cases par test : de 1 à 5 pour 20 % des tests, de 6 à 15 pour 50 %, de 16 à 2
 chaque test case cite de 1 à 4 exigences du test, chaque exigence du test est dans au moins un test case : une
 exigence revient donc souvent dans plusieurs test cases d'un même test.
 
-Les fichiers écrits ici remplacent ceux de même nom ; les dossiers produits sont vidés d'abord (les exemples réels
-2026-11-11-* et le gabarit stdhl/2026-11-11-STDHL-template2.docx ne sont jamais touchés).
+Les fichiers de la génération précédente sont retirés d'abord, d'après leur liste (generateurs/fichiers-produits.json,
+réécrite à chaque génération). Les autres fichiers du dossier ne sont jamais touchés : exemples réels 2026-11-11-*,
+gabarit stdhl/2026-11-11-STDHL-template2.docx, fichiers ajoutés par l'utilisateur. Un fichier de même nom qu'un fichier
+produit est remplacé.
 Usage (depuis nexus-v/programme) : python ../../base-test/generateurs/generer_base_test.py ../../base-test
 """
 import math
@@ -63,9 +65,11 @@ sys.path.insert(0, ".")
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur.py, à côté de ce script
 from lisezmoi import write_html
 from classeur import save_workbook
+from fichiers_produits import ProducedFiles
 from configuration import Configuration
 
 BASE = Path(sys.argv[1])
+produced = ProducedFiles(BASE, "fichiers-produits.json")
 SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
 # Lu sur une copie : Configuration complète et réécrit le fichier quand il lui manque une variable, et la base
 # réelle ne doit pas être touchée.
@@ -130,7 +134,7 @@ def table(rows, width=3000):
 
 def write_docx(path, body):
     """Un document Word sur les styles du gabarit, A4 portrait."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    produced.add(path)
     with zipfile.ZipFile(SKELETON) as z, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as w:
         for info in z.infolist():
             data = z.read(info.filename)
@@ -142,11 +146,7 @@ def write_docx(path, body):
             w.writestr(info, data)
 
 
-def clear(folder, pattern):
-    folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob(pattern):
-        if not old.name.startswith("2026-11-11"):
-            old.unlink()
+produced.clear()
 
 
 # ====================================================================== exigences
@@ -205,7 +205,6 @@ def mark_key_special(reqs):
 
 def write_requirements(tomes):
     folder = BASE / "exigences"
-    clear(folder, "*.xlsx")
     for k, reqs in tomes.items():
         wb = openpyxl.Workbook()
         ws = wb.active
@@ -217,12 +216,11 @@ def write_requirements(tomes):
                        "oui" if r["is_key"] else None, "oui" if r["is_special"] else None])
         for col, width in zip("ABCDEFGHI", (20, 90, 22, 8, 9, 13, 22, 8, 10)):
             ws.column_dimensions[col].width = width
-        save_workbook(wb, folder / f"2026-01-01-fct{k}.xlsx")
+        save_workbook(wb, produced.add(folder / f"2026-01-01-fct{k}.xlsx"))
 
 
 def write_plans(tomes):
     folder = BASE / "plans"
-    clear(folder, "*.docx")
     texts = {"to_qualify": cfg.get("plan_validation_to_qualify"), "qualified": cfg.get("plan_validation_qualified"),
              "out_of_scope": cfg.get("plan_validation_out_of_scope")}
     header = ["Exigence", "Méthodes de test V&V", "IADT", "MOC", "Délégation", "Validation"]
@@ -442,7 +440,7 @@ def write_campaign(path, tests, not_run, failed, by_requirement=False, extra_cas
         out.extend(["                    </TestCases>", "                </TestSuite>"])
     out += ["            </TestSuites>", "        </Campaign>", "    </Tcr>", "</Project>"]
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    produced.add(path).write_text("\n".join(out) + "\n", encoding="utf-8")
     return counts
 
 
@@ -553,8 +551,6 @@ for k in TOMES:
     pool = pools[k % len(TOMES) + 1]
     shared[k] = cross.sample(pool, max(1, round(SHARED * len(pool))))
     stdhl_tests[k][f"SYS_INTER_FCT{k}_800"] = make_cases(shared[k], cross)
-for folder in ("perTome", "unique", "complet"):
-    clear(BASE / "stdhl" / folder, "*.docx")
 for k in TOMES:
     write_stdhl_format1(BASE / "stdhl" / "perTome" / f"2026-01-01_TEST_STDHL_FCT{k}_rev1.docx", k, stdhl_tests[k])
 every_test = {t: cases for k in TOMES for t, cases in stdhl_tests[k].items()}
@@ -586,8 +582,6 @@ write_stdhl_format2(BASE / "stdhl" / "complet" / "2026-01-01_TEST_STDHL_COMPLET_
 # Fiches : une par plateforme, partielles et complètes.
 expected = {pl: [r for k in TOMES for r in imported[k] if r["delegation"] == pl and r["state"] == "to_qualify"]
             for pl in PLATFORMS}
-clear(BASE / "fiches" / "plateformes", "*.xml")
-clear(BASE / "fiches" / "complet", "*.xml")
 partial_rows, complete_rows, missing_tests, complete_missing = [], [], [], []
 extra = random.Random(20261209)   # tests et test cases que le STDHL ne demande pas (fiches de TOP)
 UNASKED_ROWS = {}                 # fiche de TOP -> (test cases en plus, tests en plus), pour LISEZMOI
@@ -754,13 +748,12 @@ def robot_file(test, ids, draw):
                       "*** Keywords ***", "Lancer le scénario nominal", f"{ind}Log{sep}scénario nominal", ""])
 
 
-clear(BASE / "robot", "*.robot")
 ROBOT_ROWS = []   # (fichier, test, test cases, exigences de TOP, d'une autre plateforme, dans plusieurs test cases)
 for t in sorted(robot_reqs, key=lambda x: (tome_of_test(x), x)):
     ids = robot_reqs[t] + robot_other[t]
     text = robot_file(t, ids, robot_draw)
     name = f"2026-01-01_{t}.robot"
-    (BASE / "robot" / name).write_text(text, encoding="utf-8", newline="\n")
+    produced.add(BASE / "robot" / name).write_text(text, encoding="utf-8", newline="\n")
     n_cases = text.split("*** Test Cases ***")[1].count("\n" + ("\t" if "\tDocumentation" in text else "    ")
                                                          + "Documentation")
     ROBOT_ROWS.append((name, t, n_cases, len(robot_reqs[t]), len(robot_other[t])))
@@ -815,14 +808,12 @@ ROBOT_VERSIONS = []   # (dossier, tests réécrits, (OK, PARTIEL, MANQUANT) apr�
 for folder, reqs, changed in (("2026-02-01", v2, sorted(set(v2_fixed) | set(v2_dropped))),
                               ("2026-03-01", v3, v3_fixed)):
     out = BASE / "robot" / "versions" / folder
-    clear(out, "*.robot")
     for t in changed:
-        (out / f"{folder}_{t}.robot").write_text(robot_file(t, reqs[t] + robot_other[t], robot_draw),
-                                                  encoding="utf-8", newline="\n")
+        produced.add(out / f"{folder}_{t}.robot").write_text(robot_file(t, reqs[t] + robot_other[t], robot_draw),
+                                                             encoding="utf-8", newline="\n")
     ROBOT_VERSIONS.append((folder, changed, robot_figures(reqs)))
 robot_back = sorted(v3_fixed or v1)[0]
-clear(BASE / "robot" / "versions" / "retour-arriere", "*.robot")
-(BASE / "robot" / "versions" / "retour-arriere" / f"2025-12-01_{robot_back}.robot").write_text(
+produced.add(BASE / "robot" / "versions" / "retour-arriere" / f"2025-12-01_{robot_back}.robot").write_text(
     robot_file(robot_back, v1[robot_back] + robot_other[robot_back], robot_draw), encoding="utf-8", newline="\n")
 
 # ====================================================================== LISEZMOI
@@ -937,7 +928,8 @@ lines += ["", "Les colonnes PASSED, FAILED et NOT RUN comptent des test cases.",
           "## Fiches complètes", "", "| Fichier | Plateforme | Exigences | Tests | PASSED | FAILED |",
           "| --- | --- | --- | --- | --- | --- |"]
 lines += [f"| {n} | {pl} | {own} | {nt} | {c['PASSED']} | {c['FAILED']} |" for n, pl, own, c, nt in complete_rows]
-write_html(BASE / "generateurs" / "LISEZMOI.html", lines)
+write_html(produced.add(BASE / "generateurs" / "LISEZMOI.html"), lines)
+produced.save()
 print(f"{n_imported} exigences importées, {n_rejected} rejetées ; TOP à qualifier : {top_expected}")
 print(f"clés : {len(KEY_IDS)}, spéciales : {len(SPECIAL_IDS)}, les deux : {len(set(KEY_IDS) & set(SPECIAL_IDS))}")
 for key, s in STATS.items():

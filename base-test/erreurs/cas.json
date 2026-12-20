@@ -338,7 +338,7 @@
  {
   "type": "stdhl",
   "file": "stdhl/format2-inconnue/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
-  "what": "format 2, à la place du STDHL de fct1 : le test SYS_PERF_FCT1_001 cite SSS_FCT1_REQ_990, absente de la base (Information et non importée si l'option de Configuration > STDHL est cochée)",
+  "what": "format 2, à la place du STDHL de fct1 : le test SYS_PERF_FCT1_001 cite SSS_FCT1_REQ_990, absente de la base (Dérogation et non importée si l'option de Configuration > STDHL est cochée)",
   "severity": "Bloquant",
   "expected": [
    [
@@ -351,7 +351,7 @@
  {
   "type": "stdhl",
   "file": "stdhl/format2-plateforme/2026-01-01_TEST_STDHL_FCT1_rev1.docx",
-  "what": "format 2, à la place du STDHL de fct1 : le test SYS_PERF_FCT1_001 cite SSS_FCT1_REQ_003, SSS_FCT1_REQ_005, déléguées à une autre plateforme que TOP (Information et non importée si l'option de Configuration > STDHL est cochée)",
+  "what": "format 2, à la place du STDHL de fct1 : le test SYS_PERF_FCT1_001 cite SSS_FCT1_REQ_003, SSS_FCT1_REQ_005, déléguées à une autre plateforme que TOP (Dérogation et non importée si l'option de Configuration > STDHL est cochée)",
   "severity": "Bloquant",
   "expected": [
    [

@@ -72,11 +72,11 @@ Variables :
     stdhl2_requirements_label     libellé qui ouvre la liste « Exigences associées » d'un test (la liste la termine)
     stdhl2_test_case_regex        début d'un test case : les exigences de ses phases sont la couverture du test
     stdhl2_skip_gaps              écart entre les exigences associées d'un test et celles de ses test cases : non,
-                                  le fichier est refusé ; oui, l'écart est seulement signalé (Information)
+                                  le fichier est refusé ; oui, l'écart est signalé (Dérogation)
   stdhl_skip_unknown              STDHL des deux formats, exigence citée qui n'est pas dans la base : non, le fichier
-                                  est refusé ; oui, elle est signalée (Information) et non importée
+                                  est refusé ; oui, elle est signalée (Dérogation) et non importée
   stdhl_skip_other_platform       STDHL des deux formats, exigence citée déléguée à une autre plateforme que celle de
-                                  niveau système : non, le fichier est refusé ; oui, elle est signalée (Information)
+                                  niveau système : non, le fichier est refusé ; oui, elle est signalée (Dérogation)
                                   et non importée
   robot_*                         fiches Robot (code Robot Framework qui produit les fiches d'essai XML), partie
                                   « robot » du fichier :
@@ -87,10 +87,10 @@ Variables :
     robot_documentation_keyword   mot de la documentation d'un test case (sans crochets) ; ses lignes « ... »
                                   la continuent
     robot_requirements_tag        balise de la documentation qui liste les exigences couvertes par le test case
-    robot_skip_unknown            exigence citée qui n'est pas dans la base : oui, elle est signalée (Information) et
+    robot_skip_unknown            exigence citée qui n'est pas dans la base : oui, elle est signalée (Dérogation) et
                                   non importée ; non, le fichier est refusé
     robot_skip_other_platform     exigence citée déléguée à une autre plateforme que celle de niveau système : oui,
-                                  elle est signalée (Information) et non importée ; non, le fichier est refusé
+                                  elle est signalée (Dérogation) et non importée ; non, le fichier est refusé
   release_separator_regex         séparateur des releases dans une cellule d'un fichier d'exigences
   code_separator_regex            séparateur des codes IADT et MOC dans une cellule d'un plan
   plan_validation_to_qualify      texte de la colonne Validation d'un plan pour une exigence à qualifier,
@@ -114,7 +114,7 @@ Variables :
   process_robot                   d'acceptation, STDHL et Robot vérifiées ou non ; quand le STDHL entre dans le processus
                                   ou en sort, les fiches enregistrées sont relues (avec ou sans ses règles)
   skip_non_delegated_req          une exigence déléguée à une autre plateforme que celle d'un fichier de fiches :
-                                  ignorée (une information) au lieu de refuser le fichier (onglet Fiches d'Essai).
+                                  ignorée (signalée Dérogation) au lieu de refuser le fichier (onglet Fiches d'Essai).
                                   Une exigence inconnue de la base refuse les fiches de la plateforme de niveau
                                   système ; dans celles des autres plateformes, elle est ignorée (une information)
   system_platform                 la plateforme de niveau système (paramètre général) : les STDHL s'appliquent à
@@ -200,13 +200,13 @@ DEFAULT_CONFIG = {
     "stdhl2_requirements_label": "Exigences associées",
     "stdhl2_test_case_regex": r"(?i)^\s*TEST CASE\s*#\s*\d+",
     # STDHL format 2 : coché, un écart entre les exigences associées d'un test et celles de ses test cases ne refuse
-    # plus le fichier ; il est signalé (Information), le test couvrant les exigences de ses test cases.
+    # plus le fichier ; il est signalé (Dérogation), le test couvrant les exigences de ses test cases.
     "stdhl2_skip_gaps": False,
     # STDHL des deux formats : coché, une exigence citée qui n'est pas dans la base ne refuse plus le fichier ; elle est
-    # signalée (Information) et n'est pas importée.
+    # signalée (Dérogation) et n'est pas importée.
     "stdhl_skip_unknown": False,
     # STDHL des deux formats : coché, une exigence citée déléguée à une autre plateforme que celle de niveau système ne
-    # refuse plus le fichier ; elle est signalée (Information) et n'est pas importée.
+    # refuse plus le fichier ; elle est signalée (Dérogation) et n'est pas importée.
     "stdhl_skip_other_platform": False,
     # Fiches Robot : le nom du test est celui du fichier (une date en tête laissée de côté) ; les exigences sont
     # listées par la balise @requirements: de la documentation de chaque test case, en clair ou par des variables
@@ -250,7 +250,7 @@ DEFAULT_CONFIG = {
     "process_stdhl": False,
     "process_robot": False,
     # Exigences non déléguées : cochée, une exigence déléguée à une autre plateforme que celle d'un fichier de fiches
-    # ne le refuse plus ; ses données sont ignorées (une information le dit).
+    # ne le refuse plus ; ses données sont ignorées (signalées Dérogation dans le rapport).
     "skip_non_delegated_req": False,
     # La release sur laquelle travaille la base : chaque exigence importée et chaque fichier chargé lui appartient.
     "release": "",

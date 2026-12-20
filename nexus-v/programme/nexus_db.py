@@ -207,6 +207,8 @@ class NexusDatabase:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self._depth = 0           # imbrication de transaction() : seule la plus extérieure valide
+        self._on_commit = []      # ce qu'il reste à faire sur les fichiers quand la transaction est validée
+        self._on_rollback = []    # ... ou quand elle est annulée
         # Une connexion partagée par les fils du serveur, protégée par le verrou.
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -260,10 +262,12 @@ class NexusDatabase:
             # valide, ou annule tout sur une exception. Le verrou est réentrant (RLock) pour la même raison.
             outer = self._depth == 0
             self._depth += 1
+            done = False
             try:
                 if outer:
                     with self.db:
                         yield self.db
+                    done = True
                 else:
                     yield self.db
             # Une contrainte non respectée (valeur unique, lien vers une ligne absente) devient un message pour la page.
@@ -271,6 +275,28 @@ class NexusDatabase:
                 raise ValueError(f"base SQL : contrainte non respectée ({e})") from None
             finally:
                 self._depth -= 1
+                if outer:
+                    actions = self._on_commit if done else self._on_rollback
+                    self._on_commit, self._on_rollback = [], []
+                    for action in actions:
+                        action()
+
+    def on_commit(self, action):
+        """Appelle `action` quand la transaction en cours est validée (jamais si elle est annulée) ; tout de suite
+        hors d'une transaction. Pour ce qu'une transaction ne sait pas annuler : effacer un fichier du disque.
+        Exigences : NXV_CONC_REQ_013, NXV_IMPORT_REQ_060."""
+        with self.lock:
+            if self._depth:
+                self._on_commit.append(action)
+            else:
+                action()
+
+    def on_rollback(self, action):
+        """Appelle `action` si la transaction en cours est annulée : effacer un fichier qu'elle a écrit.
+        Exigence : NXV_IMPORT_REQ_062."""
+        with self.lock:
+            if self._depth:
+                self._on_rollback.append(action)
 
     def query(self, sql, params=()) -> list[dict[str, Any]]:
         """Lignes d'un SELECT, sous forme de dicts."""
