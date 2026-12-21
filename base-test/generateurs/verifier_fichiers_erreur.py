@@ -13,7 +13,8 @@ import urllib.request
 from pathlib import Path
 
 API, BASE = sys.argv[1].rstrip("/"), Path(sys.argv[2])
-STEP = {"exigences": "requirements", "plans": "plans", "stdhl": "stdhl", "fiches": "fiches"}
+STEP = {"exigences": "requirements", "plans": "plans", "stdhl": "stdhl", "fiches": "fiches",
+        "justificatifs": "justifs", "faits-techniques": "faits"}
 fold = lambda s: " ".join(s.casefold().split())
 
 

@@ -33,10 +33,11 @@ from typing import Any, List, Optional
 import journal
 from configuration import DEFAULT_CONFIG, fold, plural
 
-SLOTS = ("requirements", "plan", "stdhl", "robot", "xml")
+SLOTS = ("requirements", "plan", "stdhl", "robot", "xml", "justif", "ft")
 # Réglage donnant le sous-dossier du dossier des fichiers pour chaque type de fichier.
 FOLDER_SETTINGS = {"requirements": "requirements_folder", "plan": "plan_folder", "stdhl": "stdhl_folder",
-                   "robot": "robot_folder", "xml": "fiches_folder"}
+                   "robot": "robot_folder", "xml": "fiches_folder", "justif": "justifs_folder",
+                   "ft": "faits_folder"}
 
 COLUMNS = "id, source, name, stored_name"
 
@@ -222,7 +223,8 @@ class FileDatabase:
         return path.read_text(encoding="utf-8") if path.is_file() else None
 
     def reject_path(self, kind):
-        """Chemin du rapport du dernier rejet d'un type de fichier (requirements, plans, stdhl, robot, fiches) :
+        """Chemin du rapport du dernier rejet d'un type de fichier (requirements, plans, stdhl, robot, fiches,
+        justifs, faits) :
         <dossier des fichiers>/rapport/rejet_<type>.html."""
         return self.directory / "rapport" / f"rejet_{kind}.html"
 

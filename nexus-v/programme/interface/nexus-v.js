@@ -47,17 +47,21 @@ const SOURCE_NAME = "Exigences";
 const STAGES = ["plan", "stdhl", "robot", "xml"];
 // Exigence : NXV_PROCESS_REQ_001.
 const STAGE_NAMES = {plan: "Plan d'acceptation", stdhl: "STDHL", robot: "Robot", xml: "Résultats"};
-const SLOT_NAMES = {requirements: SOURCE_NAME, ...STAGE_NAMES};
-const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "robot", "xml"]);   // plusieurs fichiers à la fois
+// Deux types de fichiers hors des étapes du processus : les justificatifs et les faits techniques.
+const SLOT_NAMES = {requirements: SOURCE_NAME, ...STAGE_NAMES, justif: "Justificatifs", ft: "Faits techniques"};
+const MULTI_SLOTS = new Set(["requirements", "plan", "stdhl", "robot", "xml", "justif", "ft"]);   // plusieurs fichiers à la fois
 // Fichiers rattachés, à l'import, à un tome (avec des exigences) et à des releases ; ils sont tous utilisés (pas de
 // « Utilisé »).
-const ATTACHED = new Set(["plan", "stdhl", "robot", "xml"]);
+const ATTACHED = new Set(["plan", "stdhl", "robot", "xml", "justif", "ft"]);
 // Emplacements sans boîte à eux (aucun aujourd'hui) : {emplacement: boîte où ses fichiers sont déposés}.
 const CARD_OF = {};
 // Type de fichier d'une boîte, pour son rapport de rejet (api/rejects/<type>).
-const REJECT_KIND = {requirements: "requirements", plan: "plans", stdhl: "stdhl", robot: "robot", xml: "fiches"};
+const REJECT_KIND = {
+    requirements: "requirements", plan: "plans", stdhl: "stdhl", robot: "robot", xml: "fiches", justif: "justifs", ft: "faits"
+};
 const SLOTS_OF_CARD = {};   // boîte qui prend plusieurs emplacements : {boîte: [emplacements]} (aucune aujourd'hui)
-const ATTACHED_API = {plan: "plans", stdhl: "stdhl", robot: "robot", xml: "fiches"};   // adresses de leurs classes
+// Adresses de leurs classes.
+const ATTACHED_API = {plan: "plans", stdhl: "stdhl", robot: "robot", xml: "fiches", justif: "justifs", ft: "faits"};
 // Releases sélectionnées dans l'en-tête : chaque vue ne montre que ce qui s'y applique (rien de sélectionné = tout).
 const inSelection = releases => !selectedReleases.size || (releases ?? []).some(x => selectedReleases.has(x));
 const selectionNote = (shown, total, noun) => selectedReleases.size && shown < total ? ` — filtré sur ${selectedReleases.size > 1 ? "les releases" : "la release"} ${[...selectedReleases].sort(byName).join(", ")} :` + ` ${plural(shown, noun)} sur ${total}` : "";
@@ -161,6 +165,7 @@ const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").repla
  * son nom enregistré.
  * @property {Array<Array<*>>} platforms  lignes : nom, nom enregistré
  * @property {Object<string, string[]>} colors  couleur de chaque ligne, par référentiel
+ * @property {Object<string, *>} colorVars  couleurs des deux jeux (COLOR_VARS)
  * @property {Array<Array<*>>} tomes  lignes : nom, nom enregistré
  * @property {string[]} tomeDescriptions
  * @property {Array<string[]>} iadt  lignes : code, libellé, code enregistré
@@ -180,6 +185,7 @@ const state = {
     chartSlots: {},          // emplacement de couleur de chaque catégorie, par camembert
     stdhlDb: {stdhl: {}},   // contenu des STDHL, par n° de fichier (voir stdhl_db.py)
     robotDb: {robot: {}},   // contenu des fiches Robot, par n° de fichier (voir robot_db.py)
+    justifsDb: {justifs: []},   // justificatifs et leurs méthodes (voir justifs_db.py)
     fichesDb: {fiches: {}}, // numéros d'exigence des fichiers de fiches, par n° de fichier (voir fiches_db.py)
     requirements: [],    // chaque exigence de la base : { id, title, releases, iadt, moc, delegation, validation, is_key, is_special, tome }
     plans: [],           // plans d'acceptation utilisés : { name, text, rows }
@@ -269,7 +275,7 @@ const serverStore = {
     remove: id => request(`api/files/${id}`, {method: "DELETE"}),
     removeMany: ids => request("api/files/delete", jsonOptions("POST", {ids})),
     getConfig: () => request("api/config").then(r => r.json()),
-    drawColor: taken => request(`api/platform-color?taken=${encodeURIComponent(taken.join(","))}`).then(r => r.json()),
+    closeColors: states => request("api/colors/close", jsonOptions("POST", states)).then(r => r.json()),
     saveConfig: config => request("api/config", jsonOptions("PUT", config)).then(r => r.json()),
     getRequirements: () => request("api/requirements").then(r => r.json()),
     getPlans: () => request("api/plans").then(r => r.json()),
@@ -318,6 +324,9 @@ const serverStore = {
     // Faits techniques : la liste (avec leurs exigences), et une saisie (ajout, modification, suppression).
     getFaits: () => request("api/faits").then(r => r.json()),
     editFait: body => request("api/faits/edit", jsonOptions("POST", body)).then(r => r.json()),
+    // Justificatifs : la liste, et une saisie (ajout, modification, suppression).
+    getJustifs: () => request("api/justifs").then(r => r.json()),
+    editJustif: body => request("api/justifs/edit", jsonOptions("POST", body)).then(r => r.json()),
     setFicheResult: body => request("api/fiches/result", jsonOptions("POST", body)).then(r => r.json()),
     linkFait: body => request("api/faits/link", jsonOptions("POST", body)).then(r => r.json()),
 };
@@ -400,11 +409,16 @@ const TOME_STEPS = [   // [code, étape (validée d'après le serveur), boîte d
 // Plan d'acceptation : un sceau de validation, la rosette cochée (icône « rosette-discount-check » de Tabler Icons,
 // licence MIT) réduite, avec deux rubans en dessous.
 const PLAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(2.4 -1.1) scale(0.8)" stroke-width="2.5"><path d="M5 7.2a2.2 2.2 0 0 1 2.2-2.2h1a2.2 2.2 0 0 0 1.55-.64l.7-.7a2.2 2.2 0 0 1 3.12 0l.7.7c.412.41.97.64 1.55.64h1a2.2 2.2 0 0 1 2.2 2.2v1c0 .58.23 1.138.64 1.55l.7.7a2.2 2.2 0 0 1 0 3.12l-.7.7a2.2 2.2 0 0 0-.64 1.55v1a2.2 2.2 0 0 1-2.2 2.2h-1a2.2 2.2 0 0 0-1.55.64l-.7.7a2.2 2.2 0 0 1-3.12 0l-.7-.7a2.2 2.2 0 0 0-1.55-.64h-1a2.2 2.2 0 0 1-2.2-2.2v-1a2.2 2.2 0 0 0-.64-1.55l-.7-.7a2.2 2.2 0 0 1 0-3.12l.7-.7a2.2 2.2 0 0 0 .64-1.55v-1"/><path d="M9 12l2 2 4-4"/></g><path d="M8.6 14.8 7 23l5-2.4 5 2.4-1.6-8.2"/></svg>';
-const STEP_TABS = {EX: "requirements", ST: "stdhl", RB: "robot", FE: "fiches"};
+// Justificatifs : un document et une loupe (icône « file-search » de Lucide, licence ISC).
+const JUSTIF_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M4.268 21a2 2 0 0 0 1.727 1H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"/><path d="m9 18-1.5-1.5"/><circle cx="5" cy="14" r="3"/></svg>';
+const STEP_TABS = {EX: "requirements", ST: "stdhl", RB: "robot", FE: "fiches", FT: "faits"};
 // Couleur d'un chevron selon l'état de l'étape (variables du thème, écrites en entier).
 const CHEV_COLORS = {todo: "var(--chev-todo)", doing: "var(--chev-doing)", done: "var(--chev-done)"};
-const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", robot: "RB", xml: "FE"};   // boîte de l'accueil → étape
-const stepIcon = code => code === "PL" ? PLAN_ICON : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
+// Symbole d'un chevron : blanc, ou sombre sur une couleur claire.
+const CHEV_INKS = {todo: "var(--st-todo-on)", doing: "var(--st-incomplete-on)", done: "var(--st-passed-on)"};
+// Boîte de l'accueil → icône.
+const SLOT_STEP = {requirements: "EX", plan: "PL", stdhl: "ST", robot: "RB", xml: "FE", justif: "JU", ft: "FT"};
+const stepIcon = code => code === "PL" ? PLAN_ICON : code === "JU" ? JUSTIF_ICON : document.querySelector(`.nav-item[data-tab="${STEP_TABS[code]}"] svg`)?.outerHTML ?? code;
 
 // Titre de chaque page (sauf Accueil, aux titres numérotés) précédé de l'icône de la page dans la barre latérale,
 // à la taille et à la couleur du texte.
@@ -417,7 +431,7 @@ for (const panel of document.querySelectorAll('[data-panel]:not([data-panel="che
     title.prepend(copy);
 }
 
-// Exigences : NXV_GEN_REQ_018, NXV_TRACE_REQ_021, NXV_TRACE_REQ_024.
+// Exigences : NXV_TRACE_REQ_021, NXV_TRACE_REQ_024.
 function renderTomeStates(states) {
     const steps = TOME_STEPS.filter(([, , , , key]) => !key || state.config?.[key]);
     // Légende : trois couleurs, les mêmes pour toutes les étapes (un rejet s'ouvre par le bouton Rapport de sa boîte).
@@ -440,7 +454,7 @@ function renderTomeStates(states) {
             const status = done ? "done" : file ? "doing" : "todo";
             const title = `${name} : ${done ? "terminé" : file ? "incomplet — voir les exigences en défaut" : "à faire"}`;
             const list = status === "doing" && TOME_STEP_STAGE[step];
-            return `<button type="button" class="chev" style="--chev: ${CHEV_COLORS[status]}"
+            return `<button type="button" class="chev" style="--chev: ${CHEV_COLORS[status]}; --chev-ink: ${CHEV_INKS[status]}"
         ${status === "todo" ? "disabled" : list ? `data-tome="${escapeHtml(tome)}" data-tome-stage="${list}" data-report="api/files/${file.id}/rapport"` : status === "done" ? 'tabindex="-1"' : ""}
         title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${stepIcon(code)}</button>`;
         }).join("");
@@ -462,7 +476,7 @@ function showTomeStage(button) {
     const own = k < 0 ? [] : rows.filter(r => (r.tome ?? "").toLowerCase() === tome);
     const shown = own.filter(r => !NOT_IN_TILE.has(r.statuses[k])).sort((a, b) => byName(a.id, b.id));
     if (!shown.length) return void window.open(button.dataset.report, "_blank", "noopener");
-    const expected = own.filter(r => !["qualified", "scope", "other"].includes(r.statuses[k])).length;
+    const expected = own.filter(r => !NOT_AWAITED.has(r.statuses[k])).length;
     showRequirements(`${names[k]} — tome ${button.dataset.tome} — exigences en défaut`,
         `${plural(shown.length, "exigence")} sur ${expected} attendues du tome`, shown);
 }
@@ -498,7 +512,9 @@ function visibleParts(parts) {
 
 // Camembert donné par le serveur ; une catégorie garde sa couleur quand un filtre en retire d'autres (emplacements
 // donnés une fois, dans l'ordre d'apparition), et les parts « rien trouvé » sont grises.
-const SERIES = 16;   // couleurs de série des camemberts (—series-1 à —series-16)
+// Palette du jeu de couleurs utilisé, pour ce qui n'a pas de couleur dans un référentiel.
+// Exigence : NXV_CONF_REQ_023.
+const chartPalette = () => state.config[`palette_${state.config.color_set}`];
 // Exigences : NXV_STAT_REQ_003, NXV_STAT_REQ_010.
 function pieChart({title, hint, parts: all}, at) {
     // Qualifiées et hors scope masqués selon la configuration ; une part garde son rang (at) dans le camembert du
@@ -508,14 +524,16 @@ function pieChart({title, hint, parts: all}, at) {
     const part = i => at === undefined ? "" : ` data-part="${at}:${parts[i].at}"`;
     const sum = parts.reduce((n, p) => n + p.count, 0);
     const slots = state.chartSlots[title] ??= {};
-    // 16 couleurs de série ; au-delà, elles sont réutilisées.
-    // Un libellé garde la même couleur de série d'un dessin à l'autre (emplacements par camembert) ; quand il y a plus de
-    // libellés que de couleurs, les emplacements recommencent.
-    if (parts.filter(p => !(p.label in slots) && !p.neutral).length + Object.keys(slots).length > SERIES) state.chartSlots[title] = {};
+    // Couleurs de la palette que le serveur n'a données à aucune part ; toutes prises, la palette entière.
+    const given = new Set(all.map(p => (p.color ?? "").toLowerCase()));
+    const unused = chartPalette().filter(c => !given.has(c.toLowerCase()));
+    const series = unused.length ? unused : chartPalette();
+    // Un libellé garde la même couleur d'un dessin à l'autre (emplacements par camembert) ; quand il y a plus de libellés
+    // que de couleurs, les emplacements recommencent.
+    if (parts.filter(p => !(p.label in slots) && !p.neutral).length + Object.keys(slots).length > series.length) state.chartSlots[title] = {};
     const slotOf = label => (state.chartSlots[title][label] ??= Object.keys(state.chartSlots[title]).length + 1);
-    // La couleur donnée par le serveur d'abord (plateforme, couleurs réservées), puis le gris, puis les couleurs de
-    // série.
-    const color = p => p.color || (p.neutral ? "var(--muted)" : `var(--series-${(slotOf(p.label) - 1) % SERIES + 1})`);
+    // La couleur donnée par le serveur d'abord (plateforme, couleurs réservées), puis le gris, puis la palette.
+    const color = p => p.color || (p.neutral ? "var(--st-todo)" : series[(slotOf(p.label) - 1) % series.length]);
     // Parts dessinées dans le sens des aiguilles d'une montre à partir de midi, sur un cercle de rayon 48 centré dans une
     // boîte de 100 × 100 ; une part qui fait tout le camembert est un cercle complet (un arc ne peut pas dessiner 360°).
     let angle = -Math.PI / 2;
@@ -551,6 +569,8 @@ function showResults() {
     $("#tiles").innerHTML = tiles.map((t, k) => t.waiting ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">—<small> à importer</small></div></div>` : t.expected === undefined ? `<div class="tile"><div class="lbl">${escapeHtml(t.label)}</div><div class="val">${t.value}</div></div>` : `<div class="tile ${t.value < t.expected ? `ko clickable" data-stage="${k - 1}" role="button" tabindex="0" title="Voir les ${t.expected - t.value} exigences en défaut à cette étape` : ""}"><div class="lbl">${escapeHtml(t.label)}</div>
         <div class="val">${t.value}<small> / ${t.expected}</small> <small class="pct">${t.percent} %</small></div></div>`).join("");
 
+    renderJustifBar();
+
     // Une colonne par camembert ; ceux qui ont la même « column » (IADT et MOC) sont empilés dans la même colonne.
     const columns = [];
     charts.forEach((c, i) => {
@@ -567,14 +587,18 @@ function showResults() {
     const query = $("#search").value.trim().toUpperCase();
     // Filtre sur l'étape où les exigences sont perdues, avec le nombre d'exigences de chaque étape.
     // Une exigence dont un test a échoué (FAILED dans une fiche de sa plateforme) est aussi en défaut, même couverte.
-    const FAILED_FILTER = "__failed";
+    // Les tests FAILED et PARTIALLY PASSED se choisissent dans la même liste, parmi les exigences en défaut.
+    const FAILED_FILTER = "__failed", PARTIAL_FILTER = "__partial";
     const failedRow = r => r.fiche_result === "FAILED";
     const inDefect = r => r.lost_at || failedRow(r);
     const failedCount = rows.filter(failedRow).length;
-    if (!lost.some(([name]) => name === state.lostStage) && state.lostStage !== FAILED_FILTER) state.lostStage = "";
-    $("#lost-filter").innerHTML = `<option value="">Toutes les étapes (${rows.filter(inDefect).length})</option>` + lost.map(([name, n]) => `<option value="${escapeHtml(name)}" ${name === state.lostStage ? "selected" : ""}>Perdues à : ${escapeHtml(name)} (${n})</option>`).join("") + (failedCount ? `<option value="${FAILED_FILTER}" ${state.lostStage === FAILED_FILTER ? "selected" : ""}>Tests FAILED (${failedCount})</option>` : "");
+    const partialRow = r => r.fiche_result === "PARTIALLY PASSED";
+    const partialCount = rows.filter(r => inDefect(r) && partialRow(r)).length;
+    if (!lost.some(([name]) => name === state.lostStage) && state.lostStage !== FAILED_FILTER
+        && !(state.lostStage === PARTIAL_FILTER && partialCount)) state.lostStage = "";
+    $("#lost-filter").innerHTML = `<option value="">Toutes les étapes (${rows.filter(inDefect).length})</option>` + lost.map(([name, n]) => `<option value="${escapeHtml(name)}" ${name === state.lostStage ? "selected" : ""}>Perdues à : ${escapeHtml(name)} (${n})</option>`).join("") + (failedCount ? `<option value="${FAILED_FILTER}" ${state.lostStage === FAILED_FILTER ? "selected" : ""}>Tests FAILED (${failedCount})</option>` : "") + (partialCount ? `<option value="${PARTIAL_FILTER}" ${state.lostStage === PARTIAL_FILTER ? "selected" : ""}>Tests PARTIALLY PASSED (${partialCount})</option>` : "");
     // Seules les exigences qui ont un problème sont montrées : perdues à une étape, ou un test FAILED.
-    const visible = rows.filter(r => inDefect(r) && (!state.lostStage || (state.lostStage === FAILED_FILTER ? failedRow(r) : r.lost_at === state.lostStage)) && (!query || [r.id, r.delegation].some(v => v.toUpperCase().includes(query))));
+    const visible = rows.filter(r => inDefect(r) && (!state.lostStage || (state.lostStage === FAILED_FILTER ? failedRow(r) : state.lostStage === PARTIAL_FILTER ? partialRow(r) : r.lost_at === state.lostStage)) && (!query || [r.id, r.delegation].some(v => v.toUpperCase().includes(query))));
 
     const fileTitles = {
         plan: state.plans.map(p => p.name).join(", "),
@@ -618,16 +642,19 @@ function resultTag(r, platform) {
 }
 
 // Les exigences d'une étape qui ne sont pas OK alors qu'elles y sont attendues (tuile cliquée) : manquantes, test
-// manquant, plan à réimporter, sans document... ; les qualifiées, hors scope, d'une autre plateforme et à importer n'y
-// sont pas, comme dans le calcul de la tuile.
-const NOT_IN_TILE = new Set(["ok", "qualified", "scope", "other", "wait"]);
+// manquant, plan à réimporter, sans document... ; celles qui ne sont pas attendues à l'étape (qualifiées, hors scope,
+// d'une autre plateforme, par Analyse ou Inspection sans document ou à justifier) et celles à importer n'y sont pas,
+// comme dans le calcul de la tuile.
+// Exigences : NXV_TRACE_REQ_013, NXV_TRACE_REQ_014.
+const NOT_AWAITED = new Set(["qualified", "scope", "other", "free", "justify"]);
+const NOT_IN_TILE = new Set(["ok", "wait", ...NOT_AWAITED]);
 
 // Exigence : NXV_STAT_REQ_002.
 function showStage(k) {
     const {names, rows} = state.result ?? {};
     if (!names?.[k]) return;
     const shown = rows.filter(r => !NOT_IN_TILE.has(r.statuses[k])).sort((a, b) => byName(a.id, b.id));
-    const expected = rows.filter(r => !["qualified", "scope", "other"].includes(r.statuses[k])).length;
+    const expected = rows.filter(r => !NOT_AWAITED.has(r.statuses[k])).length;
     showRequirements(`${names[k]} — exigences en défaut`,
         `${plural(shown.length, "exigence")} sur ${expected} attendues (${expected ? Math.round(100 * shown.length / expected) : 0} %)`, shown);
 }
@@ -670,15 +697,18 @@ function showRequirements(title, summary, rows, platform) {
     $("#part-summary").textContent = summary;
     // Faits techniques de chaque exigence (une exigence à qualifier qui en a est hors scope) : la colonne n'est montrée
     // que si au moins une exigence de la liste en a.
-    const facts = new Map((state.faitsDb?.faits ?? []).map(f => [f.id, f]));
-    const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.get(id)).filter(Boolean)
+    const facts = new Map((shownFaits()?.faits ?? []).map(f => [f.id, f]));
+    const factsOf = r => (shownFaits()?.by_requirement?.[r.id] ?? []).map(id => facts.get(id)).filter(Boolean)
         .sort((a, b) => byName(a.number, b.number));
     const withFacts = rows.some(r => factsOf(r).length);
+    // De même, la colonne des justificatifs.
+    const justifsOf = r => (justifsUsed() ? state.justifsDb?.justifs ?? [] : []).filter(j => j.requirement === r.id);
+    const withJustifs = rows.some(r => justifsOf(r).length);
     $("#part-body").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Tome</th>
-    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${platform ? `Résultat des tests (${escapeHtml(platform)})` : "Résultat des tests"}</th></tr></thead>
+    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}${withJustifs ? "<th>Justificatifs</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${platform ? `Résultat des tests (${escapeHtml(platform)})` : "Résultat des tests"}</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
-      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}
+      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}${withJustifs ? `<td class="wrap">${justifsOf(r).map(j => `<div>${escapeHtml(j.reference)} <span class="hint">${conclusionOf(j)}${j.review.length ? ", à revoir" : ""}</span></div>`).join("")}</td>` : ""}
       <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
       ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
       <td class="c">${resultTag(r, platform)}</td></tr>`).join("")}</tbody></table></div>`;
@@ -691,6 +721,140 @@ document.addEventListener("click", e => {
 });
 $("#part-close").addEventListener("click", () => $("#part-dialog").close());
 
+// Une part des barres Tomes, Plateformes ou IADT de la page Statistiques, cliquée : ses exigences. `at` :
+// « liste:barre:part » dans les données des exigences ; « distribution:rang » pour la barre des tomes.
+// Exigence : NXV_STAT_REQ_012.
+function showShare(at) {
+    const [list, bar, index] = at.split(":");
+    const row = state.reqDb?.[list]?.[Number(bar)];
+    const part = list === "distribution" ? row : row?.parts[Number(index)];
+    if (!part || !state.result?.rows) return;
+    const byId = new Map(state.result.rows.map(r => [r.id, r]));
+    const title = list === "distribution" ? `Tome ${row.tome}`
+        : `${list === "platform_shares" || list === "iadt_shares" ? "Plateforme" : "Tome"} ${row.name} — ${list === "platform_shares" ? "tome " : list === "delegation_shares" ? "plateforme " : ""}${part.label}`;
+    showRequirements(title, plural(part.count, "exigence"), [...part.ids].sort(byName).map(id => byId.get(id)).filter(Boolean));
+}
+
+document.addEventListener("click", e => {
+    const part = e.target.closest("[data-share]");
+    if (part) showShare(part.dataset.share);
+});
+
+// Les exigences vérifiées par Analyse ou Inspection, sous les tuiles : combien sont justifiées, à justifier ou à
+// revoir, chaque nombre listant les siennes au clic, et l'accès à leurs justificatifs.
+// Exigences : NXV_JUSTIF_REQ_004, NXV_JUSTIF_REQ_005.
+function renderJustifBar() {
+    const {done = [], todo = [], review = []} = state.result?.justifications ?? {};
+    const count = (kind, ids, one, several) => `<button type="button" class="small" data-justif-list="${kind}" ${ids.length ? "" : "disabled"}><b>${ids.length}</b> ${ids.length > 1 ? several : one}</button>`;
+    $("#justif-bar").innerHTML = `<span>Analyse et Inspection :</span>
+      ${count("done", done, "exigence justifiée", "exigences justifiées")}
+      ${count("todo", todo, "exigence à justifier", "exigences à justifier")}
+      ${review.length ? count("review", review, "exigence à revoir", "exigences à revoir") : ""}
+      <button type="button" class="small" id="justif-open">${JUSTIF_ICON}Justificatifs…</button>`;
+}
+
+$("#justif-bar").addEventListener("click", e => {
+    if (e.target.closest("#justif-open")) return openJustifs();
+    const kind = e.target.closest("[data-justif-list]")?.dataset.justifList;
+    if (!kind) return;
+    const ids = new Set(state.result.justifications[kind]);
+    const title = {done: "Exigences justifiées", todo: "Exigences à justifier", review: "Exigences au justificatif à revoir"}[kind];
+    showRequirements(title, `${plural(ids.size, "exigence")} à vérifier par Analyse ou Inspection`,
+        state.result.rows.filter(r => ids.has(r.id)).sort((a, b) => byName(a.id, b.id)));
+});
+
+// Fenêtre Justificatifs : tous les justificatifs, importés ou saisis, avec ajout, modification et suppression ; ceux à
+// revoir (titre ou IADT de l'exigence changé depuis) d'abord. justifEdit : le justificatif en cours de saisie ("new" :
+// un nouveau) ; justifConfirm : celui dont la suppression attend une confirmation.
+let justifEdit = null, justifConfirm = null;
+const conclusionOf = j => j.conform ? "conforme" : "non conforme";
+const frenchDay = day => String(day ?? "").split("-").reverse().join("/");   // AAAA-MM-JJ → JJ/MM/AAAA
+
+// Exigence : NXV_JUSTIF_REQ_003.
+function openJustifs() {
+    justifEdit = justifConfirm = null;
+    $("#justif-status").textContent = "";
+    $("#justif-search").value = "";
+    renderJustifs();
+    $("#justif-dialog").showModal();
+}
+
+// Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_003, NXV_JUSTIF_REQ_004.
+function renderJustifs() {
+    const all = (state.justifsDb?.justifs ?? []).filter(j => !j.deleted);
+    const methods = state.justifsDb?.methods ?? {};
+    const titles = new Map((state.requirements ?? []).map(r => [r.id, r]));
+    const words = fold($("#justif-search").value).split(" ").filter(Boolean);
+    const text = j => fold([j.requirement, titles.get(j.requirement)?.title, methods[j.method], j.reference, conclusionOf(j),
+        frenchDay(j.date), j.file, j.review.length ? "à revoir" : ""].join(" "));
+    const shown = all.filter(j => justifEdit === j.id || words.every(w => text(j).includes(w)))
+        .sort((a, b) => b.review.length - a.review.length || byName(a.requirement, b.requirement) || byName(a.reference, b.reference));
+    $("#justif-count").textContent = words.length ? `${shown.length} sur ${all.length}` : plural(all.length, "justificatif");
+    // Les exigences proposées à la saisie : celles à vérifier par Analyse ou Inspection.
+    $("#justif-ids").innerHTML = (state.requirements ?? []).filter(r => r.iadt in methods)
+        .map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.title)}</option>`).join("");
+    const select = (field, label, options, current) => `<select data-field="${field}" aria-label="${label}">${options.map(([v, t]) => `<option value="${v}" ${v === current ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>`;
+    const editRow = j => `<tr class="req-manual" data-justif="${j.id ?? "new"}">
+      <td><input type="text" class="mono" data-field="requirement" list="justif-ids" value="${escapeHtml(j.requirement ?? "")}" placeholder="ID de l'exigence" aria-label="ID de l'exigence"></td>
+      <td>${select("method", "Méthode", [["", "—"], ...Object.entries(methods)], j.method ?? "")}</td>
+      <td><input type="text" data-field="reference" value="${escapeHtml(j.reference ?? "")}" placeholder="Référence du document" aria-label="Référence du document"></td>
+      <td>${select("conclusion", "Conclusion", [["", "—"], ["conforme", "conforme"], ["non conforme", "non conforme"]], j.id ? conclusionOf(j) : "")}</td>
+      <td><input type="date" data-field="date" value="${escapeHtml(j.date ?? "")}" aria-label="Date"></td>
+      <td>${escapeHtml(j.file ?? "")}</td>
+      <td class="actions"><button class="small icon ok" data-justif-save title="Enregistrer" aria-label="Enregistrer">✓</button>
+        <button class="small icon ko" data-justif-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
+    const viewRow = j => `<tr data-justif="${j.id}"><td class="id">${traceLink(j.requirement, titles.get(j.requirement)?.title ?? "", titles.has(j.requirement))}
+        ${j.review.length ? `<div><span class="badge nodoc">À REVOIR</span> <span class="hint">${j.review.map(c => `${escapeHtml(c.field)} : « ${escapeHtml(c.before)} » → « ${escapeHtml(c.after)} »`).join(" ; ")}</span></div>` : ""}</td>
+      <td>${escapeHtml(methods[j.method] ?? j.method)}</td><td class="wrap">${escapeHtml(j.reference)}</td>
+      <td><span class="tag ${j.conform ? "passed" : "failed"}">${conclusionOf(j)}</span></td><td>${frenchDay(j.date)}</td>
+      <td class="wrap">${j.file ? escapeHtml(j.file) : `<span class="hint">saisi à la main</span>`}</td>
+      <td class="actions">${justifConfirm === j.id ? `<button class="small icon ok" data-justif-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+        <button class="small icon ko" data-justif-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-justif-edit title="${j.review.length ? "Revoir : l'enregistrer de nouveau le confirme" : "Modifier"}">✎</button>
+        <button class="small" data-justif-delete title="Supprimer">✕</button>`}</td></tr>`;
+    $("#justif-table").innerHTML = `<thead><tr><th>Exigence</th><th>Méthode</th><th>Référence</th><th>Conclusion</th><th>Date</th><th>Fichier</th><th></th></tr></thead><tbody>`
+        + (justifEdit === "new" ? editRow({}) : "") + shown.map(j => justifEdit === j.id ? editRow(j) : viewRow(j)).join("")
+        + (shown.length || justifEdit === "new" ? "" : `<tr><td colspan="7" class="empty">${all.length ? "Aucun justificatif ne correspond à la recherche." : "Aucun justificatif : en importer depuis la boîte Justificatifs, ou en ajouter un."}</td></tr>`) + "</tbody>";
+}
+
+// Envoie une saisie d'un justificatif, puis recharge tout : le résultat de son exigence en dépend.
+// Exigences : NXV_JUSTIF_REQ_003, NXV_TRACE_REQ_015.
+async function saveJustif(body) {
+    try {
+        await store.editJustif(body);
+        $("#justif-status").textContent = "";
+        justifEdit = justifConfirm = null;
+        await refresh();
+    } catch (e) {
+        $("#justif-status").textContent = e.message || String(e);
+    }
+}
+
+$("#justif-close").addEventListener("click", () => $("#justif-dialog").close());
+$("#justif-search").addEventListener("input", () => renderJustifs());
+$("#justif-add").addEventListener("click", () => {
+    justifEdit = "new";
+    justifConfirm = null;
+    $("#justif-status").textContent = "";
+    renderJustifs();
+    $("#justif-table [data-field=requirement]")?.focus();
+});
+$("#justif-table").addEventListener("click", e => {
+    const row = e.target.closest("tr[data-justif]");
+    if (!row) return;
+    const id = row.dataset.justif === "new" ? null : Number(row.dataset.justif);
+    if (e.target.matches("[data-justif-save]")) {
+        const values = Object.fromEntries([...row.querySelectorAll("[data-field]")].map(f => [f.dataset.field, f.value]));
+        return void saveJustif({action: id === null ? "add" : "update", id, ...values});
+    }
+    if (e.target.matches("[data-justif-delete-ok]")) return void saveJustif({action: "delete", id});
+    if (e.target.matches("[data-justif-edit]")) [justifEdit, justifConfirm] = [id, null];
+    else if (e.target.matches("[data-justif-delete]")) [justifEdit, justifConfirm] = [null, id];
+    else if (e.target.matches("[data-justif-cancel]")) justifEdit = justifConfirm = null;
+    else return;
+    $("#justif-status").textContent = "";
+    renderJustifs();
+});
+
 // Vérification de fichiers avant leur import, depuis le bouton à gauche d'une tuile : les fichiers de cette étape sont
 // envoyés au serveur, qui les lit sans rien enregistrer et répond par un rapport HTML, ouvert ou enregistré ici.
 // Exigence : NXV_VERIF_REQ_001.
@@ -699,7 +863,9 @@ const CHECKS = {
     plans: {accept: ".docx", what: "de plan"},
     stdhl: {accept: ".docx,.docm", what: "STDHL"},
     robot: {accept: ".robot", what: "Robot"},
-    fiches: {accept: ".xml", what: "de résultats"}
+    fiches: {accept: ".xml", what: "de résultats"},
+    justifs: {accept: ".xlsx,.xlsm", what: "de justificatifs"},
+    faits: {accept: ".xlsx,.xlsm", what: "de faits techniques"}
 };
 /** @type {?{summary: {text: string}, file_name: string, html: string}} */
 let checkReport = null;   // dernière réponse du serveur : {summary, file_name, html}
@@ -1082,6 +1248,29 @@ async function confirmNewPlatforms(fileName, found) {
     return accepted;
 }
 
+// Faits techniques que le remplacement d'un tome laisse sans plus aucune exigence ([{id, number, title}]) : l'utilisateur
+// choisit de les supprimer de la base ou de les garder. Résout en « delete » ou « keep », "" quand il n'y en a pas, ou
+// null en cas d'annulation.
+// Exigence : NXV_EXIG_REQ_008.
+async function confirmOrphanFacts(fileName, facts) {
+    if (!facts?.length) return "";
+    let fate = null;
+    const several = facts.length > 1;
+    const done = await askSetting({
+        title: `${plural(facts.length, "fait technique", "faits techniques")} sans exigence après l'import de ${fileName}`,
+        hint: `Le fichier ne contient plus aucune des exigences de ${several ? "ces faits techniques" : "ce fait technique"} : ` +
+            facts.map(f => f.number + (f.title ? ` (${f.title})` : "")).join(", ") + ".",
+        body: [["delete", several ? "Les supprimer de la base" : "Le supprimer de la base"],
+            ["keep", several ? "Les garder, sans exigence" : "Le garder, sans exigence"]]
+            .map(([value, label]) => `<label class="release-row"><input type="radio" name="setting-facts" value="${value}"><strong>${label}</strong></label>`).join(""),
+        ok: "Continuer",
+        cancel: "Annuler l'import",
+        read: fail => document.querySelector("[name=setting-facts]:checked")?.value ?? fail("Choisir ce que deviennent ces faits techniques."),
+        save: value => { fate = value; }
+    });
+    return done ? fate : null;
+}
+
 // Différences entre les exigences d'un tome et celles d'un fichier, pour un import « complement » ou « replace ».
 const DIFF_FIELDS = {
     title: "Titre", releases: "Releases", validation: "Validation", iadt: "IADT", moc: "MOC", delegation: "Délégation",
@@ -1306,6 +1495,18 @@ function applyMoc() {
     document.body.classList.toggle("no-moc", state.config?.use_moc === false);
 }
 
+// Faits techniques et justificatifs : utilisés ou non (onglet Général). Non utilisés, la page les masque (classes
+// faits-part et justifs-part) et fait comme s'il n'y en avait pas ; la base les garde.
+// Exigences : NXV_PROCESS_REQ_007, NXV_PROCESS_REQ_008.
+const faitsUsed = () => state.config?.use_faits !== false;
+const justifsUsed = () => state.config?.use_justifs !== false;
+const shownFaits = () => faitsUsed() ? state.faitsDb : null;
+
+function applyUses() {
+    document.body.classList.toggle("no-faits", !faitsUsed());
+    document.body.classList.toggle("no-justifs", !justifsUsed());
+}
+
 // Exigence : NXV_CONF_REQ_005.
 function lockRelease() {
     const $cfgRelease = $("#cfg-release");
@@ -1325,10 +1526,11 @@ function renderReleasePicker() {
 
 // Zones de dépôt : noms des fichiers utilisés, ou la dernière erreur.
 // Contenu d'un fichier de plan, STDHL ou fiches dans la base.
-const stored = r => r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id] : r.slot === "robot" ? state.robotDb.robot[r.id] : state.fichesDb.fiches[r.id];
+const stored = r => ["justif", "ft"].includes(r.slot) || (r.slot === "plan" ? state.plansDb.plans[r.id] : r.slot === "stdhl" ? state.stdhlDb.stdhl[r.id] : r.slot === "robot" ? state.robotDb.robot[r.id] : state.fichesDb.fiches[r.id]);
 
 // Dessine les boîtes d'import de la page d'accueil : nombre de fichiers et dernier message.
-// Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_004, NXV_IMPORT_REQ_003, NXV_IMPORT_REQ_004, NXV_ROBOT_REQ_001.
+// Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_003, NXV_PROCESS_REQ_009, NXV_PROCESS_REQ_010, NXV_IMPORT_REQ_003,
+// NXV_IMPORT_REQ_004, NXV_ROBOT_REQ_001.
 function renderCards() {
     // Étapes du processus retenu : les boîtes Plan d'acceptation, STDHL et Robot (et les pages STDHL et Robot)
     // n'existent que si elles sont retenues.
@@ -1338,9 +1540,10 @@ function renderCards() {
     }
     document.querySelector('.nav-item[data-tab="stdhl"]').hidden = !retained.stdhl;
     document.querySelector('.nav-item[data-tab="robot"]').hidden = !retained.robot;
-    // La ligne sous le nom NEXUS-V : les étapes du processus retenu.
-    $("#process-line").textContent = ["Exigences", retained.plan && "Plan d'acceptation", retained.stdhl && "STDHL", retained.robot && "Robot", "Résultats"].filter(Boolean).join(" → ") + ".";
-    $(".chain").style.gridTemplateColumns = `repeat(${2 + retained.plan + retained.stdhl + retained.robot}, 1fr)`;
+    applyUses();
+    // Toutes les tuiles ont la même largeur ; les boîtes collées dessous suivent les colonnes des étapes.
+    const steps = 2 + Object.values(retained).filter(Boolean).length;
+    $(".chain").style.gridTemplateColumns = $("#chain-below").style.gridTemplateColumns = `repeat(${steps}, minmax(0, 1fr))`;
     for (const card of document.querySelectorAll(".drop")) {
         const slot = card.dataset.slot, slots = SLOTS_OF_CARD[slot] ?? [slot];
         const count = slot === "requirements" ? Object.keys(state.reqDb.tomes).length : state.records.filter(r => slots.includes(r.slot) && stored(r)).length;
@@ -1348,17 +1551,22 @@ function renderCards() {
         card.classList.toggle("loaded", count > 0 && !error);
         card.classList.toggle("error", !!error);
         // Le nombre de fichiers importés ; après un rejet, le rejet (« import rejeté », la boîte en rouge). Les rapports se
-        // choisissent dans la liste sous la boîte ; le détail est dans les autres pages.
+        // choisissent dans la liste de la boîte.
         const last = prefs.lastLoad?.[slot];
         const {
             text = "", rejected = false, file = ""
         } = typeof last === "object" && last ? last : {text: last ?? ""};
         card.classList.toggle("rejected", !error && rejected);
         if (rejected) card.classList.remove("loaded");   // un rejet s'affiche en rouge, pas en vert
-        const shown = error || (rejected ? text : count ? plural(slot === "requirements" ? state.records.filter(r => r.slot === "requirements").length : count, "fichier importé", "fichiers importés") : "") || (MULTI_SLOTS.has(slot) ? "Déposer un ou plusieurs documents…" : "Déposer ou cliquer…");
+        const shown = error || (rejected ? text : count ? plural(slot === "requirements" ? state.records.filter(r => r.slot === "requirements").length : count, "fichier") : "") || (MULTI_SLOTS.has(slot) ? "Déposer…" : "Déposer ou cliquer…");
         const name = card.querySelector(".name");
         name.textContent = shown;
         name.title = !error && rejected && file ? `${file} : ${shown}` : shown;   // le fichier rejeté au survol
+    }
+    // Les faits techniques et les justificatifs, même sans fichier, ont le bord plein de leur étape quand elle l'a.
+    for (const [slot, step] of [["ft", "requirements"], ["justif", "xml"]]) {
+        const loaded = document.querySelector(`.drop[data-slot="${step}"]`).classList.contains("loaded");
+        document.querySelector(`.drop[data-slot="${slot}"]`).classList.toggle("joined", loaded);
     }
 }
 
@@ -1382,13 +1590,13 @@ document.addEventListener("click", e => {
 }, true);
 
 // Page « Exigences » : un seul tableau, tous tomes. Les colonnes Tome, IADT, MOC, Délégation, Validation, Clé,
-// Spéciale et Statut (résultat des tests) ont un filtre comme celui d'une colonne Excel (valeurs à cocher) ; les autres, un champ
+// Spéciale et Résultat (résultat des tests) ont un filtre comme celui d'une colonne Excel (valeurs à cocher) ; les autres, un champ
 // de recherche. Les filtres et les recherches ne sont pas mémorisés ; les colonnes montrées le sont, dans config.json.
 const REQ_FILTERS = ["tome", "iadt", "moc", "delegation", "validation", "is_key", "is_special", "result"];
 const EMPTY_VALUE = "(Vides)";                 // libellé d'une valeur vide dans un filtre, comme Excel
 let reqHidden = {};                            // colonne -> valeurs décochées
 const hiddenOf = column => reqHidden[column] ??= new Set();
-// Colonnes IADT, MOC, Clé, Spéciale, Faits techniques et Statut, montrées ou cachées par un interrupteur
+// Colonnes IADT, MOC, Clé, Spéciale, Faits techniques et Résultat, montrées ou cachées par un interrupteur
 // chacune dans l'en-tête : colonne -> réglage de config.json (requirements_show_*).
 // Exigence : NXV_EXIG_REQ_005.
 const COLUMN_SETTINGS = {
@@ -1397,7 +1605,7 @@ const COLUMN_SETTINGS = {
     result: "requirements_show_results"
 };
 const OPTIONAL_COLUMNS = Object.keys(COLUMN_SETTINGS);
-const columnShown = k => !(k in COLUMN_SETTINGS) || state.config?.[COLUMN_SETTINGS[k]] !== false;
+const columnShown = k => (k !== "faits" || faitsUsed()) && (!(k in COLUMN_SETTINGS) || state.config?.[COLUMN_SETTINGS[k]] !== false);
 // Réglages mémorisés par les versions précédentes de la page : effacés.
 try {
     for (const key of ["nexus-v-req-hidden", "nexus-v-req-hidden-tomes", "nexus-v-req-shown-columns"]) localStorage.removeItem(key);
@@ -1411,17 +1619,17 @@ let filterInfo = {};       // colonne -> [{value, count, title}] : les valeurs d
 const FUNNEL_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
 
 // Colonnes du tableau des exigences : [clé, titre, classe, info-bulle du titre] ; la clé nomme aussi le champ de recherche de la colonne.
-// Les colonnes « narrow » (tome, IADT, MOC, clé, spéciale, statut) ne prennent que la largeur de leur contenu.
-// IADT, MOC, Clé, Spéciale, Faits techniques et Statut (classes col-…) sont cachées sauf si leur
+// Les colonnes « narrow » (tome, IADT, MOC, clé, spéciale, résultat) ne prennent que la largeur de leur contenu.
+// IADT, MOC, Clé, Spéciale, Faits techniques et Résultat (classes col-…) sont cachées sauf si leur
 // interrupteur, dans l'en-tête, est mis.
 const REQ_COLUMNS = [["tome", "Tome", "narrow"], ["id", "Exigence", ""], ["title", "Titre", ""], ["iadt", "IADT", "col-iadt narrow"],
     ["moc", "MOC", "col-moc moc-col narrow"], ["delegation", "Délégation", ""], ["validation", "Validation", ""],
     ["is_key", "Clé", "col-is_key narrow"], ["is_special", "Spéciale", "col-is_special narrow"], ["faits", "Faits techniques", "col-faits"],
-    ["result", "Statut", "col-result narrow", "Résultat des tests"]];
+    ["result", "Résultat", "col-result narrow", "Résultat des tests ou des justificatifs"]];
 
 // Résultat des tests de chaque exigence, donné par la dernière vérification (le même que sur l'accueil et dans le
-// rapport) : "tome, numéro" -> ligne de la vérification. Vide pour une exigence qu'aucune fiche ne couvre, qualifiée,
-// hors scope ou supprimée.
+// rapport) : "tome, numéro" -> ligne de la vérification. NOT RUN pour une exigence non couverte ; vide pour une exigence
+// qualifiée, hors scope ou supprimée.
 let testResults = new Map();
 const resultKey = r => `${r.tome}\n${r.id}`;
 const testResultOf = r => testResults.get(resultKey(r)) ?? {};
@@ -1434,13 +1642,6 @@ function showTestResults(rows) {
     for (const tr of document.querySelectorAll("#tome-table tr[data-req]")) {
         tr.querySelector(".col-result").innerHTML = resultTag(testResultOf({tome: tr.dataset.tome, id: tr.dataset.req}));
     }
-}
-
-// Montre la page Exigences sur un seul tome (barre des statistiques cliquée).
-function showTomeOnly(tome) {
-    reqHidden.tome = new Set(Object.keys(state.reqDb?.tomes ?? {}).filter(t => t !== tome));
-    document.querySelector('.nav-item[data-tab="requirements"]').click();
-    renderTomes();
 }
 
 // ==================================================================================================================
@@ -1462,8 +1663,8 @@ function renderTomes() {
     const fileName = id => state.records.find(r => r.id === id)?.name ?? "";
     const validationLabel = v => state.reqDb.validation_states?.[v] ?? v ?? "";
     // Faits techniques de chaque exigence (donnés par le serveur) : leurs numéros, dans l'ordre des numéros.
-    const facts = state.faitsDb?.faits ?? [];
-    const factsOf = r => (state.faitsDb?.by_requirement?.[r.id] ?? []).map(id => facts.find(f => f.id === id))
+    const facts = shownFaits()?.faits ?? [];
+    const factsOf = r => (shownFaits()?.by_requirement?.[r.id] ?? []).map(id => facts.find(f => f.id === id))
         .filter(Boolean).sort((a, b) => byName(a.number, b.number));
     // Une exigence à qualifier associée à un fait technique est hors scope (sa validation enregistrée ne change pas).
     const byFact = r => r.validation === "to_qualify" && factsOf(r).length > 0;
@@ -1499,7 +1700,7 @@ function renderTomes() {
     const filtering = searches.length > 0 || activeFilters().some(active);
     for (const k of OPTIONAL_COLUMNS) {
         $("#tome-table").classList.toggle(`show-${k}`, columnShown(k));
-        $(`[data-show-column="${k}"]`).checked = columnShown(k);
+        $(`[data-show-column="${k}"]`).checked = state.config?.[COLUMN_SETTINGS[k]] !== false;
     }
     $("#req-filters").hidden = $("#tome-toolbar").hidden = !tomes.length;
     $("#req-filter-count").textContent = filtering ? `${plural(shown.length, "exigence affichée", "exigences affichées")} sur ${all.length}` : "";
@@ -1590,10 +1791,11 @@ let faitConfirm = null;   // id du fait dont la suppression attend une confirmat
 // Exigence : NXV_FT_REQ_003.
 function renderFaits() {
     const facts = state.faitsDb?.faits ?? [];
-    $("#faits-count").textContent = facts.length || "";
+    // Pastille du menu : le nombre de fichiers de faits techniques importés (NXV_GEN_REQ_007).
+    $("#faits-count").textContent = state.records.filter(r => r.slot === "ft").length || "";
     document.querySelector('.nav-item[data-tab="faits"]').title = "Faits techniques" + (facts.length ? ` : ${plural(facts.length, "fait technique", "faits techniques")}` : "");
     const words = fold($("#faits-search").value).split(" ").filter(Boolean);
-    const text = f => fold([f.number, f.title, ...f.requirements].join(" "));
+    const text = f => fold([f.number, f.title, f.file, ...f.requirements].join(" "));
     const shown = facts.filter(f => words.every(w => text(f).includes(w)) || faitEdit === f.id);
     $("#faits-filter-count").textContent = words.length ? `${shown.length} sur ${facts.length}` : "";
     // Les exigences de la base, lues dans state.reqDb : refresh dessine cette page avant de calculer state.requirements.
@@ -1603,15 +1805,16 @@ function renderFaits() {
     const editRow = f => `<tr data-fait="${f.id ?? "new"}">
       <td><input type="text" class="mono" data-field="number" value="${escapeHtml(f.number ?? "")}" placeholder="Numéro"></td>
       <td><input type="text" data-field="title" value="${escapeHtml(f.title ?? "")}" placeholder="Titre"></td>
-      <td class="ft-list">${f.id ? requirementsOf(f) : ""}</td>
+      <td class="ft-list">${f.id ? requirementsOf(f) : ""}</td><td>${escapeHtml(f.file ?? "")}</td>
       <td class="actions"><button class="small icon ok" data-fait-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
     const viewRow = f => `<tr data-fait="${f.id}"><td class="id">${escapeHtml(f.number)}</td>
       <td class="wrap">${escapeHtml(f.title)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
+      <td class="wrap">${f.file ? escapeHtml(f.file) : `<span class="hint">saisi à la main</span>`}</td>
       <td class="actions">${faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
            <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
            <button class="small" data-fait-delete title="Supprimer (ses associations aux exigences aussi)">✕</button>`}</td></tr>`;
-    $("#faits-table").innerHTML = facts.length || faitEdit === "new" ? `<thead><tr><th>Numéro</th><th>Titre</th><th>Exigences</th><th></th></tr></thead><tbody>` + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("") + "</tbody>" : `<tbody><tr><td class="hint">Aucun fait technique : « Ajouter un fait technique » en crée un.</td></tr></tbody>`;
+    $("#faits-table").innerHTML = facts.length || faitEdit === "new" ? `<thead><tr><th>Numéro</th><th>Titre</th><th>Exigences</th><th>Fichier</th><th></th></tr></thead><tbody>` + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("") + "</tbody>" : `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
 }
 
 // Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
@@ -1790,6 +1993,15 @@ function filterButton($open, label, off, n) {
 // ==================================================================================================================
 // 11. PAGE STATISTIQUES : barres par tome et par plateforme, onglet Couverture
 // ==================================================================================================================
+// Style d'un segment de barre : son fond, et un texte blanc, ou sombre et sans ombre sur une couleur claire.
+// Exigence : NXV_GEN_REQ_025.
+function segmentColors(color) {
+    if (!/^#[0-9a-f]{6}$/i.test(color)) return `background: ${escapeHtml(color)}`;
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+    const light = 1.05 / (.2126 * r + .7152 * g + .0722 * b + .05) < 2.5;   // contraste avec le blanc
+    return `background: ${color}${light ? "; color: #1c2330; text-shadow: none" : ""}`;
+}
+
 // Page Statistiques : part des exigences par tome, délégations par tome et par plateforme (données fournies par le
 // serveur).
 // Exigence : NXV_STAT_REQ_011.
@@ -1798,18 +2010,21 @@ function renderStats() {
     const share = state.reqDb.distribution ?? [];
     const pct = s => `${s.percent.toFixed(1).replace(".", ",")} %`;
     // Place du nom laissée vide (alignée sur les autres barres), puis la barre, puis le total.
-    $("#tome-share").innerHTML = share.length ? `<span></span><div class="bar" role="img" aria-label="Répartition des exigences par tome">${share.map(s => `<span data-tome-tab="${escapeHtml(s.tome)}"
-      style="flex: ${s.count} 0 0; background: ${escapeHtml(s.color || "var(--muted)")}"
+    $("#tome-share").innerHTML = share.length ? `<span></span><div class="bar" role="img" aria-label="Répartition des exigences par tome">${share.map((s, i) => `<span data-share="distribution:${i}"
+      style="flex: ${s.count} 0 0; ${segmentColors(s.color || "var(--muted)")}"
       title="${escapeHtml(s.tome)} : ${plural(s.count, "exigence")} (${pct(s)})">${escapeHtml(s.tome)}<small>${pct(s)}</small></span>`).join("")}</div>
     <span class="total">${share.reduce((n, s) => n + s.count, 0)}</span>` : `<p class="hint">Aucune exigence importée.</p>`;
     // Barres données par le serveur, une ligne chacune : délégation de chaque tome, tomes et IADT de chaque plateforme.
     const empty = `<p class="hint">Aucune exigence importée.</p>`;
     const reqDb = state.reqDb ?? {};
-    $("#plan-deleg").innerHTML = shareBars([...(reqDb.delegation_shares ?? [])].sort((a, b) => byName(a.name, b.name)), {row: s => `data-plan-tab="${escapeHtml(s.name)}"`}) || empty;
-    $("#platform-tomes").innerHTML = shareBars(reqDb.platform_shares ?? [], {segment: p => `data-tome-tab="${escapeHtml(p.label)}"`}) || empty;
+    // Chaque part garde son adresse dans ces données : un clic liste ses exigences (showShare).
+    const addressed = list => (reqDb[list] ?? []).map((s, i) => ({...s, parts: s.parts.map((p, j) => ({...p, part: `${list}:${i}:${j}`}))}));
+    const segment = p => `data-share="${p.part}"`;
+    $("#plan-deleg").innerHTML = shareBars(addressed("delegation_shares").sort((a, b) => byName(a.name, b.name)), {segment}) || empty;
+    $("#platform-tomes").innerHTML = shareBars(addressed("platform_shares"), {segment}) || empty;
     const iadtLabel = p => state.config?.iadt?.[p.label] ? `${p.label} (${state.config.iadt[p.label]})` : p.label;
-    $("#platform-iadt").innerHTML = shareBars(reqDb.iadt_shares ?? [], {label: iadtLabel}) || empty;
-    $("#tome-iadt").innerHTML = shareBars(reqDb.tome_iadt_shares ?? [], {label: iadtLabel}) || empty;
+    $("#platform-iadt").innerHTML = shareBars(addressed("iadt_shares"), {segment, label: iadtLabel}) || empty;
+    $("#tome-iadt").innerHTML = shareBars(addressed("tome_iadt_shares"), {segment, label: iadtLabel}) || empty;
     // Couverture et état des tests : les camemberts par plateforme de la vérification, en barres ; un clic sur une part
     // liste ses exigences, comme sur un camembert.
     const fromCharts = list => (state.result?.[list] ?? []).map((c, i) => ({
@@ -1882,16 +2097,10 @@ function shareBars(rows, {row = () => "", segment = () => "", label = p => p.lab
     const used = new Map([...positions.values()].sort((a, b) => a.sum / a.n - b.sum / b.n).map(e => [e.part.label, e.part]));
     return rows.map(s => `
       <span class="name" ${row(s)}>${escapeHtml(s.name)}</span>
-      <div class="bar" ${row(s)} role="img" aria-label="${escapeHtml(s.name)}">${s.parts.map(p => `<span ${segment(p)} style="flex: ${p.count} 0 0; background: ${colorOf(p)}" title="${escapeHtml(label(p))} : ${plural(p.count, "exigence")} (${pctOf(p)})">${p.percent >= 8 ? `${escapeHtml(p.label)} ${pctOf(p)}` : ""}</span>`).join("")}</div>
+      <div class="bar" ${row(s)} role="img" aria-label="${escapeHtml(s.name)}">${s.parts.map(p => `<span ${segment(p)} style="flex: ${p.count} 0 0; ${segmentColors(p.color || "var(--muted)")}" title="${escapeHtml(label(p))} : ${plural(p.count, "exigence")} (${pctOf(p)})">${p.percent >= 8 ? `${escapeHtml(p.label)} ${pctOf(p)}` : ""}</span>`).join("")}</div>
       <span class="total">${s.total}</span>`).join("") + `<div class="keys">${[...used.values()].map(p => `<span><i style="background: ${colorOf(p)}"></i>${escapeHtml(label(p))}</span>`).join("")}</div>`;
 }
 
-// Une barre des statistiques ouvre son tome dans la page Exigences ou Plans d'acceptation.
-// Exigence : NXV_STAT_REQ_012.
-$("#tome-share").addEventListener("click", e => {
-    const seg = e.target.closest("[data-tome-tab]");
-    if (seg) showTomeOnly(seg.dataset.tomeTab);
-});
 // Onglets de la page Statistiques : Tomes, Plateformes, Fiches, Résultats ou Couverture ; le dernier ouvert est mémorisé dans ce navigateur.
 const STATS_TAB_KEY = "nexus-v-stats-tab";
 
@@ -1921,15 +2130,6 @@ $("#stats-tabs").addEventListener("click", e => {
     })();
     showStatsTab(["platform", "fiches", "results", "coverage"].includes(saved) ? saved : "tome");
 }
-
-$("#platform-tomes").addEventListener("click", e => {
-    const seg = e.target.closest("[data-tome-tab]");
-    if (seg) showTomeOnly(seg.dataset.tomeTab);
-});
-$("#plan-deleg").addEventListener("click", e => {
-    const seg = e.target.closest("[data-plan-tab]");
-    if (seg) showTomeOnly(seg.dataset.planTab);
-});
 
 
 // Faits techniques d'une exigence, associés ou retirés un à un dans sa ligne ; ftEntry : l'exigence dont le champ
@@ -2278,13 +2478,14 @@ let fichesTab = (() => {
 })();
 
 // Dessine la page Résultats : un onglet par fichier, avec ses tests, test cases et exigences.
-// Exigences : NXV_GEN_REQ_018, NXV_RESULT_REQ_001, NXV_RESULT_REQ_002, NXV_RESULT_REQ_006.
+// Exigences : NXV_GEN_REQ_018, NXV_RESULT_REQ_001, NXV_RESULT_REQ_002, NXV_RESULT_REQ_003, NXV_RESULT_REQ_006.
 function renderFiches() {
     const docs = state.xmls.filter(d => inSelection(d.releases));
     $("#fiches-count").textContent = docs.length || "";
     document.querySelector('.nav-item[data-tab="fiches"]').title = "Résultats" + (docs.length ? ` : ${plural(docs.length, "fichier")}` : "");
     const byId = new Map(state.requirements.map(r => [r.id, r]));
-    const label = r => (r || "NOT_RUN").replace("_", " ");
+    // Le serveur donne PASSED, FAILED, NOT_RUN ou PARTIAL (test cases PASSED et NOT RUN).
+    const label = r => r === "PARTIAL" ? "PARTIALLY PASSED" : (r || "NOT_RUN").replace("_", " ");
     const cls = r => label(r).toLowerCase().replace(" ", "-");
     const tag = r => `<span class="tag ${cls(r)}">${label(r)}</span>`;
     // Un onglet par test (structure donnée par le serveur), avec chaque fichier qui le contient.
@@ -2296,8 +2497,9 @@ function renderFiches() {
         }
     }
     const testResult = parts => {
-        const results = parts.map(p => p.t.result);
-        return results.includes("FAILED") ? "FAILED" : results.includes("PASSED") ? "PASSED" : "NOT_RUN";
+        // La règle d'un test (NXV_RESULT_REQ_003), sur ses test cases de tous les fichiers.
+        const results = new Set(parts.map(p => p.t.result));
+        return results.has("FAILED") ? "FAILED" : results.size === 1 ? [...results][0] : "PARTIAL";
     };
     const tabs = [...tests.keys()].sort(byName).map(name => ({
         key: name, label: name, parts: tests.get(name), result: testResult(tests.get(name))
@@ -2323,7 +2525,7 @@ function renderFiches() {
     const lines = tab.parts.flatMap(p => p.t.cases.map(c => ({p, c})));
     const shown = searched(lines, "fiches", ({c}) => [c.test_case, label(c.result), ...c.requirements, ...c.requirements.map(i => byId.get(i)?.title ?? "")]);
     const several = tab.parts.length > 1;
-    $("#fiches-hint").innerHTML = `${escapeHtml(tab.label)} ${tag(tab.result)} — ${plural(lines.length, "test case")}, ` + `${plural(new Set(lines.flatMap(l => l.c.requirements)).size, "exigence")} — ` + escapeHtml(tab.parts.map(p => `${p.doc.name} (${p.doc.platform || "plateforme inconnue"})`).join(", ")) + `. <span title="FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon">Le résultat du test vient de ceux de ses test cases.</span>` + escapeHtml(selectionNote(docs.length, state.xmls.length, "fichier"));
+    $("#fiches-hint").innerHTML = `${escapeHtml(tab.label)} ${tag(tab.result)} — ${plural(lines.length, "test case")}, ` + `${plural(new Set(lines.flatMap(l => l.c.requirements)).size, "exigence")} — ` + escapeHtml(tab.parts.map(p => `${p.doc.name} (${p.doc.platform || "plateforme inconnue"})`).join(", ")) + `. <span title="FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PARTIALLY PASSED quand certains seulement sont passés, PASSED sinon">Le résultat du test vient de ceux de ses test cases.</span>` + escapeHtml(selectionNote(docs.length, state.xmls.length, "fichier"));
     const result = (c, p) => `<select class="tag ${cls(c.result)}" data-fiche-result data-file="${p.doc.id}"
       data-test="${escapeHtml(p.t.test)}" data-case="${escapeHtml(c.test_case)}" aria-label="Résultat de ${escapeHtml(c.test_case)}">${["PASSED", "FAILED", "NOT RUN"].map(v => `<option ${v === label(c.result) ? "selected" : ""}>${v}</option>`).join("")}</select>`;
     $("#fiches-table").innerHTML = `<thead><tr><th>Test case</th><th>Résultat</th><th>Exigences</th></tr></thead><tbody>${tab.parts.map(p => {
@@ -2470,11 +2672,20 @@ function renderFiles() {
                    aria-label="Sélectionner ${escapeHtml(r.name)}"></td>
         <td>${r.id}</td>
         <td>${escapeHtml(r.name)}<div class="hint">${escapeHtml(r.stored_name)}</div></td>
-        <td>${escapeHtml(r.tome ?? (filesTab === "requirements" || filesTab === "plan" ? "" : "tous"))}</td>
+        <td>${escapeHtml(r.tome ?? (["stdhl", "robot", "xml"].includes(filesTab) ? "tous" : ""))}</td>
         ${filesTab === "stdhl" || filesTab === "xml" || filesTab === "robot" ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
         <td>${r.report ? `<button class="small" data-report="${r.id}">Ouvrir</button>` : "—"}</td>
         <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucun fichier de ce type importé.</td></tr>`}</tbody>`;
     drawFilesSelection();
+}
+
+// Ce qui vient d'un groupe de fichiers (Set de numéros) et part avec eux, hors exigences : « 3 justificatifs, 2 faits
+// techniques », ou "".
+// Exigence : NXV_IMPORT_REQ_053.
+function ownedData(group) {
+    const own = list => (list ?? []).filter(x => group.has(x.file_id)).length;
+    const justifs = own(state.justifsDb?.justifs), facts = own(state.faitsDb?.faits);
+    return [justifs && plural(justifs, "justificatif"), facts && plural(facts, "fait technique", "faits techniques")].filter(Boolean).join(", ");
 }
 
 // Sélection de fichiers à supprimer en une fois : nombre choisi, exigences qui partent avec eux, confirmation.
@@ -2492,8 +2703,9 @@ function drawFilesSelection() {
     const linked = Object.values(state.reqDb?.tomes ?? {})
         .flatMap(t => t.requirements).filter(r => grouped.has(r.file_id)).length;
     const files = plural(n, "fichier sélectionné", "fichiers sélectionnés");
+    const owned = ownedData(grouped);
     const more = extra ? `, avec ${plural(extra, "autre fichier")} du même tome (premier import ou complément)` : "";
-    $("#files-selection").textContent = filesConfirm ? `Supprimer ${plural(grouped.size, "fichier")}${linked ? ` et ${plural(linked, "exigence")} de la base` : ""} ?` : files + more + (linked ? ` (${plural(linked, "exigence liée", "exigences liées")})` : "");
+    $("#files-selection").textContent = filesConfirm ? `Supprimer ${plural(grouped.size, "fichier")}${linked ? ` et ${plural(linked, "exigence")} de la base` : ""}${owned ? `, avec ${owned} (même modifiés à la main)` : ""} ?` : files + more + (linked ? ` (${plural(linked, "exigence liée", "exigences liées")})` : "");
     // La confirmation nomme tous les fichiers supprimés (NXV_IMPORT_REQ_054).
     $("#files-names").hidden = !filesConfirm;
     $("#files-names").innerHTML = state.records.filter(r => grouped.has(r.id)).map(r => `<li>${escapeHtml(r.stored_name)}</li>`).join("");
@@ -2715,15 +2927,16 @@ async function refresh() {
     }
     // Faits techniques : avant les exigences, dont la page montre les faits de chacune.
     try {
-        state.faitsDb = await store.getFaits();
+        [state.faitsDb, state.justifsDb] = await Promise.all([store.getFaits(), store.getJustifs()]);
     } catch (e) {
-        showMessage("Faits techniques indisponibles : " + (e.message || e));
+        showMessage("Faits techniques ou justificatifs indisponibles : " + (e.message || e));
     }
     renderFaits();
     // Les exigences supprimées à la main restent dans la base (barrées) mais ne sont pas vérifiées.
     state.requirements = Object.entries(state.reqDb.tomes)
         .flatMap(([tome, t]) => t.requirements.filter(r => !r.deleted).map(r => ({...r, tome})));
     renderTomes();
+    renderJustifs();
     // Plans : contenu et lignes vérifiées donnés par le serveur ; tome et releases sont ceux choisis à l'import.
     state.plans = Object.values(state.plansDb.plans).map(p => ({
         id: p.file_id, name: p.name, tome: p.tome, releases: p.releases, rows: p.rows
@@ -2861,6 +3074,13 @@ async function loadFiles(slot, files) {
                     continue;
                 }
                 if (platforms.length) choices.platforms = platforms;
+                // Un remplacement qui laisse des faits techniques sans exigence : les supprimer ou les garder.
+                const fate = await confirmOrphanFacts(file.name, analysis.orphan_facts);
+                if (fate === null) {
+                    errors.push(`${file.name} — import annulé`);
+                    continue;
+                }
+                if (fate) choices.orphan_facts = fate;
                 if (!await approveImport(file.name, extra, analysis)) {
                     errors.push(`${file.name} — import annulé`);
                     continue;
@@ -3058,24 +3278,22 @@ function openReport(id) {
     window.open(`api/files/${id}/rapport`, "_blank", "noopener");
 }
 
-// Sous chaque boîte de l'accueil, la liste de ses fichiers importés qui ont un rapport, le plus récent d'abord ;
-// une boîte masquée (étape non retenue) masque aussi sa liste. Les colonnes sont celles des boîtes.
+// Dans chaque boîte de l'accueil, sous son icône, la liste de ses fichiers importés qui ont un rapport, le plus récent
+// d'abord.
 // Exigence : NXV_IMPORT_REQ_010.
 function renderReportList() {
-    const row = $("#report-row");
-    row.style.gridTemplateColumns = $(".chain").style.gridTemplateColumns;
-    row.innerHTML = [...document.querySelectorAll(".chain .drop")].filter(card => !card.hidden).map(card => {
-        const slot = card.dataset.slot, slots = SLOTS_OF_CARD[slot] ?? [slot];
-        const files = state.records.filter(r => r.report && slots.includes(r.slot)).sort((a, b) => b.id - a.id);
-        const label = `Rapports : ${SLOT_NAMES[slot] ?? slot}`;
-        return `<select data-report-list="${slot}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${files.length ? "" : "disabled"}>
-            <option value="">${files.length ? "Rapport…" : "Aucun rapport"}</option>
+    for (const card of document.querySelectorAll(".drop")) {
+        const slot = card.dataset.slot;
+        const files = state.records.filter(r => r.report && r.slot === slot).sort((a, b) => b.id - a.id);
+        const label = escapeHtml(`Rapports : ${SLOT_NAMES[slot] ?? slot}${files.length ? "" : " (aucun)"}`);
+        card.querySelector(".reports").innerHTML = `<select data-report-list="${slot}" title="${label}" aria-label="${label}" ${files.length ? "" : "disabled"}>
+            <option value="">${files.length ? "Rapport…" : "Aucun"}</option>
             ${files.map(r => `<option value="${r.id}">${escapeHtml(r.name)}${r.tome ? ` — ${escapeHtml(r.tome)}` : ""}</option>`).join("")}</select>`;
-    }).join("");
+    }
 }
 
 // Choisir un fichier dans une liste ouvre son rapport ; la liste revient ensuite à « Rapport… ».
-$("#report-row").addEventListener("change", e => {
+for (const row of [".chain", "#chain-below"]) $(row).addEventListener("change", e => {
     const list = e.target.closest("[data-report-list]");
     if (!list) return;
     const id = list.value;
@@ -3092,14 +3310,14 @@ const ITEM_KINDS = {
     platforms: {
         title: "Plateformes",
         withDescription: false,
-        help: "Cocher les plateformes de délégation inconnues à ajouter à la configuration de NEXUS-V (une couleur leur est tirée au hasard). Pour celles laissées décochées, les lignes seront à régler ensuite : autre plateforme ou ligne ignorée.",
+        help: "Cocher les plateformes de délégation inconnues à ajouter à la configuration de NEXUS-V (chacune reçoit la première couleur libre de la palette). Pour celles laissées décochées, les lignes seront à régler ensuite : autre plateforme ou ligne ignorée.",
         isKnown: name => isPlatform(name),
         describe: () => "",
         add: async added => {
             state.config = await store.saveConfig({
                 ...state.config, platforms: [...state.config.platforms, ...Object.keys(added)]
             });
-            // Le formulaire de configuration suit : noms et couleurs (tirées par le serveur pour les nouvelles plateformes).
+            // Le formulaire de configuration suit : noms et couleurs (données par le serveur aux nouvelles plateformes).
             state.draft.platforms = state.config.platforms.map(n => [n, n]);
             state.draft.platformLabels = state.config.platforms.map(n => state.config.platform_labels?.[n] ?? "");
             state.draft.colors.platforms = state.config.platforms.map(n => state.config.colors?.platforms?.[n] ?? "");
@@ -3190,7 +3408,7 @@ async function deleteFile(id) {
         .map(([tome, t]) => [tome, t.requirements.filter(r => group.has(r.file_id)).length]).filter(([, n]) => n);
     const total = linked.reduce((sum, [, n]) => sum + n, 0);
     const with_ = others.length ? `\n\nLes autres fichiers du tome « ${record.tome} » (premier import et compléments) sont supprimés avec lui :\n` + others.map(r => `  • ${r.stored_name}`).join("\n") : "";
-    const question = total ? `« ${record.stored_name} » est relié à la base des exigences :\n` + linked.map(([tome, n]) => `  • tome « ${tome} » : ${plural(n, "exigence")}`).join("\n") + with_ + `\n\nSupprimer ${others.length ? "ces fichiers" : "le fichier"} ET ${total > 1 ? `ces ${total} exigences` : "cette exigence"} de la base ?` : `Supprimer « ${record.stored_name} » ?${with_}`;
+    const question = total ? `« ${record.stored_name} » est relié à la base des exigences :\n` + linked.map(([tome, n]) => `  • tome « ${tome} » : ${plural(n, "exigence")}`).join("\n") + with_ + `\n\nSupprimer ${others.length ? "ces fichiers" : "le fichier"} ET ${total > 1 ? `ces ${total} exigences` : "cette exigence"} de la base ?` : `Supprimer « ${record.stored_name} » ?${with_}` + (ownedData(group) ? `\n\nCe qui en vient est supprimé avec lui, même modifié à la main : ${ownedData(group)}. Ce qu'un autre fichier importé donne aussi est gardé.` : "");
     if (!confirm(question)) return;
     await store.remove(id);
     await refresh();
@@ -3200,12 +3418,13 @@ async function deleteFile(id) {
 for (const card of document.querySelectorAll(".drop")) {
     const slot = card.dataset.slot;
     const input = card.querySelector("input");
-    // L'icône de l'étape, sous le type de fichier ; les rapports s'ouvrent par les chevrons des tomes.
+    // L'icône de l'étape, sous le type de fichier, et la place de la liste de ses rapports.
     card.querySelector(".step").insertAdjacentHTML("beforeend", stepIcon(SLOT_STEP[slot]));
+    input.insertAdjacentHTML("beforebegin", '<span class="reports"></span>');
     const take = files => [...files].slice(0, MULTI_SLOTS.has(slot) ? undefined : 1);
-    // Un clic sur la boîte choisit des fichiers, sauf sur son lien « rapport ».
+    // Un clic sur la boîte choisit des fichiers, sauf sur ses règles et sa liste de rapports.
     card.addEventListener("click", e => {
-        if (!e.target.closest("[data-open]")) input.click();
+        if (!e.target.closest("[data-open], .reports")) input.click();
     });
     const load = files => loadFiles(slot, files);
     input.addEventListener("change", () => {
@@ -3249,6 +3468,8 @@ const SCALAR_VARS = {
     robot_documentation_keyword: "str",
     robot_requirements_tag: "str",
     fiches_folder: "str",
+    justifs_folder: "str",
+    faits_folder: "str",
     requirement_regex: "str",
     release_separator_regex: "str",
     code_separator_regex: "str",
@@ -3274,14 +3495,15 @@ const SCALAR_VARS = {
     process_stdhl: "bool",
     process_robot: "bool",
     use_moc: "bool",
+    use_faits: "bool",
+    use_justifs: "bool",
     skip_non_delegated_req: "bool",
     stdhl2_skip_gaps: "bool",
     stdhl_skip_unknown: "bool",
     stdhl_skip_other_platform: "bool",
     robot_skip_unknown: "bool",
     robot_skip_other_platform: "bool",
-    qualified_color: "str",
-    out_of_scope_color: "str",
+    color_set: "str",
     show_qualified: "bool",
     show_out_of_scope: "bool"
 };
@@ -3303,8 +3525,17 @@ const HEADER_SETTINGS = {
         hint: "Un tableau est reconnu par son en-tête, dans n'importe quel ordre. S'il lui manque une colonne attendue, le tableau est ignoré sans bloquer la lecture du plan.",
     }, headers_stdhl: {
         title: "Tableaux des STDHL (Word)", hint: "Un tableau est reconnu par son en-tête, dans n'importe quel ordre.",
+    }, headers_justifs: {
+        title: "Fichier de justificatifs (Excel, ligne 1)",
+        hint: "La feuille lue est celle qui a toutes ces colonnes, dans n'importe quel ordre.",
+    }, headers_faits: {
+        title: "Fichier de faits techniques (Excel, ligne 1)",
+        hint: "La feuille lue est celle qui a toutes ces colonnes, dans n'importe quel ordre.",
     },
 };
+
+// Réglages des couleurs : deux par jeu, les couleurs d'état et la palette.
+const COLOR_VARS = ["state_colors_normal", "palette_normal", "state_colors_daltonian", "palette_daltonian"];
 
 // Copie modifiable de la configuration.
 // Couleur de chaque ligne du référentiel, dans leur ordre : {type: [couleur]}.
@@ -3320,6 +3551,7 @@ function toDraft(config) {
     return {
         platforms: config.platforms.map(n => [n, n]),
         colors: draftColors(config),
+        colorVars: structuredClone(Object.fromEntries(COLOR_VARS.map(name => [name, config[name]]))),
         tomes: (config.tomes ?? []).map(n => [n, n]),
         tomeDescriptions: (config.tomes ?? []).map(n => config.tome_descriptions?.[n] ?? ""),
         iadt: rows(config.iadt),
@@ -3416,27 +3648,32 @@ function fromDraft(draft) {
         iadt: codes(draft.iadt, "IADT"),
         mocs: codes(draft.mocs, "MOC"),
         iadt_moc_rules: rules,
-        ...scalarsFromDraft(draft.vars), ...headers
+        ...draft.colorVars, ...scalarsFromDraft(draft.vars), ...headers
     };
 }
 
 // Dessine les listes et les champs de la page Configuration d'après le brouillon.
-// Étapes du processus : [réglage qui la retient (null : toujours là), nom, code de l'étape (son icône)].
-const PROCESS_STEPS = [[null, "Exigences", "EX"], ["process_plan", "Plan d'acceptation", "PL"], ["process_stdhl", "STDHL", "ST"], ["process_robot", "Robot", "RB"], [null, "Résultats", "FE"]];
+// Étapes du processus : [réglage qui la retient (null : toujours là), nom, code de l'étape (son icône)] ; en dernier, la
+// boîte collée dessous, qui n'est pas une étape (faits techniques, justificatifs), sous la même forme.
+const PROCESS_STEPS = [[null, "Exigences", "EX", ["use_faits", "Faits techniques", "FT"]], ["process_plan", "Plan d'acceptation", "PL"],
+    ["process_stdhl", "STDHL", "ST"], ["process_robot", "Robot", "RB"], [null, "Résultats", "FE", ["use_justifs", "Justificatifs", "JU"]]];
 
-// Exigences : NXV_PROCESS_REQ_002, NXV_GEN_REQ_009.
+// Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_007, NXV_PROCESS_REQ_008, NXV_GEN_REQ_009.
 function renderProcess() {
     const d = /** @type {ConfigDraft} */ (state.draft);
     const lock = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-    $("#cfg-process").innerHTML = PROCESS_STEPS.map(([key, name, code], i) => {
+    // Boîte obligatoire (Exigences, Résultats) : cadenas ; boîte au choix : interrupteur.
+    const box = ([key, name, code], [yes, no, verb]) => {
         const on = !key || !!d.vars[key];
-        // Étape obligatoire (Exigences, Résultats) : cadenas ; étape au choix : interrupteur, retenue ou non.
-        const title = !key ? "Étape obligatoire : toujours dans le processus" : on ? "Retenu : cliquer pour ne plus le retenir" : "Non retenu : cliquer pour le retenir";
-        const box = key ? `<button type="button" class="step-box ${on ? "on" : ""}" data-process="${key}" title="${escapeHtml(title)}"
-           aria-pressed="${on}"><span class="step-text"><b>${escapeHtml(name)}</b><small><span class="switch"></span>${on ? "retenu" : "non retenu"}</small></span>${stepIcon(code)}</button>` : `<div class="step-box on fixed" title="${escapeHtml(title)}"><span class="step-text"><b>${escapeHtml(name)}</b>
-           <small>${lock}obligatoire</small></span>${stepIcon(code)}</div>`;
-        return (i ? `<span class="arrow" aria-hidden="true">→</span>` : "") + box;
-    }).join("");
+        const text = (small) => `<span class="step-text"><b>${escapeHtml(name)}</b><small>${small}</small></span>${stepIcon(code)}`;
+        if (!key) return `<div class="step-box on fixed" title="Étape obligatoire : toujours dans le processus">${text(`${lock}obligatoire`)}</div>`;
+        const label = on ? yes : no;
+        const title = `${label[0].toUpperCase()}${label.slice(1)} : cliquer pour ${on ? "ne plus" : ""} ${verb}`.replace("  ", " ");
+        return `<button type="button" class="step-box ${on ? "on" : ""}" data-process="${key}" title="${escapeHtml(title)}"
+           aria-pressed="${on}">${text(`<span class="switch"></span>${label}`)}</button>`;
+    };
+    $("#cfg-process").innerHTML = PROCESS_STEPS.map(step => `<div class="step-pair">${box(step, ["retenu", "non retenu", "le retenir"])}${
+        step[3] ? box(step[3], ["utilisés", "non utilisés", "les utiliser"]) : ""}</div>`).join('<span class="arrow" aria-hidden="true">→</span>');
 }
 
 $("#cfg-process").addEventListener("click", e => {
@@ -3447,10 +3684,93 @@ $("#cfg-process").addEventListener("click", e => {
     setConfigStatus("Modifications non enregistrées.");
 });
 
+// Les deux jeux de couleurs de l'onglet Général : l'interrupteur du jeu pour daltoniens, puis les couleurs d'état et la palette de chacun.
+// Exigences : NXV_CONF_REQ_021, NXV_CONF_REQ_022.
+function renderColors() {
+    const d = /** @type {ConfigDraft} */ (state.draft);
+    const {sets, states} = state.config.color_choices;
+    $("#cfg-daltonian").checked = d.vars.color_set === "daltonian";
+    const picker = (key, value, title) => `<input type="color" data-set-color="${key}" value="${escapeHtml(value)}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">`;
+    $("#cfg-colors").innerHTML = Object.entries(sets).map(([name, label]) => `<div class="color-set ${d.vars.color_set === name ? "used" : ""}" data-color-set="${name}">
+      <h4>${escapeHtml(label)}<button type="button" class="small" data-color-reset="${name}" title="Remettre les couleurs d'état et la palette de ce jeu à leurs valeurs par défaut">Valeurs par défaut</button></h4>
+      <h5>États</h5>
+      <div class="color-states">${Object.entries(states).map(([key, text]) => `<label>${picker(`state_colors_${name}:${key}`, d.colorVars[`state_colors_${name}`][key], text)}${escapeHtml(text)}</label>`).join("")}</div>
+      <h5>Palette des tomes, plateformes, IADT et MOC</h5>
+      <div class="color-palette">${d.colorVars[`palette_${name}`].map((c, i) => picker(`palette_${name}:${i}`, c, `Couleur ${i + 1}`)).join("")}</div>
+      ${name === "daltonian" ? '<div class="color-close" id="cfg-color-close" role="status" hidden></div>' : ""}</div>`).join("");
+    void showCloseColors();
+}
+
+// Signale les couleurs d'état trop proches du jeu pour daltoniens, sans empêcher l'enregistrement. L'écart est calculé
+// par le serveur.
+// Exigence : NXV_CONF_REQ_022.
+let closeTicket = 0;   // seule la dernière demande compte
+async function showCloseColors() {
+    const ticket = ++closeTicket;
+    /** @type {Array<{first: string, second: string, gap: number, view: string}>} */
+    let close;
+    try {
+        close = await store.closeColors(state.draft.colorVars.state_colors_daltonian);
+    } catch {
+        return;   // serveur arrêté : le message de la page le dit déjà
+    }
+    const box = $("#cfg-color-close");
+    if (ticket !== closeTicket || !box) return;
+    box.hidden = !close.length;
+    box.innerHTML = close.length ? `Couleurs trop proches pour être distinguées à coup sûr (écart inférieur à ${state.config.color_choices.minimum_gap}) :
+      <ul>${close.map(c => `<li>${escapeHtml(c.first)} et ${escapeHtml(c.second)} : écart ${String(c.gap).replace(".", ",")} (${escapeHtml(c.view)})</li>`).join("")}</ul>` : "";
+}
+
+// L'interrupteur choisit le jeu utilisé : il est encadré, et les couleurs des listes le suivent.
+$("#cfg-daltonian").addEventListener("change", e => {
+    state.draft.vars.color_set = e.target.checked ? "daltonian" : "normal";
+    renderConfig();
+    setConfigStatus("Modifications non enregistrées.");
+});
+$("#cfg-colors").addEventListener("input", e => {
+    const [name, key] = (e.target.dataset.setColor ?? "").split(":");
+    if (!key) return;
+    state.draft.colorVars[name][key] = e.target.value;
+    if (name === "state_colors_daltonian") void showCloseColors();
+    setConfigStatus("Modifications non enregistrées.");
+});
+$("#cfg-colors").addEventListener("change", e => {
+    if (e.target.dataset.setColor?.startsWith("palette_")) renderConfig();   // les couleurs des listes suivent
+});
+$("#cfg-colors").addEventListener("click", e => {
+    const name = e.target.dataset.colorReset;
+    if (!name) return;
+    const {default_states, default_palettes} = state.config.color_choices;
+    state.draft.colorVars[`state_colors_${name}`] = {...default_states[name]};
+    state.draft.colorVars[`palette_${name}`] = [...default_palettes[name]];
+    renderConfig();
+    setConfigStatus("Modifications non enregistrées.");
+});
+
+// Première couleur libre de la palette du jeu normal, pour une valeur ajoutée à un référentiel ; toutes prises, la palette
+// recommence à la première (comme couleurs.first_free sur le serveur).
+// Exigences : NXV_CONF_REQ_009, NXV_CONF_REQ_023.
+function firstFreeColor(taken) {
+    const palette = state.draft.colorVars.palette_normal;
+    const used = palette.map(c => taken.filter(t => t.toLowerCase() === c.toLowerCase()).length);
+    return palette[used.indexOf(Math.min(...used))];
+}
+
+// Sélecteur de couleur d'une ligne de référentiel : sa couleur dans le jeu normal ; dans le jeu pour daltoniens, la couleur
+// de son rang, qui ne se change que dans la palette.
+// Exigences : NXV_CONF_REQ_009, NXV_CONF_REQ_023.
+function colorPicker(kind, i) {
+    const d = state.draft, palette = d.colorVars.palette_daltonian;
+    return d.vars.color_set === "daltonian"
+        ? `<input type="color" value="${escapeHtml(palette[i % palette.length])}" disabled title="Couleur de son rang dans la palette du jeu pour daltoniens (onglet Général)" aria-label="Couleur">`
+        : `<input type="color" data-color="${kind}:${i}" value="${escapeHtml(d.colors[kind][i] || firstFreeColor(d.colors[kind].filter(Boolean)))}" title="Couleur dans les camemberts" aria-label="Couleur">`;
+}
+
 // Exigences : NXV_CONF_REQ_001, NXV_CONF_REQ_002.
 function renderConfig() {
     const d = /** @type {ConfigDraft} */ (state.draft);
     renderProcess();
+    renderColors();
     applyMoc();
     const remove = (list, i) => `<button class="small" data-remove="${list}:${i}" title="Supprimer">✕</button>`;
     // Règles IADT / MOC : l'IADT choisi dans la liste des codes IADT, les MOC attendus cochés parmi les codes MOC.
@@ -3463,19 +3783,19 @@ function renderConfig() {
     /** @type {string[]} */
     const platformRows = d.platforms.map(([name], i) => `<div class="cfg-row platform-row"><input type="text" data-edit="platforms:${i}:0" value="${escapeHtml(name)}" placeholder="Nom de la plateforme">
        <input type="text" data-platform-label="${i}" value="${escapeHtml(d.platformLabels[i] ?? "")}" placeholder="Libellé">
-       <input type="color" data-color="platforms:${i}" value="${escapeHtml(d.colors.platforms[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("platforms", i)}</div>`);
+       ${colorPicker("platforms", i)}${remove("platforms", i)}</div>`);
     $("#cfg-platforms").innerHTML = platformRows.join("");
     /** @type {string[]} */
     const tomeRows = d.tomes.map(([name], i) => `<div class="cfg-row tome-row"><input type="text" data-edit="tomes:${i}:0" value="${escapeHtml(name)}" placeholder="Nom du tome">
        <input type="text" data-tome-description="${i}" value="${escapeHtml(d.tomeDescriptions[i] ?? "")}" placeholder="Description : contenu du tome">
-       <input type="color" data-color="tomes:${i}" value="${escapeHtml(d.colors.tomes[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("tomes", i)}</div>`);
+       ${colorPicker("tomes", i)}${remove("tomes", i)}</div>`);
     $("#cfg-tomes").innerHTML = tomeRows.join("");
     $("#cfg-iadt").innerHTML = d.iadt.map(([code, label], i) => `<div class="cfg-row two colored"><input type="text" data-edit="iadt:${i}:0" value="${escapeHtml(code)}" placeholder="Code">
        <input type="text" data-edit="iadt:${i}:1" value="${escapeHtml(label)}" placeholder="Libellé">
-       <input type="color" data-color="iadt:${i}" value="${escapeHtml(d.colors.iadt[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("iadt", i)}</div>`).join("");
+       ${colorPicker("iadt", i)}${remove("iadt", i)}</div>`).join("");
     $("#cfg-mocs").innerHTML = d.mocs.map(([code, description], i) => `<div class="cfg-row two colored"><input type="text" data-edit="mocs:${i}:0" value="${escapeHtml(code)}" placeholder="Code">
        <textarea rows="1" data-edit="mocs:${i}:1" placeholder="Description">${escapeHtml(description)}</textarea>
-       <input type="color" data-color="mocs:${i}" value="${escapeHtml(d.colors.mocs[i] || "#888888")}" title="Couleur dans les camemberts" aria-label="Couleur">${remove("mocs", i)}</div>`).join("");
+       ${colorPicker("mocs", i)}${remove("mocs", i)}</div>`).join("");
     lockRelease();
     // Chaque type de fichier montre ses propres en-têtes de tableaux, dans son onglet.
     for (const [name, setting] of Object.entries(HEADER_SETTINGS)) document.querySelector(`[data-headers="${name}"]`).innerHTML = `
@@ -3543,17 +3863,10 @@ $("[data-panel=config]").addEventListener("click", e => {
         state.draft.headers[name].splice(Number(i), 1);
     } else if (add) {
         state.draft[add].push(add === "platforms" || add === "tomes" ? [""] : ["", ""]);
-        // Une couleur tirée au hasard par le serveur (ni rouge, ni vert, ni gris), loin de celles de la liste.
         if (add === "tomes") state.draft.tomeDescriptions.push("");
         if (add === "platforms") state.draft.platformLabels.push("");
-        const draft = state.draft, list = draft.colors[add], at = list.push("") - 1;
-        store.drawColor(list.filter(Boolean)).then(({color}) => {
-            if (state.draft === draft && list[at] === "") {
-                list[at] = color;
-                renderConfig();
-            }
-        }).catch(() => {
-        });
+        const list = state.draft.colors[add];
+        list.push(firstFreeColor(list.filter(Boolean)));
     } else if (remove) {
         const [list, i] = remove.split(":");
         state.draft[list].splice(Number(i), 1);
@@ -3572,6 +3885,7 @@ $("#cfg-save").addEventListener("click", async () => {
         renderConfig();
         setConfigStatus("Configuration enregistrée.", "ok");
         $("#slogan").textContent = state.config.slogan;
+        $("#state-colors").href = `couleurs.css?${Date.now()}`;   // relue : le jeu ou ses couleurs ont pu changer
         renderReleasePicker();   // la release de la base, dans l'en-tête
         await refresh();   // les lignes de plan sont revérifiées par le serveur par rapport à la nouvelle configuration
     } catch (e) {
@@ -3721,8 +4035,8 @@ let releves = [];                 // du plus ancien au plus récent, tels que do
 let hiddenSeries = new Set();
 const TOTAL_SERIES = "*", TOTAL_NAME = "Ensemble des tomes";   // « * » : nom de la courbe dans config.json
 // Couleurs des tomes sans couleur dans le référentiel (tome retiré depuis le relevé, par exemple).
-// Exigence : NXV_CONF_REQ_009.
-const SERIES_COLORS = ["#2a6fdb", "#e07b00", "#1d9a52", "#c0392b", "#7d3cc8", "#0f9aa8", "#b7860b", "#d63384", "#4b5563", "#6b8e23"];
+// Exigences : NXV_CONF_REQ_009, NXV_CONF_REQ_023.
+const seriesColor = i => chartPalette()[i % chartPalette().length];
 const frDate = d => d.split("-").reverse().join("/");
 // Date et heure du journal (AAAA-MM-JJ HH:MM:SS) telles qu'affichées : JJ/MM/AAAA HH:MM.
 // Exigence : NXV_GEN_REQ_017.
@@ -3732,7 +4046,7 @@ const pctText = v => `${v.toFixed(1).replace(".", ",")} %`;
 
 // Résultats des tests d'un relevé, de bas en haut du graphique : colonne de releves_tomes, libellé, couleur (celles de
 // l'onglet Couverture des statistiques).
-const RESULT_PARTS = [["passed", "PASSED", "var(--ok)"], ["partial", "PARTIALLY PASSED", "var(--partial)"], ["failed", "FAILED", "var(--not-covered)"], ["not_run", "NOT RUN", "var(--muted)"], ["not_covered", "Non couverte", "var(--state-fiches)"]];
+const RESULT_PARTS = [["passed", "PASSED", "var(--st-passed)"], ["partial", "PARTIALLY PASSED", "var(--st-partially-passed)"], ["failed", "FAILED", "var(--st-failed)"], ["not_run", "NOT RUN", "var(--st-todo)"], ["not_covered", "Non couverte", "var(--st-incomplete)"]];
 // Parts dessinées dans les barres : la part non couverte ne l'est pas ; le vide au-dessus de la barre, jusqu'à 100 %,
 // montre les exigences qu'aucune fiche ne cite encore (leur nombre reste dans le survol).
 const BAR_PARTS = RESULT_PARTS.filter(([key]) => key !== "not_covered");
@@ -3968,7 +4282,7 @@ function renderEvolutionOf(releves, total) {
     // Courbes par tome : les tomes du dernier relevé d'abord, dans son ordre, puis ceux des relevés plus anciens.
     const tomes = [...new Set([...last.tomes, ...releves.flatMap(r => r.tomes)].map(t => t.tome))];
     const known = Object.fromEntries((state.reqDb?.distribution ?? []).map(d => [d.tome, d.color]));
-    const colorOf = (tome, i) => known[tome] || SERIES_COLORS[i % SERIES_COLORS.length];
+    const colorOf = (tome, i) => known[tome] || seriesColor(i);
     const tomeSeries = kind => [{
         key: TOTAL_SERIES, name: TOTAL_NAME, color: "var(--text)", total: true, points: releves.map(r => {
             const t = releveTotals(r), v = pctOf(t[kind], t.expected);
@@ -4194,7 +4508,7 @@ async function openTrace(reqId) {
       title="${c.delegated ? "" : "plateforme autre que celle de délégation : ne compte pas pour la couverture"}">
       <div class="mono">${escapeHtml(c.test || "(sans test)")}</div>
       ${c.test_case ? `<div>${escapeHtml(c.test_case)} ${result(c.result)}</div>` : ""}
-      <div class="hint">${escapeHtml(c.platform || "plateforme inconnue")} — ${escapeHtml(c.file)}</div></div>`;
+      <div class="hint">${escapeHtml(c.platform || "plateforme inconnue")} — ${escapeHtml(c.file)}${c.delegated ? "" : " — autre plateforme, non comptée"}</div></div>`;
     // Le plan d'acceptation qui la cite (traçabilité gardée à son import) et ses lignes dans le document.
     const planBox = p => `<div class="tr-node ${p.stale ? "missing" : ""}" data-node="${p.key}"
       title="${p.stale ? "les exigences du tome ont changé depuis son import : plan à réimporter" : ""}">

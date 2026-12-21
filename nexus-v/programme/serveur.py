@@ -41,20 +41,24 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from nexus_db import PROGRAM_VERSION, error_text, random_platform_color
+from nexus_db import PROGRAM_VERSION, error_text
 
 try:
-    from configuration import FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold, plural, storage_path
+    from configuration import (COMPUTED_VALUES, FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold, plural,
+                               storage_path)
+    from couleurs import close_states, css
     from faits_db import FaitsTechniquesDatabase
     from fiches_db import FichesDatabase
     from file_check import FileCheck
     from file_database import FileDatabase
     import journal
+    from justifs_db import CONCLUSIONS, METHODS, JustificatifsDatabase
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     import openpyxl
     from plans_db import PlansDatabase, natural_key
     from releves_db import RelevesDatabase
-    from regles import fiches_rules_html, plans_rules_html, requirements_rules_html, robot_rules_html, stdhl_rules_html
+    from regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html,
+                        requirements_rules_html, robot_rules_html, stdhl_rules_html)
     from requirements_db import VALIDATION_STATES, RequirementsDatabase, write_sheet
     from robot_db import RobotDatabase
     from stdhl_db import StdhlDatabase
@@ -85,11 +89,16 @@ BASE_DIR = APP_DIR / BASE_FOLDER   # config.json, nexus-v.db : fixes, non choisi
 PIECE = 65536          # taille des morceaux d'une réponse, en octets
 # Libellés des types de fichier, pour le journal.
 KIND_LABELS = {"requirements": "Exigences", "plans": "Plan d'acceptation", "stdhl": "STDHL", "robot": "Fiche Robot",
-               "fiches": "Résultats"}
+               "fiches": "Résultats", "justifs": "Justificatifs", "faits": "Faits techniques"}
+# La page des règles de chaque type de fichier (NXV_VERIF_REQ_010).
+RULES = {"requirements": requirements_rules_html, "plans": plans_rules_html, "stdhl": stdhl_rules_html,
+         "robot": robot_rules_html, "fiches": fiches_rules_html, "justifs": justifs_rules_html,
+         "faits": faits_rules_html}
+KINDS = "|".join(RULES)   # les types de fichier dans une adresse de l'API
 FIELD_NAMES = {"title": "titre", "releases": "releases", "validation": "validation", "iadt": "IADT", "moc": "MOC",
                "delegation": "délégation", "is_key": "clé", "is_special": "spéciale"}
 SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl": "STDHL", "robot": "fiche Robot",
-               "xml": "fichiers de résultats"}
+               "xml": "fichiers de résultats", "justif": "justificatifs", "ft": "faits techniques"}
 # Refus d'un STDHL (vérification ou import) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM = ("un STDHL spécifie les exigences de la plateforme de niveau système : la régler d'abord "
                       "(Configuration > Général)")
@@ -107,7 +116,8 @@ plans: PlansDatabase                  # PlansDatabase du dossier des fichiers
 stdhl: StdhlDatabase                  # StdhlDatabase du dossier des fichiers
 robot: RobotDatabase                  # RobotDatabase du dossier des fichiers (fiches Robot)
 fiches: FichesDatabase                # FichesDatabase du dossier des fichiers
-faits: FaitsTechniquesDatabase        # faits techniques, saisis à la main, et leurs exigences
+faits: FaitsTechniquesDatabase        # faits techniques et leurs exigences
+justifs: JustificatifsDatabase        # justificatifs des exigences vérifiées par Analyse ou Inspection
 releves: RelevesDatabase              # relevés des statistiques de la plateforme de niveau système (page Évolution)
 verification: Verification            # Verification du dossier des fichiers
 file_check: FileCheck                 # FileCheck : fichiers vérifiés avant leur import
@@ -125,7 +135,7 @@ def open_storage(base):
     # Les objets ci-dessous sont des variables globales du module partagées par chaque fil de requête ; ils sont tous
     # reconstruits ici, aussi quand le dossier des fichiers change.
     global base_dir, files_dir, database, configuration, requirements, plans, stdhl, robot, fiches, verification, sql
-    global file_check, faits, releves
+    global file_check, faits, justifs, releves
     base_dir = Path(base).resolve()
     # Le journal des actions, à côté de la base.
     journal.open_journal(base_dir)
@@ -144,9 +154,10 @@ def open_storage(base):
     robot = RobotDatabase(sql)
     fiches = FichesDatabase(sql)
     faits = FaitsTechniquesDatabase(sql)
+    justifs = JustificatifsDatabase(sql)
     releves = RelevesDatabase(sql)
-    verification = Verification(configuration, requirements, plans, stdhl, fiches, robot)
-    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql, robot)
+    verification = Verification(configuration, requirements, plans, stdhl, fiches, robot, justifs)
+    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql, robot, justifs, faits)
     # Les documents dont le contenu manque dans la base (nouvelle base, migration, tables vidées) sont relus depuis leur
     # copie enregistrée : la base peut toujours être reconstruite à partir des fichiers.
     for base in (plans, stdhl, robot, fiches):   # un plan ne garde que sa traçabilité (plan_exi)
@@ -198,6 +209,14 @@ DOCUMENTS = {"manuel": ("Manuel", "manuel-NEXUS-V.docx"),
              "architecture": ("Architecture", "architecture-NEXUS-V.docx"),
              "exigences": ("Exigences", "exigences-NEXUS-V.docx"),
              "presentation": ("Présentation", "presentation-NEXUS-V.pptx")}
+
+
+def refuse_unused(kind):
+    """ValueError quand ce type de fichier (faits, justifs) n'est pas utilisé : il n'est ni vérifié ni importé.
+    Exigences : NXV_PROCESS_REQ_007, NXV_PROCESS_REQ_008."""
+    name = {"faits": "use_faits", "justifs": "use_justifs"}.get(kind)
+    if name and not configuration.get(name):
+        raise ValueError(f"les {KIND_LABELS[kind].lower()} ne sont pas utilisés (Configuration > Général)")
 
 
 def open_document(key):
@@ -456,24 +475,21 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/config":
             self.send_json(configuration.to_dict())
             return
-        elif path == "/api/platform-color":   # couleur tirée pour une nouvelle plateforme, loin de taken
-            # taken : les couleurs déjà utilisées par le brouillon de la page de configuration, pour que la nouvelle
-            # couleur s'en distingue.
-            taken = parse_qs(urlparse(self.path).query).get("taken", [""])[0].split(",")
-            self.send_json({"color": random_platform_color(taken)})
+        # Couleurs d'état de la page, d'après le jeu choisi dans la configuration.
+        # Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_021.
+        elif path == "/couleurs.css":
+            self.send_body(css(configuration).encode("utf-8"), "text/css; charset=utf-8")
             return
         elif path == "/api/requirements":   # avec la part de chaque tome et ses délégations
-            colors = configuration.get("colors")
-            # Couleurs des parts Qualifiée et Hors scope (Configuration > Exigences).
-            ended = (configuration.get("qualified_color"), configuration.get("out_of_scope_color"))
+            colors = configuration.get("chart_colors")
             self.send_json({**requirements.to_dict(),
                             "distribution": requirements.distribution(colors.get("tomes")),
                             "delegation_shares": requirements.delegation_shares(colors.get("platforms")),
                             "platform_shares": requirements.platform_shares(colors.get("tomes")),
                             "iadt_shares": requirements.iadt_shares(list(configuration.get("iadt")),
-                                                                    colors.get("iadt"), "delegation", *ended),
+                                                                    colors.get("iadt"), "delegation"),
                             "tome_iadt_shares": requirements.iadt_shares(list(configuration.get("iadt")),
-                                                                         colors.get("iadt"), "tome", *ended)})
+                                                                         colors.get("iadt"), "tome")})
             return
         elif path == "/api/requirements/export":
             self.export_requirements()
@@ -488,11 +504,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             known = faits.to_dict()
             result["faits"] = [{"number": f["number"], "title": f["title"]} for f in known["faits"]
-                               if f["id"] in known["by_requirement"].get(req_id, [])]
+                               if configuration.get("use_faits") and f["id"] in known["by_requirement"].get(req_id, [])]
             self.send_json(result)
             return
         elif path == "/api/faits":   # faits techniques, avec leurs exigences
             self.send_json(faits.to_dict())
+            return
+        elif path == "/api/justifs":   # justificatifs, avec ce qui est à revoir
+            self.send_json(justifs.to_dict())
             return
         elif path == "/api/plans":
             # Lignes vérifiées par rapport à la configuration actuelle (plateformes, IADT, MOC, délégation).
@@ -574,28 +593,12 @@ class Handler(SimpleHTTPRequestHandler):
             except OSError:
                 self.send_text_error(HTTPStatus.NOT_FOUND, "aucune note de livraison pour cette version")
             return
-        elif path == "/api/rules/requirements":
-            # Les règles d'un fichier d'exigences et les vérifications faites, d'après la configuration en cours.
-            self.send_body(requirements_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
-            return
-        elif path == "/api/rules/stdhl":
-            # Les règles d'un STDHL et les vérifications faites, d'après la configuration en cours.
-            self.send_body(stdhl_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
-            return
-        elif path == "/api/rules/robot":
-            # Les règles d'une fiche Robot et les vérifications faites, d'après la configuration en cours.
-            self.send_body(robot_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
-            return
-        elif path == "/api/rules/fiches":
-            # Les règles d'un fichier de résultats et les vérifications faites, d'après la configuration en cours.
-            self.send_body(fiches_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
-            return
-        elif path == "/api/rules/plans":
-            # Les règles d'un plan d'acceptation et les vérifications faites, d'après la configuration en cours.
-            self.send_body(plans_rules_html(configuration).encode("utf-8"), "text/html; charset=utf-8")
+        # Les règles d'un type de fichier et les vérifications faites, d'après la configuration en cours.
+        elif m := re.fullmatch(rf"/api/rules/({KINDS})", path):
+            self.send_body(RULES[m[1]](configuration).encode("utf-8"), "text/html; charset=utf-8")
             return
         # Rapport du dernier rejet d'un type, ouvert aussitôt après le rejet.
-        elif m := re.fullmatch(r"/api/rejects/(requirements|plans|stdhl|robot|fiches)", path):
+        elif m := re.fullmatch(rf"/api/rejects/({KINDS})", path):
             report = database.reject(m[1])
             if report is None:
                 self.send_text_error(HTTPStatus.NOT_FOUND, "pas de rapport de rejet")
@@ -658,6 +661,14 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_text_error(HTTPStatus.BAD_REQUEST, f"document non ouvert : {error_text(e)}")
                 return
             self.send_json({"ok": True})
+            return
+        if url.path == "/api/colors/close":
+            # Les états de couleurs trop proches parmi celles envoyées ({état: couleur}), pour la page Configuration.
+            # Exigence : NXV_CONF_REQ_022.
+            try:
+                self.send_json(close_states(dict(json.loads(self.read_body() or b"{}"))))
+            except (ValueError, TypeError) as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, f"couleurs illisibles : {error_text(e)}")
             return
         # Exigences : NXV_EXPORT_REQ_006, NXV_EXPORT_REQ_007.
         if url.path == "/api/stdhl/export":
@@ -835,6 +846,21 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(result)
             return
+        # Exigence : NXV_JUSTIF_REQ_003.
+        if url.path == "/api/justifs/edit":
+            # Justificatif saisi à la main : {action: add|update|delete, id, requirement, method, reference, conclusion,
+            # date}.
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                old = next((j for j in justifs.justifs() if j["id"] == data.get("id")), None)
+                result = {"id": justifs.edit(data.get("action"), data.get("id"), data)}
+                new = next((j for j in justifs.justifs() if j["id"] == result["id"]), None)
+                self.journal_justif(data.get("action"), old, new)
+            except (ValueError, TypeError) as e:   # couvre aussi un JSON invalide
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
+                return
+            self.send_json(result)
+            return
         if url.path == "/api/requirements/edit":
             # Modification à la main d'une exigence : {tome, action: add|update|delete|restore, id, requirement}, et ses
             # faits techniques (faits : [id]) quand la page les envoie.
@@ -901,6 +927,7 @@ class Handler(SimpleHTTPRequestHandler):
                     # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
                     # De même pour les résultats des fiches (NXV_RESULT_REQ_005).
                     stdhl_marks, result_marks = stdhl.marks(), fiches.marks()
+                    before = {r["id"] for r in requirements.requirements()}
                     # Choix toujours donnés depuis la page ({} sans choix) : une nouvelle plateforme non acceptée refuse
                     # l'import.
                     summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
@@ -909,6 +936,10 @@ class Handler(SimpleHTTPRequestHandler):
                     # Les documents ne gardent que des exigences de la base : relus, avec les changements faits à la
                     # main dans les STDHL.
                     self.reread_documents(summary["tome"], stdhl_marks, result_marks)
+                    # Une exigence revenue dans la base retrouve ce que les fichiers déjà importés lui donnent.
+                    back = {r["id"] for r in requirements.requirements()} - before
+                    for base in (faits, justifs):
+                        base.restore(database, configuration, requirements=back)
                 if report:
                     database.save_report(summary["file_id"], report)
                 summary["report"] = bool(report)   # la page propose de l'ouvrir
@@ -924,13 +955,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(summary)
             return
-        if m := re.fullmatch(r"/api/(plans|stdhl|robot|fiches)/(analyse|load)", url.path):
+        if m := re.fullmatch(r"/api/(plans|stdhl|robot|fiches|justifs|faits)/(analyse|load)", url.path):
             # Fichier de plan, STDHL, fiche Robot ou fiches envoyé tel quel (corps) : la classe du sujet le lit et
             # l'enregistre.
             # Les deux mêmes temps pour chaque document : /analyse lit le fichier et renvoie ce que l'utilisateur doit
             # régler, rien n'est enregistré ; /load enregistre le fichier et son contenu avec les décisions de
             # l'utilisateur.
-            base = {"plans": plans, "stdhl": stdhl, "robot": robot, "fiches": fiches}[m[1]]
+            base = {"plans": plans, "stdhl": stdhl, "robot": robot, "fiches": fiches, "justifs": justifs,
+                    "faits": faits}[m[1]]
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             content = b""
             try:
@@ -942,6 +974,7 @@ class Handler(SimpleHTTPRequestHandler):
                 step = {"plans": ("process_plan", "le plan d'acceptation n'est pas retenu"),
                         "stdhl": ("process_stdhl", "le STDHL n'est pas retenu"),
                         "robot": ("process_robot", "l'étape Robot n'est pas retenue")}.get(m[1])
+                refuse_unused(m[1])
                 if step and not configuration.get(step[0]):
                     raise ValueError(f"{step[1]} dans le processus de la release (Configuration > Général)")
                 # Un STDHL spécifie les exigences de la plateforme de niveau système : sans elle, il n'est pas importé.
@@ -957,6 +990,9 @@ class Handler(SimpleHTTPRequestHandler):
                     if base is fiches:   # avec le tome (aucun : tous les tomes) : les numéros à ignorer
                         self.send_json(fiches.analyse(content, configuration, [configuration.get("release")],
                                                       (query.get("tome") or "").strip()))
+                        return
+                    if base in (justifs, faits):   # rien à décider : l'import accepte le fichier, ou le rejette
+                        self.send_json({"rows": len(base.read(content, configuration)["rows"])})
                         return
                     if base is robot:   # le test (nom du fichier), ses test cases et ses exigences
                         self.send_json(robot.analyse(requirements, content, query["name"], configuration))
@@ -997,7 +1033,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(result)
             return
-        if m := re.fullmatch(r"/api/check/(requirements|plans|stdhl|robot|fiches)", url.path):
+        if m := re.fullmatch(rf"/api/check/({KINDS})", url.path):
             # Fichiers d'une étape vérifiés avant leur import, rien n'est enregistré : le corps est la liste JSON des
             # fichiers [{name, size}] (manifest_size octets), puis les octets de chaque fichier dans cet ordre. La
             # réponse porte le rapport HTML écrit par FileCheck.
@@ -1027,10 +1063,12 @@ class Handler(SimpleHTTPRequestHandler):
                     at += int(f["size"])
                 if not files:
                     raise ValueError("aucun fichier à vérifier")
+                refuse_unused(m[1])
                 # Chaque étape vérifiée pour les deux imports : remplacement et complément.
                 check = {"requirements": file_check.check_requirements, "plans": file_check.check_plans,
                          "stdhl": file_check.check_stdhl, "robot": file_check.check_robot,
-                         "fiches": file_check.check_fiches}[m[1]]
+                         "fiches": file_check.check_fiches, "justifs": file_check.check_justifs,
+                         "faits": file_check.check_faits}[m[1]]
                 self.send_json(check(files))
                 return
             except (ValueError, KeyError, TypeError) as e:   # couvre aussi un JSON invalide
@@ -1102,6 +1140,10 @@ class Handler(SimpleHTTPRequestHandler):
                 result = file_check.check_robot([(name, content)])
             elif kind == "fiches":
                 result = file_check.check_fiches([(name, content, platform)])
+            elif kind == "justifs":
+                result = file_check.check_justifs([(name, content)])
+            elif kind == "faits":
+                result = file_check.check_faits([(name, content)])
             else:
                 return None
         # Le rapport n'est qu'un complément : quelle que soit l'erreur, l'import continue sans lui.
@@ -1177,10 +1219,17 @@ class Handler(SimpleHTTPRequestHandler):
         group = database.group(file_id)
         removed = {"deleted": file_id, "group": group, "requirements_removed": {}}
         records = [database.get(i) or {} for i in group]
-        for i in group:
-            for tome, n in requirements.remove_file(i).items():
-                removed["requirements_removed"][tome] = removed["requirements_removed"].get(tome, 0) + n
-            database.remove(i)
+        with sql.transaction():   # tout est retiré, ou rien (NXV_CONC_REQ_013)
+            for i, record in zip(group, records):
+                for tome, n in requirements.remove_file(i).items():
+                    removed["requirements_removed"][tome] = removed["requirements_removed"].get(tome, 0) + n
+                # Les justificatifs et les faits techniques d'un fichier partent avec lui, sauf ceux qu'un autre fichier
+                # donne aussi (NXV_CONC_REQ_019).
+                base = {"justif": justifs, "ft": faits}.get(record.get("slot") or "")
+                lost = base.owned(i) if base else ()
+                database.remove(i)
+                if base:
+                    base.restore(database, configuration, lost)
         # Les exigences de ces tomes ont changé : leurs plans d'acceptation sont à réimporter.
         plans.mark_stale(list(removed["requirements_removed"]))
         # Un STDHL retiré : les tests qu'il demandait ne le sont plus, les fiches sont relues.
@@ -1217,6 +1266,23 @@ class Handler(SimpleHTTPRequestHandler):
             journal.info("EXIGENCE", f"{old_id} rétablie ({tome})")
 
     @staticmethod
+    def journal_justif(action: str, old, new):
+        """Trace d'un justificatif saisi, modifié (avant → après) ou supprimé à la main.
+        Exigence : NXV_JOURNAL_REQ_001."""
+        fields = lambda j: {"exigence": j["requirement"], "méthode": METHODS[j["method"]], "référence": j["reference"],
+                            "conclusion": CONCLUSIONS[j["conform"]], "date": french_date(j["date"])} if j else {}
+        name = lambda j: f"{j['requirement']} ({j['reference']})"
+        if action == "delete":
+            journal.info("JUSTIFICATIF", f"{name(old)} supprimé")
+        elif action == "add":
+            journal.info("JUSTIFICATIF", f"{name(new)} ajouté\n"
+                         + "\n".join(f"{k} : {v}" for k, v in fields(new).items()))
+        else:
+            lines = journal.changes(fields(old), fields(new))
+            journal.info("JUSTIFICATIF", f"{name(old)} modifié" + ("\n" + "\n".join(lines) if lines
+                                                                  else " (revu, aucun changement)"))
+
+    @staticmethod
     def journal_import(query, summary, diff):
         """Trace d'un fichier d'exigences importé : tome, mode, comptes, puis le détail des différences.
         Exigence : NXV_JOURNAL_REQ_001."""
@@ -1237,6 +1303,9 @@ class Handler(SimpleHTTPRequestHandler):
             lines.append("nouvelles plateformes : " + journal.text_of(summary["new_platforms"]))
         if summary.get("removed_files"):
             lines.append("fichiers précédents du tome supprimés : " + journal.text_of(summary["removed_files"]))
+        if summary.get("removed_facts"):
+            lines.append("faits techniques sans plus aucune exigence, supprimés : "
+                         + journal.text_of(summary["removed_facts"]))
         if diff:
             if diff.get("added"):
                 lines.append("ajoutées : " + ", ".join(r["id"] for r in diff["added"]))
@@ -1249,7 +1318,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def journal_load(kind, name, result, extra):
-        """Trace d'un plan, d'un STDHL, d'une fiche Robot ou de fiches importés.
+        """Trace d'un document importé (plan, STDHL, fiche Robot, résultats, justificatifs, faits techniques).
         Exigence : NXV_JOURNAL_REQ_001."""
         label = KIND_LABELS.get(kind, kind)
         parts = []
@@ -1299,10 +1368,10 @@ class Handler(SimpleHTTPRequestHandler):
             # aux fiches changent, elles sont relues.
             process = ("process_stdhl", "system_platform")
             before = {name: configuration.get(name) for name in settings + tags + process + robot_settings}
-            snapshot = {k: v for k, v in configuration.to_dict().items() if k not in ("header_fields",)}
+            snapshot = {k: v for k, v in configuration.to_dict().items() if k not in COMPUTED_VALUES}
             result = configuration.update(json.loads(self.read_body() or b"{}"))
             lines = journal.changes(snapshot, {k: v for k, v in configuration.to_dict().items()
-                                               if k not in ("header_fields",)})
+                                               if k not in COMPUTED_VALUES})
             if lines:
                 journal.info("CONFIG", "configuration modifiée\n" + "\n".join(lines))
             # Seuls les documents dont les réglages de lecture ont changé sont relus.

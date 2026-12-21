@@ -6,7 +6,8 @@
 # (__d_b__)   (___d_b___)  All rights reserved.
 
 """NEXUS-V — vérification de la traçabilité en ligne de commande, avec les mêmes classes que le serveur
-(verification.py) : exigences (Excel) -> plan d'acceptation (Word) -> STDHL (Word) -> fichiers de résultats (XML).
+(verification.py) : exigences (Excel) -> plan d'acceptation (Word) -> STDHL (Word) -> fiches Robot (.robot)
+-> fichiers de résultats (XML).
 
 Deux usages : sans fichier, vérifier la base de NEXUS-V (une copie : le serveur peut tourner) ; avec des fichiers,
 les vérifier entre eux, seuls les référentiels et les réglages de la base étant repris. Code de sortie 0 quand tout
@@ -23,9 +24,11 @@ try:
     from configuration import Configuration, plural
     from fiches_db import FichesDatabase
     from file_database import FileDatabase
+    from justifs_db import JustificatifsDatabase
     from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
     from plans_db import PlansDatabase
     from requirements_db import RequirementsDatabase
+    from robot_db import RobotDatabase
     from stdhl_db import StdhlDatabase
     from verification import Verification
 except ModuleNotFoundError as missing:
@@ -36,7 +39,7 @@ except ModuleNotFoundError as missing:
 HELP = """NEXUS-V — Le fil d’Ariane de la traçabilité, de la spécification à l'essai.
 
 Vérification de la traçabilité en ligne de commande :
-Exigences (Excel) -> Plan d'acceptation (Word) -> STDHL (Word) -> Résultats (XML).
+Exigences (Excel) -> Plan d'acceptation (Word) -> STDHL (Word) -> Robot (.robot) -> Résultats (XML).
 
 Deux usages :
 
@@ -53,7 +56,8 @@ Exemples :
     py programme/verif_coherence.py --rapport rapport.xlsx
     py programme/verif_coherence.py --base ../essai/base
     py programme/verif_coherence.py exigences.xlsx fiches_essai.xml --plan plan_A.docx plan_B.docx \\
-        --stdhl 20261030_X_STDHL_ALARMES_rev02.docx 20261030_X_STDHL_COM_rev01.docx --release R2
+        --stdhl 20261030_X_STDHL_ALARMES_rev02.docx 20261030_X_STDHL_COM_rev01.docx \\
+        --robot TEST_01.robot TEST_02.robot --release R2
 """
 
 ROOT = Path(__file__).resolve().parent
@@ -73,8 +77,10 @@ class Workspace:
         self.requirements = RequirementsDatabase(self.sql)
         self.plans = PlansDatabase(self.sql)
         self.stdhl = StdhlDatabase(self.sql)
+        self.robot = RobotDatabase(self.sql)
         self.fiches = FichesDatabase(self.sql)
-        self.verification = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches)
+        self.verification = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches,
+                                         self.robot, JustificatifsDatabase(self.sql))
 
     def close(self):
         """Libère la base temporaire."""
@@ -113,6 +119,8 @@ def load_files(work, args, settings):
                              decisions={"accept_all": True})
     for path in args.stdhl:
         work.stdhl.load_file(work.files, work.requirements, path.read_bytes(), path.name, "", found, config=work.config)
+    for path in args.robot:
+        work.robot.load_file(work.files, work.requirements, path.read_bytes(), path.name, "", found, config=work.config)
     # Les fiches XML de la ligne de commande viennent de la plateforme de niveau système (configuration
     # system_platform).
     work.fiches.load_file(work.files, work.requirements, args.xml.read_bytes(), args.xml.name, "", found,
@@ -152,6 +160,7 @@ def arguments():
     parser.add_argument("xml", type=Path, nargs="?", help="Résultats (XML)")
     parser.add_argument("--plan", type=Path, nargs="+", default=[], help="Un ou plusieurs Plans d'acceptation (Word)")
     parser.add_argument("--stdhl", type=Path, nargs="+", default=[], help="Un ou plusieurs documents STDHL (Word)")
+    parser.add_argument("--robot", type=Path, nargs="+", default=[], help="Une ou plusieurs fiches Robot (.robot)")
     parser.add_argument("--base", dest="folder", type=Path,
                         help=f"Dossier de config.json et nexus-v.db (défaut : {BASE_DIR})")
     parser.add_argument("--release", help="Release des fichiers donnés (défaut : celle de la configuration)")
@@ -160,8 +169,9 @@ def arguments():
     parser.add_argument("--feuille", dest="sheet", help="Feuille Excel à lire, avec des fichiers seulement")
     parser.add_argument("--rapport", dest="report", type=Path, help="Écrire aussi un rapport Excel (.xlsx)")
     args = parser.parse_args()
-    given = [args.requirements, args.xml, *args.plan, *args.stdhl]
-    # Avec des fichiers, toute la chaîne est nécessaire ; sans fichier, c'est la base qui est vérifiée.
+    given = [args.requirements, args.xml, *args.plan, *args.stdhl, *args.robot]
+    # Avec des fichiers, la chaîne est nécessaire (sans --robot, l'étape Robot reste « à importer ») ; sans fichier,
+    # c'est la base qui est vérifiée.
     if any(given) and not (args.xml and args.plan and args.stdhl):
         parser.error("avec des fichiers, il faut les Exigences, les Résultats, --plan et --stdhl")
     if (args.regex or args.sheet) and not any(given):

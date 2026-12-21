@@ -12,13 +12,22 @@ import openpyxl
 import pytest
 
 from chain import SYSTEM, planned_gap
-from verification import (COVERED, ENDED_OUT, ENDED_QUALIFIED, FAILED, MISSING, NO_DOC, NOT_COVERED, NOT_RUN, OK, OTHER,
+from couleurs import excel
+from verification import (COVERED, ENDED_OUT, ENDED_QUALIFIED, FAILED, MISSING, NO_DOC, NOT_ASKED, NOT_COVERED, NOT_RUN,
+                          OK, OTHER,
                           OUT_OF_SCOPE, PARTIAL, PASSED, PENDING, QUALIFIED, RESERVED, STAGE_FICHES, STAGE_PLAN,
-                          STAGE_ROBOT, STAGE_STDHL, STALE, STATUS_LABELS, TEST_MISSING, Verification, by_name, percent,
+                          STAGE_ROBOT, STAGE_STDHL, STALE, STATUS_LABELS, TEST_MISSING, TO_JUSTIFY, Verification,
+                          by_name, percent,
                           result_parts, unique)
 
 R1, R2, R3, R4 = (f"SSS_REQ_{k}" for k in range(1, 5))
 T1, T2, T3 = "SYS_COM_1", "SYS_COM_2", "SYS_COM_3"
+
+
+def justify(chain, number, conform):
+    """Saisit un justificatif d'une exigence."""
+    chain.justifs.edit("add", values={"requirement": number, "method": "A", "reference": "DOC-1", "date": "2026-12-01",
+                                      "conclusion": "conforme" if conform else "non conforme"})
 
 
 def chart(charts, title):
@@ -78,7 +87,7 @@ def test_last_stage_is_named_results(chain):
                                             ("process_robot", STAGE_ROBOT)])
 def test_stage_left_out_is_ignored_and_comes_back(chain, setting, stage):
     """Une étape retirée du processus n'est plus contrôlée ; retenue à nouveau, elle revient avec ses données.
-    Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_004."""
+    Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_003, NXV_PROCESS_REQ_009, NXV_PROCESS_REQ_010."""
     chain.add_requirements(R1)
     chain.add_plan(R1)
     chain.add_stdhl({T1: [R1]})
@@ -92,7 +101,7 @@ def test_stage_left_out_is_ignored_and_comes_back(chain, setting, stage):
 
 def test_without_stdhl_stage_asked_tests_are_ignored(chain):
     """Sans l'étape STDHL, les résultats ne sont plus comparés aux tests qu'il demande.
-    Exigences : NXV_PROCESS_REQ_003, NXV_PROCESS_REQ_004."""
+    Exigence : NXV_PROCESS_REQ_003."""
     chain.add_requirements(R1)
     chain.add_stdhl({T1: [R1], T2: [R1]})
     chain.add_results((T1, "cas", [R1], "PASSED"))
@@ -165,7 +174,6 @@ def test_plan_of_another_tome_does_not_count(chain):
     assert chain.row(R2)["lost_at"] == STAGE_PLAN
 
 
-@planned_gap(2, "NXV_TRACE_REQ_010", "un tome sans plan est MANQUANT au lieu de DOC NON IMPORTÉ")
 def test_tome_without_plan_has_no_document(chain):
     """Des plans sont importés, mais aucun pour ce tome : DOC NON IMPORTÉ.
     Exigence : NXV_TRACE_REQ_010."""
@@ -175,7 +183,6 @@ def test_tome_without_plan_has_no_document(chain):
     assert chain.status(R2, STAGE_PLAN) == NO_DOC
 
 
-@planned_gap(2, "NXV_TRACE_REQ_010", "une plateforme sans résultats est MANQUANT au lieu de DOC NON IMPORTÉ")
 def test_platform_without_results_has_no_document(chain):
     """Des résultats sont importés, mais aucun pour la plateforme de l'exigence : DOC NON IMPORTÉ.
     Exigence : NXV_TRACE_REQ_010."""
@@ -244,7 +251,7 @@ def test_results_of_another_platform_do_not_cover(chain):
     chain.add_requirements(R1, delegation="PLT1")
     chain.add_results((T1, "cas", [R1], "PASSED"), platform="PLT2")
     assert chain.status(R1, STAGE_FICHES) != OK
-    assert (chain.row(R1)["covered_by"], chain.row(R1)["fiche_result"]) == ([], None)
+    assert (chain.row(R1)["covered_by"], chain.row(R1)["fiche_result"]) == ([], "NOT RUN")
 
 
 @pytest.mark.parametrize("stage", [STAGE_ROBOT, STAGE_FICHES])
@@ -262,7 +269,6 @@ def test_asked_test_missing_is_partial(chain, stage):
     assert (row["tests_coded"], row["tests_uncoded"]) == ([T1], [T2])
 
 
-@planned_gap(2, "NXV_TRACE_REQ_011", "PARTIEL au lieu de MANQUANT")
 @pytest.mark.parametrize("stage", [STAGE_ROBOT, STAGE_FICHES])
 def test_no_asked_test_found_is_missing(chain, stage):
     """Aucun test demandé ne cite l'exigence, seul un autre test la cite : MANQUANT.
@@ -315,7 +321,6 @@ def test_requirement_is_lost_at_its_first_defect(chain):
     assert dict(chain.run()["lost"]) == {STAGE_PLAN: 0, STAGE_STDHL: 0, STAGE_ROBOT: 1, STAGE_FICHES: 0}
 
 
-@planned_gap(2, "NXV_TRACE_REQ_013", "Analyse et Inspection sont attendues comme Test et Démonstration")
 @pytest.mark.parametrize("iadt", ["A", "I"])
 def test_analysis_and_inspection_are_not_mandatory(chain, iadt):
     """Au niveau système, une exigence à qualifier par Analyse ou Inspection n'est pas en défaut sans document.
@@ -328,7 +333,6 @@ def test_analysis_and_inspection_are_not_mandatory(chain, iadt):
     assert chain.row(R2)["lost_at"] == ""
 
 
-@planned_gap(2, "NXV_TRACE_REQ_014", "le statut À JUSTIFIER n'existe pas")
 def test_justification_status_exists():
     """Le statut À JUSTIFIER fait partie des statuts.
     Exigences : NXV_TRACE_REQ_002, NXV_TRACE_REQ_014."""
@@ -350,8 +354,7 @@ def test_status_labels(label):
     (["PASSED", "FAILED"], FAILED),
     (["NOT_RUN", "FAILED"], FAILED),
     (["NOT_RUN", "NOT_RUN"], NOT_RUN),
-    pytest.param(["PASSED", "NOT_RUN"], PARTIAL,
-                 marks=planned_gap(2, "NXV_TRACE_REQ_017", "NOT RUN au lieu de PARTIALLY PASSED"))])
+    (["PASSED", "NOT_RUN"], PARTIAL)])
 def test_result_from_test_cases(chain, results, expected):
     """Le résultat d'une exigence d'après les test cases qui la citent, sans test manquant.
     Exigences : NXV_TRACE_REQ_009, NXV_TRACE_REQ_017."""
@@ -423,6 +426,102 @@ def test_verdict_is_green_when_everything_is_consistent(chain):
     assert chain.run()["verdict"]["kind"] == "ok"
 
 
+@pytest.mark.parametrize("conform, kind, result", [(None, "ko", "NOT RUN"), (True, "ok", "PASSED"),
+                                                   (False, "ko", "FAILED")])
+def test_analysis_waits_for_its_justification(chain, conform, kind, result):
+    """Une exigence à justifier empêche le verdict vert sans être en défaut ; un justificatif conforme le permet, un non
+    conforme est un échec.
+    Exigences : NXV_TRACE_REQ_014, NXV_TRACE_REQ_015, NXV_STAT_REQ_008, NXV_JUSTIF_REQ_005."""
+    chain.config.update({"process_plan": False, "process_stdhl": False, "process_robot": False})
+    chain.add_requirements(R1)
+    chain.add_requirements(R2, iadt="A")
+    chain.add_results((T1, "cas", [R1], "PASSED"))
+    if conform is not None:
+        justify(chain, R2, conform)
+    found, row = chain.run(), chain.row(R2)
+    assert (found["verdict"]["kind"], row["fiche_result"], row["lost_at"]) == (kind, result, "")
+    assert chain.status(R2, STAGE_FICHES) == (TO_JUSTIFY if conform is None else OK)
+    assert found["justifications"] == {"done": [R2] if conform is not None else [],
+                                       "todo": [R2] if conform is None else [],
+                                       "review": []}
+
+
+def test_justifications_not_used(chain):
+    """Justificatifs non utilisés : ignorés, rien n'est à justifier et le verdict vert n'en dépend plus ; de nouveau
+    utilisés, ils reviennent.
+    Exigence : NXV_PROCESS_REQ_008."""
+    chain.config.update({"process_plan": False, "process_stdhl": False, "process_robot": False, "use_justifs": False})
+    chain.add_requirements(R1)
+    chain.add_requirements(R2, R3, iadt="A")
+    chain.add_results((T1, "cas", [R1], "PASSED"))
+    justify(chain, R2, False)
+    found = chain.run()
+    assert (found["verdict"]["kind"], found["justifications"]) == ("ok", {"done": [], "todo": [], "review": []})
+    assert [chain.status(i, STAGE_FICHES) for i in (R1, R2, R3)] == [OK, NOT_ASKED, NOT_ASKED]
+    assert found["tiles"][-1] == {"label": STAGE_FICHES, "value": 1, "expected": 1, "percent": 100}
+    chain.config.set("use_justifs", True)
+    assert chain.run()["justifications"] == {"done": [R2], "todo": [R3], "review": []}
+
+
+def test_technical_facts_not_used(chain):
+    """Faits techniques non utilisés : ils ne mettent plus d'exigence hors scope, quittent l'export et restent dans la
+    base ; de nouveau utilisés, ils reviennent.
+    Exigence : NXV_PROCESS_REQ_007."""
+    def seen():
+        """La validation qui compte, les en-têtes de l'export et le nombre de faits gardés."""
+        book = openpyxl.load_workbook(io.BytesIO(chain.requirements.export_by_platform({}, chain.config)[1]))
+        return (chain.row(R1)["validation"], "Faits techniques" in [c.value for c in book.worksheets[0][1]],
+                len(chain.faits.to_dict()["faits"]))
+
+    chain.add_requirements(R1)
+    chain.faits.assign(R1, [chain.faits.edit("add", number="FT-1")])
+    assert seen() == ("out_of_scope", True, 1)
+    chain.config.set("use_faits", False)
+    assert seen() == ("to_qualify", False, 1)
+    chain.config.set("use_faits", True)
+    assert seen() == ("out_of_scope", True, 1)
+
+
+@pytest.mark.parametrize("tests, conform, expected", [("PASSED", False, "FAILED"), ("FAILED", True, "FAILED"),
+                                                      ("NOT_RUN", True, "NOT RUN"), ("PASSED", True, "PASSED")])
+def test_the_worst_of_tests_and_justifications_is_kept(chain, tests, conform, expected):
+    """Des tests et un justificatif couvrent l'exigence : le résultat le plus défavorable est retenu.
+    Exigences : NXV_TRACE_REQ_013, NXV_TRACE_REQ_015."""
+    chain.add_requirements(R1, iadt="I")
+    chain.add_results((T1, "cas", [R1], tests))
+    justify(chain, R1, conform)
+    assert chain.row(R1)["fiche_result"] == expected
+
+
+def test_a_justification_does_not_cover_a_requirement_to_test(chain):
+    """Une exigence par Test n'est pas couverte par un justificatif.
+    Exigence : NXV_TRACE_REQ_015."""
+    chain.add_requirements(R1)
+    justify(chain, R1, True)
+    assert (chain.row(R1)["justified"], chain.row(R1)["fiche_result"]) == (False, "NOT RUN")
+
+
+def test_an_optional_document_still_counts(chain):
+    """Non attendue aux étapes STDHL et Robot, une exigence par Analyse y est OK quand un document la cite.
+    Exigence : NXV_TRACE_REQ_013."""
+    chain.add_requirements(R1, R2, iadt="A")
+    chain.add_stdhl({T1: [R1]})
+    chain.add_robot(T1, R1)
+    assert [chain.status(i, STAGE_STDHL) for i in (R1, R2)] == [OK, NOT_ASKED]
+    assert [chain.status(i, STAGE_ROBOT) for i in (R1, R2)] == [OK, NOT_ASKED]
+    tiles = {t["label"]: (t.get("value"), t.get("expected")) for t in chain.run()["tiles"]}
+    assert tiles[STAGE_STDHL] == (1, 1)
+
+
+def test_the_worst_of_two_files_is_kept(chain):
+    """Le même test dans deux fichiers de résultats : le résultat le plus défavorable.
+    Exigence : NXV_TRACE_REQ_019."""
+    chain.add_requirements(R1)
+    chain.add_results((T1, "cas", [R1], "PASSED"), name="a.xml")
+    chain.add_results((T1, "cas", [R1], "FAILED"), name="b.xml")
+    assert chain.row(R1)["fiche_result"] == "FAILED"
+
+
 def test_verdict_is_red_and_counts_the_defects(chain):
     """Un défaut : verdict rouge, avec le nombre d'exigences en défaut et les étapes sans fichier.
     Exigence : NXV_STAT_REQ_001."""
@@ -435,7 +534,6 @@ def test_verdict_is_red_and_counts_the_defects(chain):
     assert all(stage in result["verdict"]["text"] for stage in result["waiting"])
 
 
-@planned_gap(2, "NXV_STAT_REQ_008", "le verdict est « en attente » au lieu de rouge")
 def test_verdict_is_red_while_a_stage_has_no_file(chain):
     """Aucun défaut, mais des étapes sans fichier : le verdict est rouge.
     Exigence : NXV_STAT_REQ_008."""
@@ -443,7 +541,6 @@ def test_verdict_is_red_while_a_stage_has_no_file(chain):
     assert chain.run()["verdict"]["kind"] == "ko"
 
 
-@planned_gap(2, "NXV_STAT_REQ_008", "un test FAILED laisse le verdict vert")
 def test_failed_test_prevents_the_green_verdict(chain):
     """Un test FAILED empêche le verdict vert, même quand toutes les étapes sont OK.
     Exigence : NXV_STAT_REQ_008."""
@@ -543,13 +640,12 @@ def test_result_colors_are_reserved(mixed):
     assert {p["label"]: p["color"] for p in found["parts"]} == {k: RESERVED[k] for k in (PASSED, FAILED, NOT_RUN)}
 
 
-def test_ended_parts_take_the_configured_color(mixed):
-    """Les parts qualifiée et hors scope ont la couleur réglée dans la configuration.
+def test_ended_parts_have_their_own_color(mixed):
+    """Les parts qualifiée et hors scope ont chacune la couleur de leur état.
     Exigence : NXV_STAT_REQ_013."""
-    mixed.config.update({"qualified_color": "#112233", "out_of_scope_color": "#445566"})
     found = next(c for c in mixed.run()["charts"] if c["title"] == "Exis par IADT")
     colors = {p["label"]: p.get("color") for p in found["parts"]}
-    assert (colors[ENDED_QUALIFIED], colors[ENDED_OUT]) == ("#112233", "#445566")
+    assert (colors[ENDED_QUALIFIED], colors[ENDED_OUT]) == ("var(--st-qualified)", "var(--st-out-of-scope)")
 
 
 def test_statistics_bars(mixed):
@@ -645,7 +741,7 @@ def test_report_colors_the_results(chain):
     chain.add_results((T1, "cas 1", [R1], "PASSED"), (T1, "cas 2", [R2], "FAILED"))
     lines = read_report(chain)[3]
     passed, failed = (lines[r]["Résultat des tests"].fill.fgColor.rgb[-6:] for r in (R1, R2))
-    assert (passed, failed) == ("C6EFCE", "FFC7CE")
+    assert (passed, failed) == (excel(chain.config, "passed")[0], excel(chain.config, "failed")[0])
 
 
 def test_report_colors_the_statuses(chain):
@@ -655,7 +751,8 @@ def test_report_colors_the_statuses(chain):
     chain.add_results((T1, "cas 1", [R1], "PASSED"))
     lines = read_report(chain)[3]
     assert [lines[r][STAGE_FICHES].value for r in (R1, R2)] == ["OK", "MANQUANT"]
-    assert [lines[r][STAGE_FICHES].fill.fgColor.rgb[-6:] for r in (R1, R2)] == ["C6EFCE", "FFC7CE"]
+    assert [lines[r][STAGE_FICHES].fill.fgColor.rgb[-6:] for r in (R1, R2)] == \
+        [excel(chain.config, state)[0] for state in ("passed", "failed")]
 
 
 @planned_gap(7, "NXV_EXPORT_REQ_003", "ces lignes ne sont pas colorées dans le rapport complet")
@@ -681,6 +778,19 @@ def test_report_drops_columns_not_used(chain):
     chain.add_requirements(R1)
     chain.config.update({"use_moc": False, "process_robot": False})
     assert not {"MOC", STAGE_ROBOT, "Tests Robot", "Tests sans fiche Robot"} & set(read_report(chain)[2])
+
+
+@pytest.mark.parametrize("setting, gone", [
+    ("process_plan", {STAGE_PLAN, "Plan d'acceptation (lignes)"}),
+    ("process_stdhl", {STAGE_STDHL, "Tests demandés (STDHL)", "Tests sans fiche Robot", "Tests manquants"}),
+    ("process_robot", {STAGE_ROBOT, "Tests Robot", "Tests sans fiche Robot"})])
+def test_report_drops_the_columns_of_a_stage_left_out(chain, setting, gone):
+    """Une étape retirée emporte toutes ses colonnes du rapport, et seulement elles.
+    Exigences : NXV_PROCESS_REQ_003, NXV_PROCESS_REQ_009, NXV_PROCESS_REQ_010."""
+    chain.add_requirements(R1)
+    before = set(read_report(chain)[2])
+    chain.config.set(setting, False)
+    assert before - set(read_report(chain)[2]) == gone
 
 
 def test_report_without_requirement_is_refused(chain):

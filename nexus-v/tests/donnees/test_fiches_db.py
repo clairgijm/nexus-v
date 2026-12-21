@@ -168,8 +168,7 @@ def test_a_restored_requirement_finds_its_results_again(chain):
 
 @pytest.mark.parametrize("cases, expected", [
     (["PASSED", "FAILED", "NOT_RUN"], "FAILED"), (["PASSED", "PASSED"], "PASSED"), (["NOT_RUN"], "NOT_RUN"),
-    pytest.param(["PASSED", "NOT_RUN"], "PARTIAL", marks=planned_gap(
-        2, "NXV_RESULT_REQ_003", "un seul PASSED suffit à donner PASSED")),
+    (["PASSED", "NOT_RUN"], "PARTIAL"),
 ])
 def test_the_result_of_a_test(cases, expected):
     """FAILED dès un échec, NOT RUN si rien n'est exécuté, PARTIALLY PASSED si une partie l'est, PASSED sinon.

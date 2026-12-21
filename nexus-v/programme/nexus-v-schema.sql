@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS list_moc (
 -- Tous les fichiers chargés ; source donne leur type
 CREATE TABLE IF NOT EXISTS files (
     id INTEGER PRIMARY KEY,
-    source TEXT NOT NULL CHECK (source IN ('requirements', 'plan', 'stdhl', 'robot', 'xml', 'traceability')),
+    source TEXT NOT NULL CHECK (source IN ('requirements', 'plan', 'stdhl', 'robot', 'xml', 'traceability', 'justif', 'ft')),
     name TEXT NOT NULL,
     stored_name TEXT NOT NULL,
     tome_id INTEGER REFERENCES list_tomes (id),
@@ -80,11 +80,12 @@ CREATE TABLE IF NOT EXISTS requirements (
 );
 CREATE INDEX IF NOT EXISTS requirements_file ON requirements (file_id);
 
--- Faits techniques : saisis à la main (un numéro et un titre), jamais importés
+-- Faits techniques : un numéro et un titre, importés d'un fichier ou saisis à la main
 CREATE TABLE IF NOT EXISTS faits_techniques (
     id INTEGER PRIMARY KEY,
     number TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- Numéro du fait technique
-    title TEXT NOT NULL DEFAULT ''
+    title TEXT NOT NULL DEFAULT '',
+    file_id INTEGER REFERENCES files (id) ON DELETE CASCADE   -- Fichier d'où il vient ; vide : saisi à la main
 );
 
 -- Faits techniques associés aux exigences : une ligne par exigence et par fait. L'import d'un tome réécrit ses
@@ -93,9 +94,25 @@ CREATE TABLE IF NOT EXISTS exi_ft (
     id INTEGER PRIMARY KEY,
     requirement_id INTEGER NOT NULL REFERENCES requirements (id) ON DELETE CASCADE,
     fait_id INTEGER NOT NULL REFERENCES faits_techniques (id) ON DELETE CASCADE,
+    file_id INTEGER REFERENCES files (id) ON DELETE CASCADE,  -- Fichier qui les associe ; vide : associés à la main
     UNIQUE (requirement_id, fait_id)
 );
 CREATE INDEX IF NOT EXISTS exi_ft_fait ON exi_ft (fait_id);
+
+-- Justificatifs des exigences vérifiées par Analyse ou Inspection : une ligne par exigence et par document. Le titre et
+-- l'IADT de l'exigence à l'enregistrement sont gardés : s'ils changent, le justificatif est à revoir.
+CREATE TABLE IF NOT EXISTS justificatifs (
+    id INTEGER PRIMARY KEY,
+    requirement_id INTEGER NOT NULL REFERENCES requirements (id) ON DELETE CASCADE,
+    file_id INTEGER REFERENCES files (id) ON DELETE CASCADE,  -- Fichier d'où il vient ; vide : saisi à la main
+    method TEXT NOT NULL CHECK (method IN ('A', 'I')),        -- Analyse ou Inspection
+    reference TEXT NOT NULL COLLATE NOCASE,                   -- Référence du document
+    conform INTEGER NOT NULL CHECK (conform IN (0, 1)),       -- Conclusion : 1 conforme, 0 non conforme
+    date TEXT NOT NULL,                                       -- AAAA-MM-JJ
+    title TEXT NOT NULL DEFAULT '',                           -- Titre de l'exigence à l'enregistrement
+    iadt TEXT NOT NULL DEFAULT '',                            -- Code IADT de l'exigence à l'enregistrement
+    UNIQUE (requirement_id, reference)
+);
 
 -- Couverture des exigences par les STDHL : une ligne par exigence citée dans un STDHL (numéros absents de la base
 -- non enregistrés : anomalie du document)

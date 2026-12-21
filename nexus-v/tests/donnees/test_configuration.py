@@ -109,7 +109,11 @@ def test_get_returns_a_copy(chain):
     ({"requirements_folder": "plans"}, "son propre sous-dossier"),
     ({"test_tag": "a b"}, "balise"),
     ({"release": "A B"}, "nom de release invalide"),
-    ({"qualified_color": "vert"}, "couleur invalide"),
+    ({"color_set": "autre"}, "jeu de couleurs inconnu"),
+    ({"state_colors_normal": {"passed": "vert"}}, "couleur invalide"),
+    ({"state_colors_daltonian": {"autre": "#112233"}}, "état inconnu"),
+    ({"palette_normal": ["#112233"]}, "10 couleurs attendues"),
+    ({"palette_daltonian": ["vert"] * 10}, "couleur invalide"),
     ({"colors": {"platforms": {SYSTEM: "vert"}}}, "couleur invalide"),
     ({"evolution_months": 5}, "période invalide"),
     ({"platforms": ["P", "p"]}, "en double"),
@@ -122,7 +126,7 @@ def test_get_returns_a_copy(chain):
 def test_an_invalid_setting_refuses_the_whole_save(chain, values, message):
     """Un réglage invalide est refusé avec un message, et les autres réglages envoyés avec lui ne sont pas enregistrés.
     Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_008, NXV_CONF_REQ_009, NXV_CONF_REQ_011, NXV_CONF_REQ_013,
-    NXV_CONF_REQ_019, NXV_IMPORT_REQ_016."""
+    NXV_CONF_REQ_019, NXV_CONF_REQ_020, NXV_CONF_REQ_021, NXV_CONF_REQ_023, NXV_IMPORT_REQ_016."""
     before = chain.config.path.read_bytes()
     with pytest.raises(ValueError, match=message):
         chain.config.update({"slogan": "Autre", **values})

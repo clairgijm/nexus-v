@@ -7,13 +7,14 @@
 
 """NEXUS-V — vérification de fichiers avant leur import, sans les importer.
 
-Plusieurs fichiers d'une étape (classeurs d'exigences, plans d'acceptation, STDHL, fichiers de résultats) sont lus avec
-les mêmes fonctions que l'import (RequirementsDatabase.analyse et ses calculs, PlansDatabase.differences, StdhlDatabase,
-FichesDatabase.screen) : chaque problème qui refuserait un fichier, demanderait un choix à l'utilisateur, ignorerait des
-lignes ou laisserait une exigence non couverte est listé avec la correction à faire. Les fichiers sont aussi comparés.
-Rien n'est écrit : la base est seulement lue, et l'effet sur la couverture est calculé en lançant la Verification sur
-les exigences, plans et STDHL de la base avec, en mémoire, le contenu des fichiers vérifiés. Le résultat est un rapport
-HTML autonome.
+Plusieurs fichiers d'une étape (classeurs d'exigences, plans d'acceptation, STDHL, fichiers de résultats, justificatifs,
+faits techniques) sont lus avec les mêmes fonctions que l'import (RequirementsDatabase.analyse et ses calculs,
+PlansDatabase.differences, StdhlDatabase, FichesDatabase.screen, JustificatifsDatabase.read,
+FaitsTechniquesDatabase.read) : chaque problème qui refuserait un fichier, demanderait un choix à l'utilisateur,
+ignorerait des lignes ou laisserait une exigence non couverte est listé avec la correction à faire. Les fichiers sont
+aussi comparés. Rien n'est écrit : la base est seulement lue, et l'effet sur la couverture est calculé en lançant la
+Verification sur les exigences, plans et STDHL de la base avec, en mémoire, le contenu des fichiers vérifiés. Le
+résultat est un rapport HTML autonome.
 
 Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_004, NXV_VERIF_REQ_005.
 """
@@ -24,8 +25,12 @@ from typing import Any, Optional
 from datetime import datetime
 from pathlib import Path
 
+from classeur import at_lines
 from configuration import fold, plural, uses_moc
+from couleurs import report_css
+from faits_db import FaitsTechniquesDatabase
 from file_database import FileDatabase
+from justifs_db import METHODS, JustificatifsDatabase, key_of
 from nexus_db import error_text
 from plans_db import COMPARED, PlansDatabase, natural_key
 from requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
@@ -46,8 +51,9 @@ VERDICTS = {BLOCKING: "Rejeté à l'import", WAIVED: "Importable, avec dérogati
             SETTLE: "Importable, avec des choix à faire",
             IGNORED: "Importable, avec des lignes ignorées", CHECK: "Importable, à vérifier", INFO: "Importable"}
 STEP_TITLES = {"requirements": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "robot": "Fiches Robot",
-               "fiches": "Résultats"}
-FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "robot": "robot", "fiches": "fiches"}
+               "fiches": "Résultats", "justifs": "Justificatifs", "faits": "Faits techniques"}
+FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "robot": "robot", "fiches": "fiches",
+              "justifs": "justificatifs", "faits": "faits-techniques"}
 # Logo de Simone & Marcel Software en bas à droite du rapport (le logo horizontal, affiché sur 48 pixels de haut), mis
 # dans la page en base64 pour que le rapport reste autonome (enregistré dans rapport/, ouvert depuis la page).
 COMPANY_LOGO = Path(__file__).resolve().parent / "interface" / "images" / "SMS-logo-horizontal.png"
@@ -183,12 +189,27 @@ class FichesInMemory:
         return self.list
 
 
+class JustifsInMemory:
+    """Les justificatifs de la base tels que les laissent des fichiers de justificatifs vérifiés : ce que lit
+    Verification.
+    Exigence : NXV_VERIF_REQ_011."""
+
+    def __init__(self, found):
+        """found : sous la forme de JustificatifsDatabase.by_requirement."""
+        self.found = found
+
+    def by_requirement(self) -> dict[str, list[dict[str, Any]]]:
+        return self.found
+
+
 class FileCheck:
     """Vérification de fichiers par rapport à la base, avant leur import.
     Exigence : NXV_VERIF_REQ_001."""
 
-    def __init__(self, config, requirements, plans, stdhl, fiches, sql, robot=None):
-        """robot : la RobotDatabase (aucune : pas de fiche Robot)."""
+    def __init__(self, config, requirements, plans, stdhl, fiches, sql, robot=None, justifs=None, faits=None):
+        """robot : la RobotDatabase (aucune : pas de fiche Robot) ; justifs, faits : la JustificatifsDatabase et la
+        FaitsTechniquesDatabase (aucune : ni justificatif ni fait technique dans la base)."""
+        self.justifs, self.faits = justifs, faits
         self.config, self.requirements, self.plans = config, requirements, plans
         self.stdhl, self.fiches, self.sql, self.robot = stdhl, fiches, sql, robot
 
@@ -453,6 +474,8 @@ class FileCheck:
                                         f"{'s' if len(removed) > 1 else ''} du fichier : " + listed(removed),
                                  "l'import remplace le tome : elles seront retirées de la base, avec leur "
                                  "couverture ; les ajouter au fichier si elles doivent rester"))
+            if not refused:
+                self._check_linked(p, target, plan, mode)
 
             # La base en mémoire après ce fichier, telle que l'import la laisse : le tome importé devient la fusion ; un
             # fichier rejeté (exigences d'un autre tome, ou aucune de la release) la laisse telle quelle.
@@ -468,6 +491,32 @@ class FileCheck:
         plans = [{**q, "stale": q["stale"] or q["tome"] in imported} for q in plans]
         return {"results": results, "between": between, "plans": PlansInMemory(plans),
                 "requirements": RequirementsInMemory(self.requirements, replaced)}
+
+    def _check_linked(self, p, tome, plan, mode):
+        """Ajoute à `p` ce que l'import d'un tome fait aux justificatifs et aux faits techniques de ses exigences :
+        justificatifs à revoir ou perdus, faits techniques sans plus aucune exigence. `plan` : la fusion du fichier et
+        du tome (RequirementsDatabase.merge).
+        Exigences : NXV_JUSTIF_REQ_004, NXV_EXIG_REQ_008."""
+        justified = self.justifs.by_requirement() if self.justifs and self.config.get("use_justifs") else {}
+        review = [i for i, fields in plan["updated"].items() if i in justified and {"title", "iadt"} & set(fields)]
+        if review:
+            p.append(problem(CHECK, f"{plural(len(review), 'exigence')} au titre ou à l'IADT modifié : leurs "
+                                    "justificatifs seront à revoir : " + listed(review),
+                             "enregistrer de nouveau chaque justificatif après l'avoir revu (accueil, Justificatifs)"))
+        lost = [i for i in plan["removed"] if i in justified]
+        if lost:
+            p.append(problem(CHECK, f"{plural(len(lost), 'exigence')} retirée{'s' if len(lost) > 1 else ''} : leurs "
+                                    "justificatifs seront perdus : " + listed(lost),
+                             "les ajouter au fichier si elles doivent rester"))
+        orphans = []
+        if self.faits and self.config.get("use_faits") and mode == "replace":
+            orphans = self.faits.orphans(tome, [r["id"] for r in plan["merged"]])
+        if orphans:
+            several = len(orphans) > 1
+            p.append(problem(SETTLE, f"{plural(len(orphans), 'fait technique', 'faits techniques')} sans plus aucune "
+                                     "exigence après l'import : " + listed(f["number"] for f in orphans),
+                             f"à l'import, choisir de le{'s' if several else ''} supprimer ou de "
+                             f"le{'s' if several else ''} garder"))
 
     def _add_reasons(self, diff, current, deleted, resolved, data):
         """Ajoute aux différences d'un fichier avec son tome (RequirementsDatabase.diff_of) leur raison : « reason » de
@@ -1147,7 +1196,7 @@ class FileCheck:
         # Tests demandés par le STDHL et absents de toutes les fiches après l'import, pour les exigences de chaque
         # fichier.
         after = Verification(self.config, self.requirements, self.plans, self.stdhl, FichesInMemory(docs),
-                             self.robot).run(())
+                             self.robot, self.justifs).run(())
         # Le statut de l'étape Résultats : le dernier, quelles que soient les étapes du processus retenu (sans plan
         # ou sans STDHL, il y en a moins de trois).
         missing = {r["id"]: r.get("tests_absent") or [] for r in after.get("rows", []) if r["statuses"][-1] == "test"}
@@ -1163,6 +1212,184 @@ class FileCheck:
                             "le fichier est importé tel quel (un fichier de même nom est remplacé) ; les exigences "
                             "inconnues et les test cases sans titre sont ignorés ; un fichier rejeté laisse la base telle quelle ; le nom du "
                             "fichier n'est pas utilisé", fiches=FichesInMemory(docs))
+
+    # ------------------------------------------------------------------ #
+    # Justificatifs et faits techniques
+    # ------------------------------------------------------------------ #
+
+    def _read_workbook(self, read, name, content, cited):
+        """Lit un classeur de justificatifs ou de faits techniques avec la fonction de l'import (`read`), et cherche ses
+        exigences (`cited`, celles d'une ligne) dans la base. Renvoie (résultat du fichier, ses lignes) ; les problèmes
+        qui le feraient rejeter sont ceux de l'import, il n'a pas de lignes quand il est illisible.
+        Exigences : NXV_VERIF_REQ_001, NXV_IMPORT_REQ_005."""
+        found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
+        p = found["problems"]
+        tome_of = {r["id"]: r["tome"] for r in self.requirements.requirements() if not r["deleted"]}
+        if not tome_of:
+            p.append(problem(BLOCKING, "aucune exigence dans la base", "importer d'abord les exigences"))
+            return found, []
+        try:
+            data = read(content, self.config)
+        except ValueError as e:
+            p.append(problem(BLOCKING, "fichier rejeté : " + str(e),
+                             "une feuille doit avoir en ligne 1 toutes les colonnes attendues (textes réglés dans la "
+                             "Configuration)"))
+            return found, []
+        p.extend(problem(BLOCKING, e["text"], e["correction"], e["place"]) for e in data["errors"])
+        ids = unique(i for row in data["rows"] for i in cited(row))
+        unknown = [i for i in ids if i not in tome_of]
+        if unknown:
+            p.append(problem(BLOCKING, f"{plural(len(unknown), 'ID')} absent{'s' if len(unknown) > 1 else ''} de la "
+                                       "base des exigences : " + listed(unknown) + " — le fichier serait rejeté",
+                             "corriger les ID, ou importer d'abord ces exigences",
+                             at_lines(row["row"] for row in data["rows"] if set(cited(row)) & set(unknown))))
+        touched = {}
+        for i in ids:
+            if i in tome_of:
+                touched.setdefault(tome_of[i], []).append(i)
+        found["tomes"] = sorted(touched, key=natural_key)
+        found["tome"] = ", ".join(found["tomes"]) or "aucun"
+        found["facts"].append(f"feuille « {data['sheet']} »")
+        if touched:
+            found["facts"].append(concerned_tomes(touched))
+        return found, data["rows"]
+
+    @staticmethod
+    def _twice(files):
+        """Les problèmes entre fichiers : le même fichier choisi plusieurs fois."""
+        names = [f[0] for f in files]
+        return [problem(SETTLE, f"fichier {n} sélectionné plusieurs fois", "n'en garder qu'un")
+                for n in sorted({n for n in names if names.count(n) > 1})]
+
+    def _replaces(self, slot, name):
+        """L'information qu'un fichier de même nom est déjà importé ; [] sinon.
+        Exigence : NXV_IMPORT_REQ_007."""
+        if not self.sql.scalar("SELECT 1 FROM files WHERE source = ? AND name = ?", (slot, name)):
+            return []
+        return [problem(INFO, "un fichier de même nom est déjà importé : il sera remplacé")]
+
+    def check_justifs(self, files):
+        """Vérifie des fichiers de justificatifs [(nom, octets)] comme à leur import (JustificatifsDatabase.read). Un
+        justificatif de même exigence et de même référence est remplacé ; les fichiers sont pris à tour de rôle.
+        Exigences : NXV_JUSTIF_REQ_002, NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
+        base = {r["id"]: r for r in self.requirements.requirements() if not r["deleted"]}
+        present = {key_of(j["requirement"], j["reference"]): j for j in (self.justifs.justifs() if self.justifs else [])
+                   if not j["deleted"]}
+        results = []
+        for name, content in files:
+            found, rows = self._read_workbook(JustificatifsDatabase.read, name, content,
+                                              lambda row: [row["requirement"]])
+            results.append(found)
+            p = found["problems"]
+            known = [row for row in rows if row["requirement"] in base]
+            p.extend(self._not_expected([row["requirement"] for row in known], "ce fichier"))
+            # La méthode du justificatif et celle de l'exigence (son code IADT).
+            by_test = unique(row["requirement"] for row in known if base[row["requirement"]]["iadt"] not in METHODS)
+            if by_test:
+                s_ = "s" if len(by_test) > 1 else ""
+                p.append(problem(CHECK, f"{plural(len(by_test), 'exigence')} à vérifier par Test ou Démonstration : "
+                                        f"leur justificatif est importé, mais ne les couvre pas : " + listed(by_test),
+                                 f"retirer ce{'s' if s_ else ''} justificatif{s_}, ou corriger l'IADT dans le fichier "
+                                 "d'exigences"))
+            other = unique(row["requirement"] for row in known if row["method"] in METHODS
+                           and base[row["requirement"]]["iadt"] in METHODS
+                           and row["method"] != base[row["requirement"]]["iadt"])
+            if other:
+                p.append(problem(CHECK, f"{plural(len(other), 'exigence')} dont le justificatif n'a pas la méthode de "
+                                        "son code IADT (Analyse ou Inspection) : " + listed(other),
+                                 "corriger la méthode, ou l'IADT dans le fichier d'exigences"))
+            # Ce que l'import remplace : un justificatif saisi ou venu d'un autre fichier.
+            replaced = {}
+            for row in known:
+                old = present.get(key_of(row["requirement"], row["reference"]))
+                if old and old.get("file") != name:
+                    replaced.setdefault(old.get("file") or "", []).append(f"{row['requirement']} ({row['reference']})")
+            for source, lines in replaced.items():
+                where = f"venu{'s' if len(lines) > 1 else ''} de {source}" if source \
+                    else f"saisi{'s' if len(lines) > 1 else ''} à la main"
+                p.append(problem(CHECK, f"{plural(len(lines), 'justificatif')} {where}, remplacé"
+                                        f"{'s' if len(lines) > 1 else ''} par ce fichier : " + listed(lines),
+                                 "vérifier que ce fichier donne la bonne version"))
+            p.extend(self._replaces("justif", name))
+            bad = [row["requirement"] for row in rows if row["conform"] is False]
+            if bad:
+                p.append(problem(INFO, f"{plural(len(bad), 'justificatif')} non conforme{'s' if len(bad) > 1 else ''} "
+                                       "(résultat FAILED) : " + listed(bad)))
+            if rows:
+                found["facts"].append(f"{plural(len(rows), 'justificatif')}, "
+                                      + plural(len({row["requirement"] for row in rows}), "exigence"))
+            if self._refused(p):
+                continue
+            # Les justificatifs après ce fichier : ceux d'un fichier de même nom lui laissent la place.
+            present = {k: j for k, j in present.items() if j.get("file") != name}
+            present.update({key_of(row["requirement"], row["reference"]): {**row, "file": name, "review": []}
+                            for row in rows})
+        after = {}
+        for (requirement, _), j in present.items():
+            after.setdefault(requirement, []).append(j)
+        return self._result("justifs", results, self._twice(files), self.requirements, self.plans,
+                            "chaque ligne est un justificatif ; celui de même exigence et de même référence est "
+                            "remplacé ; un fichier rejeté laisse la base telle quelle", justifs=JustifsInMemory(after))
+
+    def check_faits(self, files):
+        """Vérifie des fichiers de faits techniques [(nom, octets)] comme à leur import (FaitsTechniquesDatabase.read).
+        Une exigence à qualifier associée à un fait technique devient hors scope : la couverture après import en tient
+        compte.
+        Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006, NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
+        facts = {fold(f["number"]): dict(f) for f in (self.faits.to_dict()["faits"] if self.faits else [])}
+        tomes: dict[str, list[dict[str, Any]]] = {}
+        base = {}
+        for r in self.requirements.requirements():
+            copy = dict(r)
+            tomes.setdefault(r["tome"], []).append(copy)
+            base[r["id"]] = copy
+        results = []
+        for name, content in files:
+            found, rows = self._read_workbook(FaitsTechniquesDatabase.read, name, content,
+                                              lambda row: row["requirements"])
+            results.append(found)
+            p = found["problems"]
+            rows = [row for row in rows if row["number"]]
+            renamed = [f"{facts[fold(row['number'])]['number']} (« {facts[fold(row['number'])]['title']} » → "
+                       f"« {row['title']} »)" for row in rows
+                       if fold(row["number"]) in facts and facts[fold(row["number"])]["title"] != row["title"]]
+            if renamed:
+                p.append(problem(CHECK, f"{plural(len(renamed), 'fait technique', 'faits techniques')} de la base au "
+                                        "titre "
+                                        "modifié : " + listed(renamed), "vérifier que ce fichier donne le bon titre"))
+            untitled = [row for row in rows if not row["title"]]
+            if untitled:
+                p.append(problem(CHECK, f"{plural(len(untitled), 'fait technique', 'faits techniques')} sans titre : "
+                                        + listed(row["number"] for row in untitled), "renseigner la colonne Titre",
+                                 at_lines(row["row"] for row in untitled)))
+            alone = [row["number"] for row in rows if not row["requirements"]]
+            if alone:
+                p.append(problem(INFO, f"{plural(len(alone), 'fait technique', 'faits techniques')} sans exigence : "
+                                       + listed(alone)))
+            new = [row["number"] for row in rows if fold(row["number"]) not in facts]
+            if new:
+                p.append(problem(INFO, plural(len(new), "nouveau fait technique", "nouveaux faits techniques") + " : "
+                                       + listed(new)))
+            scope = [i for i in unique(i for row in rows for i in row["requirements"])
+                     if i in base and effective_validation(base[i]) == "to_qualify"]
+            if scope:
+                p.append(problem(INFO, f"{plural(len(scope), 'exigence')} à qualifier, hors scope après l'import "
+                                       "(associée"
+                                       f"{'s' if len(scope) > 1 else ''} à un fait technique) : " + listed(scope)))
+            p.extend(self._replaces("ft", name))
+            if rows:
+                found["facts"].append(f"{plural(len(rows), 'fait technique', 'faits techniques')}, "
+                                      + plural(len({i for row in rows for i in row["requirements"]}), "exigence"))
+            if self._refused(p):
+                continue
+            for row in rows:
+                facts[fold(row["number"])] = {"number": row["number"], "title": row["title"]}
+                for i in row["requirements"]:
+                    base[i]["facts"] = (base[i].get("facts") or 0) + 1
+        return self._result("faits", results, self._twice(files), RequirementsInMemory(self.requirements, tomes),
+                            self.plans, "chaque ligne est un fait technique, avec ses exigences ; un fait déjà dans la "
+                                        "base "
+                                        "prend le titre du fichier ; un fichier rejeté laisse la base telle quelle")
 
     # ------------------------------------------------------------------ #
     # Résultat et rapport
@@ -1194,19 +1421,21 @@ class FileCheck:
                 + (f", dont {waived} avec dérogation" if waived else ""))
 
     def _result(self, step, results, between, requirements, plans, hypothesis, modes=None, between_by_mode=None,
-                fiches=None, stdhl=None, robot=None):
+                fiches=None, stdhl=None, robot=None, justifs=None):
         """Verdict de chaque fichier, tuiles avant et après, et le rapport HTML. Avec `modes` ({mode: (exigences,
         plans) en mémoire}), les fichiers sont jugés pour chaque import : verdict et tuiles par mode. `hypothesis` :
         comment l'import est simulé, montré dans la Synthèse (None quand la Synthèse le dit déjà). `fiches` : les fiches après import (vérification de fichiers de fiches), celles de
         la base sinon ; `stdhl` : de même, les STDHL après import (vérification de fichiers STDHL) ; `robot` : les
-        fiches Robot après import (vérification de fichiers .robot).
+        fiches Robot après import (vérification de fichiers .robot) ; `justifs` : les justificatifs après import.
         Exigences : NXV_VERIF_REQ_005, NXV_VERIF_REQ_011."""
-        before = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches, self.robot).run(())
+        before = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches, self.robot,
+                              self.justifs).run(())
         for r in results:
             r["verdict"], r["counts"] = self._verdict(r["problems"])
             for m, extra in (r.get("by_mode") or {}).items():
                 r.setdefault("verdicts", {})[m] = self._verdict(r["problems"] + extra)[0]
-        afters = {m: Verification(self.config, q, pl, st, fiches or self.fiches, robot or self.robot).run(())
+        afters = {m: Verification(self.config, q, pl, st, fiches or self.fiches, robot or self.robot,
+                                  justifs or self.justifs).run(())
                   for m, (q, pl, st) in (modes or {None: (requirements, plans, stdhl or self.stdhl)}).items()}
         labels = [t["label"] for t in next(iter(afters.values())).get("tiles", []) or before.get("tiles", [])]
         tiles = []
@@ -1317,9 +1546,7 @@ class FileCheck:
         title = f"Rapport d'import — {STEP_TITLES[step]}"
         out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)}</title><style>
-:root {{ --text:#1c2330; --muted:#5e6878; --border:#d8dce3; --bg:#ffffff; --head:#eef0f4;
-  --ko:#b42318; --ko-bg:#fde8e6; --warn:#8a5a00; --warn-bg:#fdf1d6; --ok:#1d7a46; --ok-bg:#e2f4ea;
-  --info:#1f5fbf; --info-bg:#e7f1fb; --rej:#6b2fb3; --rej-bg:#efe6fb; --waived:#b54708; --waived-bg:#ffe5c7; }}
+:root {{ --text:#1c2330; --muted:#5e6878; --border:#d8dce3; --bg:#ffffff; --head:#eef0f4; }}
 body {{ font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); margin: 24px auto;
   max-width: 1100px; padding: 0 16px; font-size: 14px; line-height: 1.45; }}
 h1 {{ font-size: 1.6rem; margin: 0 0 4px; color: #0569a3; padding-bottom: 6px; border-bottom: 3px solid #10aed6; }}
@@ -1332,18 +1559,17 @@ table {{ border-collapse: collapse; width: 100%; margin: 8px 0 12px; }}
 th, td {{ border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }}
 th {{ background: var(--head); font-weight: 600; }}
 td.n {{ text-align: right; font-variant-numeric: tabular-nums; }} td.text {{ white-space: pre-line; }}
-td.old {{ color: var(--ko); text-decoration: line-through; }} td.new {{ color: var(--ok); }}
+td.old {{ color: var(--st-failed-text); text-decoration: line-through; }} td.new {{ color: var(--st-passed-text); }}
 .badge, .verdict {{ display: inline-block; border-radius: 10px; padding: 1px 8px; font-size: .85em; font-weight: 600;
   white-space: nowrap; }}
-.bloquant {{ background: var(--ko-bg); color: var(--ko); }} .regler {{ background: var(--warn-bg); color: var(--warn); }}
-.verifier {{ background: var(--info-bg); color: var(--info); }} .info {{ background: var(--ok-bg); color: var(--ok); }}
-.ignore {{ background: var(--rej-bg); color: var(--rej); }} .derogation {{ background: var(--waived); color: #ffffff; }}
+{report_css(self.config)}
 /* Une dérogation : sa ligne, sa cellule de la synthèse et le bandeau en orange clair, gardé à l'impression
    (NXV_VERIF_REQ_013). */
-tr.waived td, td.waived, .waived-note {{ background: var(--waived-bg); }}
 tr.waived td, td.waived, .waived-note, .badge, .verdict {{ print-color-adjust: exact; -webkit-print-color-adjust: exact; }}
-.waived-note {{ border-left: 5px solid var(--waived); border-radius: 4px; padding: 8px 12px; margin: 8px 0 12px; }}
-tr.changed td {{ font-weight: 600; }} td.up {{ background: #d7f0df; }} td.down {{ background: #fde0c2; }} .facts {{ color: var(--muted); margin: 0 0 6px; }}
+.waived-note {{ border-left: 5px solid var(--st-partial-text); border-radius: 4px; padding: 8px 12px;
+  margin: 8px 0 12px; }}
+tr.changed td {{ font-weight: 600; }} td.up {{ background: var(--st-passed-bg); }} td.down {{ background: var(--st-partial-bg); }}
+.facts {{ color: var(--muted); margin: 0 0 6px; }}
 .hint {{ color: var(--muted); font-size: .9em; }}
 table.outcome th {{ width: 30%; }} table.outcome td {{ word-break: break-word; }}
 .company {{ display: flex; justify-content: flex-end; margin: 24px 0 0; }} .company img {{ height: 48px; }}

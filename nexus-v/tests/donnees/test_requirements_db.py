@@ -10,6 +10,7 @@ import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
 from documents import REQUIREMENT_HEADERS, requirement_row, requirements_file, workbook
+from couleurs import excel
 from requirements_db import RequirementsDatabase, effective_validation, sheet_title
 
 R1, R2, R3, R4 = (f"SSS_COM_REQ_{k}" for k in range(1, 5))
@@ -457,7 +458,8 @@ def test_the_export_is_laid_out(chain):
     assert sheet.freeze_panes == "A2" and sheet.auto_filter.ref == sheet.dimensions
     assert sheet["B2"].value == "=1+1" and sheet["B2"].data_type == "s"
     assert sheet["A2"].fill.fill_type is None
-    assert sheet["A3"].fill.fgColor.rgb.endswith("DDF3E4") and sheet["A4"].fill.fgColor.rgb.endswith("FDEBD6")
+    assert [sheet[cell].fill.fgColor.rgb[-6:] for cell in ("A3", "A4")] == \
+        [excel(chain.config, state, row=True)[0] for state in ("qualified", "partial")]
 
 
 def test_sheet_titles_are_valid_and_distinct():

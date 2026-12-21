@@ -1,4 +1,5 @@
-"""De petits documents d'essai fabriqués en mémoire pour les tests unitaires : classeur d'exigences, documents Word
+"""De petits documents d'essai fabriqués en mémoire pour les tests unitaires : classeurs d'exigences, de
+justificatifs et de faits techniques, documents Word
 (plan d'acceptation, STDHL des deux formats), fiche Robot et fichier de résultats XML.
 
 Chaque fonction renvoie les octets du fichier, comme un import les reçoit. Aucun fichier du projet n'est lu.
@@ -15,6 +16,8 @@ WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 REQUIREMENT_HEADERS = ("ID", "Titre", "Specification releases", "Validation releases", "IADT", "MOC", "Délégation",
                        "Clé", "Spéciale")
 PLAN_HEADERS = ("Exigence", "Méthode", "IADT", "MOC", "Délégation", "Validation")
+JUSTIF_HEADERS = ("ID", "Méthode", "Référence", "Conclusion", "Date")
+FAIT_HEADERS = ("Numéro", "Titre", "Exigences")
 STDHL_HEADERS = ("Description du test", "Résultat attendu", "Exigences associées")
 
 
@@ -40,6 +43,26 @@ def requirement_row(number, title="Titre", releases="A", validation="A", iadt="T
 def requirements_file(*rows):
     """Un classeur d'exigences d'une feuille ; chaque ligne vient de requirement_row."""
     return workbook(("Exigences", [REQUIREMENT_HEADERS, *rows]))
+
+
+def justif_row(number, method="Analyse", reference="DOC-1", conclusion="conforme", date="01/12/2026"):
+    """Une ligne du classeur de justificatifs, dans l'ordre de JUSTIF_HEADERS."""
+    return number, method, reference, conclusion, date
+
+
+def justifs_file(*rows):
+    """Un classeur de justificatifs d'une feuille ; chaque ligne vient de justif_row."""
+    return workbook(("Justificatifs", [JUSTIF_HEADERS, *rows]))
+
+
+def fait_row(number, title="Panne", requirements=""):
+    """Une ligne du classeur de faits techniques, dans l'ordre de FAIT_HEADERS."""
+    return number, title, requirements
+
+
+def faits_file(*rows):
+    """Un classeur de faits techniques d'une feuille ; chaque ligne vient de fait_row."""
+    return workbook(("Faits techniques", [FAIT_HEADERS, *rows]))
 
 
 class Item(str):

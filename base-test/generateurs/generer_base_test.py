@@ -36,6 +36,10 @@
   tests que le STDHL ne demande pas ; exigences en clair ou par des variables, d'autres balises dans la documentation,
   des exigences d'une autre plateforme, quelques exigences non codées ou absentes de la fiche d'un de leurs tests
   (paramètres ROBOT_*, tirage à part) ;
+- justificatifs/2026-01-01-justificatifs.xlsx : les justificatifs des exigences de TOP à qualifier par Analyse ou
+  Inspection que la couverture partielle ne couvre pas, sauf trois laissées À JUSTIFIER ; deux sont non conformes ;
+- faits-techniques/2026-01-01-faits-techniques.xlsx : des faits techniques, sur des exigences à qualifier d'autres
+  plateformes que TOP (elles deviennent hors scope), et un sans exigence ;
 - generateurs/LISEZMOI.html : les scénarios d'import et les chiffres attendus.
 
 Règle des tests (STDHL et fiches), sur les exigences citées de chaque tome : 15 % sont dans deux tests. Nombre de test
@@ -64,9 +68,9 @@ from xml.sax.saxutils import escape
 import openpyxl
 
 sys.path.insert(0, ".")
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur.py, à côté de ce script
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur_fixe.py, à côté de ce script
 from lisezmoi import write_html
-from classeur import save_workbook
+from classeur_fixe import save_workbook
 from fichiers_produits import ProducedFiles
 from configuration import Configuration
 
@@ -598,6 +602,7 @@ write_stdhl_format2(BASE / "stdhl" / "complet" / "2026-01-01_TEST_STDHL_COMPLET_
 expected = {pl: [r for k in TOMES for r in imported[k] if r["delegation"] == pl and r["state"] == "to_qualify"]
             for pl in PLATFORMS}
 partial_rows, complete_rows, missing_tests, complete_missing = [], [], [], []
+TESTED_TOP = set()                # exigences de TOP dans sa fiche partielle
 extra = random.Random(20261209)   # tests et test cases que le STDHL ne demande pas (fiches de TOP)
 UNASKED_ROWS = {}                 # fiche de TOP -> (test cases en plus, tests en plus), pour LISEZMOI
 for pl in PLATFORMS:
@@ -627,6 +632,7 @@ for pl in PLATFORMS:
         partial = restricted(every_test, covered)
         partial, chosen = without_second_tests(partial, MISSING_SECOND_TEST)
         missing_tests = chosen
+        TESTED_TOP = {r["id"] for r in requirements_of_tests(partial)}
     # Fiches de TOP : UNASKED (5 %) de test cases et de tests en plus, que le STDHL ne demande pas (importés, signalés
     # en Information) ; tirage à part, pour ne pas changer les autres tirages.
     plus_partial = unasked(partial, every_test, extra) if pl == SYSTEM else ({}, {})
@@ -776,7 +782,8 @@ for t in sorted(robot_reqs, key=lambda x: (tome_of_test(x), x)):
     ROBOT_ROWS.append((name, t, n_cases, len(robot_reqs[t]), len(robot_other[t])))
 # Chiffres attendus à l'étape Robot (scénario 1 : STDHL par tome, toutes les fiches Robot), sur les exigences de TOP
 # à qualifier : OK quand les fiches Robot de tous les tests que le STDHL lui donne la citent, PARTIEL quand
-# certaines seulement, MANQUANT quand aucune fiche Robot ne la cite.
+# certaines seulement, MANQUANT quand aucune fiche Robot ne la cite ; par Analyse ou Inspection, une exigence qu'aucune
+# ne cite n'y est pas attendue (NON ATTENDUE).
 top_all = sorted(r["id"] for k in TOMES for r in imported[k] if r["delegation"] == SYSTEM and r["state"] == "to_qualify")
 stdhl_of = {}
 for t, cases in every_test.items():
@@ -793,7 +800,7 @@ def robot_figures(reqs_by_test):
             coded_by.setdefault(i, set()).add(t)
     ok = [i for i in top_all if i in coded_by and stdhl_of.get(i, set()) <= coded_by[i]]
     test = [i for i in top_all if i in coded_by and not stdhl_of.get(i, set()) <= coded_by[i]]
-    return ok, test, [i for i in top_all if i not in coded_by]
+    return ok, test, [i for i in top_all if i not in coded_by and by_id[i]["iadt"] not in ("A", "I")]
 
 
 robot_ok, robot_test_missing, robot_ko = robot_figures(robot_reqs)
@@ -835,6 +842,44 @@ robot_back = sorted(v3_fixed or v1)[0]
 produced.add(BASE / "robot" / "versions" / "retour-arriere" / f"2025-12-01_{robot_back}.robot").write_text(
     robot_file(robot_back, v1[robot_back] + robot_other[robot_back], robot_draw), encoding="utf-8", newline="\n")
 
+# ====================================================================== justificatifs et faits techniques
+# Tirage à part, pour ne changer aucun autre fichier du jeu de test.
+JUSTIF_LEFT, JUSTIF_FAILED = 3, 2   # exigences laissées À JUSTIFIER ; justificatifs non conformes
+FACTS = (("FT-2026-001", "Perte de la liaison après deux heures d'essai", 2),
+         ("FT-2026-002", "Affichage figé après un changement de session", 1),
+         ("FT-2026-003", "Horodatage décalé d'une seconde", 1), ("FT-2026-004", "Documentation à corriger", 0))
+paper_draw = random.Random(20261220)
+
+
+def write_table(path, title, rows, widths):
+    """Écrit un classeur d'une feuille : `rows`, en-tête compris, et la largeur de ses colonnes.
+    Exigence : NXV_JEU_REQ_001."""
+    wb = openpyxl.Workbook()
+    wb.active.title = title
+    for row in rows:
+        wb.active.append(row)
+    for col, width in zip("ABCDE", widths):
+        wb.active.column_dimensions[col].width = width
+    save_workbook(wb, produced.add(path))
+
+
+to_justify = [i for i in top_all if by_id[i]["iadt"] in ("A", "I") and i not in TESTED_TOP]
+justif_left = sorted(paper_draw.sample(to_justify, JUSTIF_LEFT))
+justified = [i for i in to_justify if i not in justif_left]
+justif_failed = sorted(paper_draw.sample(justified, JUSTIF_FAILED))
+write_table(BASE / "justificatifs" / "2026-01-01-justificatifs.xlsx", "Justificatifs",
+            [["ID", "Méthode", "Référence", "Conclusion", "Date"]]
+            + [[i, {"A": "Analyse", "I": "Inspection"}[by_id[i]["iadt"]],
+                f"{'NA' if by_id[i]['iadt'] == 'A' else 'PV'}-2026-{n:03d}",
+                "non conforme" if i in justif_failed else "conforme", f"{paper_draw.randint(1, 28):02d}/09/2026"]
+               for n, i in enumerate(justified, 1)], (22, 12, 16, 15, 12))
+fact_pool = sorted(r["id"] for pl, reqs in expected.items() if pl != SYSTEM for r in reqs)
+facts = [(number, title, sorted(paper_draw.sample(fact_pool, n))) for number, title, n in FACTS]
+write_table(BASE / "faits-techniques" / "2026-01-01-faits-techniques.xlsx", "Faits techniques",
+            [["Numéro", "Titre", "Exigences"]] + [[number, title, ", ".join(ids) or None] for number, title, ids in facts],
+            (16, 50, 45))
+fact_ids = sorted({i for _, _, ids in facts for i in ids})
+
 # ====================================================================== LISEZMOI
 n_imported = sum(len(v) for v in imported.values())
 n_rejected = sum(len(v) for v in tomes.values()) - n_imported
@@ -853,8 +898,8 @@ lines = ["# Jeu de test de NEXUS-V", "",
          f"{100 * KEY_AND_SPECIAL:g} % de chances d'être aussi spéciale).",
          "- `plans/` : un plan par tome, identique à ses exigences.",
          "- `stdhl/perTome/` : un STDHL par tome (format 1). Il cite les exigences de TOP à qualifier, sauf "
-         f"{sum(len(v) for v in left_out.values())} laissées de côté (STDHL MANQUANT), et quelques exigences de TOP "
-         "qualifiées ou hors scope (Information). Une exigence pouvant être spécifiée dans plusieurs STDHL, le test "
+         f"{sum(len(v) for v in left_out.values())} laissées de côté (STDHL MANQUANT, ou NON ATTENDUE par Analyse ou "
+         "Inspection), et quelques exigences de TOP qualifiées ou hors scope (Information). Une exigence pouvant être spécifiée dans plusieurs STDHL, le test "
          f"SYS_INTER_FCTk_800 de chaque STDHL cite {round(SHARED * 100)} % des exigences à qualifier du tome suivant, "
          "déjà citées par le STDHL de ce tome (aucun message) : "
          + "; ".join(f"fct{k} : {', '.join(r['id'] for r in shared[k])}" for k in TOMES) + ".",
@@ -871,12 +916,19 @@ lines = ["# Jeu de test de NEXUS-V", "",
          f"{len(robot_unasked)} tests que le STDHL ne demande pas ({', '.join(robot_unasked)}), sur des exigences "
          "déjà codées (Information « test demandé par aucun STDHL »). Le test est le nom du fichier. "
          f"{len(robot_uncovered)} exigences de TOP à qualifier citées par le STDHL ne sont dans aucune fiche Robot "
-         f"(MANQUANT à l'étape Robot) : {', '.join(robot_uncovered)}. {len(robot_missing)} exigences demandées par deux "
+         f"(MANQUANT à l'étape Robot, ou NON ATTENDUE par Analyse ou Inspection) : {', '.join(robot_uncovered)}. {len(robot_missing)} exigences demandées par deux "
          "tests sont absentes de la fiche de l'un d'eux (PARTIEL à l'étape Robot) : "
          + ", ".join(f"{i} ({t})" for i, t in sorted(robot_missing.items())) + f". {len(robot_extra)} exigences sont "
          "citées par une fiche dont le STDHL ne les demande pas (Information) : "
          + ", ".join(f"{i} ({t})" for i, t in sorted(robot_extra.items())) + ". Chaque fiche cite aussi des "
          "exigences d'une autre plateforme que TOP (Information, non importées).",
+         f"- `justificatifs/` : un classeur de {len(justified)} justificatifs, pour les exigences de TOP à qualifier par "
+         "Analyse ou Inspection que la couverture partielle ne couvre pas, sauf "
+         f"{len(justif_left)} laissées À JUSTIFIER : {', '.join(justif_left)}. Non conformes (résultat FAILED) : "
+         f"{', '.join(justif_failed)}.",
+         f"- `faits-techniques/` : un classeur de {len(facts)} faits techniques ; les exigences à qualifier qu'il cite "
+         f"deviennent hors scope : {', '.join(fact_ids)}. Un fait n'a pas d'exigence : "
+         f"{', '.join(number for number, _, ids in facts if not ids)}.",
          f"- Fiches de TOP : {round(UNASKED * 100)} % de test cases et {round(UNASKED * 100)} % de tests en plus, que "
          "le STDHL ne demande pas, sur des exigences qu'elles couvrent déjà ; ils sont importés et signalés en "
          "Information (« qu'aucun STDHL ne demande, importés », « absents du STDHL de leur test, importés »). Un test "
@@ -911,12 +963,14 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "## Scénarios d'import", "",
          "1. **Couverture partielle** : exigences des 10 tomes, plans, STDHL par tome (ou le STDHL unique), puis "
          "chaque fiche de `fiches/plateformes/` avec la plateforme de son nom.",
-         "2. **Couverture complète** (100 % aux tuiles STDHL et Résultats) : dans une base vide, exigences, plans, "
+         "2. **Couverture complète** (100 % à la tuile STDHL, 95 % à la tuile Résultats, 42 exigences restant PARTIEL) : dans une base vide, exigences, plans, "
          "le STDHL complet, puis chaque fiche de `fiches/complet/` avec la plateforme de son nom.",
          "3. **Étape Robot** : retenir Robot dans Configuration > Général, puis, après le scénario 1, importer toutes les "
          f"fiches de `robot/`. Attendu à l'étape Robot, sur les {len(top_all)} exigences de TOP à qualifier : "
-         f"{len(robot_ok)} OK, {len(robot_test_missing)} PARTIEL, {len(robot_ko)} MANQUANT (les "
-         f"{len(robot_uncovered)} non codées et les exigences laissées de côté par le STDHL).",
+         f"{len(robot_ok)} OK, {len(robot_test_missing)} PARTIEL, {len(robot_ko)} MANQUANT et "
+         f"{len(top_all) - len(robot_ok) - len(robot_test_missing) - len(robot_ko)} NON ATTENDUE (les "
+         f"{len(robot_uncovered)} non codées et les exigences laissées de côté par le STDHL ; NON ATTENDUE par Analyse "
+         "ou Inspection).",
          "4. **Versions des fiches Robot**, après le scénario 3 : importer les fichiers de `robot/versions/2026-02-01/`, "
          "puis ceux de `robot/versions/2026-03-01/`. Le test étant le nom du fichier sans la date, chaque fichier "
          "remplace la fiche Robot importée du même test (Information « la fiche Robot du test … est déjà importée » à "
@@ -927,7 +981,11 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "« citée par une version déjà importée de ces fiches Robot, mais plus par aucune après l'import ») : "
          + ", ".join(f"{i} ({t})" for t, i in sorted(v2_dropped.items())) + ". Enfin, `robot/versions/retour-arriere/"
          f"2025-12-01_{robot_back}.robot` est plus ancienne que la fiche importée : la vérification le signale (À "
-         "vérifier « … est plus récente que ce fichier »).", "",
+         "vérifier « … est plus récente que ce fichier »).",
+         "5. **Justificatifs et faits techniques**, après le scénario 1 : importer les classeurs de `justificatifs/` et de "
+         f"`faits-techniques/`. Avant, l'accueil donne {len(to_justify)} exigences à justifier ; après, "
+         f"{len(justified)} justifiées, dont {len(justif_failed)} FAILED, et {len(justif_left)} à justifier. "
+         f"{len(fact_ids)} exigences de plus sont hors scope.", "",
          "## Règle des tests", "", "| Ensemble | Exigences | Tests | Test cases | Dans deux tests | Dans plusieurs test cases |",
          "| --- | --- | --- | --- | --- | --- |"]
 lines += [f"| {key} | {s['requirements']} | {s['tests']} | {s['cases']} | {s['two_tests']} | {s['multi_cases']} |"
@@ -962,5 +1020,6 @@ print("test cases par test : " + ", ".join(f"{a}-{b} : {n} ({round(100 * n / len
 print(f"fiches partielles : {len(partial_rows)}, complètes : {len(complete_rows)}, PARTIEL : {len(missing_tests)}, PARTIEL (complet) : {len(complete_missing)}")
 print(f"fiches Robot : {len(ROBOT_ROWS)} ; étape Robot : {len(robot_ok)} OK, {len(robot_test_missing)} PARTIEL, "
       f"{len(robot_ko)} MANQUANT sur {len(top_all)}")
+print(f"à justifier : {len(to_justify)}, justificatifs : {len(justified)}, faits techniques : {len(facts)}")
 for folder, changed, (ok, test, ko) in ROBOT_VERSIONS:
     print(f"  version {folder} : {len(changed)} fichiers ; {len(ok)} OK, {len(test)} PARTIEL, {len(ko)} MANQUANT")

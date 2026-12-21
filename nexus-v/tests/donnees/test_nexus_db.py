@@ -2,13 +2,13 @@
 
 Exigence : NXV_CONC_REQ_033.
 """
-import colorsys
 import sqlite3
 
 import pytest
 
 from chain import SYSTEM
-from nexus_db import RESERVED_HUES, SCHEMA_VERSION, NexusDatabase, random_platform_color, version_key
+from couleurs import DEFAULT_PALETTES
+from nexus_db import SCHEMA_VERSION, NexusDatabase, version_key
 
 R1, R2 = "SSS_COM_REQ_1", "SSS_COM_REQ_2"
 T1, T2 = "SYS_COM_A_1", "SYS_COM_A_2"
@@ -187,16 +187,18 @@ def test_a_value_without_colour_gets_one_and_keeps_it(chain):
     assert chain.sql.colors("platforms") == {**first, SYSTEM: "#123456"}
 
 
-def test_a_drawn_colour_avoids_the_reserved_ones():
-    """Une couleur tirée au hasard n'est ni rouge, ni verte, ni grise (200 tirages).
-    Exigence : NXV_CONF_REQ_009."""
-    for _ in range(200):
-        colour = random_platform_color()
-        red, green, blue = (int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
-        hue, _, saturation = colorsys.rgb_to_hls(red, green, blue)
-        # Un degré de marge : les composantes sont arrondies à l'entier.
-        assert not any(low + 1 < hue * 360 < high - 1 for low, high in RESERVED_HUES), colour
-        assert saturation > 0.5, colour
+def test_an_added_value_takes_the_first_free_colour(chain):
+    """Les valeurs ajoutées prennent les couleurs de la palette dans l'ordre, en comblant d'abord une couleur libérée, et
+    en reprenant à la première après la dixième.
+    Exigences : NXV_CONF_REQ_009, NXV_CONF_REQ_023."""
+    palette = DEFAULT_PALETTES["normal"]
+    names = [f"P{i}" for i in range(12)]
+    chain.sql.set("platforms", names)
+    assert list(chain.sql.colors("platforms").values()) == [*palette, *palette[:2]]
+    chain.sql.set("platforms", names[:2] + names[3:10])
+    assert "P2" not in chain.sql.colors("platforms")
+    chain.sql.set("platforms", names[:2] + names[3:10] + ["neuve"])
+    assert chain.sql.colors("platforms")["neuve"] == palette[2]
 
 
 def test_labels_and_descriptions_live_in_the_base(chain):

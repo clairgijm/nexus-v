@@ -39,8 +39,12 @@ Variables :
   chart_max_parts                 parts au plus d'un camembert de la page Accueil, NOT RUN
                                   non compté (toujours montré) ; au-delà : « Autres »
   chart_max_parts_platforms       la même chose pour les camemberts à une part par plateforme
-  qualified_color,                couleurs (#rrggbb) des exigences qualifiées et hors scope dans les statistiques et
-  out_of_scope_color              les camemberts (réglées dans Configuration > Exigences)
+  color_set                       jeu de couleurs utilisé (couleurs.COLOR_SETS : normal, daltonian), partie « couleurs »
+                                  du fichier comme les quatre suivants, réglés dans Configuration > Général
+  state_colors_normal,            couleur (#rrggbb) de chaque état (couleurs.STATES) dans chaque jeu ; tout le reste
+  state_colors_daltonian          s'en déduit (couleurs.py)
+  palette_normal,                 les 10 couleurs données aux tomes, plateformes, IADT et MOC : celle d'une valeur
+  palette_daltonian               ajoutée dans le jeu normal, celle du rang de la valeur dans le jeu pour daltoniens
   show_qualified,                 parts des exigences qualifiées et hors scope montrées dans tous les affichages
   show_out_of_scope               (statistiques, camemberts ; réglées dans Configuration > Exigences)
   show_*_chart                    camemberts montrés sur la page d'accueil, réglés par les interrupteurs de la page :
@@ -63,8 +67,8 @@ Variables :
   requirements_show_*             colonnes montrées dans la page Exigences, réglées par les interrupteurs de la page
                                   (partie « requirements » du fichier, show_*) : requirements_show_iadt,
                                   requirements_show_moc, requirements_show_key, requirements_show_special,
-                                  requirements_show_facts (faits techniques), requirements_show_results (statut :
-                                  résultat des tests)
+                                  requirements_show_facts (faits techniques), requirements_show_results (résultat
+                                  des tests ou des justificatifs)
   requirement_regex               forme d'un numéro d'exigence
   fiche_regex                     nom d'une fiche (test) dans un paragraphe d'un STDHL
   stdhl2_*                        STDHL de format 2 (un document, sans tableau STDHL) :
@@ -110,6 +114,8 @@ Variables :
   use_moc                         MOC utilisé (onglet Général) : non, la colonne MOC n'est ni recherchée ni
                                   lue (exigences, plans) et le MOC n'est ni contrôlé ni montré ; se décoche à tout
                                   moment, ne se coche que tant qu'aucune exigence n'est importée
+  use_faits, use_justifs          faits techniques, justificatifs utilisés (onglet Général) : non, ils sont ignorés et
+                                  masqués, sans être supprimés ; se changent à tout moment
   process_plan, process_stdhl,    processus retenu pour la release (onglet Général) : étapes Plan
   process_robot                   d'acceptation, STDHL et Robot vérifiées ou non ; quand le STDHL entre dans le processus
                                   ou en sort, les fiches enregistrées sont relues (avec ou sans ses règles)
@@ -131,9 +137,12 @@ Variables :
   headers_requirements            en-têtes attendus dans le fichier d'exigences (ligne 1)
   headers_plan                    en-têtes attendus dans les tableaux des plans d'acceptation
   headers_stdhl                   en-têtes attendus dans les tableaux des STDHL
+  headers_justifs                 en-têtes attendus dans un fichier de justificatifs (ligne 1)
+  headers_faits                   en-têtes attendus dans un fichier de faits techniques (ligne 1)
                                   Chacun est une liste ordonnée « texte d'en-tête -> champ » : le champ
                                   que NEXUS-V lit dans la colonne (HEADER_FIELDS : id, title, releases, validation,
                                   iadt, moc, delegation, is_key, is_special ; exigence, iadt, moc, delegation ;
+                                  requirements ; requirement, method, reference, conclusion, date ; number, title,
                                   requirements) ; ces colonnes sont obligatoires, sauf celles de
                                   OPTIONAL_HEADER_FIELDS (clé, spéciale), qui peuvent manquer dans le fichier.
                                   Les autres colonnes sont « check » (vérifiées pour valider le tableau) ou « ignore »
@@ -141,7 +150,7 @@ Variables :
                                   reconnu quand il contient le texte attendu, casse et accents ignorés.
 
 Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_011, NXV_CONF_REQ_012, NXV_CONF_REQ_013,
-NXV_CONF_REQ_019.
+NXV_CONF_REQ_019, NXV_CONF_REQ_021.
 """
 import copy
 import json
@@ -152,6 +161,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Optional
 
+from couleurs import (COLOR_SETS, DEFAULT_PALETTES, DEFAULT_STATES, MINIMUM_GAP, STATES, by_rank, color_set,
+                      is_color)
 from nexus_db import OBSOLETE_SETTINGS, error_text
 
 # Les mêmes valeurs que config_default.json, le fichier d'une installation neuve (NXV_CONF_REQ_014).
@@ -162,10 +173,11 @@ DEFAULT_CONFIG = {
     "open_browser": True,
     "chart_max_parts": 6,
     "chart_max_parts_platforms": 20,   # camemberts par plateforme : 20 plateformes au plus (hors parts réservées)
-    # Couleurs des exigences qualifiées et hors scope (champ validation) dans les statistiques et les camemberts,
-    # réglées dans Configuration > Exigences (deux lignes fixes, pas des codes IADT).
-    "qualified_color": "#8fd4a4",
-    "out_of_scope_color": "#2f3540",
+    # Couleurs (Configuration > Général) : le jeu utilisé, puis les couleurs d'état et la palette de chaque jeu.
+    # Exigences : NXV_CONF_REQ_020, NXV_CONF_REQ_021, NXV_CONF_REQ_023.
+    "color_set": "normal",
+    **{f"state_colors_{name}": colors for name, colors in DEFAULT_STATES.items()},
+    **{f"palette_{name}": colors for name, colors in DEFAULT_PALETTES.items()},
     # Parts des exigences qualifiées et hors scope montrées dans tous les affichages : statistiques et camemberts
     # (Configuration > Exigences).
     "show_qualified": True,
@@ -230,6 +242,8 @@ DEFAULT_CONFIG = {
     "stdhl_folder": "stdhl",
     "robot_folder": "robot",
     "fiches_folder": "fiches",
+    "justifs_folder": "justificatifs",
+    "faits_folder": "faits-techniques",
     # Séparateurs dans une cellule, en expressions régulières.
     "release_separator_regex": r",",
     "code_separator_regex": r"[,;+\s]+",
@@ -252,6 +266,8 @@ DEFAULT_CONFIG = {
     # Résultats toujours là). Retenues par défaut.
     "process_plan": True,
     "use_moc": True,
+    "use_faits": True,
+    "use_justifs": True,
     "process_stdhl": True,
     "process_robot": True,
     # Exigences non déléguées : cochée, une exigence déléguée à une autre plateforme que celle d'un fichier de fiches
@@ -273,6 +289,9 @@ DEFAULT_CONFIG = {
     "headers_plan": {"Exigence": "exigence", "Méthode": "ignore", "IADT": "iadt", "MOC": "moc", "Délégation": "delegation",
                      "Validation": "validation"},
     "headers_stdhl": {"Description du test": "check", "Résultat attendu": "check", "Exigences associées": "requirements"},
+    "headers_justifs": {"ID": "requirement", "Méthode": "method", "Référence": "reference",
+                        "Conclusion": "conclusion", "Date": "date"},
+    "headers_faits": {"Numéro": "number", "Titre": "title", "Exigences": "requirements"},
 }
 
 # Champs que NEXUS-V lit dans les colonnes de chaque réglage d'en-têtes, avec le libellé montré par la page
@@ -293,6 +312,12 @@ HEADER_FIELDS = {
     "headers_plan": {"exigence": "numéros d'exigence (le titre n'est pas lu)", "iadt": "IADT", "moc": "MOC",
                      "delegation": "Délégation", "validation": "Validation (à qualifier, déjà qualifiée ou hors scope)"},
     "headers_stdhl": {"requirements": "Exigences associées"},
+    "headers_justifs": {"requirement": "ID de l'exigence", "method": "Méthode (Analyse ou Inspection, ou A, I)",
+                        "reference": "Référence du document", "conclusion": "Conclusion (conforme ou non conforme)",
+                        "date": "Date (JJ/MM/AAAA)"},
+    "headers_faits": {"number": "Numéro du fait technique", "title": "Titre",
+                      "requirements": "ID des exigences (séparés par une virgule, un point-virgule ou un retour à la "
+                                      "ligne)"},
 }
 # Champs dont la colonne peut manquer dans le fichier importé : ils sont alors faux pour toutes ses exigences.
 OPTIONAL_HEADER_FIELDS = ("is_key", "is_special")
@@ -303,12 +328,11 @@ OPTIONAL_HEADER_FIELDS = ("is_key", "is_special")
 # préfixe (« folder »).
 SECTIONS = {
     "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "process_robot",
-                               "use_moc",
+                               "use_moc", "use_faits", "use_justifs",
                                "slogan", "server_port",
                                "open_browser", "chart_max_parts", "chart_max_parts_platforms",
                                "show_platform_chart", "show_iadt_chart", "show_moc_chart",
                                "show_coverage_chart", "show_results_chart", "show_system_results_chart",
-                               "qualified_color", "out_of_scope_color",
                                "show_qualified", "show_out_of_scope",
                                "storage_dir")},
     "requirements": {"folder": "requirements_folder",
@@ -333,6 +357,10 @@ SECTIONS = {
     "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "step_tag",
                                                             "title_property", "requirement_property",
                                                             "result_property", "skip_non_delegated_req")}},
+    "justificatifs": {"folder": "justifs_folder", "headers_justifs": "headers_justifs"},
+    "faits_techniques": {"folder": "faits_folder", "headers_faits": "headers_faits"},
+    "couleurs": {n: n for n in ("color_set", "state_colors_normal", "palette_normal", "state_colors_daltonian",
+                                "palette_daltonian")},
     "evolution": {n: f"evolution_{n}" for n in ("months", "hidden_tomes", "show_stdhl", "show_fiches", "show_tests",
                                                 "show_test_cases", "show_results")},
 }
@@ -345,7 +373,8 @@ EVOLUTION_MONTHS = (0, 1, 3, 6, 12, 24)
 SECTION_VARIABLES = tuple(var for names in SECTIONS.values() for var in names.values())
 
 # Variables qui contiennent le nom d'un sous-dossier du dossier des fichiers.
-FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "robot_folder", "fiches_folder")
+FOLDER_VARIABLES = ("requirements_folder", "plan_folder", "stdhl_folder", "robot_folder", "fiches_folder",
+                    "justifs_folder", "faits_folder")
 
 # Variables qui contiennent le nom d'une balise XML, ou d'une propriété (attribut name d'une balise Property), des
 # fichiers de résultats.
@@ -358,6 +387,8 @@ REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
 
 # Variables gardées dans la base SQL (nexus_db.py) plutôt que dans le fichier JSON.
 REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")
+# Données calculées que to_dict ajoute pour la page : jamais enregistrées.
+COMPUTED_VALUES = ("system_platforms", "header_fields", "chart_colors", "color_choices")
 
 # Fichier de création : le config.json d'une installation neuve, et les référentiels d'une base neuve (partie
 # « referentiels »), livré avec le programme.
@@ -487,6 +518,13 @@ def uses_moc(config=None) -> bool:
     return bool(get("use_moc", True))
 
 
+def uses_faits(config=None) -> bool:
+    """Les faits techniques sont utilisés (réglage use_faits ; oui sans configuration).
+    Exigence : NXV_PROCESS_REQ_007."""
+    get = config.get if config is not None else DEFAULT_CONFIG.get
+    return bool(get("use_faits", True))
+
+
 def headers_in_use(headers, config=None):
     """Les en-têtes attendus d'un tableau (texte -> champ), sans la colonne MOC quand le MOC n'est pas utilisé : elle
     n'est alors ni recherchée ni lue.
@@ -603,6 +641,8 @@ class Configuration:
                 self.write()
             if self.database is not None:
                 self.database.release = self.get("release")
+                self.database.use_facts = bool(self.get("use_faits"))
+                self.database.palette = self.get("palette_normal")
 
     def _default_referential(self):
         """Une base juste créée à partir du schéma reçoit les référentiels par défaut, une fois ; ensuite, seul
@@ -666,6 +706,8 @@ class Configuration:
             return self.database.platform_labels() if self.database is not None else {}
         if name == "colors":   # couleur de chaque valeur des référentiels, dans la base : {type: {nom : couleur}}
             return {kind: self.database.colors(kind) for kind in REFERENTIALS} if self.database is not None else {}
+        if name == "chart_colors":   # les mêmes valeurs, dans les graphiques du jeu de couleurs choisi
+            return self._chart_colors()
         if name == "releases":   # les releases déclarées : celle de la base
             release = self.get("release")
             return {release: ""} if release else {}
@@ -680,9 +722,22 @@ class Configuration:
             raise KeyError(name)
         return default
 
+    def _chart_colors(self):
+        """Couleur de chaque valeur des référentiels dans le jeu choisi, {type: {nom: couleur}} : celle de la base dans
+        le jeu normal, celle de son rang dans la palette dans le jeu pour daltoniens (jamais gardée dans la base).
+        Exigences : NXV_CONF_REQ_021, NXV_CONF_REQ_023."""
+        if color_set(self) == "normal":
+            return self.get("colors")
+        return {kind: by_rank(self.get("palette_daltonian"), self.get(kind)) for kind in REFERENTIALS}
+
     def to_dict(self) -> dict[str, Any]:
-        """Chaque variable avec sa valeur actuelle, référentiels et leurs couleurs compris."""
+        """Chaque variable avec sa valeur actuelle, référentiels et leurs couleurs compris, et ce que la page
+        Configuration montre des couleurs (color_choices : libellés des jeux et des états, valeurs par défaut, écart minimum)."""
         return {**{name: self.get(name) for name in self.names()}, "colors": self.get("colors"),
+                "chart_colors": self.get("chart_colors"),
+                "color_choices": {"sets": COLOR_SETS, "states": {s: label for s, (label, *_) in STATES.items()},
+                                  "default_states": DEFAULT_STATES, "default_palettes": DEFAULT_PALETTES,
+                                  "minimum_gap": MINIMUM_GAP},
                 "tome_descriptions": self.get("tome_descriptions"), "platform_labels": self.get("platform_labels"),
                 "system_platforms": self.system_platforms(),
                 "header_fields": HEADER_FIELDS}
@@ -712,15 +767,15 @@ class Configuration:
         descriptions = values.pop("tome_descriptions", None) or {}   # {tome: texte}
         labels = values.pop("platform_labels", None) or {}   # {plateforme: libellé}
         # Données calculées que to_dict ajoute pour la page : jamais enregistrées.
-        values.pop("system_platforms", None)
-        values.pop("header_fields", None)
+        for name in COMPUTED_VALUES:
+            values.pop(name, None)
         if not isinstance(descriptions, dict):
             raise ValueError("descriptions des tomes : format invalide")
         if not isinstance(labels, dict):
             raise ValueError("libellés des plateformes : format invalide")
         if any(kind not in REFERENTIALS or not isinstance(v, dict) for kind, v in colors.items()):
             raise ValueError("couleurs : liste inconnue")
-        bad = [c for v in colors.values() for c in v.values() if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(c))]
+        bad = [c for v in colors.values() for c in v.values() if not is_color(c)]
         if bad:
             raise ValueError(f"couleur invalide : {bad[0]}")
         # Chaque valeur est validée avant toute écriture : une valeur invalide refuse toute la mise à jour.
@@ -779,6 +834,8 @@ class Configuration:
             self.write()
             if self.database is not None:
                 self.database.release = self.get("release")
+                self.database.use_facts = bool(self.get("use_faits"))
+                self.database.palette = self.get("palette_normal")
             return self.to_dict()
 
     def reset(self, name):
@@ -809,11 +866,28 @@ class Configuration:
             rules[code] = expected
         return rules
 
+    def _check_colors(self, name, value):
+        """Couleurs validées d'un jeu : une par état (un état absent prend sa couleur par défaut), ou les 10 d'une
+        palette.
+        Exigences : NXV_CONF_REQ_020, NXV_CONF_REQ_022, NXV_CONF_REQ_023."""
+        default = self.defaults[name]
+        if isinstance(default, dict):
+            unknown = sorted(set(value) - set(default))
+            if unknown:
+                raise ValueError(f"{name} : état inconnu : {', '.join(unknown)}")
+            value = {**default, **value}
+        elif len(value) != len(default):
+            raise ValueError(f"{name} : {len(default)} couleurs attendues ({plural(len(value), 'trouvée')})")
+        bad = [c for c in (value.values() if isinstance(value, dict) else value) if not is_color(c)]
+        if bad:
+            raise ValueError(f"{name} : couleur invalide « {bad[0]} » (attendu #rrggbb)")
+        return value
+
     def _check(self, name, value) -> Any:
         """Copie validée d'une valeur : même type que la valeur par défaut, listes de plateformes et de codes
         nettoyées.
         Exigences : NXV_IMPORT_REQ_016, NXV_IMPORT_REQ_029, NXV_CONF_REQ_006, NXV_CONF_REQ_007, NXV_CONF_REQ_009,
-        NXV_CONF_REQ_011, NXV_CONF_REQ_013, NXV_CONF_REQ_019."""
+        NXV_CONF_REQ_011, NXV_CONF_REQ_013, NXV_CONF_REQ_019, NXV_CONF_REQ_021."""
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise ValueError(f"nom de variable invalide : « {name} »")
         # Le type doit être celui de la valeur par défaut (un int est accepté pour un float).
@@ -881,8 +955,10 @@ class Configuration:
             value = value.upper()
             if value and not re.fullmatch(r"[^\s,;]+", value):
                 raise ValueError(f"nom de release invalide : « {value} »")
-        elif name in ("qualified_color", "out_of_scope_color") and not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
-            raise ValueError(f"{name} : couleur invalide « {value} » (attendu #rrggbb)")
+        elif name == "color_set" and value not in COLOR_SETS:
+            raise ValueError(f"color_set : jeu de couleurs inconnu « {value} », attendu {' ou '.join(COLOR_SETS)}")
+        elif name.startswith(("state_colors_", "palette_")) and name in self.defaults:
+            value = self._check_colors(name, value)
         elif name in ("chart_max_parts", "chart_max_parts_platforms") and not 2 <= value <= 50:
             raise ValueError(f"{name} doit être compris entre 2 et 50")
         elif name == "evolution_months" and value not in EVOLUTION_MONTHS:

@@ -1,5 +1,6 @@
 """Fichiers erronés pour essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet : un
-fichier par erreur, pour chaque type de fichier (exigences, plans, STDHL, fichiers de résultats).
+fichier par erreur, pour chaque type de fichier (exigences, plans, STDHL, fichiers de résultats, justificatifs, faits
+techniques).
 
 Ils partent du jeu de test (generer_base_test.py) : à vérifier sur une base où le scénario de couverture partielle est
 importé (exigences des 10 tomes, plans, STDHL par tome, fiches de fiches/plateformes). Écrit dans erreurs/<type>/, avec
@@ -23,9 +24,9 @@ from xml.sax.saxutils import escape
 import openpyxl
 
 sys.path.insert(0, ".")
-sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur.py, à côté de ce script
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et classeur_fixe.py, à côté de ce script
 from lisezmoi import write_html
-from classeur import save_workbook
+from classeur_fixe import save_workbook
 from fichiers_produits import ProducedFiles
 from configuration import Configuration
 from requirements_db import RequirementsDatabase
@@ -100,16 +101,17 @@ UNCITED_TOP1 = [r for r in TOP1 if r["id"] not in CITED1]
 
 
 # ====================================================================== écriture
-def write_xlsx(name, header, rows, sheets=None):
+def write_xlsx(name, header, rows, sheets=None, kind="exigences", title="Exigences"):
+    """Un classeur d'une feuille `title`, dans le dossier `kind` ; `sheets` : feuilles de notes ajoutées."""
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = "Exigences"
+    ws.title = title
     ws.append(header)
     for r in rows:
         ws.append(r)
     for title in sheets or []:
         wb.create_sheet(title).append(["Notes"])
-    path = produced.add(OUT / "exigences" / name)
+    path = produced.add(OUT / kind / name)
     save_workbook(wb, path)
 
 
@@ -305,7 +307,7 @@ case("plans", "2026-03-01_PA_FCT1_A-erreur-doublon.docx", f"{REQS1[0]['id']} sur
      "Bloquant", ["plus d'une fois dans le plan"])
 write_plan("2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", [plan_row(r) for r in REQS1 + REQS2[:3]])
 case("plans", "2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", "les exigences de fct1 et 3 exigences de fct2",
-     "Bloquant", ["d'un autre tome que fct1"])
+     "Bloquant", ["d'un autre tome que"])
 
 # ---------------- STDHL (format 1)
 # Les fichiers d'erreur qui partent du STDHL de fct1 importé en sont des révisions : rangés chacun dans un sous-dossier,
@@ -400,9 +402,53 @@ if UNCITED_TOP1:
     case("fiches", "2026-03-01_FE_ERREUR-hors-stdhl_rev1.xml", f"{UNCITED_TOP1[0]['id']}, de {SYSTEM}, citée par "
          "aucun STDHL", "Information", ["par aucun STDHL"], SYSTEM)
 
+# ---------------- justificatifs et faits techniques (classeurs)
+HEADER_JUSTIF, HEADER_FACTS = ["ID", "Méthode", "Référence", "Conclusion", "Date"], ["Numéro", "Titre", "Exigences"]
+BY_ANALYSIS = [r["id"] for r in REQS1 if r["iadt"] == "A" and r["state"] == "to_qualify"]
+BY_TEST = [r["id"] for r in REQS1 if r["iadt"] == "T" and r["state"] == "to_qualify"]
+
+
+def workbook_case(kind, name, rows, what, severity, expected, header=None):
+    """Un classeur erroné de justificatifs ou de faits techniques, et son cas.
+    Exigences : NXV_JEU_REQ_016, NXV_JEU_REQ_017."""
+    justifs = kind == "justificatifs"
+    write_xlsx(name, header or (HEADER_JUSTIF if justifs else HEADER_FACTS), rows, kind=kind,
+               title="Justificatifs" if justifs else "Faits techniques")
+    case(kind, name, what, severity, expected)
+
+
+good = [BY_ANALYSIS[0], "Analyse", "NA-001", "conforme", "01/09/2026"]
+workbook_case("justificatifs", "2026-03-01-erreur-entetes.xlsx", [good], "colonne « Référence » renommée « Document »",
+              "Bloquant", ["en-tête non conforme"], ["ID", "Méthode", "Document", "Conclusion", "Date"])
+workbook_case("justificatifs", "2026-03-01-erreur-valeurs.xlsx",
+              [good, [BY_ANALYSIS[1], "Test", "NA-002", "peut-être", "31/02/2026"], [BY_ANALYSIS[2], "A", None, "conforme",
+                                                                                    "01/09/2026"]],
+              "méthode, conclusion et date non reconnues ; référence vide", "Bloquant",
+              ["colonne « Méthode », valeur non reconnue", "colonne « Conclusion », valeur non reconnue",
+               "colonne « Date », valeur non reconnue", "colonne « Référence » vide"])
+workbook_case("justificatifs", "2026-03-01-erreur-inconnue.xlsx", [good, ["SSS_FCT1_REQ_990", *good[1:]]],
+              "SSS_FCT1_REQ_990, absente de la base", "Bloquant", ["absent de la base des exigences"])
+workbook_case("justificatifs", "2026-03-01-erreur-doublon.xlsx", [good, good], "même exigence et même référence sur deux "
+              "lignes", "Bloquant", ["lignes"])
+workbook_case("justificatifs", "2026-03-01-erreur-methode.xlsx",
+              [[BY_ANALYSIS[0], "Inspection", *good[2:]], [BY_TEST[0], *good[1:]]],
+              "un justificatif par Inspection pour une exigence par Analyse, un autre pour une exigence par Test "
+              "(importés)", "À vérifier", ["n'a pas la méthode de son code IADT", "par Test ou Démonstration"])
+workbook_case("faits-techniques", "2026-03-01-erreur-entetes.xlsx", [["FT-900", BY_TEST[0]]], "colonne « Titre » absente",
+              "Bloquant", ["en-tête non conforme"], ["Numéro", "Exigences"])
+workbook_case("faits-techniques", "2026-03-01-erreur-numeros.xlsx",
+              [["FT-900", "Panne", None], ["ft-900", "La même", None], [None, "Sans numéro", BY_TEST[0]]],
+              "un numéro sur deux lignes, un autre vide", "Bloquant", ["colonne « Numéro » vide", "ft-900"])
+workbook_case("faits-techniques", "2026-03-01-erreur-inconnue.xlsx", [["FT-900", "Panne", "SSS_FCT1_REQ_990"]],
+              "SSS_FCT1_REQ_990, absente de la base", "Bloquant", ["absent de la base des exigences"])
+workbook_case("faits-techniques", "2026-03-01-erreur-sans-titre.xlsx", [["FT-900", None, BY_TEST[0]]],
+              "un fait technique sans titre (importé)", "À vérifier", ["sans titre", ("hors scope après l'import",
+                                                                                    "Information")])
+
 # ====================================================================== LISEZMOI et cas.json
 produced.add(OUT / "cas.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=1), encoding="utf-8")
-labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Résultats"}
+labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Résultats",
+          "justificatifs": "Justificatifs", "faits-techniques": "Faits techniques"}
 lines = ["# Fichiers erronés", "",
          "Générés par `generateurs/generer_fichiers_erreur.py` à partir du jeu de test : un fichier par erreur, pour "
          "essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet. Prérequis : le "

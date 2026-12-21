@@ -425,12 +425,14 @@ class FichesDatabase:
     @staticmethod
     def test_result(results):
         """Résultat d'un test d'après ceux de ses test cases : FAILED dès qu'un test case a échoué, NOT_RUN quand
-        aucun n'est exécuté (tous NOT_RUN), PASSED sinon (passés, éventuellement avec des NOT_RUN).
+        aucun n'est exécuté, PARTIAL quand une partie seulement est passée, PASSED quand tous le sont.
         Exigence : NXV_RESULT_REQ_003."""
         results = list(results)
         if "FAILED" in results:
             return "FAILED"
-        return "PASSED" if "PASSED" in results else "NOT_RUN"
+        if not results or all(r == "NOT_RUN" for r in results):
+            return "NOT_RUN"
+        return "PASSED" if all(r == "PASSED" for r in results) else "PARTIAL"
 
     @classmethod
     def tests_of(cls, rows):

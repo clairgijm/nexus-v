@@ -14,6 +14,8 @@
     <title>NEXUS-V</title>
     <link rel="icon" type="image/png" href="images/logo-nexus-v.png">
     <link rel="stylesheet" href="nexus-v.css">
+    <!-- Couleurs des états, données par le serveur d'après le jeu choisi. Exigence : NXV_GEN_REQ_025. -->
+    <link rel="stylesheet" href="couleurs.css" id="state-colors">
 </head>
 <body>
 <!-- Page NEXUS-V : la structure seulement ; le style est dans nexus-v.css, le code dans nexus-v.js.
@@ -45,7 +47,8 @@
      22. Fenêtre : lignes de plan à confirmer
      23. Fenêtre : choix du tome et de la feuille d'un import
      24. Fenêtre : réglage demandé au premier import ou nouvelle plateforme
-     25. Code de la page
+     25. Fenêtre : justificatifs
+     26. Code de la page
 -->
 <!-- Icônes : Feather (licence MIT), intégrées. -->
 
@@ -57,8 +60,10 @@
     <button class="nav-item active" data-tab="check" title="Accueil" aria-label="Accueil" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
-            <polyline points="9 11 12 14 22 4"/>
-            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+            <rect x="3" y="3" width="7" height="9" rx="1"/>
+            <rect x="14" y="3" width="7" height="5" rx="1"/>
+            <rect x="14" y="12" width="7" height="9" rx="1"/>
+            <rect x="3" y="16" width="7" height="5" rx="1"/>
         </svg>
     </button>
     <button class="nav-item" data-tab="stats" title="Statistiques" aria-label="Statistiques">
@@ -122,7 +127,7 @@
         </svg>
         <span class="count" id="fiches-count"></span>
     </button>
-    <button class="nav-item" data-tab="faits" title="Faits techniques" aria-label="Faits techniques">
+    <button class="nav-item faits-part" data-tab="faits" title="Faits techniques" aria-label="Faits techniques">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
             <path d="m8 2 1.88 1.88"/>
@@ -145,13 +150,6 @@
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
         </svg>
     </button>
-    <button class="nav-item" data-tab="config" title="Configuration" aria-label="Configuration">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-             stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-        </svg>
-    </button>
     <button class="nav-item" data-tab="tables" title="Tables de la base" aria-label="Tables de la base">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
              stroke-linejoin="round" aria-hidden="true">
@@ -167,6 +165,14 @@
             <path d="M19 17V5a2 2 0 0 0-2-2H4"/>
             <path d="M15 8h-5"/>
             <path d="M15 12h-5"/>
+        </svg>
+    </button>
+    <!-- La configuration, à part des autres pages : en bas de la barre, juste au-dessus d'À propos. -->
+    <button class="nav-item nav-bottom" data-tab="config" title="Configuration" aria-label="Configuration">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
         </svg>
     </button>
     <!-- À propos : en bas de la barre, ouvre une fenêtre (ce n'est pas une page). -->
@@ -191,7 +197,6 @@
                 <h1><span class="nexus">NEXUS</span><span class="v">-V</span></h1>
                 <p class="slogan" id="slogan">Le fil d’Ariane de la traçabilité, de la spécification à l'essai</p>
             </div>
-            <p class="sub" id="process-line">Exigences → Plan d'acceptation → STDHL → Robot → Résultats.</p>
         </div>
         <div class="release-picker">
             <span class="release-name" id="release-name"
@@ -266,9 +271,29 @@
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
                     <span class="name"></span><input type="file" accept=".xml" multiple></div>
             </div>
-            <!-- Rapports : sous chaque boîte, la liste de ses fichiers importés qui ont un rapport ; en choisir un ouvre
-                 son rapport. Même grille que les boîtes (colonnes réglées avec elles). -->
-            <div class="report-row" id="report-row"></div>
+            <!-- Les fichiers qui ne sont pas une étape, chacun dans une boîte collée sous une étape : les faits
+                 techniques, liés aux exigences, sous Exigences ; les justificatifs, liés aux résultats, sous Résultats.
+                 Exigences : NXV_IMPORT_REQ_001, NXV_JUSTIF_REQ_002, NXV_FT_REQ_001. -->
+            <div class="chain-below" id="chain-below">
+                <div class="below faits-part">
+                    <div class="drop side has-check" data-slot="ft" data-check="faits">
+                        <span class="drop-head"><span class="kind">Faits techniques<button type="button" class="kind-info"
+                                 data-open="api/rules/faits" title="Règles d'un fichier de faits techniques et vérifications faites"
+                                 aria-label="Règles d'un fichier de faits techniques et vérifications faites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                 stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12"
+                                 y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
+                        <span class="name"></span><input type="file" accept=".xlsx,.xlsm" multiple></div>
+                </div>
+                <div class="below justifs-part">
+                    <div class="drop side has-check" data-slot="justif" data-check="justifs">
+                        <span class="drop-head"><span class="kind">Justificatifs<button type="button" class="kind-info"
+                                 data-open="api/rules/justifs" title="Règles d'un fichier de justificatifs et vérifications faites"
+                                 aria-label="Règles d'un fichier de justificatifs et vérifications faites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                 stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12"
+                                 y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
+                        <span class="name"></span><input type="file" accept=".xlsx,.xlsm" multiple></div>
+                </div>
+            </div>
             <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
             <!-- La légende des étapes et, sur la même ligne à droite, l'export Excel : montré seulement quand la vérification
                  a des résultats (comme #results). -->
@@ -302,6 +327,8 @@
                     </div>
                 </div>
                 <div class="tiles" id="tiles"></div>
+                <!-- Exigences justifiées et à justifier (Exigence : NXV_JUSTIF_REQ_005) : masquées, à revoir. -->
+                <div class="justif-bar justifs-part" id="justif-bar" hidden></div>
                 <!-- Le message des incohérences, entre les chiffres et les camemberts. -->
                 <div class="verdict" id="verdict"></div>
                 <div class="charts" id="charts"></div>
@@ -309,7 +336,7 @@
             <section>
                 <h2>3. Exigences en défaut</h2>
                 <div class="toolbar">
-                    <select id="lost-filter" title="Étape à laquelle l'exigence est perdue, ou un test FAILED"></select>
+                    <select id="lost-filter" title="Étape à laquelle l'exigence est perdue, ou résultat FAILED ou PARTIALLY PASSED"></select>
                     <input type="text" id="search" placeholder="Rechercher…"
                            aria-label="Rechercher une exigence en défaut">
                 </div>
@@ -337,8 +364,8 @@
                     <label class="check moc-col"><input type="checkbox" data-show-column="moc"> MOC</label>
                     <label class="check"><input type="checkbox" data-show-column="is_key"> Clé</label>
                     <label class="check"><input type="checkbox" data-show-column="is_special"> Spéciale</label>
-                    <label class="check"><input type="checkbox" data-show-column="faits"> Faits techniques</label>
-                    <label class="check" title="Résultat des tests"><input type="checkbox" data-show-column="result"> Statut</label>
+                    <label class="check faits-part"><input type="checkbox" data-show-column="faits"> Faits techniques</label>
+                    <label class="check" title="Résultat des tests ou des justificatifs"><input type="checkbox" data-show-column="result"> Résultat</label>
                 </div>
             </div>
             <p class="hint" id="tome-hint"></p>
@@ -348,7 +375,7 @@
             <!-- L'export suit le filtre du tableau (les exigences affichées), ou prend toutes les exigences sans filtre. -->
             <div class="tome-toolbar" id="tome-toolbar" hidden>
                 <button class="small" id="req-add">Ajouter une exigence</button>
-                <span class="hint">En rouge : exigences hors scope ; en vert : déjà qualifiées. En bleu : exigences
+                <span class="hint"><b class="mark-scope">Hors scope</b> et <b class="mark-qualified">déjà qualifiées</b> : lignes de ces couleurs. En bleu : exigences
           ajoutées ou modifiées à la main ; barrées : supprimées (ignorées par la vérification). Un import en
           remplacement écrase ces modifications ; un complément, seulement celles des exigences du fichier.</span>
                 <span class="cfg-status ko" id="req-status"></span>
@@ -363,16 +390,15 @@
 
     <!-- ==============================================================================================================
          5. PAGE FAITS TECHNIQUES
-         Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003.
+         Exigences : NXV_FT_REQ_001, NXV_FT_REQ_002, NXV_FT_REQ_003.
          ============================================================================================================== -->
     <div data-panel="faits" hidden>
         <section>
             <h2>Faits techniques</h2>
-            <p class="hint">Faits techniques saisis à la main (un numéro et un titre), jamais importés. Chacun peut être
-                associé
-                à une ou plusieurs exigences, depuis la page Exigences par tome (✎ sur l'exigence). Un réimport du tome
-                garde les faits
-                techniques de ses exigences ; une exigence qui quitte la base perd les siens.</p>
+            <p class="hint">Faits techniques importés d'un fichier Excel (boîte Faits techniques de l'accueil) ou saisis à la
+                main : un numéro et un titre. Les exigences de chacun viennent du fichier, ou s'associent depuis la page
+                Exigences (bouton + de la colonne Faits techniques). Un réimport du tome garde les faits techniques de ses
+                exigences ; une exigence qui quitte la base perd les siens.</p>
             <div class="tome-toolbar">
                 <input type="search" id="faits-search" placeholder="Filtrer : numéro, titre, exigence"
                        aria-label="Filtrer les faits techniques" spellcheck="false">
@@ -395,7 +421,8 @@
             <h2>Résultats</h2>
             <p class="hint">À gauche, les tests des fichiers de résultats importés (pastille : leur résultat) ; à droite, le
                 test choisi : ses test cases, leurs résultats et leurs exigences. Le résultat d'un test vient de ceux de
-                ses test cases : FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté, PASSED sinon.
+                ses test cases : FAILED dès qu'un test case a échoué, NOT RUN quand aucun n'est exécuté,
+                PARTIALLY PASSED quand certains sont passés et d'autres non exécutés, PASSED sinon.
                 Le résultat d'un test case se change dans sa liste ; il reste quand le fichier est relu.</p>
             <div class="fe-layout">
                 <div class="fe-side">
@@ -551,7 +578,7 @@
                 <h3>IADT par tome</h3>
                 <p class="hint">Exigences (hors supprimées) de chaque tome : celles déjà qualifiées en début de barre,
                     puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne « Validation
-                    releases »). Leurs couleurs se règlent dans Configuration &gt; Exigences.</p>
+                    releases »). Leurs couleurs se règlent dans Configuration &gt; Général.</p>
                 <div class="deleg" id="tome-iadt"></div>
             </div>
             <div data-stats-panel="platform" hidden>
@@ -562,7 +589,7 @@
                 <h3>IADT par plateforme</h3>
                 <p class="hint">Exigences (hors supprimées) déléguées à chaque plateforme : celles déjà qualifiées en
                     début de barre, puis par IADT celles à qualifier dans la release, puis celles hors scope (colonne «
-                    Validation releases »). Leurs couleurs se règlent dans Configuration &gt; Exigences.</p>
+                    Validation releases »). Leurs couleurs se règlent dans Configuration &gt; Général.</p>
                 <div class="deleg" id="platform-iadt"></div>
             </div>
             <div data-stats-panel="fiches" hidden>
@@ -755,6 +782,8 @@
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="robot">Robot</button>
                     <button class="subtab" role="tab" aria-selected="false" data-config-tab="fiches">Résultats
                     </button>
+                    <button class="subtab justifs-part" role="tab" aria-selected="false" data-config-tab="justifs">Justificatifs</button>
+                    <button class="subtab faits-part" role="tab" aria-selected="false" data-config-tab="faits">Faits techniques</button>
                 </div>
             </div>
 
@@ -778,6 +807,10 @@
                     pour le retenir (bleu) ou non (gris, en pointillés). Quand le STDHL est retenu ou retiré, les fichiers
                     de résultats déjà importés sont relus
                     avec ou sans ses règles.</p>
+                <p class="hint">Les faits techniques et les justificatifs s'utilisent ou non de la même façon. Non utilisés, ils
+                    sont masqués ; aucune exigence n'est alors mise hors scope par un fait technique, et une exigence à
+                    vérifier par Analyse ou Inspection n'est plus à justifier : rien ne signale qu'elle n'est pas vérifiée.
+                    Rien n'est supprimé : les données reviennent quand ils sont de nouveau utilisés.</p>
                 <div class="process" id="cfg-process"></div>
 
                 <h3>MOC</h3>
@@ -790,6 +823,19 @@
                         Décoché, la colonne MOC n'est pas recherchée.<br>
                         Se décoche à tout moment ; ne se coche que tant qu'aucune exigence n'est importée.</label>
                 </div>
+
+                <!-- Exigences : NXV_CONF_REQ_021, NXV_CONF_REQ_022. -->
+                <h3>Couleurs</h3>
+                <div class="params">
+                    <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
+                        <input type="checkbox" id="cfg-daltonian"> Couleurs pour daltoniens : coché, le jeu pour
+                        daltoniens est utilisé dans l'interface, les rapports et les exports ; décoché, le jeu normal.</label>
+                </div>
+                <p class="hint">Chaque état a une couleur ; ses variantes (fond clair, thème sombre, cellules Excel) en
+                    sont déduites. La palette donne leur couleur aux tomes, plateformes, IADT et MOC : dans le jeu normal,
+                    une valeur ajoutée prend la première couleur libre, puis sa couleur se change dans sa liste ; dans le
+                    jeu pour daltoniens, une valeur prend la couleur de son rang dans sa liste.</p>
+                <div class="color-sets" id="cfg-colors"></div>
 
                 <h3>Autres paramètres</h3>
                 <div class="storage">
@@ -844,22 +890,7 @@
                         <input type="text" class="mono" data-var="release_separator_regex" spellcheck="false"></label>
                 </div>
                 <h3>Versions pour la validation</h3>
-                <p class="hint">Les exigences déjà qualifiées et hors scope.</p>
-                <div class="cfg-list">
-                    <div class="cfg-row two colored"><input type="text" value="Qualifiée" readonly
-                                                            aria-label="Exigences qualifiées">
-                        <input type="text" value="Exigences déjà qualifiées" readonly aria-label="Description">
-                        <input type="color" data-var="qualified_color"
-                               title="Couleur dans les statistiques et les camemberts"
-                               aria-label="Couleur des exigences qualifiées"></div>
-                    <div class="cfg-row two colored"><input type="text" value="Hors scope" readonly
-                                                            aria-label="Exigences hors scope">
-                        <input type="text" value="Exigences hors du scope de la release (en fin de barre)" readonly
-                               aria-label="Description">
-                        <input type="color" data-var="out_of_scope_color"
-                               title="Couleur dans les statistiques et les camemberts"
-                               aria-label="Couleur des exigences hors scope"></div>
-                </div>
+                <p class="hint">Les exigences déjà qualifiées et hors scope. Leurs couleurs se règlent dans l'onglet Général.</p>
                 <div class="params" style="margin-top: 12px">
                     <label class="wide" style="flex-direction: row; align-items: center; gap: 8px">
                         <input type="checkbox" data-var="show_qualified"> Afficher les exigences qualifiées
@@ -1047,6 +1078,34 @@
                 </div>
             </div>
 
+            <div data-config-pane="justifs" hidden>
+                <h3>Sous-dossier des fichiers</h3>
+                <div class="params">
+                    <label class="wide">Nom du sous-dossier des fichiers de justificatifs, dans le dossier des fichiers importés
+                        (onglet Général). Un changement renomme le sous-dossier à l'enregistrement.
+                        <input type="text" data-var="justifs_folder" spellcheck="false"></label>
+                </div>
+                <h3>En-têtes du tableau</h3>
+                <p class="hint">Un en-tête est reconnu s'il contient le texte indiqué, sans tenir compte des majuscules ni des
+                    accents. Une ligne par justificatif : la méthode est Analyse ou Inspection (ou A, I), la conclusion
+                    « conforme » ou « non conforme », la date JJ/MM/AAAA.</p>
+                <div data-headers="headers_justifs"></div>
+            </div>
+
+            <div data-config-pane="faits" hidden>
+                <h3>Sous-dossier des fichiers</h3>
+                <div class="params">
+                    <label class="wide">Nom du sous-dossier des fichiers de faits techniques, dans le dossier des fichiers importés
+                        (onglet Général). Un changement renomme le sous-dossier à l'enregistrement.
+                        <input type="text" data-var="faits_folder" spellcheck="false"></label>
+                </div>
+                <h3>En-têtes du tableau</h3>
+                <p class="hint">Un en-tête est reconnu s'il contient le texte indiqué, sans tenir compte des majuscules ni des
+                    accents. Une ligne par fait technique ; ses exigences sont dans une seule cellule, séparées par une
+                    virgule, un point-virgule ou un retour à la ligne.</p>
+                <div data-headers="headers_faits"></div>
+            </div>
+
             <div data-config-pane="platforms" hidden>
                 <p class="hint">Plateformes utilisées pour la délégation des exigences.</p>
                 <div class="cfg-list" id="cfg-platforms"></div>
@@ -1210,9 +1269,9 @@
         <span>Un trait relie un test demandé à sa fiche Robot, puis aux test cases de ce test ; un test case
           qu'aucun STDHL ne demande est relié à l'exigence (ou au plan) ; un fait technique est relié à
           l'exigence.</span>
-        <span><b class="k-ko">Bord rouge</b> : test demandé absent des résultats, ou plan à réimporter ; fiche
+        <span><b class="k-ko">Bord de cette couleur</b> : test demandé absent des résultats, ou plan à réimporter ; fiche
           Robot dont le test n'est dans aucun fichier de résultats.</span>
-        <span><b class="k-ft">Bord orange</b> : exigence qualifiée ou hors scope, test absent qui n'est donc plus
+        <span><b class="k-ft">Bord de cette couleur</b> : exigence qualifiée ou hors scope, test absent qui n'est donc plus
           attendu, fait technique (il tient lieu de test : une exigence à qualifier qui en a un est hors scope).</span>
         <span><b>Pointillé</b> : test case d'une autre plateforme que celle de délégation, qui ne compte pas pour la
           couverture.</span>
@@ -1370,7 +1429,32 @@
 </dialog>
 
 <!-- ==============================================================================================================
-     25. CODE DE LA PAGE
+     25. FENÊTRE : JUSTIFICATIFS
+     Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_003, NXV_JUSTIF_REQ_004.
+     ============================================================================================================== -->
+<dialog id="justif-dialog" aria-labelledby="justif-title">
+    <h2 id="justif-title">Justificatifs</h2>
+    <p class="hint">Les documents qui vérifient une exigence par Analyse ou Inspection, importés (boîte Justificatifs) ou
+        saisis ici. « À revoir » : le titre ou l'IADT de l'exigence a changé depuis ; l'enregistrer de nouveau (✎ puis ✓)
+        le confirme.</p>
+    <div class="tome-toolbar">
+        <input type="search" id="justif-search" placeholder="Filtrer : exigence, référence, conclusion, à revoir"
+               aria-label="Filtrer les justificatifs" spellcheck="false">
+        <button class="small" id="justif-add">Ajouter un justificatif</button>
+        <span class="hint" id="justif-count"></span>
+        <span class="cfg-status ko" id="justif-status" role="status"></span>
+    </div>
+    <div class="tablewrap">
+        <table id="justif-table"></table>
+    </div>
+    <datalist id="justif-ids"></datalist>
+    <div class="toolbar dialog-actions">
+        <button id="justif-close">Fermer</button>
+    </div>
+</dialog>
+
+<!-- ==============================================================================================================
+     26. CODE DE LA PAGE
      ============================================================================================================== -->
 <script src="nexus-v.js"></script>
 </body>

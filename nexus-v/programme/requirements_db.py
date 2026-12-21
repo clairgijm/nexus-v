@@ -54,8 +54,12 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 from typing import Any, Optional
 
+from classeur import cell_text, missing_columns, open_workbook
 from configuration import (DEFAULT_CONFIG, OPTIONAL_HEADER_FIELDS, fold, headers_in_use, match_header, plural,
-                           uses_moc)
+                           uses_faits, uses_moc)
+from couleurs import excel
+from faits_db import FaitsTechniquesDatabase
+from justifs_db import JustificatifsDatabase
 from plans_db import natural_key
 
 MODES = ("replace", "complement")
@@ -113,17 +117,14 @@ def sheet_title(name, taken):
 
 
 NO_DELEGATION = "Sans délégation"   # feuille de l'export par plateforme des exigences sans délégation
-# Lignes de l'export par plateforme : (fond, texte) des exigences hors scope (orange clair) et qualifiées (vert
-# clair), les couleurs des lignes de la page Exigences par tome (--row-scope-bg, --row-qualified-bg).
-EXPORT_ROW_COLOURS = {"out_of_scope": ("FDEBD6", "B42318"), "qualified": ("DDF3E4", "1D7A46")}
+# Lignes de l'export par plateforme : l'état dont les exigences hors scope (orange clair) et qualifiées (vert clair)
+# prennent la couleur, comme les lignes de la page Exigences (--row-scope-bg, --row-qualified-bg).
+# Exigence : NXV_EXPORT_REQ_003.
+EXPORT_ROW_STATES = {"out_of_scope": "partial", "qualified": "qualified"}
 
 
 # Référence d'une exigence : (champ, table, colonne de la valeur).
 REFERENCE = (("iadt", "list_iadt", "code"), ("moc", "list_moc", "code"), ("delegation", "list_plateformes", "name"))
-
-# Caractères que Word / Excel mettent à la place des espaces et des tirets ordinaires.
-# Un numéro d'exigence collé depuis Word ou une page web porte souvent de tels caractères : il ne correspondrait pas.
-NORMALIZATION = str.maketrans({"\u00a0": " ", "\u202f": " ", "\u2011": "-", "\u2010": "-", "\u2013": "-", "\u00ad": ""})
 
 
 class RequirementsDatabase:
@@ -201,23 +202,6 @@ class RequirementsDatabase:
                  r["validation"], *(int(r[f]) for f in FLAGS), r.get("manual"), int(bool(r.get("deleted")))))
 
     @staticmethod
-    def keep_facts(db, tome):
-        """Faits techniques des exigences que l'import va réécrire (celles du tome), par numéro : [(numéro,
-        fait_id)]. restore_facts les rattache aux exigences réécrites.
-        Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
-        return db.execute(
-            "SELECT q.req_id, x.fait_id FROM exi_ft x JOIN requirements q ON q.id = x.requirement_id "
-            "WHERE q.tome_id = (SELECT id FROM list_tomes WHERE name = ?)", (tome,)).fetchall()
-
-    @staticmethod
-    def restore_facts(db, facts):
-        """Rattache les faits techniques relevés par keep_facts aux exigences de même numéro ; ceux d'une exigence qui
-        n'est plus dans la base sont perdus.
-        Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
-        db.executemany("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id) "
-                       "SELECT id, ? FROM requirements WHERE req_id = ?", [(f, n) for n, f in facts])
-
-    @staticmethod
     def _reference_ids(db, req):
         """(iadt_id, moc_id, delegation_id) de la référence d'une exigence (None pour une valeur vide ou inconnue)."""
         ids = []
@@ -246,8 +230,8 @@ class RequirementsDatabase:
         return [{"id": r["req_id"], "title": r["title"], "releases": [self.sql.release] if self.sql.release else [],
                  "iadt": r["iadt"] or "", "moc": r["moc"] or "",
                  # La validation enregistrée ; « facts » : nombre de faits techniques associés (voir
-                 # effective_validation).
-                 "validation": r["validation"], "facts": r["facts"],
+                 # effective_validation), 0 quand ils ne sont pas utilisés (NXV_PROCESS_REQ_007).
+                 "validation": r["validation"], "facts": r["facts"] if self.sql.use_facts else 0,
                  "delegation": r["delegation"] or "", **{f: bool(r[f]) for f in FLAGS},
                  "file_id": r["file_id"], "manual": r["manual"], "deleted": bool(r["deleted"]),
                  "tome": r["tome"]} for r in rows]
@@ -289,13 +273,16 @@ class RequirementsDatabase:
         return {"tomes": tomes, "validation_states": VALIDATION_STATES}
 
     def distribution(self, colors=None):
-        """Part des exigences (non supprimées) dans chaque tome, pour la barre cumulée de la page Exigences : [{tome,
-        count, percent, color}] dans l'ordre des tomes ; `colors` : {tome: couleur} (configuration).
-        Exigence : NXV_STAT_REQ_011."""
+        """Part des exigences (non supprimées) dans chaque tome, pour la barre cumulée de la page Statistiques : [{tome,
+        count, ids, percent, color}] dans l'ordre des tomes ; `ids` : ses exigences, montrées au clic ; `colors` :
+        {tome: couleur} (configuration).
+        Exigences : NXV_STAT_REQ_011, NXV_STAT_REQ_012."""
         # Pourcentages à une décimale, pour que les petits tomes montrent encore une part.
-        rows = self.sql.query("SELECT t.name AS tome, COUNT(q.id) AS count FROM list_tomes t "
-                              "JOIN requirements q ON q.tome_id = t.id AND q.deleted = 0 GROUP BY t.id")
-        rows = sorted(rows, key=lambda r: natural_key(r["tome"]))
+        by: dict[str, list[str]] = {}
+        for r in self.sql.query("SELECT t.name AS tome, q.req_id FROM list_tomes t "
+                                "JOIN requirements q ON q.tome_id = t.id AND q.deleted = 0 ORDER BY q.id"):
+            by.setdefault(r["tome"], []).append(r["req_id"])
+        rows = [{"tome": t, "count": len(by[t]), "ids": by[t]} for t in sorted(by, key=natural_key)]
         total = sum(r["count"] for r in rows)
         return [{**r, "percent": round(100 * r["count"] / total, 1) if total else 0,
                  "color": (colors or {}).get(r["tome"], "")} for r in rows]
@@ -303,22 +290,22 @@ class RequirementsDatabase:
     @staticmethod
     def _shares(rows, group, part, colors=None, order=None):
         """Barres de la page Statistiques : une par valeur de `group` (dans l'ordre des lignes), découpée par la valeur
-        que `part(ligne)` donne (vide : ligne laissée de côté). [{name, total, parts: [{label, count, percent,
-        color}]}] ; les parts suivent `order` (liste de libellés) quand il est donné, sinon de la plus grande à la plus
-        petite ; `colors` : {libellé: couleur}.
-        Exigence : NXV_STAT_REQ_011."""
+        que `part(ligne)` donne (vide : ligne laissée de côté). [{name, total, parts: [{label, count, ids,
+        percent, color}]}], `ids` étant les exigences de la part ; les parts suivent `order` (liste de libellés) quand
+        il est donné, sinon de la plus grande à la plus petite ; `colors` : {libellé: couleur}.
+        Exigences : NXV_STAT_REQ_011, NXV_STAT_REQ_012."""
         counts = {}
         for r in rows:
             label = part(r)
             if r[group] and label:
-                by = counts.setdefault(r[group], {})
-                by[label] = by.get(label, 0) + 1
+                counts.setdefault(r[group], {}).setdefault(label, []).append(r["id"])
         shares = []
         for name, by in counts.items():
-            total = sum(by.values())
-            labels = [x for x in order if x in by] if order else sorted(by, key=lambda x: -by[x])
+            total = sum(len(ids) for ids in by.values())
+            labels = [x for x in order if x in by] if order else sorted(by, key=lambda x: -len(by[x]))
             shares.append({"name": name, "total": total, "parts": [
-                {"label": label, "count": by[label], "percent": round(100 * by[label] / total, 1),
+                {"label": label, "count": len(by[label]), "ids": by[label],
+                 "percent": round(100 * len(by[label]) / total, 1),
                  "color": (colors or {}).get(label, "")} for label in labels]})
         return shares
 
@@ -343,13 +330,13 @@ class RequirementsDatabase:
         return self._shares(self._by_platform(), "delegation", lambda r: r["tome"], colors,
                             order=self.sql.get("tomes"))
 
-    def iadt_shares(self, iadt_codes, colors=None, group="delegation", qualified_color="", out_color=""):
+    def iadt_shares(self, iadt_codes, colors=None, group="delegation"):
         """IADT des exigences (non supprimées) de chaque plateforme de délégation (`group` « delegation ») ou de chaque
         tome (« tome ») : une barre chacun, dans l'ordre du référentiel : la part « Qualifiée » en vert clair, en début
         de barre, une part par code IADT pour les exigences à qualifier, puis la part « Hors scope » en gris foncé
         (champ validation, la même couleur dans toutes les vues des statistiques), quel que soit leur IADT ;
-        `iadt_codes` : codes dans l'ordre de la configuration, `colors` : {code: couleur} ; `qualified_color`,
-        `out_color` : couleurs des parts Qualifiée et Hors scope (configuration, Configuration > Exigences).
+        `iadt_codes` : codes dans l'ordre de la configuration, `colors` : {code: couleur} ; les parts Qualifiée et Hors
+        scope ont la couleur de leur état (couleurs.css).
         Exigence : NXV_STAT_REQ_011."""
         qualified = VALIDATION_STATES["qualified"].capitalize()
         out = VALIDATION_STATES["out_of_scope"].capitalize()
@@ -358,7 +345,7 @@ class RequirementsDatabase:
         ended = {"qualified": qualified, "out_of_scope": out}
         codes = list(iadt_codes) + sorted({r["iadt"] for r in rows if r["iadt"]} - set(iadt_codes))
         return self._shares(rows, group, lambda r: ended.get(effective_validation(r)) or r["iadt"],
-                            {**(colors or {}), qualified: qualified_color, out: out_color},
+                            {**(colors or {}), qualified: "var(--st-qualified)", out: "var(--st-out-of-scope)"},
                             order=[qualified] + codes + [out])
 
     def export_by_platform(self, facts=None, config=None, keep=None):
@@ -368,11 +355,11 @@ class RequirementsDatabase:
         clair et les qualifiées en vert clair, comme dans la page. `facts` : {numéro d'exigence : [numéros de faits
         techniques]}. `keep` : les seules exigences à exporter, {(tome, numéro)} (celles que montre le filtre de la
         page Exigences), toutes sinon. ValueError quand il n'y a aucune exigence.
-        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_003, NXV_EXPORT_REQ_007."""
+        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_003, NXV_EXPORT_REQ_007, NXV_PROCESS_REQ_007."""
         rows = [r for r in self._requirements() if not r["deleted"] and (keep is None or (r["tome"], r["id"]) in keep)]
         if not rows:
             raise ValueError("aucune exigence à exporter")
-        moc = uses_moc(config)   # sans MOC utilisé, pas de colonne MOC
+        moc, with_facts = uses_moc(config), uses_faits(config)   # non utilisé : pas de colonne
         by_platform = {}
         for r in sorted(rows, key=lambda r: (natural_key(r["tome"]), natural_key(r["id"]))):
             by_platform.setdefault(r["delegation"], []).append(r)
@@ -383,17 +370,18 @@ class RequirementsDatabase:
         for platform in sorted(by_platform, key=lambda p: (not p, natural_key(p))):
             ws = write_sheet(workbook, sheet_title(platform or NO_DELEGATION, taken), [
                 ["Exigence", "Titre", "Tome", "IADT", *(["MOC"] if moc else []), "Délégation", "Validation",
-                 "Clé", "Spéciale", "Faits techniques"],
+                 "Clé", "Spéciale", *(["Faits techniques"] if with_facts else [])],
                 *([r["id"], r["title"], r["tome"], r["iadt"], *([r["moc"]] if moc else []), r["delegation"],
                    # La validation qui compte : hors scope tant qu'un fait technique est associé.
                    VALIDATION_STATES.get(effective_validation(r), r["validation"] or ""),
                    *(YES if r[f] else "" for f in FLAGS),
-                   ", ".join((facts or {}).get(r["id"], []))] for r in by_platform[platform])])
+                   *([", ".join((facts or {}).get(r["id"], []))] if with_facts else [])] for r in by_platform[platform])])
             ws.auto_filter.ref = ws.dimensions
             for line, r in enumerate(by_platform[platform], 2):
-                colours = EXPORT_ROW_COLOURS.get(effective_validation(r))
-                if colours:
-                    fill, font = PatternFill("solid", fgColor=colours[0]), Font(color=colours[1])
+                state = EXPORT_ROW_STATES.get(effective_validation(r))
+                if state:
+                    ground, ink = excel(config, state, row=True)
+                    fill, font = PatternFill("solid", fgColor=ground), Font(color=ink)
                     for cell in ws[line]:
                         cell.fill, cell.font = fill, font
         buffer = io.BytesIO()
@@ -408,31 +396,11 @@ class RequirementsDatabase:
     # Lecture d'un fichier d'exigences
     # ------------------------------------------------------------------ #
 
-    @staticmethod
-    def _cell_text(value: Any):
-        """Texte d'une cellule Excel (un nombre entier est écrit sans décimales)."""
-        if value is None:
-            return ""
-        # Excel garde chaque nombre en flottant : 12 se lirait « 12.0 ».
-        if isinstance(value, float) and value.is_integer():
-            value = int(value)
-        return str(value).translate(NORMALIZATION)
-
-    @staticmethod
-    def _open(content):
-        """Ouvre un classeur à partir de ses octets. ValueError quand ce n'est pas un fichier Excel lisible.
-        Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
-        try:
-            return openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-        except Exception:   # pas un classeur .xlsx / .xlsm (un ancien .xls par exemple)
-            raise ValueError("classeur Excel illisible (formats .xlsx et .xlsm) : fichier abîmé, protégé ou d'un autre "
-                             "format ; l'enregistrer à nouveau au format .xlsx") from None
-
     @classmethod
     def sheet_names(cls, content):
         """Noms des feuilles d'un classeur.
         Exigence : NXV_IMPORT_REQ_018."""
-        workbook = cls._open(content)
+        workbook = open_workbook(content)
         try:
             return workbook.sheetnames
         finally:
@@ -461,7 +429,7 @@ class RequirementsDatabase:
         get = config.get if config is not None else DEFAULT_CONFIG.get
         # Sans MOC utilisé, la colonne MOC n'est ni recherchée ni lue.
         headers = headers_in_use(get("headers_requirements"), config)
-        workbook = cls._open(content)
+        workbook = open_workbook(content)
         try:
             names = workbook.sheetnames
             if sheet and sheet not in names:
@@ -470,22 +438,20 @@ class RequirementsDatabase:
             # La ligne 1 est l'en-tête : les colonnes sont trouvées par leur texte (headers_requirements), pas par leur
             # position.
             first = next(workbook[name].iter_rows(max_row=1, values_only=True), ())
-            cells = [cls._cell_text(v) for v in first]
+            cells = [cell_text(v) for v in first]
             cols, missing = match_header(cells, headers)
             absent = [m for m in missing if headers[m] in OPTIONAL_HEADER_FIELDS]
             missing = [m for m in missing if m not in absent]
             if missing:
                 # L'erreur dite directement : les colonnes attendues introuvables en ligne 1 (les colonnes sont trouvées
                 # par leur nom, n'importe où).
-                raise ValueError(f"en-tête non conforme (ligne 1 de la feuille « {name} ») : "
-                                 + ("colonnes manquantes" if len(missing) > 1 else "colonne manquante") + " : "
-                                 + ", ".join(f"« {m} »" for m in missing))
+                raise ValueError(missing_columns(name, missing))
             found, releases, rejected, incomplete = {}, {}, [], []
             number_regex = re.compile(get("requirement_regex"))
             # Chaque ligne après l'en-tête ; `number` est le numéro de ligne montré à l'utilisateur (numérotation
             # Excel).
             for number, row in enumerate(workbook[name].iter_rows(min_row=2, values_only=True), start=2):
-                value = lambda field: cls._cell_text(row[cols[field]] if field in cols and cols[field] < len(row)
+                value = lambda field: cell_text(row[cols[field]] if field in cols and cols[field] < len(row)
                                                      else None)
                 req_id, title, rels, validation, iadt, moc, delegation = (
                     value(f) for f in ("id", "title", "releases", "validation", "iadt", "moc", "delegation"))
@@ -685,7 +651,7 @@ class RequirementsDatabase:
         régler et, dans un tome qui a déjà des exigences, les différences une fois les `choices` appliqués.
         Sans feuille, un classeur de plusieurs feuilles ne donne que les noms de ses feuilles (la feuille est choisie
         d'abord).
-        Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_019."""
+        Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_019, NXV_EXIG_REQ_008."""
         # Premier appel, sans feuille : un classeur de plusieurs feuilles ne renvoie que les noms de ses feuilles, la
         # page demande laquelle lire.
         if sheet is None:
@@ -708,6 +674,10 @@ class RequirementsDatabase:
         found["repeated"] = data["repeated"]
         resolved = self.resolve(reqs, found, False)
         current = self.get(tome) if tome else None
+        # Les faits techniques que ce remplacement laisserait sans exigence : l'utilisateur décide de leur suppression.
+        # Non utilisés, ils sont gardés sans rien demander.
+        found["orphan_facts"] = (FaitsTechniquesDatabase(self.sql).orphans(tome, [r["id"] for r in resolved])
+                                 if current and mode == "replace" and self.sql.use_facts else [])
         return {**data, **found, "count": len(reqs),
                 "tome_exists": current is not None,
                 "tome_count": len([r for r in current["requirements"] if not r["deleted"]]) if current else 0,
@@ -719,11 +689,12 @@ class RequirementsDatabase:
         exigences ; si l'import échoue, le fichier enregistré est retiré. Un remplacement retire les fichiers
         importés auparavant dans le tome. Les exigences hors des `releases` sélectionnées sont ignorées. Les conflits
         doivent être réglés par `choices` (voir _resolve), sinon ValueError ; avec des `choices`, chaque nouvelle
-        plateforme des délégations doit y être acceptée (« platforms »), sinon ValueError. Renvoie le résumé de
-        import_requirements, plus « removed_files », « rejected » (hors release), « rejected_numbers » (hors format),
-        « incomplete » (sans ID ou sans titre),
+        plateforme des délégations doit y être acceptée (« platforms »), et le sort des faits techniques que le
+        remplacement laisse sans exigence donné (« orphan_facts » : « delete » ou « keep »), sinon ValueError. Renvoie
+        le résumé de import_requirements, plus « removed_files », « removed_facts », « rejected » (hors release),
+        « rejected_numbers » (hors format), « incomplete » (sans ID ou sans titre),
         « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier).
-        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_007."""
+        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_007, NXV_EXIG_REQ_008."""
         data = self.read_excel(content, sheet, config, (choices or {}).get("row"))
         selected, outside = self.filter_releases(data["requirements"], releases)
         new_platforms = self.check_reference(selected, config)
@@ -743,13 +714,24 @@ class RequirementsDatabase:
             raise ValueError("aucune exigence à importer" + (f" dans la feuille « {data['sheet']} »" if sheet else ""))
         # Le tome avant l'import : ses fichiers deviennent inutiles après un remplacement.
         previous = self.get(tome)
+        facts = FaitsTechniquesDatabase(self.sql)
+        orphans = (facts.orphans(tome, [r["id"] for r in reqs])
+                   if previous and mode == "replace" and self.sql.use_facts else [])
+        fate = (choices or {}).get("orphan_facts")
+        if orphans and choices is not None and fate not in ("delete", "keep"):
+            raise ValueError(f"{plural(len(orphans), 'fait technique', 'faits techniques')} sans exigence après "
+                             "l'import : choisir de les supprimer ou de les garder ("
+                             + ", ".join(f["number"] for f in orphans) + ")")
         record = files.add("requirements", name, content, tome=tome)
         try:
-            # Nouvelles plateformes des délégations : ajoutées d'abord au référentiel (leur couleur tirée à la lecture).
+            # Nouvelles plateformes des délégations : ajoutées d'abord au référentiel (couleur donnée à la lecture).
             if new_platforms:
                 with self.sql.transaction() as db:
                     self.sql.ensure("platforms", list(new_platforms), db)
-            summary = self.import_requirements(tome, reqs, mode, record["id"])
+            with self.sql.transaction():
+                summary = self.import_requirements(tome, reqs, mode, record["id"])
+                for fact in orphans if fate == "delete" else []:
+                    facts.edit("delete", fact["id"])
         except Exception:
             files.remove(record["id"])   # rien d'importé : le fichier n'est pas gardé
             raise
@@ -760,6 +742,7 @@ class RequirementsDatabase:
                 old = files.get(file_id)
                 if file_id != record["id"] and old and files.remove(file_id):
                     summary["removed_files"].append(old["name"])
+        summary["removed_facts"] = [f["number"] for f in orphans] if fate == "delete" else []
         return {**summary, "file_id": record["id"], "kept": len(selected) - len(reqs),
                 "rejected": sum(g["count"] for g in outside),
                 "new_platforms": list(new_platforms), "rejected_numbers": data["rejected_numbers"],
@@ -792,9 +775,13 @@ class RequirementsDatabase:
                 self.sql.ensure("tomes", [tome], db)
                 # Les numéros que l'utilisateur a pris à un autre tome le quittent avant l'écriture du tome (un numéro,
                 # un tome).
-                facts = self.keep_facts(db, tome)
+                # Les faits techniques et les justificatifs de ces exigences sont gardés (NXV_EXIG_REQ_007,
+                # NXV_FT_REQ_005, NXV_JUSTIF_REQ_004).
+                linked = (FaitsTechniquesDatabase, JustificatifsDatabase)
+                kept = [base.keep(db, tome) for base in linked]
                 self._write_tome(db, tome, merged)
-                self.restore_facts(db, facts)
+                for base, values in zip(linked, kept):
+                    base.put_back(db, values)
             return {"tome": tome, "mode": "replace" if current is None else mode, "created": current is None,
                     "added": len(plan["added"]), "updated": len(plan["updated"]), "removed": len(plan["removed"]),
                     "total": sum(not r.get("deleted") for r in merged)}

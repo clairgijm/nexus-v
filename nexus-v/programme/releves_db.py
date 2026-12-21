@@ -38,8 +38,6 @@ from configuration import fold
 from nexus_db import natural_key
 from verification import FAILED, NOT_COVERED, NOT_RUN, OK, PARTIAL, PASSED, STAGE_FICHES, STAGE_ROBOT, STAGE_STDHL
 
-# Validations des exigences qui ne sont attendues ni dans les STDHL ni dans les fiches.
-ENDED = ("qualified", "out_of_scope")
 # Résultat des tests d'une exigence (Verification) -> colonne de releves_tomes.
 RESULT_COLUMNS = {PASSED: "passed", PARTIAL: "partial", FAILED: "failed", NOT_RUN: "not_run", NOT_COVERED: "not_covered"}
 COLUMNS = ("tome", "requirements", "expected", "stdhl", "robot", "fiches", *RESULT_COLUMNS.values())
@@ -80,7 +78,7 @@ class RelevesDatabase:
         fiches (FichesDatabase.documents) et les fiches Robot (RobotDatabase.documents) : {stdhl, robot, fiches, tests,
         test_cases, tomes: [...]} pour la plateforme `platform`. Les tomes suivent `tomes_order` (le référentiel),
         puis les autres par nom ; un tome sans exigence déléguée à la plateforme n'a pas de ligne.
-        Exigence : NXV_EVOL_REQ_001."""
+        Exigence : NXV_EVOL_REQ_001, NXV_STAT_REQ_009."""
         names = result.get("names") or []
         at = {name: k for k, name in enumerate(names)}
         by_tome = {}
@@ -93,7 +91,8 @@ class RelevesDatabase:
         tomes = []
         for tome in order:
             rows = by_tome[tome]
-            expected = [r for r in rows if r.get("validation") not in ENDED]
+            # Attendues : à qualifier par Test ou Démonstration, comme les tuiles de l'accueil (NXV_STAT_REQ_009).
+            expected = [r for r in rows if r["mandatory"]]
             # Résultat de chaque exigence par les fiches de la plateforme : non couverte sans fiche qui la couvre.
             results = [(r.get("results_by") or {}).get(platform, NOT_COVERED) for r in expected]
             tomes.append({"tome": tome, "requirements": len(rows), "expected": len(expected),

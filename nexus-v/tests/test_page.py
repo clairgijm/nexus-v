@@ -7,7 +7,7 @@ INTERFACE = Path(__file__).resolve().parent.parent / "programme" / "interface"
 PAGE = (INTERFACE / "Verification_coherence.html").read_text(encoding="utf-8")
 MENU = re.findall(r'<button class="nav-item.*?</button>', PAGE, re.S)
 TITLES = ["Accueil", "Statistiques", "Évolution", "Exigences", "STDHL", "Robot", "Résultats", "Faits techniques",
-          "Gestion des fichiers", "Configuration", "Tables de la base", "Journal"]
+          "Gestion des fichiers", "Tables de la base", "Journal", "Configuration"]
 
 
 def attribute(tag, name):

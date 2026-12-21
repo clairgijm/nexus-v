@@ -27,18 +27,18 @@ sqlite3 fait partie de Python.
 
 Exigences : NXV_CONC_REQ_004, NXV_CONC_REQ_014, NXV_CONC_REQ_015.
 """
-import colorsys
 import contextlib
 import errno
 import json
 import os
-import random
 import re
 import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
+
+from couleurs import DEFAULT_PALETTES, first_free
 
 # Fichiers propres à NEXUS-V, dans un dossier de nom fixe, relatif au dossier de NEXUS-V : réglages, définition des
 # tables, base. Il se trouve dans le dossier des fichiers importés, à côté de leurs sous-dossiers.
@@ -127,42 +127,10 @@ def error_text(error) -> str:
     return "erreur interne du programme"
 
 
-# Teintes (degrés) des couleurs réservées, jamais données à une plateforme : rouge (non couvert), vert (couvert) ; les
-# gris sont évités par une saturation d'au moins 55 %.
-RESERVED_HUES = ((0, 25), (330, 360), (62, 175))
-
-
-
-
-def random_platform_color(taken=()):
-    """Une couleur tirée au hasard pour une plateforme : saturée, de luminosité moyenne, hors des teintes rouge et
-    verte, et aussi loin que possible des couleurs déjà prises.
-    Exigence : NXV_CONF_REQ_009."""
-    # Teinte (0-360°) d'une couleur #rrggbb, et distance entre deux teintes sur le cercle chromatique.
-    def hue_of(color) -> float:
-        r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
-        return colorsys.rgb_to_hls(r, g, b)[0] * 360
-
-    def gap(h1, h2) -> float:
-        return min(abs(h1 - h2), 360 - abs(h1 - h2))
-
-    used = [hue_of(c) for c in taken if re.fullmatch(r"#[0-9a-fA-F]{6}", c or "")]
-    best, best_gap = 0.0, -1.0
-    for _ in range(40):   # la plus éloignée de 40 tirages des teintes déjà utilisées
-        hue = random.uniform(0, 360)
-        if any(low <= hue < high for low, high in RESERVED_HUES):
-            continue
-        distance = min((gap(hue, h) for h in used), default=360)
-        if distance > best_gap:
-            best, best_gap = hue, distance
-    # Luminosité moyenne et forte saturation : jamais un gris, lisible sur la page claire et la page sombre.
-    rgb = colorsys.hls_to_rgb(best / 360, random.uniform(0.40, 0.55), random.uniform(0.55, 0.80))
-    return "#" + "".join(f"{round(v * 255):02x}" for v in rgb)
-
-
 # Première rangée d'onglets de la page Tables de la base : les fichiers et le contenu des documents, le long de la
 # chaîne.
-FIRST_TABLES = ("files", "requirements", "faits_techniques", "exi_ft", "plan_exi", "stdhl_exi", "fe_tests", "fe_test_case",
+FIRST_TABLES = ("files", "requirements", "faits_techniques", "exi_ft", "justificatifs", "plan_exi", "stdhl_exi",
+                "fe_tests", "fe_test_case",
                 "stdhl_test_case", "fiches_essai")
 
 # Nom du référentiel (comme dans la configuration) -> table, colonne clé, colonne libellé (None : une simple liste).
@@ -214,7 +182,7 @@ def test_id(db, name):
 OBSOLETE_SETTINGS = ("requirements_tome_regex", "traceability", "traceability_folder", "skip_unknown_req",
                      "delegation_separator_regex", "stdhl2_skip_unknown", "requirement_tag",
                      "coverage_show_qualified", "coverage_show_out_of_scope", "results_tome",
-                     "evolution_results_tome")
+                     "evolution_results_tome", "qualified_color", "out_of_scope_color")
 
 
 def clean_config(folder):
@@ -270,6 +238,8 @@ class NexusDatabase:
         Exigences : NXV_CONC_REQ_017, NXV_CONC_REQ_023."""
         self.path = Path(path)
         self.release = ""   # la release de la base, fixée par Configuration (general.release)
+        self.palette = DEFAULT_PALETTES["normal"]   # palette des référentiels, fixée par Configuration
+        self.use_facts = True   # faits techniques utilisés, fixé par Configuration (general.use_faits)
         self.version, self.tables, schema = read_schema(SCHEMA_PATH)
         if self.version != SCHEMA_VERSION:   # avant de toucher la base
             raise ValueError(f"{SCHEMA_PATH} est en version {self.version}, ce programme attend la version "
@@ -485,20 +455,20 @@ class NexusDatabase:
 
     def colors(self, kind):
         """{nom ou code: couleur} des valeurs d'un référentiel (plateformes, tomes, iadt, mocs) ; une valeur sans
-        couleur en reçoit une tirée au hasard (gardée dans la base).
-        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_009."""
+        couleur reçoit la première couleur libre de la palette du jeu normal (gardée dans la base).
+        Exigences : NXV_CONC_REQ_025, NXV_CONF_REQ_009, NXV_CONF_REQ_023."""
         table, key, _ = self._table(kind)
         with self.lock:
             rows = self.query(f"SELECT id, {key} AS name, color FROM {table} ORDER BY id")
-            taken = {r["color"].lower() for r in rows if r["color"]}
+            taken = [r["color"] for r in rows if r["color"]]
             # Une valeur sans couleur (ajoutée par la ligne de commande ou un import) en reçoit une maintenant, gardée
             # dans la base pour qu'elle soit partout la même.
             missing = [r for r in rows if not r["color"]]
             if missing:
                 with self.transaction() as db:
                     for r in missing:
-                        r["color"] = random_platform_color(taken)
-                        taken.add(r["color"])
+                        r["color"] = first_free(self.palette, taken)
+                        taken.append(r["color"])
                         db.execute(f"UPDATE {table} SET color = ? WHERE id = ?", (r["color"], r["id"]))
             return {r["name"]: r["color"] for r in rows}
 

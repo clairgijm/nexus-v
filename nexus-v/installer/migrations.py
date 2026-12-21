@@ -150,6 +150,35 @@ def replace_setting(folder, part, key, old, new):
 
 # Colonnes du fichier d'exigences ajoutées en 1.6 : {texte d'en-tête: champ}.
 HEADERS_1_6 = {"Clé": "is_key", "Spéciale": "is_special"}
+# Réglages écrits dans config.json par la migration 1.5 -> 1.6 : les faits techniques et les justificatifs utilisés, et
+# leurs fichiers (sous-dossier et en-têtes attendus) ; les deux jeux de couleurs.
+SETTINGS_1_6 = {
+    "general": {"use_faits": True, "use_justifs": True},
+    "justificatifs": {"folder": "justificatifs",
+                      "headers_justifs": {"ID": "requirement", "Méthode": "method", "Référence": "reference",
+                                          "Conclusion": "conclusion", "Date": "date"}},
+    "faits_techniques": {"folder": "faits-techniques",
+                         "headers_faits": {"Numéro": "number", "Titre": "title", "Exigences": "requirements"}},
+    "couleurs": {"color_set": "normal",
+                 "state_colors_normal": {"passed": "#1D7A46", "partially_passed": "#9FD36B", "failed": "#E8211A",
+                                         "incomplete": "#E0A800", "partial": "#C2410C", "todo": "#8A93A3",
+                                         "to_check": "#8A5A00", "info": "#1F5FBF", "ignored": "#6B2FB3",
+                                         "qualified": "#8FD4A4", "out_of_scope": "#2F3540"},
+                 "palette_normal": ["#2A78D6", "#EDA100", "#9C5A2C", "#B5179E", "#1F3A93", "#00A3D9", "#7B5EA7",
+                                    "#5D4037", "#EB6834", "#E87BA4"],
+                 "state_colors_daltonian": {"passed": "#0F3962", "partially_passed": "#A3E2FD", "failed": "#B35E14",
+                                            "incomplete": "#FFEE00", "partial": "#E59C69", "todo": "#A0A3A6",
+                                            "to_check": "#523915", "info": "#0F08F9", "ignored": "#AD7ECF",
+                                            "qualified": "#1F7B69", "out_of_scope": "#101318"},
+                 "palette_daltonian": ["#197F4C", "#CCCCCC", "#996699", "#E5B219", "#333333", "#1919B2", "#7FB2E5",
+                                       "#663300", "#9966FF", "#FF0066"]},
+}
+# Couleurs des exigences qualifiées et hors scope, réglages de la partie general jusqu'en 1.5 : {réglage: état}. Ce sont
+# des couleurs d'état comme les autres en 1.6.
+ENDED_COLORS_1_5 = {"qualified_color": "qualified", "out_of_scope_color": "out_of_scope"}
+# Tables dont la définition change en 1.6 : files admet les sources « justif » et « ft » ; un fait technique et son
+# association à une exigence gardent le fichier d'où ils viennent (file_id, vide : saisie à la main).
+TABLES_1_6 = ("files", "faits_techniques", "exi_ft")
 
 
 def add_headers(folder, part, key, headers):
@@ -179,25 +208,75 @@ def add_headers(folder, part, key, headers):
     return changed
 
 
+def move_ended_colors(folder):
+    """Dans le config.json du dossier de la base, déplace les couleurs des exigences qualifiées et hors scope (réglages
+    de ENDED_COLORS_1_5) dans les couleurs d'état du jeu normal : celles réglées sur le poste sont gardées. À appeler
+    après write_settings, qui écrit les couleurs d'état. Renvoie True si le fichier a changé.
+    Exigences : NXV_INSTALL_REQ_023, NXV_CONF_REQ_020."""
+    path = Path(folder) / CONFIG_NAME
+    if not path.is_file():
+        return False
+    data = json.loads(path.read_text(encoding="utf-8"))
+    general = data.get("general") if isinstance(data, dict) else None
+    if not isinstance(general, dict) or not any(name in general for name in ENDED_COLORS_1_5):
+        return False
+    states = data["couleurs"]["state_colors_normal"]
+    for name, state in ENDED_COLORS_1_5.items():
+        states[state] = general.pop(name, states[state])
+    # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+    return True
+
+
+def rebuild_table(db: sqlite3.Connection, schema: str, table: str) -> None:
+    """Reconstruit une table d'après sa définition dans `schema`, avec les mêmes lignes et les mêmes numéros ; une
+    colonne nouvelle prend sa valeur par défaut. À appeler dans une transaction, clés étrangères suspendues : SQLite ne
+    sait pas changer une contrainte d'une table existante. ValueError quand la table n'est pas dans le schéma.
+    Exigence : NXV_CONC_REQ_024."""
+    create = re.search(rf"CREATE TABLE IF NOT EXISTS {table} \((.*?)\n\);", schema, re.S)
+    if not create:
+        raise ValueError(f"table {table} introuvable dans le schéma")
+    columns = ", ".join(r[1] for r in db.execute(f"PRAGMA table_info({table})"))
+    db.execute(f"CREATE TABLE {table}_new ({create[1]}\n)")
+    db.execute(f"INSERT INTO {table}_new ({columns}) SELECT {columns} FROM {table}")
+    db.execute(f"DROP TABLE {table}")
+    db.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+
+
 def migrate_1_5(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     """1.5 -> 1.6. Tables : requirements reçoit les colonnes is_key et is_special (exigence clé, exigence spéciale),
-    à 0 (faux) pour les exigences déjà enregistrées. config.json : les colonnes « Clé » et « Spéciale » sont ajoutées aux
-    en-têtes du fichier d'exigences (headers_requirements), et le format des numéros d'exigence (requirement_regex) prend la
-    valeur par défaut de la 1.6 quand il a encore celle de la 1.5 ; une expression modifiée sur le poste est gardée.
-    Renvoie la nouvelle version. ValueError quand les colonnes ne peuvent pas être ajoutées : la base est alors laissée
-    telle qu'avant.
+    à 0 (faux) pour les exigences déjà enregistrées ; les tables de TABLES_1_6 sont reconstruites (mêmes lignes, mêmes
+    numéros), les faits techniques et leurs associations déjà enregistrés étant des saisies à la main ; justificatifs
+    est créée par le schéma après la migration. config.json : les réglages de SETTINGS_1_6 sont écrits quand ils
+    manquent, les colonnes « Clé » et « Spéciale » sont ajoutées aux en-têtes du fichier d'exigences
+    (headers_requirements), et le format des numéros d'exigence (requirement_regex) prend la valeur par défaut de la 1.6
+    quand il a encore celle de la 1.5 ; une expression modifiée sur le poste est gardée. Les couleurs des exigences
+    qualifiées et hors scope passent dans les couleurs d'état du jeu normal. Renvoie la nouvelle version.
+    ValueError quand une étape échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant.
     Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014."""
     db.commit()
+    db.execute("PRAGMA foreign_keys = OFF")   # sans effet dans une transaction : posé avant
     try:
-        # En une transaction : les deux colonnes, ou aucune.
+        # En une transaction : toutes les tables, ou aucune.
         db.execute("BEGIN")
         for column in ("is_key", "is_special"):
             db.execute(f"ALTER TABLE requirements ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+        for table in TABLES_1_6:
+            rebuild_table(db, schema, table)
+        broken = db.execute("PRAGMA foreign_key_check").fetchall()
+        if broken:
+            raise ValueError(f"{len(broken)} lien(s) cassé(s) après la copie des tables")
         db.execute("COMMIT")
-    except sqlite3.Error as e:
+    except (sqlite3.Error, ValueError) as e:
         if db.in_transaction:
             db.execute("ROLLBACK")
         raise ValueError(f"migration 1.5 -> 1.6 : {e}") from None
+    finally:
+        db.execute("PRAGMA foreign_keys = ON")
+    write_settings(folder, SETTINGS_1_6)
+    move_ended_colors(folder)
     add_headers(folder, "requirements", "headers_requirements", HEADERS_1_6)
     replace_setting(folder, "requirements", "requirement_regex", REQUIREMENT_REGEX_1_5, REQUIREMENT_REGEX_1_6)
     return "1.6"

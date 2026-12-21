@@ -247,7 +247,7 @@
   "severity": "Bloquant",
   "expected": [
    [
-    "d'un autre tome que fct1",
+    "d'un autre tome que",
     "Bloquant"
    ]
   ],
@@ -498,5 +498,146 @@
    ]
   ],
   "platform": "TOP"
+ },
+ {
+  "type": "justificatifs",
+  "file": "justificatifs/2026-03-01-erreur-entetes.xlsx",
+  "what": "colonne « Référence » renommée « Document »",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "en-tête non conforme",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "justificatifs",
+  "file": "justificatifs/2026-03-01-erreur-valeurs.xlsx",
+  "what": "méthode, conclusion et date non reconnues ; référence vide",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "colonne « Méthode », valeur non reconnue",
+    "Bloquant"
+   ],
+   [
+    "colonne « Conclusion », valeur non reconnue",
+    "Bloquant"
+   ],
+   [
+    "colonne « Date », valeur non reconnue",
+    "Bloquant"
+   ],
+   [
+    "colonne « Référence » vide",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "justificatifs",
+  "file": "justificatifs/2026-03-01-erreur-inconnue.xlsx",
+  "what": "SSS_FCT1_REQ_990, absente de la base",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "absent de la base des exigences",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "justificatifs",
+  "file": "justificatifs/2026-03-01-erreur-doublon.xlsx",
+  "what": "même exigence et même référence sur deux lignes",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "lignes",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "justificatifs",
+  "file": "justificatifs/2026-03-01-erreur-methode.xlsx",
+  "what": "un justificatif par Inspection pour une exigence par Analyse, un autre pour une exigence par Test (importés)",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "n'a pas la méthode de son code IADT",
+    "À vérifier"
+   ],
+   [
+    "par Test ou Démonstration",
+    "À vérifier"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "faits-techniques",
+  "file": "faits-techniques/2026-03-01-erreur-entetes.xlsx",
+  "what": "colonne « Titre » absente",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "en-tête non conforme",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "faits-techniques",
+  "file": "faits-techniques/2026-03-01-erreur-numeros.xlsx",
+  "what": "un numéro sur deux lignes, un autre vide",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "colonne « Numéro » vide",
+    "Bloquant"
+   ],
+   [
+    "ft-900",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "faits-techniques",
+  "file": "faits-techniques/2026-03-01-erreur-inconnue.xlsx",
+  "what": "SSS_FCT1_REQ_990, absente de la base",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "absent de la base des exigences",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "faits-techniques",
+  "file": "faits-techniques/2026-03-01-erreur-sans-titre.xlsx",
+  "what": "un fait technique sans titre (importé)",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "sans titre",
+    "À vérifier"
+   ],
+   [
+    "hors scope après l'import",
+    "Information"
+   ]
+  ],
+  "platform": ""
  }
 ]

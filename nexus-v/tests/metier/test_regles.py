@@ -7,11 +7,13 @@ import re
 import pytest
 
 from chain import SYSTEM, planned_gap
-from regles import fiches_rules_html, plans_rules_html, requirements_rules_html, robot_rules_html, stdhl_rules_html
+from regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html, requirements_rules_html,
+                    robot_rules_html, stdhl_rules_html)
 from reports import Report, text_of
 
 PAGES = {"requirements": requirements_rules_html, "plans": plans_rules_html, "stdhl": stdhl_rules_html,
-         "robot": robot_rules_html, "fiches": fiches_rules_html}
+         "robot": robot_rules_html, "fiches": fiches_rules_html, "justifs": justifs_rules_html,
+         "faits": faits_rules_html}
 CHECKS = "Les vérifications"
 WAIVABLE = {"stdhl_skip_unknown": ("stdhl", "Exigences inconnues"),
             "stdhl_skip_other_platform": ("stdhl", "Exigences déléguées à une autre plateforme"),

@@ -14,13 +14,13 @@ import) : une règle changée dans ces modules se change aussi ici.
 """
 import html
 
-from configuration import headers_in_use, uses_moc
+from configuration import HEADER_FIELDS, headers_in_use, uses_moc
+from couleurs import report_css
 from requirements_db import QUALIFIED
 
+# Les couleurs des états viennent de couleurs.report_css, d'après le jeu choisi.
 STYLE = """
-:root { --text:#1c2330; --muted:#5e6878; --border:#d8dce3; --head:#eef0f4;
-  --ko:#b42318; --ko-bg:#fde8e6; --warn:#8a5a00; --warn-bg:#fdf1d6; --ok:#1d7a46; --ok-bg:#e2f4ea;
-  --info:#1f5fbf; --info-bg:#e7f1fb; --rej:#6b2fb3; --rej-bg:#efe6fb; }
+:root { --text:#1c2330; --muted:#5e6878; --border:#d8dce3; --head:#eef0f4; }
 body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); background: #fff; margin: 24px auto;
   max-width: 1100px; padding: 0 16px; font-size: 14px; line-height: 1.5; }
 h1 { font-size: 1.6rem; margin: 0 0 4px; color: #0569a3; padding-bottom: 6px; border-bottom: 3px solid #10aed6; }
@@ -34,10 +34,6 @@ code { font-family: Consolas, monospace; background: #f3f4f7; padding: 0 4px; bo
 li { margin: 3px 0; }
 .badge { display: inline-block; border-radius: 10px; padding: 1px 8px; font-size: .85em; font-weight: 600;
   white-space: nowrap; }
-.bloquant { background: var(--ko-bg); color: var(--ko); } .regler { background: var(--warn-bg); color: var(--warn); }
-.verifier { background: var(--info-bg); color: var(--info); } .info { background: var(--ok-bg); color: var(--ok); }
-.ignore { background: var(--rej-bg); color: var(--rej); } .derogation { background: #b54708; color: #ffffff; }
-tr.waived td { background: #ffe5c7; }
 @media print { body { margin: 0; max-width: none; } h2 { break-after: avoid; } tr { break-inside: avoid; } }
 """
 BADGES = {"Bloquant": "bloquant", "Dérogation": "derogation", "À régler": "regler", "Ignoré": "ignore",
@@ -75,7 +71,7 @@ def requirements_rules_html(config) -> str:
 
     out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Fichiers d'exigences : règles et vérifications</title>
-<style>{STYLE}</style></head><body>
+<style>{STYLE}{report_css(config)}</style></head><body>
 <h1>Fichiers d'exigences : règles et vérifications</h1>
 <h2>Le fichier</h2>
 <ul>
@@ -230,7 +226,7 @@ def plans_rules_html(config) -> str:
 
     out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Plans d'acceptation : règles et vérifications</title>
-<style>{STYLE}</style></head><body>
+<style>{STYLE}{report_css(config)}</style></head><body>
 <h1>Plans d'acceptation : règles et vérifications</h1>
 <h2>Le fichier</h2>
 <ul>
@@ -352,7 +348,7 @@ def stdhl_rules_html(config) -> str:
 
     out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>STDHL : règles et vérifications</title>
-<style>{STYLE}</style></head><body>
+<style>{STYLE}{report_css(config)}</style></head><body>
 <h1>STDHL : règles et vérifications</h1>
 <h2>Le fichier</h2>
 <ul>
@@ -496,7 +492,7 @@ def robot_rules_html(config) -> str:
 
     out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Fiches Robot : règles et vérifications</title>
-<style>{STYLE}</style></head><body>
+<style>{STYLE}{report_css(config)}</style></head><body>
 <h1>Fiches Robot : règles et vérifications</h1>
 <h2>Le fichier</h2>
 <ul>
@@ -606,7 +602,7 @@ def fiches_rules_html(config) -> str:
 
     out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Résultats : règles et vérifications</title>
-<style>{STYLE}</style></head><body>
+<style>{STYLE}{report_css(config)}</style></head><body>
 <h1>Résultats : règles et vérifications</h1>
 <h2>Le fichier</h2>
 <ul>
@@ -717,3 +713,111 @@ pour cette règle ;
 d'exigences importées, les tomes concernés et la couverture avant et après l'import.</p>
 </body></html>""")
     return "".join(out)
+
+
+def workbook_rules_html(config, title, file_rules, import_rules, checks) -> str:
+    """La page des règles et des vérifications d'un classeur de justificatifs ou de faits techniques : ce qu'est le
+    fichier et son import (listes HTML), et les vérifications [(sévérité, texte, correction)].
+    Exigence : NXV_VERIF_REQ_010."""
+    e = lambda value: html.escape(str(value))
+    lines = "".join(f'{row(level)}<td><span class="badge {BADGES[level]}">{e(level)}</span></td><td>{e(what)}</td>'
+                    f"<td>{e(fix)}</td></tr>" for level, what, fix in checks)
+    items = lambda rules: "".join(f"<li>{rule}</li>" for rule in rules)
+    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(title)} : règles et vérifications</title>
+<style>{STYLE}{report_css(config)}</style></head><body>
+<h1>{e(title)} : règles et vérifications</h1>
+<h2>Le fichier</h2>
+<ul>{items(file_rules)}</ul>
+<h2>L'import</h2>
+<ul>{items(import_rules)}</ul>
+<h2>Les vérifications</h2>
+<p>Chaque problème a une sévérité : <strong>Bloquant</strong>, le fichier est rejeté (rien n'est importé) ;
+<strong>À régler</strong>, un choix est à faire ; <strong>À vérifier</strong>, importé, à contrôler ;
+<strong>Information</strong>, pour mémoire.</p>
+<table><thead><tr><th>Sévérité</th><th>Vérification</th><th>Correction</th></tr></thead><tbody>{lines}</tbody></table>
+<p class="meta">Le rapport donne aussi la feuille lue, le nombre de lignes et d'exigences, les tomes concernés et la
+couverture avant et après l'import.</p>
+</body></html>"""
+
+
+def columns_rule(config, setting) -> str:
+    """La phrase qui donne les colonnes attendues d'un classeur, d'après son réglage d'en-têtes.
+    Exigences : NXV_VERIF_REQ_010, NXV_CONF_REQ_011."""
+    names = ", ".join(f"<strong>{html.escape(text)}</strong> ({html.escape(HEADER_FIELDS[setting].get(field, field))})"
+                      for text, field in config.get(setting).items() if field in HEADER_FIELDS[setting])
+    return (f"Ses colonnes sont trouvées par leur en-tête, en ligne 1, dans n'importe quel ordre : {names}. Une "
+            "colonne en trop est ignorée.")
+
+
+WORKBOOK_RULE = ("C'est un classeur Excel (<code>.xlsx</code> ou <code>.xlsm</code>). La feuille lue est celle qui a "
+                 "toutes les colonnes attendues ; si plusieurs les ont, le fichier est rejeté.")
+KNOWN_RULE = "Les exigences doivent être importées avant : un ID absent de la base fait rejeter le fichier."
+OWNED_RULE = ("Supprimer le fichier supprime ce qui en vient, même modifié à la main depuis ; ce qui a été saisi à la "
+              "main reste, ainsi que ce qu'un autre fichier importé donne aussi.")
+COMMON_CHECKS = (
+    ("Bloquant", "Aucune exigence dans la base.", "Importer d'abord les exigences."),
+    ("Bloquant", "Classeur illisible, aucune feuille avec toutes les colonnes attendues, ou plusieurs.",
+     "Corriger le fichier, ou les en-têtes attendus (Configuration)."),
+    ("Bloquant", "ID absents de la base des exigences (une exigence supprimée à la main en est absente).",
+     "Corriger les ID, ou importer d'abord ces exigences."))
+
+
+def justifs_rules_html(config) -> str:
+    """La page des règles et des vérifications d'un fichier de justificatifs, d'après la configuration `config`. Elle
+    décrit ce que font justifs_db.py (lecture, import) et file_check.check_justifs (vérification avant import).
+    Exigences : NXV_VERIF_REQ_010, NXV_JUSTIF_REQ_002."""
+    return workbook_rules_html(config, "Justificatifs", [
+        "Un justificatif dit qu'une exigence à vérifier par <strong>Analyse</strong> ou <strong>Inspection</strong> "
+        "l'a été, par quel document, et avec quelle conclusion.",
+        WORKBOOK_RULE, columns_rule(config, "headers_justifs"),
+        "Une ligne par exigence et par document ; chaque valeur est obligatoire.",
+        "La <strong>méthode</strong> s'écrit Analyse ou Inspection, ou A ou I ; la <strong>conclusion</strong>, "
+        "conforme ou non conforme ; la <strong>date</strong> est une date Excel ou un texte JJ/MM/AAAA."], [
+        KNOWN_RULE,
+        "Un justificatif de même exigence et de même référence est remplacé, même saisi à la main ; un fichier de même "
+        "nom est remplacé.",
+        "Un justificatif conforme donne à l'exigence le résultat <strong>PASSED</strong>, un justificatif non conforme "
+        "<strong>FAILED</strong> ; si des tests la couvrent aussi, le résultat le plus défavorable est retenu.",
+        "Un réimport du tome garde les justificatifs de ses exigences ; si le titre ou l'IADT d'une exigence a changé, "
+        "son justificatif est <strong>à revoir</strong>.", OWNED_RULE], [
+        *COMMON_CHECKS,
+        ("Bloquant", "Valeur obligatoire vide ; méthode, conclusion ou date non reconnue.",
+         "Corriger les lignes citées."),
+        ("Bloquant", "Même exigence et même référence de document sur plusieurs lignes.", "N'en garder qu'une."),
+        ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
+        ("À vérifier", "Exigence à vérifier par Test ou Démonstration : son justificatif est importé, mais ne la "
+                       "couvre pas.", "Le retirer, ou corriger l'IADT dans le fichier d'exigences."),
+        ("À vérifier", "Méthode différente du code IADT de l'exigence (Analyse au lieu d'Inspection, ou l'inverse).",
+         "Corriger la méthode, ou l'IADT dans le fichier d'exigences."),
+        ("À vérifier", "Justificatif saisi à la main, ou venu d'un autre fichier, remplacé par ce fichier.",
+         "Vérifier que ce fichier donne la bonne version."),
+        ("Information", "Exigences qualifiées ou hors scope citées par ce fichier.",
+         "Les retirer, ou corriger leur validation."),
+        ("Information", "Justificatifs non conformes ; un fichier de même nom déjà importé, qui sera remplacé.", "—")])
+
+
+def faits_rules_html(config) -> str:
+    """La page des règles et des vérifications d'un fichier de faits techniques, d'après la configuration `config`. Elle
+    décrit ce que font faits_db.py (lecture, import) et file_check.check_faits (vérification avant import).
+    Exigences : NXV_VERIF_REQ_010, NXV_FT_REQ_001."""
+    return workbook_rules_html(config, "Faits techniques", [
+        "Un fait technique a un <strong>numéro</strong>, unique sans tenir compte des majuscules ni des accents, et un "
+        "titre ; il peut concerner plusieurs exigences.",
+        WORKBOOK_RULE, columns_rule(config, "headers_faits"),
+        "Une ligne par fait technique ; ses exigences sont dans une seule cellule, séparées par une virgule, un "
+        "point-virgule ou un retour à la ligne. La cellule peut être vide."], [
+        KNOWN_RULE,
+        "Un fait technique déjà dans la base prend le titre du fichier, et ses exigences s'ajoutent à celles qu'il a ; "
+        "un fichier de même nom est remplacé.",
+        "Une exigence à qualifier associée à un fait technique est <strong>hors scope</strong> tant qu'elle en a un.",
+        "Un réimport du tome garde les faits techniques de ses exigences ; si le remplacement d'un tome laisse un fait "
+        "sans exigence, l'import demande s'il faut le supprimer.", OWNED_RULE], [
+        *COMMON_CHECKS,
+        ("Bloquant", "Fait technique sans numéro, ou numéro sur plusieurs lignes.", "Corriger les lignes citées."),
+        ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
+        ("À vérifier", "Fait technique de la base dont le titre change ; fait technique sans titre.",
+         "Vérifier ou renseigner la colonne du titre."),
+        ("Information", "Nouveaux faits techniques ; faits techniques sans exigence.", "—"),
+        ("Information", "Exigences à qualifier qui seront hors scope après l'import.", "—"),
+        ("Information", "Un fichier de même nom est déjà importé : il sera remplacé.", "—")])

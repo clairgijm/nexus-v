@@ -490,7 +490,8 @@ def test_a_waiver_stands_out_in_the_report(base):
     assert summary.index("<b>1 dérogation</b> à une règle bloquante") < summary.index("<table>")
     assert report.counts()[0][:2] == [1, 1]
     style = report.html.split("</style>")[0]
-    assert "--waived-bg:#ffe5c7" in style and re.search(r"tr\.waived td[^}]*print-color-adjust: exact", style)
+    assert "tr.waived td, td.waived, .waived-note { background: var(--st-partial-bg); }" in style
+    assert re.search(r"tr\.waived td[^}]*print-color-adjust: exact", style)
     assert 'class="waived-note"' not in stdhl_report(base, {T1: [R1]}).html
 
 
@@ -563,7 +564,7 @@ def test_the_coverage_shows_its_trend(base):
     report = robot_report(base, R1)
     assert report.trends()["Robot"] == "up" and report.coverage(1)["Robot"] == "—"
     assert "Résultats" not in report.coverage()
-    assert "td.up { background: #d7f0df; } td.down { background: #fde0c2; }" in report.html
+    assert "td.up { background: var(--st-passed-bg); } td.down { background: var(--st-partial-bg); }" in report.html
 
 
 def tile(value, expected=None, waiting=False):

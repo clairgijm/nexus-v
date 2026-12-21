@@ -6,6 +6,8 @@
     "process_stdhl": true,
     "process_robot": true,
     "use_moc": true,
+    "use_faits": true,
+    "use_justifs": true,
     "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à l'essai",
     "server_port": 8000,
     "open_browser": true,
@@ -17,8 +19,6 @@
     "show_coverage_chart": true,
     "show_results_chart": true,
     "show_system_results_chart": true,
-    "qualified_color": "#8fd4a4",
-    "out_of_scope_color": "#2f3540",
     "show_qualified": true,
     "show_out_of_scope": true,
     "storage_dir": "."
@@ -109,6 +109,77 @@
     "requirement_property": "VerifiedRequirements",
     "result_property": "RunResult",
     "skip_non_delegated_req": true
+  },
+  "justificatifs": {
+    "folder": "justificatifs",
+    "headers_justifs": {
+      "ID": "requirement",
+      "Méthode": "method",
+      "Référence": "reference",
+      "Conclusion": "conclusion",
+      "Date": "date"
+    }
+  },
+  "faits_techniques": {
+    "folder": "faits-techniques",
+    "headers_faits": {
+      "Numéro": "number",
+      "Titre": "title",
+      "Exigences": "requirements"
+    }
+  },
+  "couleurs": {
+    "color_set": "normal",
+    "state_colors_normal": {
+      "passed": "#1D7A46",
+      "partially_passed": "#9FD36B",
+      "failed": "#E8211A",
+      "incomplete": "#E0A800",
+      "partial": "#C2410C",
+      "todo": "#8A93A3",
+      "to_check": "#8A5A00",
+      "info": "#1F5FBF",
+      "ignored": "#6B2FB3",
+      "qualified": "#8FD4A4",
+      "out_of_scope": "#2F3540"
+    },
+    "palette_normal": [
+      "#2A78D6",
+      "#EDA100",
+      "#9C5A2C",
+      "#B5179E",
+      "#1F3A93",
+      "#00A3D9",
+      "#7B5EA7",
+      "#5D4037",
+      "#EB6834",
+      "#E87BA4"
+    ],
+    "state_colors_daltonian": {
+      "passed": "#0F3962",
+      "partially_passed": "#A3E2FD",
+      "failed": "#B35E14",
+      "incomplete": "#FFEE00",
+      "partial": "#E59C69",
+      "todo": "#A0A3A6",
+      "to_check": "#523915",
+      "info": "#0F08F9",
+      "ignored": "#AD7ECF",
+      "qualified": "#1F7B69",
+      "out_of_scope": "#101318"
+    },
+    "palette_daltonian": [
+      "#197F4C",
+      "#CCCCCC",
+      "#996699",
+      "#E5B219",
+      "#333333",
+      "#1919B2",
+      "#7FB2E5",
+      "#663300",
+      "#9966FF",
+      "#FF0066"
+    ]
   },
   "evolution": {
     "months": 0,
