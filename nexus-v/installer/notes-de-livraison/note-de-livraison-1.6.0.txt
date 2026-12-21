@@ -1,0 +1,115 @@
+NEXUS-V 1.6.0 — note de livraison
+=================================
+
+Version du programme : 1.6.0
+Version de la base : 1.6
+Programme : 0a9f26d (branche main)
+Date : 21/12/2026
+Livraison précédente : 1.5 (f0331d1)
+Approuvée le 21/12/2026 à 07:07
+
+Résumé
+------
+Ajout de nouveaux champs pour les exigences : clé et spéciale
+Ajout des règles de conception
+Ajout du traçage des exigences dans le code
+Ajout de la structure pour des tests unitaires
+Couleurs pour daltoniens
+
+Nouveautés
+----------
+- Ajout de nouveaux champs pour les exigences : clé et spéciale
+  Mise à jour du générateur d'exigence pour ajouter ces nouveaux champs 
+- Ajout du traçage des exigences dans le code
+- NXV_CONC_REQ_033 : Ajout de la structure pour des tests unitaires
+- Justificatifs : import Excel, saisie à la main dans une fenêtre ouverte depuis l'accueil 
+- Faits techniques : import Excel en plus de la saisie
+- Traçabilité : nouveau statut À JUSTIFIER, PARTIALLY PASSED et NOT RUN et un verdict seulement vert ou rouge
+- Configuration : interrupteur « Couleurs pour daltoniens », sélecteurs, valeurs par défaut, couleurs trop proches signalées
+- icône de tableau de bord pour l'Accueil
+- icône Configuration est en bas, au-dessus d'À propos - Mise à jour des documents
+
+Corrections
+-----------
+- correction de l'affichage d'étapes vertes alors qu'aucune donnée n'a été importée
+- Mise au propre des exigences
+- Ajout d'exigences pour la dérogation
+- Import et fichiers - Un import est enregistré en entier ou pas du tout ; un fichier rejeté ne   modifie plus la base (NXV_IMPORT_REQ_011, NXV_CONC_REQ_013) 
+- Le rapport d'import est calculé sur la base d'avant l'import   (NXV_VERIF_REQ_005)
+- Les valeurs par défaut du code sont celles de config_default.json
+- corrections à la main à l'import   (NXV_EXIG_REQ_006, 007)
+- Un fichier refusé ne change plus la couverture (NXV_VERIF_REQ_005, 011) - Le plan à réimporter n'y compte plus (NXV_IMPORT_REQ_036) - La synthèse compte les informations de chaque fichier
+- Version du programme : version de la base et indice de révision   (NXV_LIVR_REQ_001, 005, NXV_INSTALL_REQ_014, 016)
+
+Base et configuration
+---------------------
+Mise à jour de la base de données pour l'ajout des exigences clés et spéciales
+Ajout dans le fichier de configuration des nouvelles options
+
+Commits depuis la livraison 1.5 (24)
+------------------------------------
+- 2026-12-18 dca0539 ajout d'une fenètre pour demander les versions et la plateforme de référence
+- 2026-12-18 15a2368 correction de l'affichage d'étapes vertes alors qu'aucune donnée n'a été importée nouvelle valuer de l'expression régulière pour parser les exigences
+- 2026-12-18 048ff8e Ajout de nouveaux champs pour les exigences : clé et spéciale Mise à jour du générateur d'exigence pour ajouter ces nouveaux champs Suppression des doublons des boutons permettant de cacher des éléments : ils sont maintenant seulement apparent sur la page d'affichage Ajout des résultats des exigences sur la page d'affichage des exigences
+- 2026-12-18 c56773c sauvegarde des empreintes dans l'installeur
+- 2026-12-18 3fffba2 ajout des règles de conception
+- 2026-12-19 c5b35fc Mise au propre des exigences
+- 2026-12-20 ec85364 Ajout d'exigences pour la dérogation
+- 2026-12-20 525610e Etat du code comparé à la spécification
+- 2026-12-20 469ecd0 Import et fichiers - Un import est enregistré en entier ou pas du tout ; un fichier rejeté ne   modifie plus la base (NXV_IMPORT_REQ_011, NXV_CONC_REQ_013) - Si le nouveau fichier est rejeté, celui qu'il devait remplacer reste   inchangé (NXV_IMPORT_REQ_060) - Un fichier rejeté ne laisse plus de copie dans le dossier des fichiers   importés (NXV_IMPORT_REQ_062) - Le rapport d'import est calculé sur la base d'avant l'import   (NXV_VERIF_REQ_005)
+    Corrections à la main
+    - Une exigence saisie à la main suit les contrôles de l'import
+      (NXV_EXIG_REQ_009)
+    - Un changement d'exigence relit les STDHL, les fiches Robot et les fiches
+      d'essai, et marque le plan du tome à recharger
+      (NXV_IMPORT_REQ_012, NXV_EXIG_REQ_011)
+    - Une ligne STDHL ajoutée à la main est refusée si son exigence est
+      supprimée ou déléguée à une autre plateforme que celle de niveau système
+      (NXV_STDHL_REQ_005, NXV_EXIG_REQ_010)
+
+    Export Excel
+    - Un texte qui commence par =, +, - ou @ reste du texte, jamais une formule
+      (NXV_EXPORT_REQ_008)
+
+    Jeu de test
+    - Le générateur ne retire que les fichiers de sa génération précédente ;
+      les fichiers ajoutés par l'utilisateur sont gardés (NXV_JEU_REQ_008)
+
+    Ni le schéma de la base ni config.json ne changent : pas de migration.
+
+    Attention si vous commitez tout ensemble : ce texte ne couvre ni la dérogation ni le passage de « criticité » à « sévérité ». Or file_check.py et file_database.py, entre autres, mélangent ces changements avec le lot 0, donc un commit par fichier ne suffit pas à les séparer.
+
+    Pour un commit unique, remplacez la première ligne par celle-ci :
+
+    Lot 0 et dérogations : aligne le programme sur la spécification (1.6)
+
+    et ajoutez ce bloc avant la dernière phrase :
+
+    Dérogations
+    - Une règle bloquante levée par la configuration donne la sévérité
+      « Dérogation », et non plus « Information »
+      (NXV_VERIF_REQ_006, NXV_CONF_REQ_012, NXV_CONF_REQ_018,
+      NXV_IMPORT_REQ_041, 042, 046, 049)
+    - Le rapport nomme l'option qui l'accorde, met la ligne en orange clair et
+      compte les dérogations (NXV_VERIF_REQ_003, 010, 012, 013, 014)
+
+    Documentation et vocabulaire
+    - « Sévérité » remplace « criticité » dans le programme, le jeu de test et
+      les documents
+    - Les corrections citent dans le code les ID des exigences
+    - Ajout de l'état du code par exigence (classeur Excel)
+- 2026-12-20 6b53823 Mise à jour de la documentation
+- 2026-12-20 9b5bebd (NXV_IMPORT_REQ_041, NXV_CONF_REQ_012 : Erreur du message d'option STDHL
+- 2026-12-20 ebfbaf1 - Les valeurs par défaut du code sont celles de config_default.json : options   d'import et étapes du processus cochées, aucune plateforme   (NXV_CONF_REQ_014) - Rapport STDHL : l'hypothèse suit l'option « Ignorer les exigences   inconnues » (NXV_IMPORT_REQ_041, NXV_CONF_REQ_012)
+- 2026-12-20 cc75318 Ajout du traçage des exigences dans le code
+- 2026-12-20 57972e0 Ajout de l'exigence NXV_CONF_REQ_019
+- 2026-12-20 1b30686 NXV_CONC_REQ_033 : Ajout de la structure pour des tests unitaires
+- 2026-12-20 7f92879 import en complément (NXV_EXIG_REQ_007), relecture réimport des résultats (NXV_RESULT_REQ_005)
+- 2026-12-20 d5e8025 corrections à la main à l'import   (NXV_EXIG_REQ_006, 007)
+- 2026-12-20 612b392 - Un fichier refusé ne change plus la couverture (NXV_VERIF_REQ_005, 011) - Le plan à réimporter n'y compte plus (NXV_IMPORT_REQ_036) - La synthèse compte les informations de chaque fichier
+- 2026-12-20 4eb7657 Complément des tests unitaires
+- 2026-12-20 a5901bb Version du programme : version de la base et indice de révision   (NXV_LIVR_REQ_001, 005, NXV_INSTALL_REQ_014, 016) Couverture de test de la livraison dans À propos (NXV_GEN_REQ_024)
+- 2026-12-20 103cc79 vocabulaire, menu, messages en français et petits écarts
+- 2026-12-20 5447d24 vocabulaire, menu, messages en français et petits écarts
+- 2026-12-21 4b97059 - Justificatifs : import Excel, saisie à la main dans une fenêtre ouverte depuis l'accueil - Faits techniques : import Excel en plus de la saisie - Traçabilité : nouveau statut À JUSTIFIER, PARTIALLY PASSED et NOT RUN et un verdict seulement vert ou rouge. - Configuration : interrupteur « Couleurs pour daltoniens », sélecteurs, valeurs par défaut, couleurs trop proches signalées - icône de tableau de bord pour l'Accueil - icône Configuration est en bas, au-dessus d'À propos - Mise à jour des documents
+- 2026-12-21 0a9f26d approbation des révisions
