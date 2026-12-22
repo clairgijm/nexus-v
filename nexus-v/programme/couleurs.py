@@ -51,9 +51,9 @@ DEFAULT_STATES = {name: {state: colors[k] for state, colors in STATES.items()}
 # Exigence : NXV_CONF_REQ_023.
 DEFAULT_PALETTES = {
     "normal": ["#2A78D6", "#EDA100", "#9C5A2C", "#B5179E", "#1F3A93", "#00A3D9", "#7B5EA7", "#5D4037", "#EB6834",
-               "#E87BA4"],
+               "#E87BA4", "#FFBBAA", "#888833", "#005555", "#DD55FF", "#AA2244"],
     "daltonian": ["#197F4C", "#CCCCCC", "#996699", "#E5B219", "#333333", "#1919B2", "#7FB2E5", "#663300", "#9966FF",
-                  "#FF0066"],
+                  "#FF0066", "#DD6688", "#3355AA", "#00DD99", "#BB8800", "#449988"],
 }
 # Écart CIEDE2000 au-dessous duquel deux couleurs d'état du jeu pour daltoniens sont signalées.
 # Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_022.

@@ -704,8 +704,9 @@ class RequirementsDatabase:
             accepted = {fold(p) for p in choices.get("platforms") or ()}
             refused = [p for p in new_platforms if fold(p) not in accepted]
             if refused:
-                raise ValueError(f"{plural(len(refused), 'nouvelle plateforme non acceptée', 'nouvelles plateformes non '
-                                 'acceptées')} ({', '.join(refused)}) : fichier non importé ; accepter chaque nouvelle "
+                # Texte préparé à part : une f-string sur plusieurs lignes n'est acceptée que depuis Python 3.12.
+                what = plural(len(refused), "nouvelle plateforme non acceptée", "nouvelles plateformes non acceptées")
+                raise ValueError(f"{what} ({', '.join(refused)}) : fichier non importé ; accepter chaque nouvelle "
                                  "plateforme ou corriger la délégation dans le fichier")
         found = {**self.conflicts(selected, tome, mode), "repeated": data["repeated"]}
         self.refuse_other_tomes(found, tome)

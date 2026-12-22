@@ -2,6 +2,7 @@
 contenu de la livraison. Ni git, ni la vraie suite de tests, ni les fenêtres de la note ne sont lancés.
 Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_035, NXV_LIVR_REQ_002."""
 import importlib
+import io
 import json
 import re
 import subprocess
@@ -41,14 +42,26 @@ def suite(builder, monkeypatch):
     def prepare(code, stdout="", stderr="", proofs=(*builder.PROOFS, builder.COUNTS)):
         calls = []
 
-        def run(command, **options):
-            calls.append((command, options))
-            folder = next(Path(a.partition("=")[2]) for a in command if a.startswith("--preuves="))
-            for name in proofs:
-                text = '{"Réussi": 3, "Sans test": 1}' if name == builder.COUNTS else f"preuve {name}"
-                (folder / name).write_text(text, encoding="utf-8")
-            return subprocess.CompletedProcess(command, code, stdout, stderr)
-        monkeypatch.setattr(builder.subprocess, "run", run)
+        class Process:
+            """La suite lancée : ses deux sorties, lues ligne par ligne, et son code de retour."""
+            def __init__(self, command, **options):
+                calls.append((command, options))
+                folder = next(Path(a.partition("=")[2]) for a in command if a.startswith("--preuves="))
+                for name in proofs:
+                    text = '{"Réussi": 3, "Sans test": 1}' if name == builder.COUNTS else f"preuve {name}"
+                    (folder / name).write_text(text, encoding="utf-8")
+                self.stdout, self.stderr = io.StringIO(stdout), io.StringIO(stderr)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *error):
+                return False
+
+            @staticmethod
+            def wait():
+                return code
+        monkeypatch.setattr(builder.subprocess, "Popen", Process)
         return calls
     return prepare
 
@@ -70,9 +83,45 @@ def test_a_successful_suite_lets_the_construction_go_on(builder, suite, monkeypa
     calls = suite(0, "....\n504 passed, 31 xfailed in 19.11s\n")
     assert list(builder.check_unit_tests("1.6, abc1234", trial=False)) == [*builder.PROOFS, builder.COUNTS]
     (command, options), = calls
-    assert command[:5] == [str(builder.TEST_PYTHONS[1]), "-m", "pytest", "-q", "--color=no"]
+    assert command[:5] == [str(builder.TEST_PYTHONS[1]), "-m", "pytest", "-v", "--color=no"]
     assert command[5].startswith("--preuves=") and command[6:] == ["--livraison=1.6, abc1234"]
     assert options["cwd"] == builder.ROOT and "PYTEST_ADDOPTS" not in options["env"]
+    assert options["env"]["PYTHONUNBUFFERED"] == "1"
+
+
+VERBOSE = """collecting ... collected 20 items
+
+tests/test_a.py::test_un PASSED                                          [  5%]
+tests/test_a.py::test_deux[cas 1] FAILED                                 [ 10%]
+""" + "".join(f"tests/test_b.py::test_{i} PASSED{' ' * 20}[{5 * i + 10:3d}%]\n" for i in range(1, 18)) + """\
+tests/test_c.py::test_fin XFAIL (lot 7)                                  [100%]
+FAILED tests/test_a.py::test_deux[cas 1] - assert 1 == 2
+1 failed, 18 passed, 1 xfailed in 12.00s
+"""
+
+
+def test_the_progress_of_the_suite_is_shown(builder):
+    """Pendant la suite : le nombre de tests à exécuter, chaque échec dès qu'il survient, et un relevé tous les 10 %
+    avec les tests exécutés sur le total, les échecs et le temps écoulé ; la ligne de résumé ne compte pas.
+    Exigence : NXV_LIVR_REQ_009."""
+    seconds = iter(range(0, 1000, 3))
+    progress = builder.Progress(clock=lambda: next(seconds))
+    shown = [text for line in VERBOSE.splitlines() for _, text in progress.feed(line)]
+    assert shown[:3] == ["  20 tests à exécuter", "  échec (FAILED) : tests/test_a.py::test_deux[cas 1]",
+                         "  10 % : 2 tests sur 20, 1 en échec, 3 s"]
+    assert len(shown) == 12 and shown[-1].startswith("  100 % : 20 tests sur 20, 1 en échec, ")
+    assert builder.duration(65) == "1 min 05 s" and builder.duration(8.7) == "8 s"
+
+
+def test_the_progress_is_shown_during_the_construction(builder, suite, monkeypatch):
+    """La construction affiche l'avancement de la suite qu'elle lance.
+    Exigence : NXV_LIVR_REQ_009."""
+    suite(1, VERBOSE)
+    shown = []
+    monkeypatch.setattr(builder.log, "log", lambda level, text: shown.append(text))
+    problem, _ = builder.run_unit_tests("1.6")
+    assert shown[0] == "  20 tests à exécuter" and shown[-1].startswith("  100 % : 20 tests sur 20, 1 en échec")
+    assert "tests/test_a.py::test_deux[cas 1] - assert 1 == 2" in problem
 
 
 # Échec, interruption, erreur interne, mauvais appel, aucun test trouvé (codes de pytest).

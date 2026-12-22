@@ -189,15 +189,15 @@ def test_a_value_without_colour_gets_one_and_keeps_it(chain):
 
 def test_an_added_value_takes_the_first_free_colour(chain):
     """Les valeurs ajoutées prennent les couleurs de la palette dans l'ordre, en comblant d'abord une couleur libérée, et
-    en reprenant à la première après la dixième.
+    en reprenant à la première après la quinzième.
     Exigences : NXV_CONF_REQ_009, NXV_CONF_REQ_023."""
     palette = DEFAULT_PALETTES["normal"]
-    names = [f"P{i}" for i in range(12)]
+    names = [f"P{i}" for i in range(17)]
     chain.sql.set("platforms", names)
     assert list(chain.sql.colors("platforms").values()) == [*palette, *palette[:2]]
-    chain.sql.set("platforms", names[:2] + names[3:10])
+    chain.sql.set("platforms", names[:2] + names[3:15])
     assert "P2" not in chain.sql.colors("platforms")
-    chain.sql.set("platforms", names[:2] + names[3:10] + ["neuve"])
+    chain.sql.set("platforms", names[:2] + names[3:15] + ["neuve"])
     assert chain.sql.colors("platforms")["neuve"] == palette[2]
 
 

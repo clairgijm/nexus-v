@@ -458,6 +458,8 @@ def migrate(prog: Path, base: Path) -> dict:
     before = table_counts(path)
     try:
         steps = migrations.upgrade(path, (prog / SCHEMA_NAME).read_text(encoding="utf-8"))
+        # Réglages bornés et couleurs en double corrigées depuis la 1.6.1, même quand la base garde sa version.
+        updates = migrations.update_1_6_1(base)
     except (ValueError, sqlite3.Error, OSError) as e:
         raise RuntimeError(f"migration : {e}") from None
     done = subprocess.run([sys.executable, "-c", CHECK, str(prog), str(base)], capture_output=True,
@@ -470,6 +472,7 @@ def migrate(prog: Path, base: Path) -> dict:
         raise RuntimeError(f"le programme livré n'ouvre pas la base : {error}")
     result = json.loads(line[len("RESULTAT "):])
     result["migrations"] = steps
+    result["updates"] = updates
     if result["integrity"] != "ok":
         raise RuntimeError(f"contrôle d'intégrité de la base : {result['integrity']}")
     if result["broken_links"]:
@@ -713,6 +716,8 @@ class Installer:
             self.log("essai : " + (", ".join(f"{a} → {b}" for a, b in essai["migrations"]) or
                                    ("base neuve" if essai["created"] else "aucune migration nécessaire"))
                      + f", intégrité ok, {essai['rows']} lignes")
+            for line in essai["updates"]:
+                self.log(f"essai : {line}")
             self.report("step", step, "fait")
             self.review = file_review(t, self.new, self.docs)
             if self.review["modified"]:
@@ -773,6 +778,8 @@ class Installer:
             self.log("base : " + (", ".join(f"{a} → {b}" for a, b in self.result["migrations"]) or
                                   ("créée" if self.result["created"] else "déjà à jour"))
                      + f" (version {self.result['version']})")
+            for line in self.result["updates"]:
+                self.log(f"base : {line}")
             self.report("step", step, "fait")
             # 5. Nettoyage : l'ancien programme et l'ancien schéma du dossier base (gardés dans la sauvegarde).
             step = 4
@@ -852,6 +859,7 @@ class Installer:
             lines.append(f"{TESTS}/ : {self.tests_installed} fichiers d'exemple installés (dossier remplacé)")
         lines.append(f"{db} : " + ("créée" if r.get("created") else
                                     steps.replace("base migrée", "migrée") if steps else "inchangée"))
+        lines += r.get("updates", [])   # mise à jour 1.6.1 : réglages bornés, couleurs en double corrigées
         after = settings_of(base / CONFIG_NAME)
         added: list[str] = sorted(str(k) for k in set(after) - set(settings_before))
         removed: list[str] = sorted(str(k) for k in set(settings_before) - set(after))

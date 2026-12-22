@@ -62,6 +62,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import zipapp
 from pathlib import Path
 
@@ -79,6 +81,12 @@ PROOFS = ("couverture-des-exigences.xlsx", "rapport-des-tests-unitaires.html")
 # Écrit par la même suite : le nombre d'exigences à vérifier par Test de chaque statut, mis dans livraison.json pour la
 # fenêtre À propos. Exigence : NXV_GEN_REQ_024.
 COUNTS = "couverture.json"
+# Avancement de la suite pendant la construction (pytest -v : une ligne par test) : le nombre de tests trouvés, la ligne
+# d'un test terminé (son ID, son résultat, le pourcentage de pytest), et un relevé tous les PROGRESS_STEP %.
+# Exigence : NXV_LIVR_REQ_009.
+COLLECTED = re.compile(r"^(?:collecting \.\.\. )?collected (\d+) items?\b")   # hors console : « collecting ... »
+TEST_DONE = re.compile(r"^(\S.*?::\S.*?) (PASSED|FAILED|ERROR|XFAIL|XPASS|SKIPPED)\b.*\[\s*\d+%]$")
+PROGRESS_STEP = 10
 OUT = HERE / "livraison"
 LAST = HERE / "derniere-livraison.json"         # la dernière livraison : version, commit, date, précédente
 PRINTS = HERE / "empreintes.json"               # les empreintes des fichiers de chaque livraison, par version
@@ -227,31 +235,95 @@ def check_creation_file():
     log.info("  conforme")
 
 
+def duration(seconds: float) -> str:
+    """Un temps écoulé lisible : « 8 s », « 1 min 05 s »."""
+    minutes, seconds = divmod(int(seconds), 60)
+    return f"{minutes} min {seconds:02d} s" if minutes else f"{seconds} s"
+
+
+class Progress:
+    """L'avancement de la suite, d'après les lignes de pytest -v lues au fil de l'eau : feed renvoie les messages à
+    afficher, (niveau, texte) : chaque échec dès qu'il survient, et un relevé tous les PROGRESS_STEP % (tests exécutés
+    sur le total, échecs, temps écoulé).
+    Exigence : NXV_LIVR_REQ_009."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.started = clock()
+        self.total = 0
+        self.done = set()          # les tests terminés (un test en erreur au nettoyage a deux lignes)
+        self.failed = []
+        self.shown = 0             # le dernier palier affiché, en %
+
+    def elapsed(self) -> str:
+        return duration(self.clock() - self.started)
+
+    def state(self) -> str:
+        failed = f"{len(self.failed)} en échec" if self.failed else "aucun échec"
+        return f"{len(self.done)} tests sur {self.total}, {failed}, {self.elapsed()}"
+
+    def feed(self, line: str) -> list:
+        found = COLLECTED.match(line)
+        if found:
+            self.total = int(found.group(1))
+            return [(logging.INFO, f"  {self.total} tests à exécuter")]
+        found = TEST_DONE.match(line)
+        if not found:
+            return []
+        test, outcome = found.groups()
+        messages = []
+        if outcome in ("FAILED", "ERROR") and test not in self.failed:
+            self.failed.append(test)
+            messages.append((logging.WARNING, f"  échec ({outcome}) : {test}"))
+        self.done.add(test)
+        if self.total:
+            step = len(self.done) * 100 // self.total // PROGRESS_STEP * PROGRESS_STEP
+            if step > self.shown:
+                self.shown = step
+                messages.append((logging.INFO, f"  {step} % : {self.state()}"))
+        return messages
+
+
 def run_unit_tests(delivery: str) -> tuple:
     """Lance la suite complète des tests unitaires ; renvoie (ce qui empêche de livrer, ou un texte vide, les preuves
-    écrites : {nom du fichier: contenu}). `delivery` est nommée dans le rapport d'exécution.
-    Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_034."""
+    écrites : {nom du fichier: contenu}). `delivery` est nommée dans le rapport d'exécution. La sortie de pytest -v est
+    lue au fil de l'eau pour montrer l'avancement (Progress).
+    Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_034, NXV_LIVR_REQ_009."""
     python = next((p for p in TEST_PYTHONS if p.is_file()), None)
     if python is None:
         return f"Tests unitaires impossibles : .venv-tests manque (installation : {UNIT_TESTS}/requirements.txt)", {}
     # PYTEST_ADDOPTS pourrait réduire la suite : la variable est retirée.
     env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
+    progress = Progress()
+    lines, errors = [], []
     with tempfile.TemporaryDirectory(prefix="nexus-v-preuves-") as folder:
-        done = subprocess.run([str(python), "-m", "pytest", "-q", "--color=no", f"--preuves={folder}",
-                               f"--livraison={delivery}"], cwd=ROOT, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace",
-                              env={**env, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"})
+        # Sortie sans tampon : chaque ligne arrive dès que pytest l'écrit.
+        with subprocess.Popen([str(python), "-m", "pytest", "-v", "--color=no", f"--preuves={folder}",
+                               f"--livraison={delivery}"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, encoding="utf-8", errors="replace",
+                              env={**env, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8",
+                                   "PYTHONUNBUFFERED": "1"}) as process:
+            # Les erreurs sont lues à part, pour que ni l'une ni l'autre sortie ne bloque pytest.
+            reader = threading.Thread(target=lambda: errors.extend(process.stderr), daemon=True)
+            reader.start()
+            for line in process.stdout:
+                line = line.rstrip("\n")
+                if line.strip():
+                    lines.append(line)
+                for level, text in progress.feed(line):
+                    log.log(level, text)
+            code = process.wait()
+            reader.join()
         proofs = {name: (Path(folder) / name).read_bytes() for name in (*PROOFS, COUNTS)
                   if (Path(folder) / name).is_file()}
-    lines = [line for line in done.stdout.splitlines() if line.strip()]
     result = lines[-1].strip("= ") if lines else "aucun résultat"
-    if done.returncode == 0:
+    if code == 0:
         log.info(f"  {result}")
         missing = [name for name in (*PROOFS, COUNTS) if name not in proofs]
         return f"Preuves des tests unitaires non écrites : {', '.join(missing)}" if missing else "", proofs
     failed = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
-    details = failed or done.stderr.strip().splitlines()[-15:] or lines[-15:]
-    return (f"Tests unitaires non réussis (pytest, code {done.returncode}) : {result}\n"
+    details = failed or "".join(errors).strip().splitlines()[-15:] or lines[-15:]
+    return (f"Tests unitaires non réussis (pytest, code {code}) : {result}\n"
             + "\n".join(f"  {line}" for line in details)), proofs
 
 

@@ -100,10 +100,10 @@ def test_get_returns_a_copy(chain):
     ({"server_port": 0}, "entre 1 et 65535"),
     ({"server_port": 65536}, "entre 1 et 65535"),
     ({"server_port": "8000"}, "type int"),
-    ({"chart_max_parts": 1}, "entre 2 et 50"),
-    ({"chart_max_parts": 51}, "entre 2 et 50"),
-    ({"chart_max_parts_platforms": 1}, "entre 2 et 50"),
-    ({"chart_max_parts_platforms": 51}, "entre 2 et 50"),
+    ({"chart_max_parts": 1}, "entre 2 et 15"),
+    ({"chart_max_parts": 16}, "entre 2 et 15"),
+    ({"chart_max_parts_platforms": 1}, "entre 2 et 15"),
+    ({"chart_max_parts_platforms": 16}, "entre 2 et 15"),
     ({"requirement_regex": "("}, "expression régulière invalide"),
     ({"requirements_folder": "a/b"}, "nom de dossier invalide"),
     ({"requirements_folder": "plans"}, "son propre sous-dossier"),
@@ -112,8 +112,8 @@ def test_get_returns_a_copy(chain):
     ({"color_set": "autre"}, "jeu de couleurs inconnu"),
     ({"state_colors_normal": {"passed": "vert"}}, "couleur invalide"),
     ({"state_colors_daltonian": {"autre": "#112233"}}, "état inconnu"),
-    ({"palette_normal": ["#112233"]}, "10 couleurs attendues"),
-    ({"palette_daltonian": ["vert"] * 10}, "couleur invalide"),
+    ({"palette_normal": ["#112233"]}, "15 couleurs attendues"),
+    ({"palette_daltonian": ["vert"] * 15}, "couleur invalide"),
     ({"colors": {"platforms": {SYSTEM: "vert"}}}, "couleur invalide"),
     ({"evolution_months": 5}, "période invalide"),
     ({"platforms": ["P", "p"]}, "en double"),
@@ -135,9 +135,9 @@ def test_an_invalid_setting_refuses_the_whole_save(chain, values, message):
 
 
 @pytest.mark.parametrize("name", ["chart_max_parts", "chart_max_parts_platforms"])
-@pytest.mark.parametrize("value", [2, 50])
+@pytest.mark.parametrize("value", [2, 15])
 def test_the_bounds_of_the_chart_parts_are_accepted(chain, name, value):
-    """2 et 50 parts sont acceptées.
+    """2 et 15 parts sont acceptées.
     Exigence : NXV_CONF_REQ_019."""
     chain.config.update({name: value})
     assert saved(chain)["general"][name] == value

@@ -35,8 +35,10 @@ STATE_TABLE = {
 }
 # Tableau « Palettes des référentiels par défaut », dans l'ordre des rangs.
 PALETTE_TABLE = {
-    "normal": "#2A78D6 #EDA100 #9C5A2C #B5179E #1F3A93 #00A3D9 #7B5EA7 #5D4037 #EB6834 #E87BA4",
-    "daltonian": "#197F4C #CCCCCC #996699 #E5B219 #333333 #1919B2 #7FB2E5 #663300 #9966FF #FF0066",
+    "normal": "#2A78D6 #EDA100 #9C5A2C #B5179E #1F3A93 #00A3D9 #7B5EA7 #5D4037 #EB6834 #E87BA4 #FFBBAA #888833 #005555 #DD55FF "
+              "#AA2244",
+    "daltonian": "#197F4C #CCCCCC #996699 #E5B219 #333333 #1919B2 #7FB2E5 #663300 #9966FF #FF0066 #DD6688 #3355AA #00DD99 #BB8800 "
+                 "#449988",
 }
 
 
@@ -94,7 +96,7 @@ def test_the_palettes_have_no_result_colour():
     Exigence : NXV_CONF_REQ_023."""
     for name, palette in DEFAULT_PALETTES.items():
         results = [DEFAULT_STATES[name][s] for s in ("passed", "partially_passed", "failed", "todo")]
-        assert len(set(palette)) == 10 and not set(palette) & set(results)
+        assert len(set(palette)) == 15 and not set(palette) & set(results)
 
 
 @pytest.mark.parametrize("name", list(DEFAULT_STATES))
@@ -149,10 +151,10 @@ def test_the_exports_take_the_colours_of_the_chosen_set(chain):
 
 
 def test_the_daltonian_colour_is_the_rank(chain):
-    """Dans le jeu pour daltoniens, une valeur a la couleur de son rang, qui reprend à la première après la dixième ; la
+    """Dans le jeu pour daltoniens, une valeur a la couleur de son rang, qui reprend à la première après la quinzième ; la
     base garde la couleur du jeu normal.
     Exigence : NXV_CONF_REQ_023."""
-    names = [f"P{i}" for i in range(11)]
+    names = [f"P{i}" for i in range(16)]
     chain.config.update({"platforms": names})
     kept = chain.config.get("colors")
     assert chain.config.get("chart_colors") == kept
@@ -184,3 +186,15 @@ def test_the_style_has_no_state_colour_of_its_own():
     known = set(re.findall(r"(--st-[\w-]+):", couleurs.css_variables(None)))
     assert not re.search(r"--st-[\w-]+:", texts[0])
     assert {v for text in texts for v in re.findall(r"var\((--st-[\w-]+)", text)} <= known
+
+
+def test_the_first_ten_colours_of_a_palette_stay_apart():
+    """Les 10 premières couleurs de chaque palette, prises par les premières valeurs d'un référentiel, gardent entre elles
+    l'écart de NXV_GEN_REQ_025 : en vue normale pour le jeu normal, dans les quatre vues pour le jeu pour daltoniens.
+    Exigence : NXV_CONF_REQ_023."""
+    from couleurs import VIEWS, _lab, ciede2000
+    for name, views in (("normal", ["vue normale"]), ("daltonian", list(VIEWS))):
+        first = DEFAULT_PALETTES[name][:10]
+        gaps = [ciede2000(_lab(a, VIEWS[v]), _lab(b, VIEWS[v])) for a, b in itertools.combinations(first, 2)
+                for v in views]
+        assert min(gaps) >= MINIMUM_GAP, name

@@ -38,12 +38,13 @@ Variables :
   server_port, open_browser       serveur.py
   chart_max_parts                 parts au plus d'un camembert de la page Accueil, NOT RUN
                                   non compté (toujours montré) ; au-delà : « Autres »
-  chart_max_parts_platforms       la même chose pour les camemberts à une part par plateforme
+  chart_max_parts_platforms       la même chose pour les camemberts à une part par plateforme ; l'un et l'autre de 2 à
+                                  CHART_MAX_PARTS
   color_set                       jeu de couleurs utilisé (couleurs.COLOR_SETS : normal, daltonian), partie « couleurs »
                                   du fichier comme les quatre suivants, réglés dans Configuration > Général
   state_colors_normal,            couleur (#rrggbb) de chaque état (couleurs.STATES) dans chaque jeu ; tout le reste
   state_colors_daltonian          s'en déduit (couleurs.py)
-  palette_normal,                 les 10 couleurs données aux tomes, plateformes, IADT et MOC : celle d'une valeur
+  palette_normal,                 les 15 couleurs données aux tomes, plateformes, IADT et MOC : celle d'une valeur
   palette_daltonian               ajoutée dans le jeu normal, celle du rang de la valeur dans le jeu pour daltoniens
   show_qualified,                 parts des exigences qualifiées et hors scope montrées dans tous les affichages
   show_out_of_scope               (statistiques, camemberts ; réglées dans Configuration > Exigences)
@@ -167,12 +168,16 @@ from nexus_db import OBSOLETE_SETTINGS, error_text
 
 # Les mêmes valeurs que config_default.json, le fichier d'une installation neuve (NXV_CONF_REQ_014).
 # Exigences : NXV_CONF_REQ_012, NXV_CONF_REQ_013, NXV_CONF_REQ_018, NXV_CONF_REQ_019.
+# Parts au plus d'un camembert (chart_max_parts, chart_max_parts_platforms) : au-delà, les couleurs des palettes (15)
+# reviendraient.
+# Exigence : NXV_CONF_REQ_019.
+CHART_MAX_PARTS = 15
 DEFAULT_CONFIG = {
     "slogan": "Le fil d’Ariane de la traçabilité, de la spécification à l'essai",
     "server_port": 8000,
     "open_browser": True,
     "chart_max_parts": 6,
-    "chart_max_parts_platforms": 20,   # camemberts par plateforme : 20 plateformes au plus (hors parts réservées)
+    "chart_max_parts_platforms": 15,   # camemberts par plateforme : 15 plateformes au plus (hors parts réservées)
     # Couleurs (Configuration > Général) : le jeu utilisé, puis les couleurs d'état et la palette de chaque jeu.
     # Exigences : NXV_CONF_REQ_020, NXV_CONF_REQ_021, NXV_CONF_REQ_023.
     "color_set": "normal",
@@ -867,7 +872,7 @@ class Configuration:
         return rules
 
     def _check_colors(self, name, value):
-        """Couleurs validées d'un jeu : une par état (un état absent prend sa couleur par défaut), ou les 10 d'une
+        """Couleurs validées d'un jeu : une par état (un état absent prend sa couleur par défaut), ou les 15 d'une
         palette.
         Exigences : NXV_CONF_REQ_020, NXV_CONF_REQ_022, NXV_CONF_REQ_023."""
         default = self.defaults[name]
@@ -959,8 +964,8 @@ class Configuration:
             raise ValueError(f"color_set : jeu de couleurs inconnu « {value} », attendu {' ou '.join(COLOR_SETS)}")
         elif name.startswith(("state_colors_", "palette_")) and name in self.defaults:
             value = self._check_colors(name, value)
-        elif name in ("chart_max_parts", "chart_max_parts_platforms") and not 2 <= value <= 50:
-            raise ValueError(f"{name} doit être compris entre 2 et 50")
+        elif name in ("chart_max_parts", "chart_max_parts_platforms") and not 2 <= value <= CHART_MAX_PARTS:
+            raise ValueError(f"{name} doit être compris entre 2 et {CHART_MAX_PARTS}")
         elif name == "evolution_months" and value not in EVOLUTION_MONTHS:
             raise ValueError(f"evolution_months : période invalide ({value}), attendu l'une de "
                              f"{', '.join(map(str, EVOLUTION_MONTHS))} (0 : tous les relevés)")

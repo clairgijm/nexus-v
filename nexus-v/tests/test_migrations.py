@@ -8,6 +8,7 @@ import importlib
 import json
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -115,6 +116,66 @@ def test_the_migrated_settings_are_the_default_ones(migrations, tmp_path):
     written = json.loads((tmp_path / CONFIG_NAME).read_text(encoding="utf-8"))
     for part, values in migrations.SETTINGS_1_6.items():
         assert {name: written[part].get(name) for name in values} == values
+
+
+def test_a_1_6_0_post_is_brought_to_1_6_1(migrations, tmp_path):
+    """Depuis la 1.6.1, un camembert a 15 parts au plus et les palettes ont 15 couleurs : une valeur plus grande est
+    ramenée à 15, une plus petite gardée ; une palette de 10 couleurs, réglées ou non sur le poste, reçoit les 5 couleurs
+    par défaut ajoutées. Rien n'est écrit quand tout va bien ou sans config.json. Le programme lit le résultat.
+    Exigences : NXV_INSTALL_REQ_023, NXV_CONF_REQ_019, NXV_CONF_REQ_023."""
+    from configuration import CHART_MAX_PARTS
+    from couleurs import DEFAULT_PALETTES
+    assert migrations.CHART_MAX_PARTS_1_6_1 == CHART_MAX_PARTS
+    path = tmp_path / CONFIG_NAME
+    mine = ["#123456"] * 10
+    path.write_text(json.dumps({"general": {"chart_max_parts": 6, "chart_max_parts_platforms": 20},
+                                "couleurs": {"palette_normal": mine,
+                                             "palette_daltonian": DEFAULT_PALETTES["daltonian"][:10]}}),
+                    encoding="utf-8")
+    assert migrations.update_1_6_1(tmp_path) == ["config.json : chart_max_parts_platforms 20 → 15",
+                                                 "config.json : palette_normal complétée à 15 couleurs",
+                                                 "config.json : palette_daltonian complétée à 15 couleurs"]
+    config = json.loads(path.read_text(encoding="utf-8"))
+    assert config["general"] == {"chart_max_parts": 6, "chart_max_parts_platforms": 15}
+    assert config["couleurs"]["palette_normal"] == mine + DEFAULT_PALETTES["normal"][10:]
+    assert config["couleurs"]["palette_daltonian"] == DEFAULT_PALETTES["daltonian"]
+    assert not migrations.update_1_6_1(tmp_path)
+    assert not migrations.update_1_6_1(tmp_path / "absent")
+    sql = NexusDatabase(tmp_path / DATABASE_NAME)
+    assert Configuration(path, database=sql).get("palette_normal")[:10] == mine
+    sql.close()
+
+
+def test_the_duplicate_colours_of_1_6_0_are_corrected_once(migrations, tmp_path):
+    """Au passage de la 1.6.0 à la 1.6.1, une valeur de référentiel qui reprend une couleur de la palette déjà portée
+    (au-delà de la dixième en 1.6.0) reçoit la première couleur libre de la palette de 15 couleurs ; la première valeur
+    qui la porte la garde, et une couleur choisie hors de la palette n'est pas touchée. Rien ne change ensuite, même si
+    une couleur est de nouveau en double.
+    Exigences : NXV_INSTALL_REQ_023, NXV_CONF_REQ_023."""
+    from couleurs import DEFAULT_PALETTES
+    old, palette = DEFAULT_PALETTES["normal"][:10], DEFAULT_PALETTES["normal"]
+    sql = NexusDatabase(tmp_path / DATABASE_NAME)
+    names = [f"P{i}" for i in range(1, 15)]
+    sql.set("platforms", names)
+    sql.close()
+    given = [*old, old[0], old[1], "#123456", "#123456"]          # ce que la 1.6.0 a donné, puis deux choix du poste
+    with closing(sqlite3.connect(tmp_path / DATABASE_NAME)) as db, db:
+        db.executemany("UPDATE list_plateformes SET color = ? WHERE name = ?", list(zip(given, names)))
+    path = tmp_path / CONFIG_NAME
+    path.write_text(json.dumps({"couleurs": {"palette_normal": old}}), encoding="utf-8")
+    changes = migrations.update_1_6_1(tmp_path)
+    assert changes == ["config.json : palette_normal complétée à 15 couleurs",
+                       f"list_plateformes « P11 » : couleur {old[0].lower()} → {palette[10]} (en double)",
+                       f"list_plateformes « P12 » : couleur {old[1].lower()} → {palette[11]} (en double)"]
+    sql = NexusDatabase(tmp_path / DATABASE_NAME)
+    assert list(sql.colors("platforms").values()) == [*old, palette[10], palette[11], "#123456", "#123456"]
+    sql.close()
+    with closing(sqlite3.connect(tmp_path / DATABASE_NAME)) as db, db:
+        db.execute("UPDATE list_plateformes SET color = ? WHERE name = 'P13'", (old[2],))
+    assert migrations.update_1_6_1(tmp_path) == []
+    sql = NexusDatabase(tmp_path / DATABASE_NAME)
+    assert sql.colors("platforms")["P13"] == old[2]
+    sql.close()
 
 
 def test_a_failed_migration_changes_nothing(migrations, old_base):

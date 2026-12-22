@@ -215,7 +215,7 @@ SCHEMA_VERSION = "1.6"
 # Version du programme : celle de la base, suivie d'un indice de révision. L'indice augmente de 1 à chaque livraison qui
 # garde la même version de base (1.6.0, puis 1.6.1), et revient à 0 quand la version de la base change. Le constructeur
 # et l'installeur lisent ces deux lignes sans exécuter le programme. Exigence : NXV_LIVR_REQ_005.
-REVISION = 0
+REVISION = 1
 PROGRAM_VERSION = f"{SCHEMA_VERSION}.{REVISION}"
 SCHEMA_PATH = Path(__file__).resolve().parent / SCHEMA_NAME
 

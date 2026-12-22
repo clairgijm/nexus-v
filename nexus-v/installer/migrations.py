@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 CONFIG_NAME = "config.json"
+DATABASE_NAME = "nexus-v.db"   # la base, à côté de config.json (nexus_db.DATABASE_NAME)
 
 
 def schema_version(schema):
@@ -148,6 +149,98 @@ def replace_setting(folder, part, key, old, new):
     return True
 
 
+# Parts au plus d'un camembert depuis la 1.6.1 (configuration.CHART_MAX_PARTS) : une valeur plus grande est ramenée à
+# cette limite.
+CHART_MAX_PARTS_1_6_1 = 15
+# Les palettes passent de 10 à 15 couleurs en 1.6.1 : les 5 couleurs ajoutées à la fin de chaque palette.
+PALETTE_ADDED_1_6_1 = {"palette_normal": ["#FFBBAA", "#888833", "#005555", "#DD55FF", "#AA2244"],
+                       "palette_daltonian": ["#DD6688", "#3355AA", "#00DD99", "#BB8800", "#449988"]}
+
+
+# Tables des référentiels dont la base garde la couleur (jeu normal) : {table: colonne du nom}.
+REFERENTIAL_TABLES_1_6_1 = {"list_plateformes": "name", "list_tomes": "name", "list_iadt": "code", "list_moc": "code"}
+
+
+def update_1_6_1(folder):
+    """Dans le config.json du dossier de la base, ramène chart_max_parts et chart_max_parts_platforms (partie general) à
+    CHART_MAX_PARTS_1_6_1 quand ils la dépassent, et complète une palette de 10 couleurs (partie couleurs) par les 5 de
+    PALETTE_ADDED_1_6_1 ; les couleurs réglées sur le poste sont gardées. Sans cela, le programme 1.6.1 refuserait de
+    démarrer. Quand la palette du jeu normal est complétée, les couleurs données en double par la 1.6.0 au-delà de la
+    dixième valeur d'un référentiel sont corrigées dans la base (recolor_duplicates) : cela ne se fait qu'une fois.
+    Appelé à chaque installation, même sans changement de version de la base (un poste en 1.6.0 a encore 20 parts et
+    des palettes de 10 couleurs). Renvoie les changements faits, en texte (liste vide : rien n'a changé).
+    Exigences : NXV_INSTALL_REQ_023, NXV_CONF_REQ_019, NXV_CONF_REQ_023."""
+    path = Path(folder) / CONFIG_NAME
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return []
+    general = data.get("general") if isinstance(data.get("general"), dict) else {}
+    changes = []
+    for key in ("chart_max_parts", "chart_max_parts_platforms"):
+        value = general.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value > CHART_MAX_PARTS_1_6_1:
+            general[key] = CHART_MAX_PARTS_1_6_1
+            changes.append(f"config.json : {key} {value} → {CHART_MAX_PARTS_1_6_1}")
+    colors = data.get("couleurs")
+    old_normal = None
+    for key, added in PALETTE_ADDED_1_6_1.items():
+        palette = colors.get(key) if isinstance(colors, dict) else None
+        if isinstance(palette, list) and len(palette) == 10:
+            if key == "palette_normal":
+                old_normal = palette
+            colors[key] = palette + added
+            changes.append(f"config.json : {key} complétée à 15 couleurs")
+    if changes:
+        # Écrit dans un fichier temporaire puis renommé, comme Configuration.write.
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+    if old_normal is not None:
+        changes += [f"{table} « {name} » : couleur {old} → {new} (en double)" for table, name, old, new
+                    in recolor_duplicates(Path(folder) / DATABASE_NAME, old_normal, colors["palette_normal"])]
+    return changes
+
+
+def recolor_duplicates(path, old_palette, palette):
+    """Dans la base `path`, pour chaque référentiel (REFERENTIAL_TABLES_1_6_1, par numéro de ligne) : une valeur dont la
+    couleur est une couleur de `old_palette` déjà portée par une valeur plus ancienne reçoit la première couleur libre de
+    `palette`. En 1.6.0, la onzième valeur reprenait une couleur prise ; la première qui la porte la garde, et une
+    couleur hors de la palette, choisie sur le poste, n'est pas touchée. Une seule transaction. Renvoie [(table, valeur,
+    ancienne couleur, nouvelle couleur)].
+    Exigences : NXV_INSTALL_REQ_023, NXV_CONF_REQ_023."""
+    path = Path(path)
+    if not path.is_file():
+        return []
+    old = {str(c).lower() for c in old_palette}
+    done = []
+    db = sqlite3.connect(path)
+    try:
+        with db:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            for table, key in REFERENTIAL_TABLES_1_6_1.items():
+                if table not in tables:
+                    continue
+                rows = db.execute(f"SELECT id, {key}, color FROM {table} ORDER BY id").fetchall()
+                taken = [str(color).lower() for _, _, color in rows if color]
+                seen = set()
+                for row_id, name, color in rows:
+                    color = str(color or "").lower()
+                    if color in old and color in seen:
+                        # La couleur la moins portée de la palette, comme couleurs.first_free.
+                        new = min(palette, key=lambda c: taken.count(c.lower()))
+                        taken.remove(color)
+                        taken.append(new.lower())
+                        db.execute(f"UPDATE {table} SET color = ? WHERE id = ?", (new, row_id))
+                        done.append((table, name, color, new))
+                    elif color:
+                        seen.add(color)
+    finally:
+        db.close()
+    return done
+
+
 # Colonnes du fichier d'exigences ajoutées en 1.6 : {texte d'en-tête: champ}.
 HEADERS_1_6 = {"Clé": "is_key", "Spéciale": "is_special"}
 # Réglages écrits dans config.json par la migration 1.5 -> 1.6 : les faits techniques et les justificatifs utilisés, et
@@ -165,13 +258,15 @@ SETTINGS_1_6 = {
                                          "to_check": "#8A5A00", "info": "#1F5FBF", "ignored": "#6B2FB3",
                                          "qualified": "#8FD4A4", "out_of_scope": "#2F3540"},
                  "palette_normal": ["#2A78D6", "#EDA100", "#9C5A2C", "#B5179E", "#1F3A93", "#00A3D9", "#7B5EA7",
-                                    "#5D4037", "#EB6834", "#E87BA4"],
+                                    "#5D4037", "#EB6834", "#E87BA4", "#FFBBAA", "#888833", "#005555", "#DD55FF",
+                                    "#AA2244"],
                  "state_colors_daltonian": {"passed": "#0F3962", "partially_passed": "#A3E2FD", "failed": "#B35E14",
                                             "incomplete": "#FFEE00", "partial": "#E59C69", "todo": "#A0A3A6",
                                             "to_check": "#523915", "info": "#0F08F9", "ignored": "#AD7ECF",
                                             "qualified": "#1F7B69", "out_of_scope": "#101318"},
                  "palette_daltonian": ["#197F4C", "#CCCCCC", "#996699", "#E5B219", "#333333", "#1919B2", "#7FB2E5",
-                                       "#663300", "#9966FF", "#FF0066"]},
+                                       "#663300", "#9966FF", "#FF0066", "#DD6688", "#3355AA", "#00DD99", "#BB8800",
+                                       "#449988"]},
 }
 # Couleurs des exigences qualifiées et hors scope, réglages de la partie general jusqu'en 1.5 : {réglage: état}. Ce sont
 # des couleurs d'état comme les autres en 1.6.
