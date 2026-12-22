@@ -904,7 +904,7 @@ for (const card of document.querySelectorAll(".drop[data-check]")) {
 // Fichiers choisis : vérifiés aussitôt (exigences pour les deux imports, remplacement et complément).
 // Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_002.
 $("#check-input").addEventListener("change", async e => {
-    const files = [...e.target.files];
+    const files = [...e.target.files].sort(byFileName);   // listés et simulés dans l'ordre de leur nom
     const step = e.target.dataset.check;
     if (!files.length) return;
     // La release (et pour un STDHL ou une fiche Robot la plateforme de niveau système) est demandée d'abord.
@@ -2976,7 +2976,20 @@ async function refresh() {
 
 // Importe les fichiers déposés sur une boîte : analyse, demande du rattachement, puis enregistrement de chacun.
 // Exigences : NXV_IMPORT_REQ_002, NXV_IMPORT_REQ_035, NXV_IMPORT_REQ_056.
+// Ordre des fichiers d'un lot : leur nom, sans tenir compte des majuscules, les nombres dans l'ordre naturel (FCT2 avant
+// FCT10) ; la même règle que la vérification (file_check.file_order, nexus_db.natural_key), pour le même ordre.
+// Exigences : NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011, NXV_GEN_REQ_008.
+function byFileName(a, b) {
+    const parts = name => name.split(/(\d+)/).map((t, i) => i % 2 ? Number(t) : t.toLowerCase());
+    const [x, y] = [parts(a.name), parts(b.name)];
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+        if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;   // même place : deux nombres, ou deux textes
+    }
+    return x.length - y.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+}
+
 async function loadFiles(slot, files) {
+    files = [...files].sort(byFileName);   // importés dans l'ordre de leur nom, quel que soit l'ordre de la sélection
     const $itemsDialog = $("#items-dialog");
     const card = document.querySelector(`.drop[data-slot="${CARD_OF[slot] ?? slot}"]`);
     // Avancement dans la boîte : le rang et le nom du fichier en cours (« import 3/52 : nom »), pour qu'un long import ne

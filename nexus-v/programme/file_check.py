@@ -19,6 +19,7 @@ résultat est un rapport HTML autonome.
 Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_004, NXV_VERIF_REQ_005.
 """
 import base64
+import functools
 import html
 import re
 from typing import Any, Optional
@@ -31,7 +32,7 @@ from couleurs import report_css
 from faits_db import FaitsTechniquesDatabase
 from file_database import FileDatabase
 from justifs_db import METHODS, JustificatifsDatabase, key_of
-from nexus_db import error_text
+from nexus_db import error_text, natural_key
 from plans_db import COMPARED, PlansDatabase, natural_key
 from requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
 from robot_db import RobotDatabase
@@ -104,6 +105,23 @@ def waived_by(option, place):
     """La fin du texte d'une dérogation : l'option (Configuration > `place`) qui l'accorde.
     Exigence : NXV_VERIF_REQ_012."""
     return f" — dérogation accordée par l'option « {option} » (Configuration > {place})"
+
+
+def file_order(name):
+    """Clé de l'ordre des fichiers d'un lot : leur nom, sans tenir compte des majuscules, les nombres dans l'ordre
+    naturel (FCT2 avant FCT10, natural_key) ; la page trie de même les fichiers qu'elle importe (byFileName).
+    Exigences : NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011, NXV_GEN_REQ_008."""
+    return natural_key(name), name
+
+
+def in_name_order(check):
+    """Une vérification de plusieurs fichiers [(nom, octets, …)] qui les simule dans l'ordre de leur nom, quel que soit
+    l'ordre de la sélection, comme leur import.
+    Exigences : NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011."""
+    @functools.wraps(check)
+    def ordered(self, files):
+        return check(self, sorted(files, key=lambda f: file_order(f[0])))
+    return ordered
 
 
 def robot_date(name):
@@ -217,6 +235,7 @@ class FileCheck:
     # Exigences
     # ------------------------------------------------------------------ #
 
+    @in_name_order
     def check_requirements(self, files):
         """Vérifie des classeurs d'exigences [(nom, octets)] pour les deux imports : ce qui se passe si chaque
         fichier écrase la base (remplacement) et s'il la modifie (complément). Les problèmes trouvés dans les deux
@@ -588,6 +607,7 @@ class FileCheck:
     # Plans
     # ------------------------------------------------------------------ #
 
+    @in_name_order
     def check_plans(self, files):
         """Vérifie des fichiers de plan d'acceptation [(nom, octets)] avec les règles de l'import : chaque plan est
         comparé aux exigences de son tome (PlansDatabase.differences), toute différence est Bloquant. Le tome est
@@ -718,6 +738,7 @@ class FileCheck:
     # STDHL (format 1, un par tome, et format unique)
     # ------------------------------------------------------------------ #
 
+    @in_name_order
     def check_stdhl(self, files):
         """Vérifie des fichiers STDHL [(nom, octets)] comme à leur import : un STDHL n'est rattaché à aucun
         tome, il s'ajoute aux STDHL de la base, et un fichier STDHL de même nom est remplacé. Chaque exigence citée
@@ -908,6 +929,7 @@ class FileCheck:
     # Fiches Robot
     # ------------------------------------------------------------------ #
 
+    @in_name_order
     def check_robot(self, files):
         """Vérifie des fiches Robot [(nom, octets)] comme à leur import : chacune est un test de la
         plateforme de niveau système, elle s'ajoute aux fiches Robot de la base, et la fiche Robot du même test est
@@ -1080,6 +1102,7 @@ class FileCheck:
                                      "exigence associée à un fait technique est hors scope)"))
         return found
 
+    @in_name_order
     def check_fiches(self, files):
         """Vérifie des fichiers de résultats XML [(nom, octets, plateforme)], export de l'outil de campagne, chacun
         venant de sa plateforme (obligatoire), avec les règles de l'import (FichesDatabase.screen). Une fiche ne
@@ -1268,6 +1291,7 @@ class FileCheck:
             return []
         return [problem(INFO, "un fichier de même nom est déjà importé : il sera remplacé")]
 
+    @in_name_order
     def check_justifs(self, files):
         """Vérifie des fichiers de justificatifs [(nom, octets)] comme à leur import (JustificatifsDatabase.read). Un
         justificatif de même exigence et de même référence est remplacé ; les fichiers sont pris à tour de rôle.
@@ -1331,6 +1355,7 @@ class FileCheck:
                             "chaque ligne est un justificatif ; celui de même exigence et de même référence est "
                             "remplacé ; un fichier rejeté laisse la base telle quelle", justifs=JustifsInMemory(after))
 
+    @in_name_order
     def check_faits(self, files):
         """Vérifie des fichiers de faits techniques [(nom, octets)] comme à leur import (FaitsTechniquesDatabase.read).
         Une exigence à qualifier associée à un fait technique devient hors scope : la couverture après import en tient

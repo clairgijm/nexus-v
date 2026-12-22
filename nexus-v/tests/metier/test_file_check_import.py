@@ -10,9 +10,10 @@ import sqlite3
 
 import pytest
 
-from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
+from chain import OTHER_PLATFORMS, SYSTEM
 from documents import (plan_file, plan_row, requirement_row, requirements_file, results_file, robot_file,
                        single_stdhl_file, stdhl_file)
+from file_check import file_order
 from reports import Report
 
 R1, R2, R3, R4, GHOST = "SSS_COM_REQ_1", "SSS_COM_REQ_2", "SSS_COM_REQ_3", "SSS_COM_REQ_4", "SSS_COM_REQ_99"
@@ -233,13 +234,19 @@ def test_several_files_are_imported_one_after_the_other(base, kind, files):
     assert reported(report, 2) == coverage(base)
 
 
-@planned_gap(5, "NXV_VERIF_REQ_011", "les fichiers sont simulés dans l'ordre de la sélection, et non par nom")
 def test_files_are_simulated_in_name_order(base):
     """Les fichiers vérifiés ensemble sont simulés par nom, quel que soit l'ordre de la sélection.
     Exigences : NXV_VERIF_REQ_011, NXV_IMPORT_REQ_056."""
     files = [("b.xlsx", requirements_file(requirement_row(R4), requirement_row("SSS_COM_REQ_5")), "", "tome2"),
              ("a.xlsx", requirements_file(requirement_row(R4)), "", "tome2")]
     assert Report(base.file_check.check_requirements(files)).coverage()["Exigences"] == "5"
+
+
+def test_the_order_of_the_files_is_their_natural_name_order():
+    """L'ordre des fichiers d'un lot : le nom, sans les majuscules, les nombres dans l'ordre naturel.
+    Exigences : NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011, NXV_GEN_REQ_008."""
+    names = ["FCT10_002.robot", "fct2.robot", "FCT1_003.robot", "B.xml", "a.xml"]
+    assert sorted(names, key=file_order) == ["a.xml", "B.xml", "FCT1_003.robot", "fct2.robot", "FCT10_002.robot"]
 
 
 def test_the_corrections_by_hand_are_kept_by_a_complement(base):
