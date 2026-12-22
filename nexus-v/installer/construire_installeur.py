@@ -22,7 +22,7 @@ Règles de construction :
   - tout doit être commité : git status ne doit montrer aucun fichier modifié ni non suivi dans programme/, installer/,
     nexus-v.py, documentation/, ../base-test, tests/ et pytest.ini (hors fichiers que le .pyz ne livre pas :
     compilés, quarantaine de l'antivirus, livraison/, commit.txt, et ce que le constructeur écrit lui-même : notes-de-livraison/, derniere-livraison.json,
-    empreintes.json) ; sinon la construction s'arrête en listant les fichiers ;
+    empreintes.json, rapports-de-tests/) ; sinon la construction s'arrête en listant les fichiers ;
   - programme/config_default.json (config.json d'une installation neuve) doit donner chaque réglage, sans release ni
     plateforme de niveau système, toutes les options à true et aucune courbe masquée (configuration.creation_problems) ;
   - tous les tests unitaires doivent réussir : la suite complète est lancée avec le Python de .venv-tests (voir
@@ -36,6 +36,9 @@ Règles de construction :
   - après la construction, derniere-livraison.json reçoit cette livraison, et empreintes.json les empreintes de ses
     fichiers Python et de ses documents (à commiter avec la note). empreintes.json est livré dans l'installeur suivant,
     qui y retrouve les fichiers modifiés sur un poste depuis la livraison installée ;
+  - après la construction, le rapport d'exécution des tests unitaires de la livraison est gardé dans
+    installer/rapports-de-tests/, sous le numéro de version du programme, sans toucher à ceux des versions précédentes
+    (à commiter avec la note) ;
   - commit.txt (hash du commit, branche, date d'écriture) est écrit dans programme/ et dans le programme livré ; la
     fenêtre À propos de NEXUS-V le montre (serveur.code_commit). Il remplace programme/ecrire_commit.py.
 
@@ -77,7 +80,8 @@ TESTS = ROOT.parent / "base-test"              # les fichiers d'exemple, à côt
 UNIT_TESTS = ROOT / "tests"                    # les tests unitaires, jamais livrés
 TEST_PYTHONS = (ROOT / ".venv-tests/Scripts/python.exe", ROOT / ".venv-tests/bin/python")   # Windows, autres systèmes
 # Les preuves que la suite écrit (tests/conftest.py), livrées dans documentation/tests/. Exigence : NXV_CONC_REQ_028.
-PROOFS = ("couverture-des-exigences.xlsx", "rapport-des-tests-unitaires.html")
+REPORT = "rapport-des-tests-unitaires.html"     # le rapport d'exécution, ouvert aussi par la fenêtre À propos
+PROOFS = ("couverture-des-exigences.xlsx", REPORT)
 # Écrit par la même suite : le nombre d'exigences à vérifier par Test de chaque statut, mis dans livraison.json pour la
 # fenêtre À propos. Exigence : NXV_GEN_REQ_024.
 COUNTS = "couverture.json"
@@ -91,6 +95,9 @@ OUT = HERE / "livraison"
 LAST = HERE / "derniere-livraison.json"         # la dernière livraison : version, commit, date, précédente
 PRINTS = HERE / "empreintes.json"               # les empreintes des fichiers de chaque livraison, par version
 NOTES = HERE / "notes-de-livraison"             # les notes de livraison, une par version
+# Le rapport d'exécution des tests unitaires de chaque version livrée, gardé dans la gestion de configuration.
+# Exigence : NXV_LIVR_REQ_010.
+REPORTS = HERE / "rapports-de-tests"
 # Ce qui n'est pas livré : fichiers compilés, quarantaine de l'antivirus, commit.txt (réécrit).
 # Les fichiers et dossiers cachés (.git, .gitignore, .gitattributes, .idea…) ne sont jamais livrés.
 # Les tests unitaires (tests/, pytest.ini, .venv-tests) non plus : main ne copie que les dossiers qu'il nomme.
@@ -102,7 +109,8 @@ CHECKED = ("programme", "installer", "nexus-v.py", "documentation", "../base-tes
 NOT_CHECKED = [f":(exclude,glob)**/{p}" for p in NOT_DELIVERED] + [f":(exclude,glob)**/{p}/**" for p in NOT_DELIVERED] \
     + [":(exclude)installer/livraison", ":(exclude)installer/notes-de-livraison",
        ":(exclude)installer/derniere-livraison.json",
-       ":(exclude)installer/empreintes.json"]   # produits par le constructeur lui-même
+       ":(exclude)installer/empreintes.json",
+       ":(exclude)installer/rapports-de-tests"]   # produits par le constructeur lui-même
 
 
 def use_colors() -> bool:
@@ -462,6 +470,24 @@ def record_prints(before: dict, version: str, code: str, date: str, prints: dict
     log.info(f"{PRINTS.name} mis à jour : {len(prints)} empreintes de la livraison {version}")
 
 
+def report_name(version: str) -> str:
+    """Le nom du rapport des tests gardé pour une version du programme : rapport-des-tests-unitaires-1.6.2.html.
+    Exigence : NXV_LIVR_REQ_010."""
+    stem, _, extension = REPORT.rpartition(".")
+    return f"{stem}-{version}.{extension}"
+
+
+def record_report(version: str, content: bytes) -> Path:
+    """Garde le rapport des tests de cette livraison dans REPORTS, sous le numéro de version ; une nouvelle livraison
+    de la même version remplace le sien, ceux des autres versions ne sont jamais touchés. Renvoie le fichier écrit.
+    Exigence : NXV_LIVR_REQ_010."""
+    REPORTS.mkdir(exist_ok=True)
+    path = REPORTS / report_name(version)
+    path.write_bytes(content)
+    log.info(f"rapport des tests gardé : {REPORTS.name}/{path.name}")
+    return path
+
+
 def record_delivery(version: str, code: str, date: str):
     """Note cette livraison dans derniere-livraison.json ; la précédente y est gardée (pour une nouvelle livraison de
     la même version).
@@ -479,7 +505,7 @@ def record_delivery(version: str, code: str, date: str):
     log.info(f"{LAST.name} mis à jour : livraison {version} ({code.split()[0]})")
 
 
-# Exigences : NXV_INSTALL_REQ_001, NXV_LIVR_REQ_001, NXV_LIVR_REQ_003, NXV_LIVR_REQ_008.
+# Exigences : NXV_INSTALL_REQ_001, NXV_LIVR_REQ_001, NXV_LIVR_REQ_003, NXV_LIVR_REQ_008, NXV_LIVR_REQ_010.
 def main():
     parser = argparse.ArgumentParser(description="Construit installer/livraison/installeur-nexus-v-<version>.pyz")
     parser.add_argument("--sans-git", action="store_true",
@@ -517,6 +543,7 @@ def main():
         (PROGRAM / "commit.txt").write_text(text + "\n", encoding="utf-8")
         log.info(f"commit.txt écrit : {text}")
     coverage = json.loads(proofs.pop(COUNTS, b"null"))
+    report = proofs.get(REPORT)   # gardé après la construction d'une livraison (NXV_LIVR_REQ_010)
     code = text.split(" — ")[0]   # hash et branche, sans la date d'écriture
     if args.sans_note:
         log.warning("--sans-note : aucune note de livraison livrée")
@@ -564,7 +591,10 @@ def main():
     if not args.sans_git:
         record_delivery(program, code, date)
         record_prints(before, program, code, date, prints)
-        log.warning(f"À commiter : {LAST.name}, {PRINTS.name} et notes-de-livraison/{note.name}")
+        kept = record_report(program, report) if report is not None else None
+        log.warning(f"À commiter : {LAST.name}, {PRINTS.name}"
+                    + (f", {REPORTS.name}/{kept.name}" if kept else "")
+                    + (f" et notes-de-livraison/{note.name}" if note is not None else ""))
     log.info(f"Terminé : {target.name}, programme {program} ({code}), base {version}, {files} fichiers, "
           f"{target.stat().st_size // 1024} Ko")
 

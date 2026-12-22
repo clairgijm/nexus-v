@@ -28,6 +28,7 @@ def builder(tmp_path, monkeypatch):
     python.touch()
     monkeypatch.setattr(module, "TEST_PYTHONS", (tmp_path / "absent.exe", python))
     monkeypatch.setattr(module, "OUT", tmp_path / "livraison")
+    monkeypatch.setattr(module, "REPORTS", tmp_path / "rapports-de-tests")
     for name, folder in (("DOCS", "documentation"), ("TESTS", "base-test")):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / "exemple.txt").write_text("contenu", encoding="utf-8")
@@ -218,6 +219,25 @@ def test_a_delivery_is_stopped_before_anything_is_written(builder, suite, steps,
     assert before == ((builder.PROGRAM / "commit.txt").read_bytes() if before is not None else None)
 
 
+def test_the_report_of_each_delivered_version_is_kept(builder):
+    """Le rapport des tests d'une livraison est gardé sous le numéro de sa version ; ceux des autres versions restent,
+    une nouvelle livraison de la même version remplace le sien.
+    Exigence : NXV_LIVR_REQ_010."""
+    builder.record_report("1.6.1", b"rapport 1.6.1")
+    builder.record_report("1.6.2", b"premier rapport 1.6.2")
+    builder.record_report("1.6.2", b"second rapport 1.6.2")
+    assert {p.name: p.read_bytes() for p in builder.REPORTS.iterdir()} == {
+        "rapport-des-tests-unitaires-1.6.1.html": b"rapport 1.6.1",
+        "rapport-des-tests-unitaires-1.6.2.html": b"second rapport 1.6.2"}
+    assert builder.REPORT in builder.PROOFS
+
+
+def test_the_kept_reports_are_left_out_of_the_commit_check(builder):
+    """Les rapports gardés sont écrits par le constructeur : le contrôle des commits ne les attend pas.
+    Exigences : NXV_LIVR_REQ_002, NXV_LIVR_REQ_010."""
+    assert ":(exclude)installer/rapports-de-tests" in builder.NOT_CHECKED
+
+
 def test_the_tests_must_be_committed(builder, monkeypatch):
     """Les tests unitaires et leurs réglages font partie des fichiers à commiter avant une livraison.
     Exigences : NXV_LIVR_REQ_002, NXV_CONC_REQ_028."""
@@ -248,3 +268,4 @@ def test_a_trial_goes_on_and_contains_no_unit_test(builder, suite, steps, monkey
     assert {"__main__.py", "nexus-v/nexus-v.py", "nexus-v/programme/verification.py"} <= set(names)
     assert not [n for n in names if n.startswith(("tests/", "nexus-v/tests"))
                 or any(word in n for word in ("pytest", ".venv", "conftest", "test_"))]
+    assert not builder.REPORTS.exists()   # un essai n'est pas livré : son rapport n'est pas gardé (NXV_LIVR_REQ_010)
