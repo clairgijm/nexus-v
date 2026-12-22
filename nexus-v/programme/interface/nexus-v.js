@@ -884,11 +884,11 @@ function checkButton(step) {
 // Exigence : NXV_VERIF_REQ_001.
 for (const card of document.querySelectorAll(".drop[data-check]")) {
     card.insertAdjacentHTML("afterbegin", checkButton(card.dataset.check));
-    // Plan d'acceptation : il n'est que vérifié, l'importer c'est le vérifier ; sa loupe fait comme le reste de la boîte.
+    // Plan d'acceptation : sa loupe le vérifie sans l'enregistrer, comme les autres ; c'est la boîte qui l'importe (son
+    // import enregistre sa traçabilité).
     if (card.dataset.slot === "plan") {
         const loupe = card.querySelector(".drop-check");
-        loupe.title = loupe.ariaLabel = "Vérifier un plan d'acceptation par rapport aux exigences de son tome";
-        continue;
+        loupe.title = loupe.ariaLabel = "Vérifier un plan d'acceptation par rapport aux exigences de son tome, sans l'importer";
     }
     // Sur le bouton lui-même : la carte en dessous importe sur un clic, la vérification ne fait que lire.
     card.querySelector(".drop-check").addEventListener("click", e => {
