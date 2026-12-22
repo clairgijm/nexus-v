@@ -1108,6 +1108,12 @@ body:not(.no-faits) .drop[data-slot=requirements] .drop-check, body:not(.no-just
     color: var(--ko);
 }
 
+/* Bilan d'un lot : le nombre de fichiers rejetés, en rouge, après ceux importés. Exigence : NXV_IMPORT_REQ_057. */
+.drop .name .lot-rejected {
+    color: var(--ko);
+    font-weight: 600;
+}
+
 /* Icône d'information à côté du titre d'une boîte : la page des règles et des vérifications de ce type de fichier. */
 .drop .kind-info {
     margin-left: 6px;

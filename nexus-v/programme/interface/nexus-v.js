@@ -1554,14 +1554,23 @@ function renderCards() {
         // choisissent dans la liste de la boîte.
         const last = prefs.lastLoad?.[slot];
         const {
-            text = "", rejected = false, file = ""
+            text = "", rejected = false, file = "", batch = null
         } = typeof last === "object" && last ? last : {text: last ?? ""};
         card.classList.toggle("rejected", !error && rejected);
         if (rejected) card.classList.remove("loaded");   // un rejet s'affiche en rouge, pas en vert
-        const shown = error || (rejected ? text : count ? plural(slot === "requirements" ? state.records.filter(r => r.slot === "requirements").length : count, "fichier") : "") || (MULTI_SLOTS.has(slot) ? "Déposer…" : "Déposer ou cliquer…");
+        const files = plural(slot === "requirements" ? state.records.filter(r => r.slot === "requirements").length : count, "fichier");
+        // Bilan d'un lot qui a eu des rejets : les fichiers importés, puis les rejetés en rouge ; tous rejetés, la boîte
+        // est en rouge. Exigence : NXV_IMPORT_REQ_057.
+        const lot = !error && batch ? (batch.imported ? `${plural(batch.imported, "importé")} · ` : "")
+            + plural(batch.rejected, batch.imported ? "rejeté" : "fichier rejeté", batch.imported ? "rejetés" : "fichiers rejetés") : "";
+        const shown = error || (batch && batch.rejected > 1 || batch?.imported ? lot : rejected ? text : count ? files : "") || (MULTI_SLOTS.has(slot) ? "Déposer…" : "Déposer ou cliquer…");
         const name = card.querySelector(".name");
-        name.textContent = shown;
-        name.title = !error && rejected && file ? `${file} : ${shown}` : shown;   // le fichier rejeté au survol
+        // Importés et rejetés : en signes, la boîte n'a pas la place de la phrase, donnée au survol.
+        if (lot && batch.imported && shown === lot) {
+            name.innerHTML = `${batch.imported} ✓ · <span class="lot-rejected">${batch.rejected} ✕</span>`;
+        } else name.textContent = shown;
+        name.title = !error && lot && shown === lot ? `${shown} (dernier lot ; ${files} dans la base)`
+            : !error && rejected && file ? `${file} : ${shown}` : shown;   // le fichier rejeté au survol
     }
     // Les faits techniques et les justificatifs, même sans fichier, ont le bord plein de leur étape quand elle l'a.
     for (const [slot, step] of [["ft", "requirements"], ["justif", "xml"]]) {
@@ -3001,6 +3010,7 @@ async function loadFiles(slot, files) {
     };
     card.querySelector(".name").textContent = "Lecture…";
     const errors = [];
+    let imported = 0, rejected = 0;   // bilan du lot (un import annulé ne compte pas)
     // Plans, STDHL et fiches appartiennent à un tome : les exigences doivent être importées d'abord.
     if (ATTACHED.has(slot) && !Object.keys(state.reqDb.tomes).length) {
         state.errors[slot] = "importer d'abord les exigences";
@@ -3104,6 +3114,7 @@ async function loadFiles(slot, files) {
                 state.draft = toDraft(state.config);
                 renderConfig();
                 setLastLoad(slot, `${summary.mode === "complement" && !summary.created ? "complément" : "import"} ${summary.tome}`, summary.report ? `api/files/${summary.file_id}/rapport` : null, false, file.name);
+                imported++;
                 continue;
             }
             // Étapes d'un import de plan, STDHL ou fiches : une lecture pour refuser un fichier illisible avant de rien
@@ -3133,14 +3144,25 @@ async function loadFiles(slot, files) {
                 platform: fichesFile ? platformChoice : "", ...(decisions ? {decisions: JSON.stringify(decisions)} : {})
             });
             setLastLoad(slot, `${slot === "plan" ? "vérifié" : "import"} ${slot === "robot" ? result.test : result.tome || "tous les tomes"}`, result.report ? `api/files/${result.file_id}/rapport` : null, false, file.name);
+            imported++;
         } catch (e) {
             // Rejeté par le serveur : la boîte le dit, avec le rapport de rejet de ce type de fichier ; une autre erreur
             // (serveur injoignable) reste un message.
             if (e.status === 400) {
+                rejected++;
                 setLastLoad(slot, slot === "plan" ? "plan rejeté" : "import rejeté", `api/rejects/${REJECT_KIND[slot]}`, true, file.name);
                 await showReject(file.name, `api/rejects/${REJECT_KIND[slot]}`);   // le rapport, sans avoir à cliquer
             } else errors.push(`${file.name} — ${e.message || e}`);
         }
+    }
+    // Bilan du lot, gardé avec le dernier import de la boîte : la boîte n'est en rouge que si aucun fichier n'a été
+    // importé (le dernier fichier, rejeté, ne la colore plus seul).
+    // Exigence : NXV_IMPORT_REQ_057.
+    const key = CARD_OF[slot] ?? slot;
+    if (prefs.lastLoad?.[key]) {
+        prefs.lastLoad[key] = {...prefs.lastLoad[key], batch: rejected ? {imported, rejected} : null,
+            ...(rejected && imported ? {rejected: false} : {})};
+        writePrefs();
     }
     // Messages des fichiers de cette boîte (refus, annulations, avertissements), montrés dessous après le
     // rafraîchissement.
