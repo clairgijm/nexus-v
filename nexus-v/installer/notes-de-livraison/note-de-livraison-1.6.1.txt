@@ -1,0 +1,33 @@
+NEXUS-V 1.6.1 — note de livraison
+=================================
+
+Version du programme : 1.6.1
+Version de la base : 1.6
+Programme : f31526f (branche main)
+Date : 22/12/2026
+Livraison précédente : 1.6.0 (0a9f26d)
+Approuvée le 22/12/2026 à 07:25
+
+Résumé
+------
+Correction de bugs
+
+Nouveautés
+----------
+- Ajout du contrôle de la compatibilté du code à la version python 3.9.0
+
+Corrections
+-----------
+- Une f-string écrite sur deux lignes empêchait le serveur de démarrer en Python 3.9
+ - Test tests/test_python39.py : syntaxe 3.9 du code livré, f-strings comprises
+ - Camemberts : 15 parts au plus ; palettes de 15 couleurs, les 10 premières bien distinctes
+ - Installeur : parts ramenées à 15 et palettes complétées sur le poste Construction : avancement de la suite des tests unitaires (tests exécutés, échecs,   temps écoulé)
+ - Spécification : NXV_CONF_REQ_019 et 023 corrigées, NXV_LIVR_REQ_009 ajoutée
+
+Installation
+------------
+- Mise àjour de la palette des couleurs, passage d'une palette de 10 à 15 couleurs
+
+Commits depuis la livraison 1.6.0 (1)
+-------------------------------------
+- 2026-12-22 28a05de - Une f-string écrite sur deux lignes empêchait le serveur de démarrer en Python 3.9 - Test tests/test_python39.py : syntaxe 3.9 du code livré, f-strings comprises - Camemberts : 15 parts au plus ; palettes de 15 couleurs, les 10 premières bien distinctes - Installeur : parts ramenées à 15 et palettes complétées sur le poste Construction : avancement de la suite des tests unitaires (tests exécutés, échecs,   temps écoulé) - Spécification : NXV_CONF_REQ_019 et 023 corrigées, NXV_LIVR_REQ_009 ajoutée

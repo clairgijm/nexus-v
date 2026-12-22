@@ -58,5 +58,38 @@
       "documentation/tests/couverture-des-exigences.xlsx": "1677fb758fa72fa39bd6d290a3aaeac5",
       "documentation/tests/rapport-des-tests-unitaires.html": "d40576272e0baa0297d50c988090d09e"
     }
+  },
+  "1.6.1": {
+    "commit": "f31526f",
+    "date": "2026-12-22",
+    "empreintes": {
+      "nexus-v.py": "99d8918b609668845ec926c11326f66e",
+      "programme/classeur.py": "58546e69c810915d7e4bdbfdea6beab8",
+      "programme/configuration.py": "70459e3bb1ca5a807f02deccaadd464f",
+      "programme/couleurs.py": "f0a531fdc4202507a3d58ffad6211a28",
+      "programme/faits_db.py": "241c22dbfe88a6979eca76f20f757123",
+      "programme/fiches_db.py": "4cfb2de981bbfa5d051794272f2792f7",
+      "programme/file_check.py": "c7dc6ef0b78c4eb8be562e7a0db53350",
+      "programme/file_database.py": "da7eca541d8ab96adebd31ade86d3804",
+      "programme/journal.py": "56ddb44f89794b858306d94249e84651",
+      "programme/justifs_db.py": "2ad61c0227f2e919a53d08887a82f440",
+      "programme/nexus_db.py": "c5d60a88d08a1eca8395b1be716d447f",
+      "programme/plans_db.py": "8b3b1d27930ca76e36e9987de085c499",
+      "programme/regles.py": "f02b83bc2aa1f02e1f14245fa4c7ebbb",
+      "programme/releves_db.py": "622436d7881301d291999adb86dd3466",
+      "programme/requirements_db.py": "42aa96711063a0fa3cf3bbc433971184",
+      "programme/robot_db.py": "a7d24c6ab71103b6909c63c90e3bd142",
+      "programme/serveur.py": "059723d3a1336700d4d831a4859ed45c",
+      "programme/stdhl_db.py": "64486aa772894b10000fdb419161dfc8",
+      "programme/verif_coherence.py": "565fea7a7635c515b7de538e41cdd322",
+      "programme/verification.py": "88971c622b220eda1f0116a4c0a3d504",
+      "documentation/architecture-NEXUS-V.docx": "d2e34afd25ca83aa59917fc0396cc474",
+      "documentation/etat-du-code-par-exigence-NEXUS-V.xlsx": "b91f2f3a6043dd4788bf17bde97382ec",
+      "documentation/exigences-NEXUS-V.docx": "0cb3d9a403a8eb9340c8e04a6d9477ac",
+      "documentation/manuel-NEXUS-V.docx": "5414604d0fea9938ef3eb17652dbc4d7",
+      "documentation/presentation-NEXUS-V.pptx": "c24b31e5d90e3fe0747540c3afdd45ec",
+      "documentation/tests/couverture-des-exigences.xlsx": "91372048ff2f69dbe8420dc3de9b7241",
+      "documentation/tests/rapport-des-tests-unitaires.html": "30e07f0ca7e8dceffdfd52e89c18ff04"
+    }
   }
 }
