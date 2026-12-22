@@ -286,6 +286,9 @@ class FileCheck:
             else:
                 tomes.setdefault(r["tome"], {})[r["id"]] = {k: v for k, v in r.items() if k != "tome"}
         results, touched_all = [], set()
+        # Les fichiers d'exigences de chaque tome, tenus à jour à mesure : un nom en conflit fait rejeter le fichier
+        # (NXV_IMPORT_REQ_061).
+        names = self.requirements.tome_files()
         # Les plans de la base, et les tomes où un fichier est importé : leur plan sera à réimporter (NXV_IMPORT_REQ_036).
         plans, imported = [dict(q) for q in self.plans.plans(config=self.config)], set()
         for name, content, *chosen in files:
@@ -401,7 +404,9 @@ class FileCheck:
             plan = RequirementsDatabase.merge(list(tomes[target].values()) if target in tomes else None, resolved, mode)
             # Les différences avec le tome, comme la fenêtre d'import les montre (un tome qui a déjà des exigences, un
             # fichier qui n'est pas rejeté pour des exigences d'un autre tome).
-            refused = bool(conflicts["duplicates"]) or not reqs
+            stored = FileDatabase.safe_name(name)
+            clash = RequirementsDatabase.name_conflict(stored, "" if target == "(nouveau tome)" else target, mode, names)
+            refused = bool(conflicts["duplicates"]) or not reqs or bool(clash)
             if target in tomes and not refused:
                 found["diff"] = RequirementsDatabase.diff_of(list(tomes[target].values()), resolved, mode)
                 self._add_reasons(found["diff"], tomes[target], deleted.get(target, set()), resolved, data)
@@ -440,7 +445,10 @@ class FileCheck:
             # Le bilan de l'import, en tête du fichier dans le rapport : les exigences importées (dans quel tome) et
             # celles qui ne le sont pas, avec la raison. Un fichier rejeté n'importe rien.
             not_imported = []
-            if conflicts["duplicates"]:
+            if clash:
+                p.append(problem(BLOCKING, clash, "donner au fichier un autre nom, puis l'importer"))
+                not_imported.append(("fichier rejeté : nom de fichier en conflit", [r["id"] for r in resolved]))
+            elif conflicts["duplicates"]:
                 not_imported.append(("fichier rejeté : il contient des exigences d'un autre tome de la base",
                                      [r["id"] for r in resolved] + sorted(elsewhere)))
             for group in data["outside"]:
@@ -504,6 +512,10 @@ class FileCheck:
                 if waiting and self.config.get("process_plan"):
                     found["facts"].append(f"plan du tome {target} à réimporter après cet import : {', '.join(waiting)}")
                 tomes[target] = {r["id"]: {"manual": None, "deleted": False, **r} for r in plan["merged"]}
+                # Le fichier rejoint son tome : il en devient le seul fichier après un remplacement (ou un premier
+                # import), le dernier après un complément.
+                kept = names.get(target, []) if mode == "complement" else []
+                names[target] = [*kept, stored]
             touched_all |= set(touched) | {target}
         replaced = {t: list(tomes.get(t, {}).values()) for t in touched_all}
         between = self._between_requirements(results, files, mode)

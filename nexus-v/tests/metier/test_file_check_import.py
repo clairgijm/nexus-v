@@ -242,6 +242,20 @@ def test_files_are_simulated_in_name_order(base):
     assert Report(base.file_check.check_requirements(files)).coverage()["Exigences"] == "5"
 
 
+def test_a_file_name_in_conflict_is_announced_like_its_import(base):
+    """La loupe annonce le rejet d'un fichier d'exigences au nom d'un fichier d'un autre tome, comme l'import le fait,
+    et dans un lot, le second fichier d'un même nom destiné à un autre tome.
+    Exigences : NXV_IMPORT_REQ_061, NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
+    content = requirements_file(requirement_row("SSS_COM_REQ_7"))
+    found = base.file_check.check_requirements([("TOME1.xlsx", content, "", "tome3")])
+    assert Report(found).verdicts() == [("TOME1.xlsx", ["Rejeté à l'import"] * 2)] and "renommer" in found["html"]
+    with pytest.raises(ValueError, match="renommer"):
+        load(base, "requirements", content, "TOME1.xlsx", tome="tome3")
+    lot = [("n.xlsx", content, "", "tome3"), ("n.xlsx", requirements_file(requirement_row("SSS_COM_REQ_8")), "", "tome4")]
+    verdicts = [v for _, v in Report(base.file_check.check_requirements(lot)).verdicts()]
+    assert "Rejeté à l'import" not in verdicts[0] and verdicts[1] == ["Rejeté à l'import"] * 2
+
+
 def test_the_order_of_the_files_is_their_natural_name_order():
     """L'ordre des fichiers d'un lot : le nom, sans les majuscules, les nombres dans l'ordre naturel.
     Exigences : NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011, NXV_GEN_REQ_008."""

@@ -241,8 +241,35 @@ def test_a_requirement_of_another_tome_refuses_the_file(chain):
     Exigence : NXV_IMPORT_REQ_026."""
     load(chain, requirement_row(R1))
     with pytest.raises(ValueError, match=r"autre tome .*\(tome1\) : " + R1):
-        load(chain, requirement_row(R1), requirement_row(R2), tome="tome2", mode="complement")
+        load(chain, requirement_row(R1), requirement_row(R2), tome="tome2", mode="complement", name="tome2.xlsx")
     assert stored(chain, "tome2") == {} and len(chain.files.list()) == 1
+
+
+@pytest.mark.parametrize("name, tome, mode", [
+    ("tome1.xlsx", "tome2", "replace"),          # le nom d'un fichier d'un autre tome
+    ("TOME1.XLSX", "tome2", "complement"),       # sans tenir compte des majuscules
+    ("plus.xlsx", "tome2", "replace"),           # le nom d'un complément d'un autre tome
+    ("tome1.xlsx", "tome1", "complement"),       # un complément au nom du premier import de son tome
+], ids=["autre tome", "majuscules", "complément d'un autre tome", "complément au nom du premier import"])
+def test_a_file_name_in_conflict_is_refused(chain, name, tome, mode):
+    """Un fichier d'exigences au nom d'un fichier d'un autre tome, ou un complément au nom du premier import de son tome,
+    est rejeté avec un message qui demande de le renommer ; rien n'est importé.
+    Exigence : NXV_IMPORT_REQ_061."""
+    load(chain, requirement_row(R1), name="tome1.xlsx")
+    load(chain, requirement_row(R2), mode="complement", name="plus.xlsx")
+    with pytest.raises(ValueError, match="renommer"):
+        load(chain, requirement_row(R3), tome=tome, mode=mode, name=name)
+    assert len(chain.files.list()) == 2 and R3 not in {r["id"] for r in chain.requirements.requirements()}
+
+
+def test_the_names_that_do_not_conflict(chain):
+    """Réimporter un tome sous le même nom, ou compléter un tome sous le nom d'un de ses compléments, reste possible.
+    Exigence : NXV_IMPORT_REQ_061."""
+    load(chain, requirement_row(R1), name="tome1.xlsx")
+    load(chain, requirement_row(R2), mode="complement", name="plus.xlsx")
+    load(chain, requirement_row(R2), mode="complement", name="plus.xlsx")
+    load(chain, requirement_row(R1), name="tome1.xlsx")
+    assert [f["name"] for f in chain.files.list()] == ["tome1.xlsx"]
 
 
 def test_replacing_a_tome(chain):

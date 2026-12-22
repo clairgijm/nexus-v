@@ -683,6 +683,33 @@ class RequirementsDatabase:
                 "tome_count": len([r for r in current["requirements"] if not r["deleted"]]) if current else 0,
                 "diff": self.diff(tome, resolved, mode, config) if current else None}
 
+    def tome_files(self) -> dict[str, list[str]]:
+        """{tome: noms de ses fichiers d'exigences dans la base, du premier import au dernier complément}.
+        Exigence : NXV_IMPORT_REQ_061."""
+        found: dict[str, list[str]] = {}
+        for r in self.sql.query("SELECT t.name AS tome, f.name FROM files f JOIN list_tomes t ON t.id = f.tome_id "
+                                "WHERE f.source = 'requirements' ORDER BY f.id"):
+            found.setdefault(r["tome"], []).append(r["name"])
+        return found
+
+    @staticmethod
+    def name_conflict(name, tome, mode, tome_files) -> str:
+        """Le refus d'un fichier d'exigences au nom en conflit, ou "" : le nom d'un fichier d'exigences d'un autre tome,
+        ou, pour un complément, celui du premier import de son tome. Les majuscules ne comptent pas (comme pour
+        Windows). `name` : le nom tel qu'il sera enregistré (FileDatabase.safe_name) ; `tome_files` : tome_files().
+        Exigence : NXV_IMPORT_REQ_061."""
+        key, here = name.casefold(), (tome or "").casefold()
+        other = next((t for t, names in tome_files.items()
+                      if t.casefold() != here and any(n.casefold() == key for n in names)), None)
+        if other is not None:
+            return (f"un fichier d'exigences nommé « {name} » est déjà importé dans le tome {other} : renommer le "
+                    "fichier, puis recommencer l'import")
+        first = next((names[0] for t, names in tome_files.items() if t.casefold() == here and names), None)
+        if mode == "complement" and first is not None and first.casefold() == key:
+            return (f"« {name} » est le nom du premier import du tome {tome} : renommer le complément, puis "
+                    "recommencer l'import")
+        return ""
+
     def import_file(self, files, content, name, tome, mode="replace", sheet=None, config=None, releases=None,
                     choices=None):
         """Importe un fichier d'exigences dans un tome : le fichier est enregistré (FileDatabase `files`), puis ses
@@ -693,8 +720,12 @@ class RequirementsDatabase:
         remplacement laisse sans exigence donné (« orphan_facts » : « delete » ou « keep »), sinon ValueError. Renvoie
         le résumé de import_requirements, plus « removed_files », « removed_facts », « rejected » (hors release),
         « rejected_numbers » (hors format), « incomplete » (sans ID ou sans titre),
-        « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier).
-        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_007, NXV_EXIG_REQ_008."""
+        « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier). Un nom de fichier
+        en conflit (name_conflict) fait rejeter le fichier.
+        Exigences : NXV_IMPORT_REQ_019, NXV_IMPORT_REQ_061, NXV_EXIG_REQ_007, NXV_EXIG_REQ_008."""
+        conflict = self.name_conflict(files.safe_name(name), tome, mode, self.tome_files())
+        if conflict:
+            raise ValueError(conflict)
         data = self.read_excel(content, sheet, config, (choices or {}).get("row"))
         selected, outside = self.filter_releases(data["requirements"], releases)
         new_platforms = self.check_reference(selected, config)
