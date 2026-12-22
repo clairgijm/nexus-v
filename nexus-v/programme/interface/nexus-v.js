@@ -2997,7 +2997,34 @@ function byFileName(a, b) {
     return x.length - y.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
 
+// Un seul import à la fois (NXV_GEN_REQ_016) : la boîte dont le lot est en cours, fenêtres de choix comprises ; un
+// second import, depuis une autre boîte ou une autre page, est refusé avec un message (le serveur refuse de même un
+// enregistrement pendant un autre, venu d'un autre onglet ou d'un autre poste).
+let importing = null;
+const refusedDuring = new Set();   // boîtes refusées pendant l'import en cours : leur message s'efface à sa fin
+
+// Exigence : NXV_GEN_REQ_016.
 async function loadFiles(slot, files) {
+    if (importing) {
+        const busy = document.querySelector(`.drop[data-slot="${CARD_OF[importing] ?? importing}"] .kind`);
+        state.errors[slot] = `un import est déjà en cours (${busy?.firstChild?.textContent.trim() ?? importing}) : `
+            + "attendre sa fin, puis recommencer";
+        if (slot !== importing) refusedDuring.add(slot);
+        renderCards();   // sans recharger les données, que l'import en cours utilise
+        return;
+    }
+    importing = slot;
+    try {
+        await importFiles(slot, files);
+    } finally {
+        importing = null;
+        refusedDuring.forEach(s => delete state.errors[s]);
+        if (refusedDuring.size) renderCards();
+        refusedDuring.clear();
+    }
+}
+
+async function importFiles(slot, files) {
     files = [...files].sort(byFileName);   // importés dans l'ordre de leur nom, quel que soit l'ordre de la sélection
     const $itemsDialog = $("#items-dialog");
     const card = document.querySelector(`.drop[data-slot="${CARD_OF[slot] ?? slot}"]`);

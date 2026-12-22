@@ -32,6 +32,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 from http import HTTPStatus
@@ -105,6 +106,28 @@ NO_SYSTEM_PLATFORM = ("un STDHL spécifie les exigences de la plateforme de nive
 # Refus d'une fiche Robot (vérification ou import) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM_ROBOT = ("une fiche Robot est un test de la plateforme de niveau système : la régler d'abord "
                             "(Configuration > Général)")
+# Refus d'un import pendant un autre (code 409 : la page le montre comme un message, pas comme un fichier rejeté).
+IMPORT_BUSY = "un autre import est en cours, depuis cette page ou une autre : attendre sa fin, puis recommencer"
+
+
+class ImportGuard:
+    """Un seul import à la fois : l'enregistrement d'un fichier (exigences, plan, STDHL, fiche Robot, résultats,
+    justificatifs, faits techniques) est refusé tant qu'un autre est en cours, quelle que soit la page ou le poste qui
+    l'envoie ; la lecture d'un fichier (/analyse) et la vérification avant import restent possibles.
+    Exigence : NXV_GEN_REQ_016."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+
+    def take(self) -> bool:
+        """Prend la main pour un import ; False, sans attendre, quand un autre import l'a déjà."""
+        return self._lock.acquire(blocking=False)
+
+    def release(self):
+        self._lock.release()
+
+
+IMPORTS = ImportGuard()
 
 # Variables globales, toutes créées par open_storage avant le démarrage du serveur (déclarées ici avec leur type).
 base_dir: Path                        # dossier des fichiers de NEXUS-V (--base pour les tests)
@@ -897,6 +920,12 @@ class Handler(SimpleHTTPRequestHandler):
             # Seules les exigences de la release de la base sont importées.
             selected = [configuration.get("release")]
             content = b""
+            # Un seul import à la fois (NXV_GEN_REQ_016) : l'enregistrement est refusé pendant un autre.
+            held = url.path.endswith("/import")
+            if held and not IMPORTS.take():
+                self.read_body()   # le fichier envoyé est lu, sinon la connexion est coupée avant la réponse
+                self.send_text_error(HTTPStatus.CONFLICT, IMPORT_BUSY)
+                return
             try:
                 content = self.read_body()
                 # Les choix de l'utilisateur, en JSON, viennent avant le fichier.
@@ -953,6 +982,9 @@ class Handler(SimpleHTTPRequestHandler):
                 journal.erreur("SERVEUR", f"import d'exigences en échec : {query.get('name', '')}")
                 self.send_unexpected("l'import", e)
                 return
+            finally:
+                if held:
+                    IMPORTS.release()
             self.send_json(summary)
             return
         if m := re.fullmatch(r"/api/(plans|stdhl|robot|fiches|justifs|faits)/(analyse|load)", url.path):
@@ -965,6 +997,12 @@ class Handler(SimpleHTTPRequestHandler):
                     "faits": faits}[m[1]]
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             content = b""
+            # Un seul import à la fois (NXV_GEN_REQ_016) : l'enregistrement est refusé pendant un autre.
+            held = m[2] == "load"
+            if held and not IMPORTS.take():
+                self.read_body()   # le fichier envoyé est lu, sinon la connexion est coupée avant la réponse
+                self.send_text_error(HTTPStatus.CONFLICT, IMPORT_BUSY)
+                return
             try:
                 content = self.read_body()
                 if not query.get("name"):
@@ -1031,6 +1069,9 @@ class Handler(SimpleHTTPRequestHandler):
                 journal.erreur("SERVEUR", f"import ({m[1]}) en échec : {query.get('name', '')}")
                 self.send_unexpected("l'import", e)
                 return
+            finally:
+                if held:
+                    IMPORTS.release()
             self.send_json(result)
             return
         if m := re.fullmatch(rf"/api/check/({KINDS})", url.path):
