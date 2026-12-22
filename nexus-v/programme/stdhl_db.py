@@ -391,15 +391,19 @@ class StdhlDatabase:
                     data = self.read_docx(files.content(record["id"]) or b"", record["name"], config)
                 except ValueError:
                     continue
-                # Avec stdhl_skip_other_platform, une exigence déléguée à une autre plateforme reste non importée à la
-                # relecture (sa délégation a pu changer depuis l'import).
+                # Le fichier reste importé ; une exigence qui a quitté la base (tome retiré, exigence supprimée à la
+                # main) ou qui est passée à une autre plateforme est laissée de côté et listée dans les anomalies, que
+                # l'option stdhl_skip_other_platform soit cochée ou non (NXV_IMPORT_REQ_064).
+                delegation = {r["req_id"]: r["platform"] or "" for r in self.sql.query(
+                    "SELECT q.req_id, l.name AS platform FROM requirements q JOIN list_tomes t ON t.id = q.tome_id "
+                    "LEFT JOIN list_plateformes l ON l.id = q.delegation_id WHERE q.deleted = 0"
+                    + (" AND t.name = ?" if record["tome"] else ""), (record["tome"],) if record["tome"] else ())}
+                if gone := list(dict.fromkeys(i for row in data["rows"] for i in row["requirements"]
+                                              if i not in delegation)):
+                    data = self._without(data, gone, FileDatabase.absent_issue(gone))
                 system = (config.get("system_platform") if config is not None else "") or ""
-                if system and config is not None and config.get("stdhl_skip_other_platform"):
-                    delegation = {r["req_id"]: r["platform"] or "" for r in self.sql.query(
-                        "SELECT q.req_id, l.name AS platform FROM requirements q "
-                        "LEFT JOIN list_plateformes l ON l.id = q.delegation_id")}
-                    if elsewhere := self.other_platform(data, delegation, system):
-                        data = self._without(data, elsewhere, self.other_platform_issue(elsewhere, system))
+                if system and (elsewhere := self.other_platform(data, delegation, system)):
+                    data = self._without(data, elsewhere, self.other_platform_issue(elsewhere, system))
                 with self.sql.transaction() as db:
                     self._write(db, record["id"], data)
                 done.append(record["name"])

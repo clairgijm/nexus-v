@@ -350,6 +350,14 @@ class FileDatabase:
         name = Path(name.replace("\\", "/")).name
         return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .") or "fichier"
 
+    @staticmethod
+    def absent_issue(ids):
+        """L'anomalie d'un document pour des exigences absentes de la base, non importées : inconnues à l'import, ou
+        parties depuis (tome retiré, exigence supprimée à la main) quand il est relu.
+        Exigence : NXV_IMPORT_REQ_064."""
+        s = "s" if len(ids) > 1 else ""
+        return f"{plural(len(ids), 'exigence')} absente{s} de la base, non importée{s} : " + ", ".join(ids)
+
     @classmethod
     def expect_type(cls, kind, name):
         """Refuse (ValueError) un fichier dont l'extension n'est pas celle de la boîte `kind` (clé de EXPECTED_TYPES),

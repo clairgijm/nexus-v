@@ -5,7 +5,7 @@ Exigence : NXV_CONC_REQ_033.
 """
 import pytest
 
-from chain import OTHER_PLATFORMS, planned_gap
+from chain import OTHER_PLATFORMS
 from documents import STDHL_HEADERS, single_stdhl_file, stdhl_file, word
 
 R1, R2, R3 = (f"SSS_COM_REQ_{k}" for k in range(1, 4))
@@ -234,8 +234,7 @@ def test_a_vanished_requirement_is_listed(chain):
     assert rows(chain) == [(R1, T1)] and R2 in issues(chain)
 
 
-@pytest.mark.parametrize("skip", [True, pytest.param(False, marks=planned_gap(
-    5, "NXV_IMPORT_REQ_064", "option décochée, la ligne d'une exigence passée à une autre plateforme est gardée"))])
+@pytest.mark.parametrize("skip", [True, False])
 def test_a_requirement_moved_to_another_platform_is_listed(chain, skip):
     """Une exigence passée à une autre plateforme est retirée et listée à la relecture, que l'option soit cochée ou non.
     Exigence : NXV_IMPORT_REQ_064."""
@@ -247,7 +246,6 @@ def test_a_requirement_moved_to_another_platform_is_listed(chain, skip):
     assert rows(chain) == [(R1, T1)] and R2 in issues(chain)
 
 
-@planned_gap(5, "NXV_IMPORT_REQ_064", "la ligne d'une exigence supprimée à la main est gardée sans être listée")
 def test_a_deleted_requirement_is_listed(chain):
     """Une exigence supprimée à la main n'est plus connue : sa ligne est ignorée et listée à la relecture.
     Exigences : NXV_IMPORT_REQ_064, NXV_EXIG_REQ_010."""

@@ -2491,6 +2491,12 @@ let fichesTab = (() => {
 function renderFiches() {
     const docs = state.xmls.filter(d => inSelection(d.releases));
     $("#fiches-count").textContent = docs.length || "";
+    // Les anomalies des fichiers sélectionnés : les exigences laissées de côté, à l'import ou à la relecture.
+    // Exigence : NXV_IMPORT_REQ_064.
+    const issues = docs.flatMap(d => (d.issues || []).map(e =>
+        `<div class="doc"><b>${escapeHtml(d.name)}</b> : ${escapeHtml(e)}</div>`));
+    $("#fiches-issues").innerHTML = issues.length
+        ? `<h3>Anomalies des fichiers de résultats (${issues.length})</h3>` + issues.join("") : "";
     document.querySelector('.nav-item[data-tab="fiches"]').title = "Résultats" + (docs.length ? ` : ${plural(docs.length, "fichier")}` : "");
     const byId = new Map(state.requirements.map(r => [r.id, r]));
     // Le serveur donne PASSED, FAILED, NOT_RUN ou PARTIAL (test cases PASSED et NOT RUN).
@@ -2973,7 +2979,8 @@ async function refresh() {
             ids: x.ids,
             rows: x.rows ?? [],
             tests: x.tests ?? [],
-            source: x.source
+            source: x.source,
+            issues: x.issues ?? []   // anomalies du fichier (NXV_IMPORT_REQ_064)
         }));
     renderFiches();
 

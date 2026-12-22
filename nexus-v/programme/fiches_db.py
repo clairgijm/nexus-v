@@ -244,13 +244,28 @@ class FichesDatabase:
         return " ; ".join(parts) + " : fichier non importé" if parts else None
 
     @staticmethod
-    def _write(db, file_id, data, rows):
+    def issues_of(found, platform):
+        """Les anomalies d'un fichier de résultats importé, d'après screen : les exigences laissées de côté, absentes
+        de la base ou déléguées à une autre plateforme que `platform`.
+        Exigence : NXV_IMPORT_REQ_064."""
+        from file_database import FileDatabase
+        issues = [FileDatabase.absent_issue(found["unknown"])] if found["unknown"] else []
+        if found["delegated"]:
+            s = "s" if len(found["delegated"]) > 1 else ""
+            issues.append(f"{plural(len(found['delegated']), 'exigence')} déléguée{s} à une autre plateforme que "
+                          f"{platform}, non importée{s} : " + ", ".join(found["delegated"]))
+        return issues
+
+    @staticmethod
+    def _write(db, file_id, data, rows, issues=()):
         """Remplace le contenu enregistré d'un fichier (dans une transaction) : ses `rows` gardées par screen, seules
-        les exigences de son tome (de toute la base pour un fichier sans tome)."""
+        les exigences de son tome (de toute la base pour un fichier sans tome), et ses anomalies (`issues`).
+        Exigence : NXV_IMPORT_REQ_064."""
         # Le tome du fichier (None : tous les tomes) limite les exigences enregistrées.
         tome_id = db.execute("SELECT tome_id FROM files WHERE id = ?", (file_id,)).fetchone()[0]
         FichesDatabase.store_tests(db, file_id, rows, tome_id)
-        db.execute("UPDATE files SET format = ? WHERE id = ?", (data.get("format", ""), file_id))
+        db.execute("UPDATE files SET format = ?, issues = ? WHERE id = ?",
+                   (data.get("format", ""), "\n".join(issues), file_id))   # une anomalie par ligne, comme les STDHL
 
     @staticmethod
     def store_tests(db, file_id, tests, tome_id=None, by_case=True):
@@ -313,7 +328,7 @@ class FichesDatabase:
         record = files.add("xml", name, content, tome=tome, releases=releases)
         try:
             with self.sql.transaction() as db:
-                self._write(db, record["id"], data, found["rows"])
+                self._write(db, record["id"], data, found["rows"], self.issues_of(found, platform))
                 # La plateforme d'où vient la fiche.
                 db.execute("UPDATE files SET platform_id = (SELECT id FROM list_plateformes WHERE LOWER(name) = LOWER(?)) "
                            "WHERE id = ?", (platform, record["id"]))
@@ -389,19 +404,23 @@ class FichesDatabase:
                     data = self.readable(files.content(record["id"]) or b"", config)
                 except ValueError:
                     continue
-                # Relu : les mêmes règles (une exigence citée par aucun STDHL reste importée).
-                found = self.screen(data, record["tome"], config, self.sql.scalar(
+                # Relu : les mêmes règles (une exigence citée par aucun STDHL reste importée). Le fichier reste
+                # importé ; une exigence qui a quitté la base ou qui est passée à une autre plateforme est laissée de
+                # côté et listée dans ses anomalies (NXV_IMPORT_REQ_064).
+                platform = self.sql.scalar(
                     "SELECT l.name FROM files f JOIN list_plateformes l ON l.id = f.platform_id WHERE f.id = ?",
-                    (record["id"],)) or "", reread=True)
+                    (record["id"],)) or ""
+                found = self.screen(data, record["tome"], config, platform, reread=True)
                 with self.sql.transaction() as db:
-                    self._write(db, record["id"], data, [x for x in found["rows"] if x[2]])
+                    self._write(db, record["id"], data, [x for x in found["rows"] if x[2]],
+                                self.issues_of(found, platform))
                 done.append(record["name"])
         return done
 
     def documents(self, source="xml") -> list[dict[str, Any]]:
         """Les fichiers de résultats XML avec leur plateforme, leur tome (None : tous les tomes), leurs
         releases, leurs numéros d'exigence et leurs lignes (test, test case, exigences)."""
-        heads = self.sql.query("SELECT f.id AS file_id, f.name, p.name AS platform, t.name AS tome "
+        heads = self.sql.query("SELECT f.id AS file_id, f.name, f.issues, p.name AS platform, t.name AS tome "
                                "FROM files f LEFT JOIN list_plateformes p ON p.id = f.platform_id "
                                "LEFT JOIN list_tomes t ON t.id = f.tome_id "
                                "WHERE f.source = ? ORDER BY f.id", (source,))
@@ -425,7 +444,8 @@ class FichesDatabase:
         return [{"file_id": h["file_id"], "name": h["name"], "source": source, "platform": h["platform"] or "",
                  "tome": h["tome"], "releases": releases.get(h["file_id"], []),
                  "ids": list(dict.fromkeys(i for c in rows.get(h["file_id"], []) for i in c["requirements"])),
-                 "rows": rows.get(h["file_id"], []), "tests": self.tests_of(rows.get(h["file_id"], []))}
+                 "rows": rows.get(h["file_id"], []), "tests": self.tests_of(rows.get(h["file_id"], [])),
+                 "issues": [i for i in (h["issues"] or "").split("\n") if i]}   # NXV_IMPORT_REQ_064
                 for h in heads]
 
     @staticmethod

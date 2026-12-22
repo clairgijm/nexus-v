@@ -5,7 +5,7 @@ Exigence : NXV_CONC_REQ_033.
 """
 import pytest
 
-from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
+from chain import OTHER_PLATFORMS, SYSTEM
 from documents import results_file, single_stdhl_file
 from fiches_db import FichesDatabase
 
@@ -228,7 +228,6 @@ def test_a_vanished_requirement_leaves_the_file_loaded(chain):
     assert chain.fiches.documents()[0]["ids"] == [R1]
 
 
-@planned_gap(5, "NXV_IMPORT_REQ_064", "l'exigence disparue est ignorée sans être listée")
 def test_a_vanished_requirement_is_listed(chain):
     """Une exigence qui a quitté la base est listée dans les anomalies du fichier.
     Exigence : NXV_IMPORT_REQ_064."""
@@ -238,3 +237,26 @@ def test_a_vanished_requirement_is_listed(chain):
     chain.requirements.remove_tome("tome2")
     chain.fiches.read_missing(chain.files, chain.config, again=True)
     assert R2 in "\n".join(chain.fiches.documents()[0].get("issues", []))
+
+
+def test_a_requirement_moved_to_another_platform_is_listed(chain):
+    """Une exigence passée à une autre plateforme que celle du fichier est retirée à la relecture et listée dans ses
+    anomalies ; le fichier reste importé.
+    Exigence : NXV_IMPORT_REQ_064."""
+    chain.add_requirements(R1, R2)
+    load(chain, results_file((T1, "cas 1", [R1, R2], ["PASSED"])))
+    assert chain.fiches.documents()[0]["issues"] == []
+    chain.add_requirements(R1)
+    chain.add_requirements(R2, delegation=OTHER_PLATFORMS[0])
+    chain.fiches.read_missing(chain.files, chain.config, again=True)
+    document, = chain.fiches.documents()
+    assert document["ids"] == [R1] and document["issues"] == [
+        f"1 exigence déléguée à une autre plateforme que {SYSTEM}, non importée : {R2}"]
+
+
+def test_the_requirements_ignored_at_import_are_listed(chain):
+    """Une exigence inconnue ignorée à l'import (fichier d'une autre plateforme) est listée dans les anomalies.
+    Exigence : NXV_IMPORT_REQ_064."""
+    chain.add_requirements(R1, delegation=OTHER_PLATFORMS[0])
+    load(chain, results_file((T1, "cas 1", [R1, R2], ["PASSED"])), platform=OTHER_PLATFORMS[0])
+    assert chain.fiches.documents()[0]["issues"] == [f"1 exigence absente de la base, non importée : {R2}"]
