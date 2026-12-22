@@ -448,6 +448,36 @@ def test_a_content_of_another_type_says_the_expected_type(base, kind, name, cont
     assert check(base, kind, (name, content)).severities(name, words) == [BLOCKING]
 
 
+# Un fichier composé OLE : la forme d'un fichier Office protégé par un mot de passe (il porte le flux EncryptedPackage)
+# ou d'un ancien format (.xls, .doc). Imitation : la signature et le nom du flux suffisent à la lecture.
+OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(504)
+PROTECTED, OLD = OLE + "EncryptedPackage".encode("utf-16-le") + bytes(64), OLE + bytes(600)
+OFFICE = {"requirements": ("r.xlsx", "Excel"), "plans": ("p.docx", "Word"), "stdhl": ("s.docx", "Word"),
+          "justifs": ("j.xlsx", "Excel"), "faits": ("f.xlsx", "Excel")}
+
+
+@pytest.mark.parametrize("kind", [*OFFICE, "robot", "fiches"])
+def test_an_empty_file_is_refused_with_its_cause(base, kind):
+    """Un fichier vide est rejeté en le disant, et la correction demande de choisir le bon fichier.
+    Exigence : NXV_IMPORT_REQ_059."""
+    name = {"robot": f"{T1}.robot", "fiches": "r.xml"}.get(kind) or OFFICE[kind][0]
+    blocking = [(t, f) for s, t, f in check(base, kind, (name, b"")).problems(name) if s == BLOCKING]
+    assert len(blocking) == 1 and "fichier vide" in blocking[0][0] and "choisir le bon fichier" in blocking[0][1]
+
+
+@pytest.mark.parametrize("kind", OFFICE)
+@pytest.mark.parametrize("content, cause, fix", [
+    (PROTECTED, "protégé par un mot de passe", "retirer le mot de passe dans {}"),
+    (OLD, "97-2003", "l'ouvrir dans {} et l'enregistrer au format")], ids=["mot de passe", "ancien format"])
+def test_a_protected_or_old_office_file_is_named_as_such(base, kind, content, cause, fix):
+    """Un classeur ou un document Word protégé par un mot de passe, ou d'un ancien format, est rejeté avec sa cause et
+    ce qu'il faut faire, dans l'application du fichier.
+    Exigence : NXV_IMPORT_REQ_059."""
+    name, application = OFFICE[kind]
+    blocking = [(t, f) for s, t, f in check(base, kind, (name, content)).problems(name) if s == BLOCKING]
+    assert len(blocking) == 1 and cause in blocking[0][0] and fix.format(application) in blocking[0][1]
+
+
 # ------------------------------------------------------------------------------------------------------ dérogations
 
 UNKNOWN, ELSEWHERE = "Ignorer les exigences inconnues", "Ignorer les exigences d'une autre plateforme"

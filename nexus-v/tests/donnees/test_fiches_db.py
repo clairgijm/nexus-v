@@ -49,7 +49,7 @@ def test_requirements_come_from_the_test_the_case_and_its_steps():
     assert row["test"] == T1 and sorted(row["requirements"]) == [R1, R2, R3]
 
 
-@pytest.mark.parametrize("content, message", [(b"", "XML mal"), (b"<a>", "XML mal"), (b"<a/>", "aucun num")], ids=repr)
+@pytest.mark.parametrize("content, message", [(b"", "fichier vide"), (b"<a>", "XML mal"), (b"<a/>", "aucun num")], ids=repr)
 def test_an_unusable_file_is_refused(content, message):
     """Un fichier vide, mal formé ou sans exigence est refusé.
     Exigence : NXV_IMPORT_REQ_059."""

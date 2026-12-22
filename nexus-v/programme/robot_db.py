@@ -44,6 +44,7 @@ import re
 from pathlib import PurePath
 from typing import Any
 
+from classeur import empty_file
 from configuration import DEFAULT_CONFIG, fold, plural
 from file_database import FileDatabase
 
@@ -123,7 +124,7 @@ class RobotDatabase:
         tag = fold(get("robot_requirements_tag")).rstrip(":").strip()
         text = decode(content)
         if not text.strip():
-            raise ValueError("fichier vide : fichier non importé")
+            raise empty_file()   # NXV_IMPORT_REQ_059
 
         # Premier passage : les sections, les variables et les lignes des test cases.
         section, variables, case_lines, found_cases_section = None, {}, [], False

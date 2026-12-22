@@ -35,6 +35,7 @@ import re
 from xml.etree import ElementTree
 from typing import Any
 
+from classeur import empty_file
 from configuration import DEFAULT_CONFIG, plural
 from file_database import WordDocument
 from nexus_db import error_text
@@ -85,6 +86,8 @@ class FichesDatabase:
         regex = re.compile(get("requirement_regex"))
         title, verified, run_result = (get(n).strip().lower() for n in
                                        ("title_property", "requirement_property", "result_property"))
+        if not content.strip():   # la cause dite en clair, plutôt qu'un XML mal formé (NXV_IMPORT_REQ_059)
+            raise empty_file()
         try:
             root = ElementTree.fromstring(content)
         except (ElementTree.ParseError, UnicodeError, LookupError) as e:   # LookupError : encodage inconnu

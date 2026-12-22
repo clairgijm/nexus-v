@@ -114,6 +114,13 @@ def file_order(name):
     return natural_key(name), name
 
 
+def fix_of(error, default):
+    """La correction d'une erreur de lecture : celle d'un fichier illisible (UnreadableError : vide, protégé par un mot
+    de passe, d'un ancien format), sinon `default`.
+    Exigence : NXV_IMPORT_REQ_059."""
+    return getattr(error, "fix", None) or default
+
+
 def wrong_type(kind, name):
     """Le problème bloquant d'un fichier qui n'a pas l'extension de sa boîte `kind` (FileDatabase.expect_type), qui
     donne le type attendu, ou None.
@@ -327,7 +334,7 @@ class FileCheck:
                     BLOCKING, str(e) if direct else f"fichier illisible ou rejeté : {e}",
                     "ajouter en ligne 1 la ou les colonnes manquantes, dans n'importe quel ordre (textes réglés dans "
                     "Configuration > Exigences)"
-                    if header else "corriger les lignes citées (IADT, MOC, délégation)"))
+                    if header else fix_of(e, "corriger les lignes citées (IADT, MOC, délégation)")))
                 continue
             p = found["problems"]
             if len(sheets) > 1:
@@ -656,10 +663,10 @@ class FileCheck:
             try:
                 data = PlansDatabase.readable(content, self.config)
             except ValueError as e:
-                p.append(problem(BLOCKING, f"fichier illisible ou rejeté : {e}",
-                                 "le plan doit avoir au moins un tableau dont la première ligne porte les en-têtes "
+                p.append(problem(BLOCKING, f"fichier illisible ou rejeté : {e}", fix_of(
+                                 e, "le plan doit avoir au moins un tableau dont la première ligne porte les en-têtes "
                                  "Exigence, IADT, MOC, Délégation et Validation (textes réglés dans Configuration > Plan "
-                                 "d'acceptation)"))
+                                 "d'acceptation)")))
                 continue
             entries = PlansDatabase.entries(data["rows"])
             contents.append((name, entries))
@@ -798,10 +805,11 @@ class FileCheck:
             try:
                 data = StdhlDatabase.read_docx(content, name, self.config)
             except ValueError as e:
-                data: dict[str, Any] = {"tables": 0, "error": str(e)}
+                data: dict[str, Any] = {"tables": 0, "error": str(e), "fix": fix_of(e, "")}
             if not data["tables"]:
                 p.append(problem(BLOCKING, "fichier illisible ou rejeté : " + data.get("error", "aucun tableau STDHL "
                                            "valide (format par tome) ni test du format unique"),
+                                 data.get("fix") or
                                  "format par tome : au moins un tableau dont la première ligne porte les en-têtes "
                                  "Description du test, Résultat attendu et Exigences associées ; format unique : des "
                                  "titres de test « <nom>_<n°> : <titre> » (Configuration > STDHL)"))
@@ -1001,9 +1009,9 @@ class FileCheck:
             try:
                 data = RobotDatabase.read(content, name, self.config)
             except ValueError as e:
-                p.append(problem(BLOCKING, "fichier rejeté : " + str(e),
-                                 f"une fiche Robot a une section « {self.config.get('robot_test_cases_section')} » "
-                                 "avec au moins un test case, et son nom donne le test (Configuration > Robot)"))
+                p.append(problem(BLOCKING, "fichier rejeté : " + str(e), fix_of(
+                                 e, f"une fiche Robot a une section « {self.config.get('robot_test_cases_section')} » "
+                                 "avec au moins un test case, et son nom donne le test (Configuration > Robot)")))
                 continue
             test = data["test"]
             contents.append((name, test))
@@ -1166,9 +1174,9 @@ class FileCheck:
                 data = FichesDatabase.readable(content, self.config)
             except Exception as e:   # XML mal formé, aucun numéro d'exigence
                 results.append({"name": name, "tome": "", "platform": platform,
-                                "problems": [problem(BLOCKING, error_text(e),
-                                "corriger le fichier (XML bien formé), ou les balises et propriétés "
-                                "(Configuration > Résultats)")], "facts": []})
+                                "problems": [problem(BLOCKING, error_text(e), fix_of(
+                                    e, "corriger le fichier (XML bien formé), ou les balises et propriétés "
+                                       "(Configuration > Résultats)"))], "facts": []})
                 continue
             found = self.fiches.screen(data, None, self.config, platform)
             # Une exigence inconnue refuse les fiches de la plateforme de niveau système ; ailleurs, elle est
@@ -1297,9 +1305,9 @@ class FileCheck:
         try:
             data = read(content, self.config)
         except ValueError as e:
-            p.append(problem(BLOCKING, "fichier rejeté : " + str(e),
-                             "une feuille doit avoir en ligne 1 toutes les colonnes attendues (textes réglés dans la "
-                             "Configuration)"))
+            p.append(problem(BLOCKING, "fichier rejeté : " + str(e), fix_of(
+                e, "une feuille doit avoir en ligne 1 toutes les colonnes attendues (textes réglés dans la "
+                   "Configuration)")))
             return found, []
         p.extend(problem(BLOCKING, e["text"], e["correction"], e["place"]) for e in data["errors"])
         ids = unique(i for row in data["rows"] for i in cited(row))

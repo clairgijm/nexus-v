@@ -35,11 +35,11 @@ def test_special_spaces_and_hyphens_are_replaced():
     assert WordDocument.normalize("A\u00a0B\u2011C\u00ad") == "A B-C"
 
 
-@pytest.mark.parametrize("content", [b"", b"pas un document"], ids=repr)
-def test_an_unreadable_document_is_refused(content):
-    """Un fichier vide ou qui n'est pas un .docx est refusé, en disant le format attendu.
+@pytest.mark.parametrize("content, message", [(b"", "fichier vide"), (b"pas un document", ".docx attendu")], ids=repr)
+def test_an_unreadable_document_is_refused(content, message):
+    """Un fichier vide est refusé en le disant ; un fichier qui n'est pas un .docx, en disant le format attendu.
     Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
-    with pytest.raises(ValueError, match=".docx attendu"):
+    with pytest.raises(ValueError, match=message):
         WordDocument(content)
 
 

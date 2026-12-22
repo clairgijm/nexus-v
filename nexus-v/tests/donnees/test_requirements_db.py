@@ -115,11 +115,11 @@ def test_the_sheet_is_chosen(chain):
         chain.requirements.analyse(content, "Trois", config=chain.config)
 
 
-@pytest.mark.parametrize("content", [b"", b"pas un classeur"], ids=repr)
-def test_an_unreadable_workbook_is_refused(content):
-    """Un fichier vide ou qui n'est pas un classeur est refusé, en disant les formats attendus.
+@pytest.mark.parametrize("content, message", [(b"", "fichier vide"), (b"pas un classeur", ".xlsx")], ids=repr)
+def test_an_unreadable_workbook_is_refused(content, message):
+    """Un fichier vide est refusé en le disant ; un fichier qui n'est pas un classeur, en disant les formats attendus.
     Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
-    with pytest.raises(ValueError, match=".xlsx"):
+    with pytest.raises(ValueError, match=message):
         RequirementsDatabase.sheet_names(content)
 
 

@@ -30,6 +30,7 @@ import zlib
 from pathlib import Path
 from typing import Any, List, Optional
 
+from classeur import UnreadableError, office_cause
 import journal
 from configuration import DEFAULT_CONFIG, fold, plural
 
@@ -74,15 +75,21 @@ class WordDocument:
     TEXT_PARTS = re.compile(r"word/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml")
 
     def __init__(self, content):
-        """Ouvre un .docx à partir de ses octets. ValueError quand ce n'est pas un document Word lisible.
+        """Ouvre un .docx à partir de ses octets. ValueError quand ce n'est pas un document Word lisible, avec la cause
+        quand elle est connue (office_cause).
         Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
+        cause = office_cause(content, "document Word", "Word 97-2003 (.doc)", ".docx", "Word")
+        if cause:
+            raise cause
         try:
             self._zip = zipfile.ZipFile(io.BytesIO(content))
             self.body = ElementTree.fromstring(self._zip.read("word/document.xml"))
         # Pas une archive, une partie absente ou abîmée, un document protégé par un mot de passe.
         except (zipfile.BadZipFile, zlib.error, KeyError, EOFError, RuntimeError, ElementTree.ParseError):
-            raise ValueError("document Word illisible (format .docx attendu) : fichier abîmé, protégé ou d'un autre "
-                             "format ; l'enregistrer à nouveau au format .docx") from None
+            raise UnreadableError("document Word illisible (format .docx attendu) : fichier abîmé, protégé ou d'un "
+                                  "autre format ; l'enregistrer à nouveau au format .docx",
+                                  "l'ouvrir dans Word et l'enregistrer au format .docx ; s'il ne s'ouvre pas, le "
+                                  "fichier est abîmé") from None
 
     @staticmethod
     def normalize(text):

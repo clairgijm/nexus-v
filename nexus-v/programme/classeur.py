@@ -32,14 +32,62 @@ def cell_text(value: Any) -> str:
     return str(value).translate(NORMALIZATION)
 
 
+# Un fichier Office protégé par un mot de passe (chiffré) ou d'un ancien format (.xls, .doc) est un fichier composé OLE,
+# reconnu à sa signature ; chiffré, il contient le flux « EncryptedPackage » (nom écrit en UTF-16) au lieu de l'archive.
+OLE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+ENCRYPTED_STREAM = "EncryptedPackage".encode("utf-16-le")
+
+
+class UnreadableError(ValueError):
+    """Un fichier illisible : sa cause (le message) et ce que l'utilisateur peut faire (`fix`), repris dans la colonne
+    des corrections du rapport.
+    Exigence : NXV_IMPORT_REQ_059."""
+
+    def __init__(self, message, fix):
+        super().__init__(message)
+        self.fix = fix
+
+
+def empty_file():
+    """L'erreur d'un fichier vide.
+    Exigence : NXV_IMPORT_REQ_059."""
+    return UnreadableError("fichier vide : fichier non importé", "choisir le bon fichier : celui-ci ne contient rien")
+
+
+def office_cause(content, what, old, extension, application):
+    """La cause d'un fichier Office illisible quand elle est connue (UnreadableError), sinon None : fichier vide,
+    protégé par un mot de passe, ou d'un ancien format. `what` : « classeur Excel » ou « document Word » ; `old` :
+    l'ancien format (« Excel 97-2003 (.xls) ») ; `extension` : le format attendu (« .xlsx ») ; `application` : Excel
+    ou Word.
+    Exigence : NXV_IMPORT_REQ_059."""
+    if not content:
+        return empty_file()
+    if content.startswith(OLE_SIGNATURE):
+        if ENCRYPTED_STREAM in content:
+            return UnreadableError(f"{what} protégé par un mot de passe : NEXUS-V ne peut pas le lire",
+                                   f"retirer le mot de passe dans {application} (Fichier > Informations > Protéger "
+                                   + ("le classeur" if application == "Excel" else "le document")
+                                   + " > Chiffrer avec mot de passe : vider le mot de passe), enregistrer, puis "
+                                   "recommencer l'import")
+        return UnreadableError(f"{what} au format {old}, non pris en charge",
+                               f"l'ouvrir dans {application} et l'enregistrer au format {extension}")
+    return None
+
+
 def open_workbook(content):
-    """Ouvre un classeur à partir de ses octets. ValueError quand ce n'est pas un fichier Excel lisible.
+    """Ouvre un classeur à partir de ses octets. ValueError quand ce n'est pas un fichier Excel lisible, avec la cause
+    quand elle est connue (office_cause).
     Exigences : NXV_IMPORT_REQ_058, NXV_IMPORT_REQ_059."""
+    cause = office_cause(content, "classeur Excel", "Excel 97-2003 (.xls)", ".xlsx", "Excel")
+    if cause:
+        raise cause
     try:
         return openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-    except Exception:   # pas un classeur .xlsx / .xlsm (un ancien .xls par exemple)
-        raise ValueError("classeur Excel illisible (formats .xlsx et .xlsm) : fichier abîmé, protégé ou d'un autre "
-                         "format ; l'enregistrer à nouveau au format .xlsx") from None
+    except Exception:   # pas un classeur .xlsx / .xlsm
+        raise UnreadableError("classeur Excel illisible (formats .xlsx et .xlsm) : fichier abîmé, protégé ou d'un "
+                              "autre format ; l'enregistrer à nouveau au format .xlsx",
+                              "l'ouvrir dans Excel et l'enregistrer au format .xlsx ; s'il ne s'ouvre pas, le fichier "
+                              "est abîmé") from None
 
 
 def missing_columns(sheet, missing):
