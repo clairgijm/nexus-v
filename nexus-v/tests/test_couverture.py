@@ -96,4 +96,31 @@ def test_the_report_gives_every_test_and_its_result(tmp_path):
     assert re.findall(r"<tr><td>(\w+)</td>.*>([^<]+)</td></tr>", page) == \
         [("un", PASSED), ("deux", GAP), ("trois", FAILED)]
     assert "<td>b.py::deux</td><td>lot 1 : à faire</td>" in page
-    assert page.count("<table>") == page.count("</table>") == 4
+    assert page.count("<table ") == page.count("</table>") == 4
+
+
+def test_the_report_shows_the_coverage_of_the_requirements(tmp_path):
+    """Avec les exigences, le rapport montre la couverture de celles à vérifier par Test, en une barre aux couleurs de
+    NEXUS avec le pourcentage de chaque part, puis la couverture exigence par exigence ; les colonnes de tous les
+    tableaux des tests ont les mêmes largeurs.
+    Exigence : NXV_CONC_REQ_036."""
+    coverage = Coverage()
+    coverage.collect([item("a.py::un", f"Exigence : {TESTED}."), item("a.py::deux", f"Exigence : {PLANNED}."),
+                      item("b.py::trois", f"Exigence : {TESTED}.")])
+    for line in (report("a.py::un", "passed"), report("a.py::deux", "skipped", wasxfail="lot 1 : à faire"),
+                 report("b.py::trois", "passed")):
+        coverage.record(line)
+    requirements = {TESTED: ("Testée", "Test"), PLANNED: ("En écart", "Test"), ALONE: ("Sans test", "Test"),
+                    SHOWN: ("Montrée", "Démonstration")}
+    coverage.write_report(tmp_path / "rapport.html", "1.6.2, abc1234", requirements)
+    page = (tmp_path / "rapport.html").read_text(encoding="utf-8")
+    assert "3 exigences à vérifier par Test." in page
+    legend = re.findall(r'<li><i style="background: (#\w+)"></i>([^:]+) : <b>(\d+)</b> \(([\d,]+ %)\)</li>', page)
+    assert legend == [("#1D7A46", "Réussi", "1", "33,3 %"), ("#9FD36B", "Partiellement réussi (écart prévu)", "1",
+                                                              "33,3 %"), ("#8A93A3", "Non couvert (sans test)", "1",
+                                                                          "33,3 %")]
+    table = page.split('<table class="requirements">')[1].split("</table>")[0]
+    assert re.findall(r"<tr><td>(NXV_\w+)</td>.*?>([^<>]+)</td><td class=\"c\">(\d+)</td>", table) == [
+        (TESTED, PASSED, "2"), (PLANNED, GAP, "1"), (ALONE, UNTESTED, "0"), (SHOWN, UNTESTED, "0")]
+    widths = re.findall(r'<table class="tests"><colgroup>(.*?)</colgroup>', page)
+    assert len(widths) == 2 and widths[0] == widths[1]

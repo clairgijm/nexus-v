@@ -20,6 +20,8 @@ import pytest
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from couleurs import DEFAULT_STATES
+
 ROOT = Path(__file__).resolve().parent.parent
 SPECIFICATION = ROOT / "documentation" / "exigences-NEXUS-V.docx"
 WORKBOOK = ROOT / "tests" / "couverture-des-exigences.xlsx"
@@ -38,13 +40,30 @@ UNTESTED = "Sans test"
 STATUSES = (*OUTCOMES, UNTESTED)
 COLOURS = {FAILED: "F8CBAD", GAP: "FFE5C7", PASSED: "C6E9CF", SKIPPED: "E3E6EB", UNTESTED: "E3E6EB"}
 
+# La barre de couverture du rapport, comme celles de NEXUS : (statut d'une exigence, libellé de la part, couleur d'état
+# de NEXUS, jeu normal). Un écart prévu laisse l'exigence partiellement satisfaite. Exigence : NXV_CONC_REQ_036.
+BAR = ((PASSED, "Réussi", "passed"), (GAP, "Partiellement réussi (écart prévu)", "partially_passed"),
+       (FAILED, "Échec", "failed"), (UNTESTED, "Non couvert (sans test)", "todo"))
+
+# Largeurs des colonnes de chaque sorte de tableau, en % : les mêmes d'un tableau à l'autre, pour qu'elles s'alignent.
+# Exigence : NXV_CONC_REQ_036.
+WIDTHS = {"results": (20, 20, 20, 20, 20), "planned": (45, 55), "requirements": (18, 42, 12, 12, 4, 4, 4, 4),
+          "tests": (25, 46, 18, 4, 7)}
+
 PAGE = """<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>{title}</title><style>
 body {{ font: 14px "Segoe UI", Arial, sans-serif; margin: 24px; color: #1d2b36; }}
 h1 {{ font-size: 22px; }} h2 {{ font-size: 16px; margin-top: 28px; }}
-table {{ border-collapse: collapse; width: 100%; }}
-th, td {{ border: 1px solid #c9d3da; padding: 4px 8px; text-align: left; vertical-align: top; }}
-th {{ background: #d9e8f2; }} td.n {{ text-align: right; }}
+table {{ border-collapse: collapse; width: 100%; table-layout: fixed; }}
+th, td {{ border: 1px solid #c9d3da; padding: 4px 8px; text-align: left; vertical-align: top;
+          overflow-wrap: anywhere; }}
+th {{ background: #d9e8f2; }} td.n, th.n {{ text-align: right; }} td.c, th.c {{ text-align: center; }}
+.bar {{ display: flex; height: 28px; border-radius: 6px; overflow: hidden; margin: 8px 0; }}
+.bar span {{ display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600;
+             font-size: 12px; white-space: nowrap; overflow: hidden; }}
+.legend {{ display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 0; list-style: none; }}
+.legend i {{ display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px;
+             vertical-align: -1px; }}
 </style></head><body>
 <h1>{title}</h1>
 {body}
@@ -161,39 +180,88 @@ class Coverage:
         book.save(path)
         return Counter(row[3] for row in rows if "Test" in row[2])
 
-    def write_report(self, path, delivery=""):
-        """Écrit le rapport d'exécution de la suite, une page HTML autonome : la livraison, la date, les versions, les
-        nombres de cas par résultat, les écarts prévus, puis chaque test avec son résultat.
-        Exigence : NXV_CONC_REQ_028."""
+    def write_report(self, path, delivery="", requirements=None):
+        """Écrit le rapport d'exécution de la suite, une page HTML autonome : la livraison, la date, les versions, la
+        couverture des exigences à vérifier par Test (une barre comme celles de NEXUS), les nombres de cas par
+        résultat, les écarts prévus, la couverture exigence par exigence, puis chaque test avec son résultat.
+        `requirements` : celles de la spécification (read_requirements) ; sans elles, pas de couverture. Chaque sorte
+        de tableau a ses largeurs de colonnes (WIDTHS), les mêmes d'un tableau à l'autre.
+        Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_036, NXV_LIVR_REQ_010."""
         text = html.escape
         cases = Counter(o for test in self.tests.values() for o in test["cases"].values())
         lines = [f"<p>{text(label)} : <b>{text(value)}</b></p>" for label, value in (
             ("Livraison", delivery), ("Suite complète lancée le", f"{datetime.now():%d/%m/%Y à %H:%M}"),
             ("Versions", f"Python {platform.python_version()}, pytest {pytest.__version__}, "
                          f"{platform.system()} {platform.release()}")) if value]
+        rows = list(self.rows(requirements)) if requirements else []
+        if rows:
+            lines += self._coverage_bar([r for r in rows if "Test" in r[2]])
         numbers = [*(cases[o] for o in OUTCOMES), sum(cases.values())]
-        lines.append("<h2>Résultat</h2><table><tr>" + "".join(f"<th>{o}</th>" for o in (*OUTCOMES, "Total"))
-                     + "</tr><tr>" + "".join(f'<td class="n">{n}</td>' for n in numbers) + "</tr></table>")
+        lines += ["<h2>Résultat des cas</h2>", self._table("results", [(o, "n") for o in (*OUTCOMES, "Total")]),
+                  "<tr>" + "".join(f'<td class="n">{n}</td>' for n in numbers) + "</tr></table>"]
         planned = [(name, reason) for name, test in self.tests.items() for reason in test["reasons"]]
         if planned:
-            lines.append("<h2>Écarts prévus</h2><p>Le programme ne suit pas encore la spécification : chaque écart est "
-                         "prévu dans un lot.</p><table><tr><th>Test</th><th>Écart</th></tr>")
+            lines += ["<h2>Écarts prévus</h2><p>Le programme ne suit pas encore la spécification : chaque écart est "
+                      "prévu dans un lot.</p>", self._table("planned", [("Test", ""), ("Écart", "")])]
             lines += [f"<tr><td>{text(name)}</td><td>{text(reason)}</td></tr>" for name, reason in planned]
+            lines.append("</table>")
+        if rows:
+            lines += ["<h2>Couverture exigence par exigence</h2><p>Le statut d'une exigence est le résultat le plus "
+                      "grave de ses tests. Un test qui cite une exigence n'en vérifie pas forcément tout le texte.</p>",
+                      self._table("requirements", [("ID", ""), ("Titre", ""), ("Méthode", ""), ("Statut", ""),
+                                                   ("Tests", "c"), ("Réussis", "c"), ("Écarts", "c"),
+                                                   ("Échecs", "c")])]
+            for number, title, method, state, outcomes, names, _ in rows:
+                lines.append(f"<tr><td>{number}</td><td>{text(title)}</td><td>{text(method)}</td>"
+                             f'<td style="background: #{COLOURS[state]}">{state}</td>'
+                             + "".join(f'<td class="c">{n}</td>' for n in
+                                       (len(names), outcomes[PASSED], outcomes[GAP], outcomes[FAILED])) + "</tr>")
             lines.append("</table>")
         current = None
         for name, test in self.tests.items():
             file, _, short = name.partition("::")
             if file != current:
-                lines.append(("</table>" if current else "") + f"<h2>{text(file)}</h2><table><tr><th>Test</th>"
-                             "<th>Ce qu'il vérifie</th><th>Exigences</th><th>Cas</th><th>Résultat</th></tr>")
+                lines += [("</table>" if current else "") + f"<h2>{text(file)}</h2>",
+                          self._table("tests", [("Test", ""), ("Ce qu'il vérifie", ""), ("Exigences", ""),
+                                                ("Cas", "c"), ("Résultat", "c")])]
                 current = file
             state = status(test["cases"].values())
             lines.append(f"<tr><td>{text(short)}</td><td>{text(test['summary'])}</td>"
-                         f"<td>{', '.join(test['requirements'])}</td><td class=\"n\">{len(test['cases'])}</td>"
-                         f'<td style="background: #{COLOURS[state]}">{state}</td></tr>')
+                         f"<td>{', '.join(test['requirements'])}</td><td class=\"c\">{len(test['cases'])}</td>"
+                         f'<td class="c" style="background: #{COLOURS[state]}">{state}</td></tr>')
         lines.append("</table>" if current else "")
         page = PAGE.format(title="NEXUS-V — Rapport d'exécution des tests unitaires", body="\n".join(lines))
         Path(path).write_bytes(page.encode("utf-8"))
+
+    @staticmethod
+    def _table(kind, headers):
+        """Le début d'un tableau de la sorte `kind` : ses largeurs de colonnes (WIDTHS), son en-tête [(texte, classe)].
+        Exigence : NXV_CONC_REQ_036."""
+        cols = "".join(f'<col style="width: {w}%">' for w in WIDTHS[kind])
+        head = "".join(f'<th class="{css}">{html.escape(label)}</th>' if css else f"<th>{html.escape(label)}</th>"
+                       for label, css in headers)
+        return f'<table class="{kind}"><colgroup>{cols}</colgroup><tr>{head}</tr>'
+
+    @staticmethod
+    def _coverage_bar(rows):
+        """La couverture des exigences à vérifier par Test, comme les barres de NEXUS : une part par statut (BAR), avec
+        son pourcentage, et la légende avec les nombres ; une part vide n'est pas montrée.
+        Exigence : NXV_CONC_REQ_036."""
+        counts, total = Counter(r[3] for r in rows), len(rows)
+        if not total:
+            return []
+        colours = DEFAULT_STATES["normal"]
+        parts = [(label, colours[state], counts[key], 100 * counts[key] / total)
+                 for key, label, state in BAR if counts[key]]
+        percent = lambda p: f"{p:.1f}".replace(".", ",") + " %"
+        # Une part trop étroite garde son pourcentage dans son infobulle et dans la légende.
+        segments = "".join(f'<span style="width: {p:.3f}%; background: {colour}" title="{html.escape(label)} : '
+                           f'{n} ({percent(p)})">{percent(p) if p >= 6 else ""}</span>'
+                           for label, colour, n, p in parts)
+        legend = "".join(f'<li><i style="background: {colour}"></i>{html.escape(label)} : <b>{n}</b> '
+                         f'({percent(p)})</li>' for label, colour, n, p in parts)
+        return [f"<h2>Couverture des exigences</h2><p>{total} exigences à vérifier par Test.</p>",
+                f'<div class="bar">{segments}</div>', f'<ul class="legend">{legend}</ul>']
 
     @staticmethod
     def _summary(sheet, rows):

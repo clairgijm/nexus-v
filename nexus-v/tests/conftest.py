@@ -51,9 +51,10 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     proofs = config.getoption("preuves")
     workbook = Path(proofs) / WORKBOOK.name if proofs else WORKBOOK
     try:
-        counts = COVERAGE.write(read_requirements(SPECIFICATION), workbook)
+        requirements = read_requirements(SPECIFICATION)
+        counts = COVERAGE.write(requirements, workbook)
         if proofs:
-            COVERAGE.write_report(Path(proofs) / REPORT_NAME, config.getoption("livraison"))
+            COVERAGE.write_report(Path(proofs) / REPORT_NAME, config.getoption("livraison"), requirements)
             # Un échec, que seul un essai non livrable peut avoir, est donné aussi.
             shown = [s for s in (FAILED, PASSED, GAP, UNTESTED) if s != FAILED or counts[FAILED]]
             (Path(proofs) / COUNTS_NAME).write_text(json.dumps({s: counts[s] for s in shown}), encoding="utf-8")
