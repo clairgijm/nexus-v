@@ -234,6 +234,18 @@ DOCUMENTS = {"manuel": ("Manuel", "manuel-NEXUS-V.docx"),
              "presentation": ("Présentation", "presentation-NEXUS-V.pptx")}
 
 
+# Le rapport d'exécution des tests unitaires joint à la livraison (NXV_CONC_REQ_028), installé avec la documentation.
+# Même nom que tests/couverture.py (REPORT_NAME). Exigence : NXV_GEN_REQ_026.
+TEST_REPORT = DOCS_DIR / "tests" / "rapport-des-tests-unitaires.html"
+
+
+def test_report():
+    """Le rapport d'exécution des tests unitaires de la livraison installée, ou None : rapport absent, ou programme qui
+    ne vient pas d'une livraison (sans livraison.json).
+    Exigence : NXV_GEN_REQ_026."""
+    return TEST_REPORT if DELIVERY_FILE.is_file() and TEST_REPORT.is_file() else None
+
+
 def refuse_unused(kind):
     """ValueError quand ce type de fichier (faits, justifs) n'est pas utilisé : il n'est ni vérifié ni importé.
     Exigences : NXV_PROCESS_REQ_007, NXV_PROCESS_REQ_008."""
@@ -309,8 +321,9 @@ def test_coverage():
 
 def about_info():
     """Versions pour la fenêtre À propos : programme, base, Python, SQLite, système et paquets utilisés ; release_note dit si la
-    note de livraison est là (api/release-note).
-    Exigences : NXV_GEN_REQ_022, NXV_GEN_REQ_023, NXV_GEN_REQ_024, NXV_LIVR_REQ_005."""
+    note de livraison est là (api/release-note), test_report si le rapport des tests de la livraison l'est
+    (api/test-report).
+    Exigences : NXV_GEN_REQ_022, NXV_GEN_REQ_023, NXV_GEN_REQ_024, NXV_GEN_REQ_026, NXV_LIVR_REQ_005."""
     packages = []
     for name in PACKAGES:
         try:
@@ -320,6 +333,7 @@ def about_info():
     return {"program_version": PROGRAM_VERSION,
             "base_version": sql.version,
             "test_coverage": test_coverage(),
+            "test_report": test_report() is not None,
             "commit": code_commit(),
             "python": f"{system_info.python_version()} ({system_info.python_implementation()}, "
                       f"{system_info.architecture()[0]})",
@@ -606,6 +620,14 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/about":
             self.send_json(about_info())
+            return
+        elif path == "/api/test-report":
+            # Le rapport des tests de la livraison installée, ouvert dans un nouvel onglet (NXV_GEN_REQ_026).
+            report = test_report()
+            if report is None:
+                self.send_text_error(HTTPStatus.NOT_FOUND, "aucun rapport des tests pour ce programme")
+                return
+            self.send_body(report.read_bytes(), "text/html; charset=utf-8")
             return
         elif path == "/api/release-note":
             try:

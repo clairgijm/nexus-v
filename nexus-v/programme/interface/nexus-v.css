@@ -3276,6 +3276,18 @@ dialog::backdrop {
     white-space: pre-wrap;
 }
 
+/* Bouton du rapport des tests, juste sous la couverture de test qui termine les versions, à droite.
+   Exigence : NXV_GEN_REQ_026. */
+.about-tests {
+    display: flex;
+    justify-content: flex-end;
+    margin: -6px 0 14px;
+}
+
+.about-tests[hidden] {
+    display: none;
+}
+
 /* Signature : le logo à gauche (version du thème en cours, voir .logo-light et .logo-dark), le copyright à droite. */
 /* Pied de la fenêtre À propos, sous les boutons, séparé par un filet. */
 .about-company {

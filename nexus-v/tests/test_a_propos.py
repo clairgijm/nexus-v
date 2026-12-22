@@ -1,6 +1,9 @@
 """Tests des informations de la fenêtre À propos (serveur.py) : version du programme et couverture de test de la
-livraison. Le serveur n'est pas lancé. Exigences : NXV_GEN_REQ_022, NXV_GEN_REQ_024."""
+livraison, et son rapport des tests. Le serveur n'est pas lancé.
+Exigences : NXV_GEN_REQ_022, NXV_GEN_REQ_024, NXV_GEN_REQ_026."""
+import importlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -42,3 +45,33 @@ def test_the_window_gives_both_versions(chain, delivery, monkeypatch):
     info = serveur.about_info()
     assert (info["program_version"], info["base_version"]) == (PROGRAM_VERSION, SCHEMA_VERSION)
     assert info["test_coverage"] is None
+
+
+@pytest.mark.parametrize("delivered, report, shown", [(True, True, True), (True, False, False), (False, True, False)],
+                         ids=["livraison avec rapport", "rapport absent", "programme hors livraison"])
+def test_the_test_report_of_the_delivery(chain, delivery, tmp_path, monkeypatch, delivered, report, shown):
+    """Le rapport des tests de la livraison installée est proposé seulement quand il est là et que le programme vient
+    d'une livraison ; c'est le fichier de documentation/tests, du nom que la suite lui donne.
+    Exigence : NXV_GEN_REQ_026."""
+    from couverture import REPORT_NAME
+    monkeypatch.setattr(serveur, "sql", chain.sql, raising=False)
+    path = tmp_path / "documentation" / "tests" / REPORT_NAME
+    monkeypatch.setattr(serveur, "TEST_REPORT", path)
+    assert serveur.TEST_REPORT.name == REPORT_NAME
+    if delivered:
+        delivery.write_text("{}", encoding="utf-8")
+    if report:
+        path.parent.mkdir(parents=True)
+        path.write_text("<html></html>", encoding="utf-8")
+    assert (serveur.test_report() == path if shown else serveur.test_report() is None)
+    assert serveur.about_info()["test_report"] is shown
+
+
+def test_the_delivered_report_is_the_one_the_window_opens(monkeypatch):
+    """Le serveur cherche le rapport là où la construction le livre : documentation/tests, sous le nom de la suite.
+    Exigence : NXV_GEN_REQ_026."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "installer"))
+    construire_installeur = importlib.import_module("construire_installeur")
+    from couverture import REPORT_NAME
+    assert REPORT_NAME in construire_installeur.PROOFS
+    assert serveur.TEST_REPORT.relative_to(serveur.DOCS_DIR).as_posix() == f"tests/{REPORT_NAME}"

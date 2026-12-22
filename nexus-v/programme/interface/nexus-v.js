@@ -3215,6 +3215,8 @@ async function showReject(fileName, url) {
 }
 
 $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
+// Le rapport des tests de la livraison, dans un nouvel onglet. Exigence : NXV_GEN_REQ_026.
+$("#about-test-report").addEventListener("click", () => window.open("api/test-report", "_blank", "noopener"));
 
 /**
  * Fenêtre À propos : les versions données par le serveur (programme, base, Python, SQLite, système, paquets), le
@@ -3223,9 +3225,10 @@ $("#reject-close").addEventListener("click", () => $("#reject-dialog").close());
 // Icône d'un document (page cornée) des boutons de documentation.
 const DOC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>';
 
-// Exigences : NXV_GEN_REQ_011, NXV_GEN_REQ_012, NXV_GEN_REQ_022, NXV_GEN_REQ_023, NXV_GEN_REQ_024.
+// Exigences : NXV_GEN_REQ_011, NXV_GEN_REQ_012, NXV_GEN_REQ_022, NXV_GEN_REQ_023, NXV_GEN_REQ_024, NXV_GEN_REQ_026.
 async function openAbout() {
     $("#about-docs").innerHTML = "";
+    $("#about-tests").hidden = true;
     $("#about-status").className = "cfg-status";
     $("#about-status").textContent = "";
     $("#about-text").textContent = "Chargement…";
@@ -3254,6 +3257,8 @@ async function openAbout() {
             "",
             ...coverage,
         ].join("\n");
+        // Le rapport des tests de la livraison, à côté de la couverture : seulement quand la livraison l'a.
+        $("#about-tests").hidden = !a.test_report;
         // Un bouton par document ; un document absent du dossier documentation reste grisé.
         $("#about-docs").innerHTML = `<span class="hint">Documentation :</span>` + (a.documents ?? []).map(d => `<button type="button" class="small with-icon" data-doc="${escapeHtml(d.key)}" ${d.available ? `title="Ouvrir ${escapeHtml(d.file)}"` : `disabled title="${escapeHtml(d.file)} absent du dossier documentation"`}>${DOC_ICON}${escapeHtml(d.label)}</button>`).join("");
     } catch (e) {
