@@ -114,6 +114,18 @@ def file_order(name):
     return natural_key(name), name
 
 
+def wrong_type(kind, name):
+    """Le problème bloquant d'un fichier qui n'a pas l'extension de sa boîte `kind` (FileDatabase.expect_type), qui
+    donne le type attendu, ou None.
+    Exigence : NXV_IMPORT_REQ_058."""
+    try:
+        FileDatabase.expect_type(kind, name)
+    except ValueError as e:
+        return problem(BLOCKING, str(e), "déposer le fichier dans la boîte de son type, ou choisir un fichier du type "
+                                         "attendu")
+    return None
+
+
 def in_name_order(check):
     """Une vérification de plusieurs fichiers [(nom, octets, …)] qui les simule dans l'ordre de leur nom, quel que soit
     l'ordre de la sélection, comme leur import.
@@ -294,6 +306,9 @@ class FileCheck:
         for name, content, *chosen in files:
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
+            if bad := wrong_type("requirements", name):
+                found["problems"].append(bad)
+                continue
             # Le tome choisi par l'utilisateur (loupe, ou import), comme à l'import : "" pour un nouveau tome ; None
             # quand aucun n'est donné (il est alors celui de la base qui contient le plus d'exigences du fichier).
             chosen_tome = chosen[1] if len(chosen) > 1 else None
@@ -635,6 +650,9 @@ class FileCheck:
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
             p = found["problems"]
+            if bad := wrong_type("plans", name):
+                p.append(bad)
+                continue
             try:
                 data = PlansDatabase.readable(content, self.config)
             except ValueError as e:
@@ -774,6 +792,9 @@ class FileCheck:
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
             p = found["problems"]
+            if bad := wrong_type("stdhl", name):
+                p.append(bad)
+                continue
             try:
                 data = StdhlDatabase.read_docx(content, name, self.config)
             except ValueError as e:
@@ -974,6 +995,9 @@ class FileCheck:
             found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
             results.append(found)
             p = found["problems"]
+            if bad := wrong_type("robot", name):
+                p.append(bad)
+                continue
             try:
                 data = RobotDatabase.read(content, name, self.config)
             except ValueError as e:
@@ -1135,6 +1159,9 @@ class FileCheck:
                 raise ValueError(f"{name} : choisir la plateforme d'où vient le fichier")
             if not self.config.is_platform(platform):
                 raise ValueError(f"{name} : plateforme {platform} absente de la configuration")
+            if bad := wrong_type("fiches", name):
+                results.append({"name": name, "tome": "", "platform": platform, "problems": [bad], "facts": []})
+                continue
             try:
                 data = FichesDatabase.readable(content, self.config)
             except Exception as e:   # XML mal formé, aucun numéro d'exigence
@@ -1252,16 +1279,20 @@ class FileCheck:
     # Justificatifs et faits techniques
     # ------------------------------------------------------------------ #
 
-    def _read_workbook(self, read, name, content, cited):
+    def _read_workbook(self, read, name, content, cited, kind):
         """Lit un classeur de justificatifs ou de faits techniques avec la fonction de l'import (`read`), et cherche ses
         exigences (`cited`, celles d'une ligne) dans la base. Renvoie (résultat du fichier, ses lignes) ; les problèmes
-        qui le feraient rejeter sont ceux de l'import, il n'a pas de lignes quand il est illisible.
-        Exigences : NXV_VERIF_REQ_001, NXV_IMPORT_REQ_005."""
+        qui le feraient rejeter sont ceux de l'import, il n'a pas de lignes quand il est illisible ou d'un autre type
+        que celui de sa boîte `kind` (« justifs » ou « faits »).
+        Exigences : NXV_VERIF_REQ_001, NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_058."""
         found: dict = {"name": name, "tome": "", "problems": [], "facts": [], "tomes": []}
         p = found["problems"]
         tome_of = {r["id"]: r["tome"] for r in self.requirements.requirements() if not r["deleted"]}
         if not tome_of:
             p.append(problem(BLOCKING, "aucune exigence dans la base", "importer d'abord les exigences"))
+            return found, []
+        if bad := wrong_type(kind, name):
+            p.append(bad)
             return found, []
         try:
             data = read(content, self.config)
@@ -1314,7 +1345,7 @@ class FileCheck:
         results = []
         for name, content in files:
             found, rows = self._read_workbook(JustificatifsDatabase.read, name, content,
-                                              lambda row: [row["requirement"]])
+                                              lambda row: [row["requirement"]], "justifs")
             results.append(found)
             p = found["problems"]
             known = [row for row in rows if row["requirement"] in base]
@@ -1383,7 +1414,7 @@ class FileCheck:
         results = []
         for name, content in files:
             found, rows = self._read_workbook(FaitsTechniquesDatabase.read, name, content,
-                                              lambda row: row["requirements"])
+                                              lambda row: row["requirements"], "faits")
             results.append(found)
             p = found["problems"]
             rows = [row for row in rows if row["number"]]

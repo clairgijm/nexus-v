@@ -88,7 +88,10 @@ class FichesDatabase:
         try:
             root = ElementTree.fromstring(content)
         except (ElementTree.ParseError, UnicodeError, LookupError) as e:   # LookupError : encodage inconnu
-            raise ValueError(error_text(e) if isinstance(e, ElementTree.ParseError)
+            # Le type attendu est dit : un fichier qui n'est pas du XML n'est pas un fichier de résultats
+            # (NXV_IMPORT_REQ_058).
+            raise ValueError(f"{error_text(e)} : le fichier n'est pas un fichier de résultats XML"
+                             if isinstance(e, ElementTree.ParseError)
                              else "XML illisible : l'enregistrer en UTF-8") from None
 
         def children(parent, tag):

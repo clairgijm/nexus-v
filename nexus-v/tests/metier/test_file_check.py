@@ -14,6 +14,7 @@ from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
 from documents import (PLAN_HEADERS, REQUIREMENT_HEADERS, plan_file, plan_row, requirement_row, requirements_file,
                        results_file, robot_file, single_stdhl_file, stdhl_file, word, workbook)
 from file_check import FileCheck, listed, robot_date
+from file_database import EXPECTED_TYPES, FileDatabase
 from reports import BETWEEN, COMPLEMENT, COVERAGE, REPLACE, SUMMARY, Report, table_rows, text_of
 
 R1, R2, R3, R4, GHOST = "SSS_COM_REQ_1", "SSS_COM_REQ_2", "SSS_COM_REQ_3", "SSS_COM_REQ_4", "SSS_COM_REQ_99"
@@ -420,6 +421,31 @@ def test_results_files_that_cannot_be_read(base):
     assert [p[0] for p in check(base, "fiches", ("r.xml", b"<a>")).problems("r.xml")] == [BLOCKING]
     twice = [("r.xml", results_file((T1, "x", [R1], [])))] * 2
     assert check(base, "fiches", *twice).severities(BETWEEN, "r.xml sélectionné plusieurs fois") == [SETTLE]
+
+
+@pytest.mark.parametrize("kind, name", [
+    ("requirements", "r.docx"), ("plans", "p.xlsx"), ("stdhl", "s.xml"), ("robot", f"{T1}.txt"), ("fiches", "r.robot"),
+    ("justifs", "j.docx"), ("faits", "f.XML")])
+def test_a_file_of_another_type_is_refused_with_the_expected_type(base, kind, name):
+    """Un fichier dont l'extension n'est pas celle de sa boîte est rejeté, avec le type que la boîte attend ; les
+    majuscules de l'extension ne comptent pas.
+    Exigence : NXV_IMPORT_REQ_058."""
+    box, what, extensions = EXPECTED_TYPES[kind]
+    problems = check(base, kind, (name, b"x")).problems(name)
+    assert [text for severity, text, _ in problems if severity == BLOCKING] == [
+        f"type de fichier erroné : « {name} » n'est pas {what} ; la boîte {box} attend un fichier "
+        + " ou ".join(extensions)]
+    for extension in extensions:   # l'extension attendue, en majuscules ou non, n'est pas refusée
+        FileDatabase.expect_type(kind, "a" + extension.upper())
+
+
+@pytest.mark.parametrize("kind, name, content, words", [
+    ("robot", f"{T1}.robot", word(), "n'est pas une fiche Robot"),
+    ("fiches", "r.xml", b"pas du XML", "n'est pas un fichier de résultats XML")], ids=["Robot", "Résultats"])
+def test_a_content_of_another_type_says_the_expected_type(base, kind, name, content, words):
+    """Un fichier qui a l'extension de sa boîte mais un autre contenu est rejeté, en disant le type attendu.
+    Exigence : NXV_IMPORT_REQ_058."""
+    assert check(base, kind, (name, content)).severities(name, words) == [BLOCKING]
 
 
 # ------------------------------------------------------------------------------------------------------ dérogations

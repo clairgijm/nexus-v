@@ -145,7 +145,9 @@ class RobotDatabase:
             elif section == "cases":
                 case_lines.append((number, line))
         if not found_cases_section:
-            raise ValueError(f"section « {get('robot_test_cases_section')} » introuvable : fichier non importé")
+            # Le type attendu est dit : sans cette section, le fichier n'est pas une fiche Robot (NXV_IMPORT_REQ_058).
+            raise ValueError(f"section « {get('robot_test_cases_section')} » introuvable : le fichier n'est pas une "
+                             "fiche Robot ; fichier non importé")
 
         # Second passage : les test cases et leur documentation.
         cases = []

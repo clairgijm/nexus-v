@@ -41,6 +41,19 @@ FOLDER_SETTINGS = {"requirements": "requirements_folder", "plan": "plan_folder",
 
 COLUMNS = "id, source, name, stored_name"
 
+# Le type attendu dans chaque boîte de l'accueil : (libellé de la boîte, ce qu'elle attend, extensions), dit dans le
+# refus d'un fichier d'un autre type. Les extensions sont celles que la page propose (CHECKS dans nexus-v.js).
+# Exigence : NXV_IMPORT_REQ_058.
+EXPECTED_TYPES = {
+    "requirements": ("Exigences", "un classeur Excel d'exigences", (".xlsx", ".xlsm")),
+    "plans": ("Plan d'acceptation", "un document Word de plan d'acceptation", (".docx",)),
+    "stdhl": ("STDHL", "un document Word STDHL", (".docx", ".docm")),
+    "robot": ("Robot", "une fiche Robot", (".robot",)),
+    "fiches": ("Résultats", "un fichier de résultats XML", (".xml",)),
+    "justifs": ("Justificatifs", "un classeur Excel de justificatifs", (".xlsx", ".xlsm")),
+    "faits": ("Faits techniques", "un classeur Excel de faits techniques", (".xlsx", ".xlsm")),
+}
+
 
 # Lecture d'un document Word (.docx), avec la seule bibliothèque standard.
 # Espace de noms XML de Word : un identifiant, jamais ouvert comme une adresse.
@@ -329,6 +342,17 @@ class FileDatabase:
         # caractères interdits par Windows.
         name = Path(name.replace("\\", "/")).name
         return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .") or "fichier"
+
+    @classmethod
+    def expect_type(cls, kind, name):
+        """Refuse (ValueError) un fichier dont l'extension n'est pas celle de la boîte `kind` (clé de EXPECTED_TYPES),
+        avec le type attendu. Un nom vide n'est pas contrôlé (le contenu l'est ensuite par la lecture).
+        Exigence : NXV_IMPORT_REQ_058."""
+        box, what, extensions = EXPECTED_TYPES[kind]
+        name = cls.safe_name(name) if name else ""
+        if name and Path(name).suffix.lower() not in extensions:
+            raise ValueError(f"type de fichier erroné : « {name} » n'est pas {what} ; la boîte {box} attend un fichier "
+                             + " ou ".join(extensions))
 
     def add(self, slot, name, content, tome=None, releases=None):
         """Enregistre un nouveau fichier sous « <n°>_<nom> » et l'inscrit. Renvoie le nouvel enregistrement.

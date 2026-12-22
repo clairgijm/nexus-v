@@ -928,6 +928,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             try:
                 content = self.read_body()
+                FileDatabase.expect_type("requirements", query.get("name"))   # NXV_IMPORT_REQ_058
                 # Les choix de l'utilisateur, en JSON, viennent avant le fichier.
                 # Le corps est le JSON des choix (choices_size octets : lignes et versions gardées), suivi
                 # des octets du fichier Excel.
@@ -1007,6 +1008,7 @@ class Handler(SimpleHTTPRequestHandler):
                 content = self.read_body()
                 if not query.get("name"):
                     raise ValueError("paramètre name manquant")
+                FileDatabase.expect_type(m[1], query["name"])   # NXV_IMPORT_REQ_058
                 # Un plan d'acceptation, un STDHL ou une fiche Robot ne s'importe que si son étape est dans le
                 # processus retenu.
                 step = {"plans": ("process_plan", "le plan d'acceptation n'est pas retenu"),
