@@ -1306,8 +1306,8 @@ body:not(.no-faits) .drop[data-slot=requirements] .drop-check, body:not(.no-just
 }
 
 .chev svg {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     flex: none;
 }
 
