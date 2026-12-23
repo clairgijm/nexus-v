@@ -1,0 +1,41 @@
+2026-12-23 07:08:06 | INFO    | Construction de l'installeur de NEXUS-V depuis J:\tools\nexus-v-dev\nexus-v
+2026-12-23 07:08:06 | INFO    | Version de la base : 1.6 (nexus_db.SCHEMA_VERSION, identique à programme/nexus-v-schema.sql)
+2026-12-23 07:08:06 | INFO    | Version du programme : 1.6.2 (indice de révision : nexus_db.REVISION)
+2026-12-23 07:08:06 | INFO    | Journal de la construction : J:\tools\nexus-v-dev\nexus-v\installer\journaux-de-construction\construction-1.6.2.log
+2026-12-23 07:08:06 | INFO    | Contrôle de programme/config_default.json…
+2026-12-23 07:08:06 | INFO    |   conforme
+2026-12-23 07:08:06 | INFO    | Contrôle des commits (git status) : programme, installer, nexus-v.py, documentation, ../base-test, tests, pytest.ini…
+2026-12-23 07:08:06 | INFO    |   tout est commité
+2026-12-23 07:08:06 | INFO    | Tests unitaires (suite complète)…
+2026-12-23 07:08:07 | INFO    |   784 tests à exécuter
+2026-12-23 07:08:08 | INFO    |   10 % : 79 tests sur 784, aucun échec, 2 s
+2026-12-23 07:08:09 | INFO    |   20 % : 157 tests sur 784, aucun échec, 3 s
+2026-12-23 07:08:11 | INFO    |   30 % : 236 tests sur 784, aucun échec, 5 s
+2026-12-23 07:08:14 | INFO    |   40 % : 314 tests sur 784, aucun échec, 7 s
+2026-12-23 07:08:17 | INFO    |   50 % : 392 tests sur 784, aucun échec, 10 s
+2026-12-23 07:08:20 | INFO    |   60 % : 471 tests sur 784, aucun échec, 13 s
+2026-12-23 07:08:29 | INFO    |   70 % : 549 tests sur 784, aucun échec, 22 s
+2026-12-23 07:08:31 | INFO    |   80 % : 628 tests sur 784, aucun échec, 25 s
+2026-12-23 07:08:33 | INFO    |   90 % : 706 tests sur 784, aucun échec, 26 s
+2026-12-23 07:08:34 | INFO    |   100 % : 784 tests sur 784, aucun échec, 28 s
+2026-12-23 07:08:35 | INFO    |   779 passed, 5 xfailed in 28.05s
+2026-12-23 07:08:35 | INFO    | commit.txt écrit : 3bbacf2 (branche main) — écrit le 23/12/2026 07:08
+2026-12-23 07:08:35 | INFO    | Note de livraison : 18 commits depuis la livraison 1.6.1 (f31526f)
+2026-12-23 07:08:35 | INFO    | Ouverture de la fenêtre de rédaction de la note (puis de sa revue)…
+2026-12-23 07:15:25 | INFO    |   note approuvée le 23/12/2026 à 07:15 : J:\tools\nexus-v-dev\nexus-v\installer\notes-de-livraison\note-de-livraison-1.6.2.txt
+2026-12-23 07:15:25 | INFO    | Copie de l'installeur : installeur.py (point d'entrée), migrations.py, images/
+2026-12-23 07:15:26 | INFO    | Copie du programme : programme/ et nexus-v.py (sans __pycache__, *.pyc, _avast_, commit.txt, .*, ~$*)
+2026-12-23 07:15:26 | INFO    |   38 fichiers livrés
+2026-12-23 07:15:26 | INFO    | Copie de la documentation : J:\tools\nexus-v-dev\nexus-v\documentation
+2026-12-23 07:15:26 | INFO    |   7 documents : architecture-NEXUS-V.docx, etat-du-code-par-exigence-NEXUS-V.xlsx, exigences-NEXUS-V.docx, manuel-NEXUS-V.docx, presentation-NEXUS-V.pptx, couverture-des-exigences.xlsx, rapport-des-tests-unitaires.html
+2026-12-23 07:15:26 | INFO    | Copie des fichiers d'exemple : J:\tools\nexus-v-dev\base-test (installés seulement si on le demande)
+2026-12-23 07:15:26 | INFO    |   212 fichiers d'exemple
+2026-12-23 07:15:26 | INFO    | Journal joint à la livraison, arrêté ici : documentation/tests/journal-de-construction.log (la suite est dans construction-1.6.2.log)
+2026-12-23 07:15:26 | INFO    |   empreintes : 28 fichiers Python et documents (comparées à la livraison suivante)
+2026-12-23 07:15:26 | INFO    |   empreintes.json : livraisons précédentes 1.5, 1.6.0, 1.6.1
+2026-12-23 07:15:26 | INFO    | Écriture de l'archive : J:\tools\nexus-v-dev\nexus-v\installer\livraison\installeur-nexus-v-1.6.2.pyz
+2026-12-23 07:15:26 | INFO    | derniere-livraison.json mis à jour : livraison 1.6.2 (3bbacf2)
+2026-12-23 07:15:26 | INFO    | empreintes.json mis à jour : 28 empreintes de la livraison 1.6.2
+2026-12-23 07:15:26 | INFO    | rapport des tests gardé : rapports-de-tests/rapport-des-tests-unitaires-1.6.2.html
+2026-12-23 07:15:26 | WARNING | À commiter : derniere-livraison.json, empreintes.json, rapports-de-tests/rapport-des-tests-unitaires-1.6.2.html, journaux-de-construction/construction-1.6.2.log et notes-de-livraison/note-de-livraison-1.6.2.txt
+2026-12-23 07:15:26 | INFO    | Terminé : installeur-nexus-v-1.6.2.pyz, programme 1.6.2 (3bbacf2 (branche main)), base 1.6, 38 fichiers, 8778 Ko

@@ -1,0 +1,62 @@
+NEXUS-V 1.6.2 — note de livraison
+=================================
+
+Version du programme : 1.6.2
+Version de la base : 1.6
+Programme : 3bbacf2 (branche main)
+Date : 23/12/2026
+Livraison précédente : 1.6.1 (f31526f)
+Approuvée le 23/12/2026 à 07:15
+
+Résumé
+------
+Correction des vérifications lors de l'import
+Livraison : rapport de tests amélioré et journal
+
+Nouveautés
+----------
+- Rapport des tests dans la fenêtre À propos (NXV_GEN_REQ_026)
+- Rapport des tests gardé pour chaque version livrée (NXV_LIVR_REQ_010)
+- Journal de la construction (NXV_LIVR_REQ_011, NXV_LIVR_REQ_012)
+
+Corrections
+-----------
+- Loupe du plan : vérifie le plan sans l'importer (NXV_VERIF_REQ_001)
+- Lot de fichiers : import et vérification dans l'ordre du nom (NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011)
+- Bilan d'un lot : fichiers importés et rejetés dans la boîte (NXV_IMPORT_REQ_057)
+- Un seul import à la fois (NXV_GEN_REQ_016)
+- Nom de fichier d'exigences en conflit rejeté (NXV_IMPORT_REQ_061)
+- Type de fichier attendu dans le message de rejet (NXV_IMPORT_REQ_058)
+- Cause d'un fichier illisible dans le rapport (NXV_IMPORT_REQ_059)
+- Relecture avec exigence disparue (NXV_IMPORT_REQ_064)
+
+Base et configuration
+---------------------
+Pas de modification dans cette release
+
+Installation
+------------
+Le journal d'une version livrée est gardé dans la gestion de configuration et joint à la livraison.
+
+Commits depuis la livraison 1.6.1 (17)
+--------------------------------------
+- 2026-12-22 3815faf Loupe du plan : vérifie le plan sans l'importer (NXV_VERIF_REQ_001)
+- 2026-12-22 a38ee3b Lot de fichiers : import et vérification dans l'ordre du nom (NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011)
+- 2026-12-22 44f3036 Bilan d'un lot : fichiers importés et rejetés dans la boîte (NXV_IMPORT_REQ_057)
+    Après un lot qui a eu des rejets, la boîte affiche « 1 ✓ · 1 ✕ », les rejetés en
+    rouge, la phrase complète au survol ; tous rejetés, la boîte est en rouge.
+    Le dernier fichier, rejeté, ne colore plus seul la boîte d'un lot en partie importé.
+- 2026-12-22 3cc553e Un seul import à la fois (NXV_GEN_REQ_016) Pendant un lot, fenêtres de choix comprises, un autre import est refusé avec un message sous sa boîte, effacé à la fin du lot.
+- 2026-12-22 780f1a1 Nom de fichier d'exigences en conflit rejeté (NXV_IMPORT_REQ_061) Un fichier d'exigences au nom d'un fichier d'un autre tome, ou un complément au nom du premier import de son tome, est rejeté avec un message qui demande de le renommer
+- 2026-12-22 bd2124a Nom de fichier d'exigences en conflit rejeté (NXV_IMPORT_REQ_061) ajout de tests
+- 2026-12-22 35b4c94 Type de fichier attendu dans le message de rejet (NXV_IMPORT_REQ_058) Chaque boîte contrôle l'extension du fichier, à l'import comme à la vérification avant import, et le refus donne le type attendu.
+- 2026-12-22 4f6da7c Cause d'un fichier illisible dans le rapport (NXV_IMPORT_REQ_059) Un fichier vide, un classeur ou un document Word protégé par un mot de passe, ou d'un ancien format (.xls, .doc), est rejeté avec sa cause.
+- 2026-12-22 52812fb Relecture avec exigence disparue (NXV_IMPORT_REQ_064) À la relecture d'un STDHL, une exigence qui a quitté la base ou qui est passée à une autre plateforme est laissée de côté et listée dans les anomalies, option cochée ou non. Les fichiers de résultats gardent désormais leurs anomalies (exigences absentes ou déléguées ailleurs), à l'import comme à la relecture ; la page Résultats les montre.
+- 2026-12-22 e87c7c4 Rapport des tests dans la fenêtre À propos (NXV_GEN_REQ_026) Un bouton sous la couverture de test ouvre, dans un nouvel onglet, le rapport d'exécution des tests unitaires de la livraison installée
+- 2026-12-22 e6138e5 Rapport des tests gardé pour chaque version livrée (NXV_LIVR_REQ_010) La construction d'une livraison garde le rapport d'exécution des tests unitaires dans installer/rapports-de-tests/, sous le numéro de version, sans toucher à ceux des versions précédentes.
+- 2026-12-22 815b7b9 Rapport des tests plus lisible (NXV_CONC_REQ_036) Barre de couverture des exigences aux couleurs de NEXUS (réussies, partiellement réussies, en échec, non couvertes), tableau de couverture exigence par exigence, colonnes de largeur fixe alignées d'un tableau à l'autre.
+- 2026-12-23 c103a60 Mise à jour de la documentation pour la livraison 1.6.2
+- 2026-12-23 3717ebf Taille des symboles dans les chevrons
+- 2026-12-23 4413cb0 Passage à la version 1.6.2
+- 2026-12-23 08287bf Journal de la construction (NXV_LIVR_REQ_011, NXV_LIVR_REQ_012) La construction écrit son journal dans un fichier, même arrêtée ; le journal d'une version livrée est gardé dans la gestion de configuration et joint à la livraison.
+- 2026-12-23 3bbacf2 Spécification : statistiques du code Ajout en révision de NXV_CONC_REQ_037 à 040 (rapport, volume et évolution, maintenabilité, sécurité et conformité), NXV_LIVR_REQ_013 (conservation et livraison) et NXV_GEN_REQ_027 (chiffres clés dans À propos).
