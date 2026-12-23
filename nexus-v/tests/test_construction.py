@@ -1,6 +1,7 @@
 """Tests de l'outil de construction (installer/construire_installeur.py) : arrêt quand un test unitaire échoue, et
 contenu de la livraison. Ni git, ni la vraie suite de tests, ni les fenêtres de la note ne sont lancés.
-Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_035, NXV_LIVR_REQ_002."""
+Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_035, NXV_LIVR_REQ_002, NXV_LIVR_REQ_011,
+NXV_LIVR_REQ_012."""
 import importlib
 import io
 import json
@@ -29,6 +30,7 @@ def builder(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "TEST_PYTHONS", (tmp_path / "absent.exe", python))
     monkeypatch.setattr(module, "OUT", tmp_path / "livraison")
     monkeypatch.setattr(module, "REPORTS", tmp_path / "rapports-de-tests")
+    monkeypatch.setattr(module, "JOURNALS", tmp_path / "journaux-de-construction")
     for name, folder in (("DOCS", "documentation"), ("TESTS", "base-test")):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / "exemple.txt").write_text("contenu", encoding="utf-8")
@@ -217,6 +219,51 @@ def test_a_delivery_is_stopped_before_anything_is_written(builder, suite, steps,
     assert steps == ["configuration", "commits"]
     assert not builder.OUT.exists()
     assert before == ((builder.PROGRAM / "commit.txt").read_bytes() if before is not None else None)
+    journal, = builder.JOURNALS.iterdir()   # une construction arrêtée garde son journal, avec la cause
+    assert journal.name == f"construction-{PROGRAM_VERSION}.log"
+    text = journal.read_text(encoding="utf-8")
+    assert f"Version du programme : {PROGRAM_VERSION}" in text and "tous les tests unitaires" not in text
+    assert "FAILED tests/metier/test_a.py::test_un" in text
+    assert text.rstrip().endswith(f"Construction arrêtée ; journal : {journal}")
+
+
+def test_the_journal_lines_have_their_date_and_no_color(builder, monkeypatch, tmp_path):
+    """Chaque ligne du journal est celle de la console, sans couleurs, précédée de la date et de l'heure ; les lignes
+    écrites avant que le fichier soit connu y sont reprises.
+    Exigence : NXV_LIVR_REQ_011."""
+    monkeypatch.setattr(builder.JOURNAL, "lines", [])
+    monkeypatch.setattr(builder.JOURNAL, "path", None)
+    builder.log.info("avant")
+    builder.JOURNAL.open(tmp_path / "j" / "construction.log")
+    builder.log.warning("première\nseconde")
+    monkeypatch.setattr(builder.JOURNAL, "path", None)
+    lines = (tmp_path / "j" / "construction.log").read_text(encoding="utf-8").splitlines()
+    stamp = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"
+    assert re.fullmatch(stamp + r" \| INFO    \| avant", lines[0])
+    assert re.fullmatch(stamp + r" \| WARNING \| première", lines[1])
+    assert lines[2] == " " * 22 + " " * 7 + " | seconde"
+    assert "\033" not in "".join(lines)
+
+
+def test_the_journals_are_kept_by_version_and_left_out_of_the_commit_check(builder):
+    """Le journal d'une livraison va dans le dossier des journaux, sous sa version ; celui d'un essai, avec son
+    suffixe, dans le dossier de livraison, jamais commité. Le contrôle des commits ne les attend pas.
+    Exigences : NXV_LIVR_REQ_011, NXV_LIVR_REQ_012."""
+    assert builder.journal_path("1.6.2", trial=False) == builder.JOURNALS / "construction-1.6.2.log"
+    assert builder.journal_path("1.6.2", trial=True) == builder.OUT / "construction-1.6.2-NON-LIVRABLE.log"
+    assert ":(exclude)installer/journaux-de-construction" in builder.NOT_CHECKED
+
+
+def test_a_stop_before_the_version_is_known_keeps_its_journal(builder, monkeypatch):
+    """Une construction arrêtée avant de connaître la version garde aussi son journal.
+    Exigence : NXV_LIVR_REQ_011."""
+    monkeypatch.setattr(sys, "argv", ["construire_installeur.py", "--oui"])
+    monkeypatch.setattr(builder, "schema_version", lambda: builder.fail("SCHEMA_VERSION introuvable"))
+    with pytest.raises(SystemExit):
+        builder.main()
+    journal, = builder.JOURNALS.iterdir()
+    assert journal.name == "construction-version-inconnue.log"
+    assert "SCHEMA_VERSION introuvable" in journal.read_text(encoding="utf-8")
 
 
 def test_the_report_of_each_delivered_version_is_kept(builder):
@@ -254,18 +301,26 @@ def test_a_trial_goes_on_and_contains_no_unit_test(builder, suite, steps, monkey
     monkeypatch.setattr(sys, "argv", ["construire_installeur.py", "--sans-git", "--sans-note"])
     suite(1, FAILING)
     builder.main()
-    target, = builder.OUT.iterdir()
+    target, journal = sorted(builder.OUT.iterdir(), key=lambda p: p.suffix != ".pyz")
     assert target.name == f"installeur-nexus-v-{PROGRAM_VERSION}-NON-LIVRABLE.pyz"
+    assert journal.name == f"construction-{PROGRAM_VERSION}-NON-LIVRABLE.log"   # NXV_LIVR_REQ_011
     with zipfile.ZipFile(target) as archive:
         names = archive.namelist()
         delivery = json.loads(archive.read("livraison.json"))
         for name in builder.PROOFS:
             assert archive.read(f"documentation/tests/{name}").decode("utf-8") == f"preuve {name}"
             assert f"documentation/tests/{name}" in delivery["empreintes"]
-    assert delivery["docs"] == 1 + len(builder.PROOFS)
+        # Le journal livré s'arrête à l'assemblage ; le journal complet va jusqu'à la fin (NXV_LIVR_REQ_012).
+        delivered = archive.read(f"documentation/tests/{builder.DELIVERED_JOURNAL}").decode("utf-8").replace("\r\n", "\n")
+        assert f"documentation/tests/{builder.DELIVERED_JOURNAL}" in delivery["empreintes"]
+    full = journal.read_text(encoding="utf-8")
+    assert full.startswith(delivered) and "Journal joint à la livraison, arrêté ici" in delivered.splitlines()[-1]
+    assert "Écriture de l'archive" not in delivered and "Écriture de l'archive" in full and "Terminé" in full
+    assert delivery["docs"] == 2 + len(builder.PROOFS)
     assert (delivery["version"], delivery["programme"]) == (SCHEMA_VERSION, PROGRAM_VERSION)
     assert delivery["couverture"] == {"Réussi": 3, "Sans test": 1}
     assert {"__main__.py", "nexus-v/nexus-v.py", "nexus-v/programme/verification.py"} <= set(names)
     assert not [n for n in names if n.startswith(("tests/", "nexus-v/tests"))
                 or any(word in n for word in ("pytest", ".venv", "conftest", "test_"))]
     assert not builder.REPORTS.exists()   # un essai n'est pas livré : son rapport n'est pas gardé (NXV_LIVR_REQ_010)
+    assert not builder.JOURNALS.exists()   # ni son journal (NXV_LIVR_REQ_012)

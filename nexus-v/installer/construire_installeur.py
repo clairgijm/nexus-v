@@ -21,8 +21,9 @@ nouvelle livraison de la même version de base) : 1.6.0, puis 1.6.1. Elle nomme 
 Règles de construction :
   - tout doit être commité : git status ne doit montrer aucun fichier modifié ni non suivi dans programme/, installer/,
     nexus-v.py, documentation/, ../base-test, tests/ et pytest.ini (hors fichiers que le .pyz ne livre pas :
-    compilés, quarantaine de l'antivirus, livraison/, commit.txt, et ce que le constructeur écrit lui-même : notes-de-livraison/, derniere-livraison.json,
-    empreintes.json, rapports-de-tests/) ; sinon la construction s'arrête en listant les fichiers ;
+    compilés, quarantaine de l'antivirus, livraison/, commit.txt, et ce que le constructeur écrit lui-même :
+    notes-de-livraison/, derniere-livraison.json, empreintes.json, rapports-de-tests/, journaux-de-construction/) ;
+    sinon la construction s'arrête en listant les fichiers ;
   - programme/config_default.json (config.json d'une installation neuve) doit donner chaque réglage, sans release ni
     plateforme de niveau système, toutes les options à true et aucune courbe masquée (configuration.creation_problems) ;
   - tous les tests unitaires doivent réussir : la suite complète est lancée avec le Python de .venv-tests (voir
@@ -39,6 +40,11 @@ Règles de construction :
   - après la construction, le rapport d'exécution des tests unitaires de la livraison est gardé dans
     installer/rapports-de-tests/, sous le numéro de version du programme, sans toucher à ceux des versions précédentes
     (à commiter avec la note) ;
+  - chaque construction écrit son journal, les lignes de la console avec la date et l'heure, même quand elle
+    s'arrête : installer/journaux-de-construction/construction-<version>.log pour une livraison (à commiter avec la
+    note ; une nouvelle construction de la même version le remplace), installer/livraison/construction-<version>-
+    NON-LIVRABLE.log pour un essai. Le journal arrêté à l'assemblage de l'installeur est livré dans
+    documentation/tests/journal-de-construction.log ;
   - commit.txt (hash du commit, branche, date d'écriture) est écrit dans programme/ et dans le programme livré ; la
     fenêtre À propos de NEXUS-V le montre (serveur.code_commit). Il remplace programme/ecrire_commit.py.
 
@@ -52,7 +58,8 @@ Usage (depuis n'importe où) : python installer/construire_installeur.py
     --sans-note  avec --sans-git seulement : pas de note de livraison (essais automatiques).
 Ne demande que la bibliothèque standard (Python 3.9 ou plus récent) et git.
 
-Exigences : NXV_CONC_REQ_003, NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_LIVR_REQ_001, NXV_LIVR_REQ_005.
+Exigences : NXV_CONC_REQ_003, NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_LIVR_REQ_001, NXV_LIVR_REQ_005,
+NXV_LIVR_REQ_011, NXV_LIVR_REQ_012.
 """
 import argparse
 import datetime
@@ -98,6 +105,11 @@ NOTES = HERE / "notes-de-livraison"             # les notes de livraison, une pa
 # Le rapport d'exécution des tests unitaires de chaque version livrée, gardé dans la gestion de configuration.
 # Exigence : NXV_LIVR_REQ_010.
 REPORTS = HERE / "rapports-de-tests"
+# Le journal de la construction de chaque version livrée, gardé dans la gestion de configuration (celui d'un essai va
+# dans OUT, jamais commité), et son nom dans la livraison, à côté des preuves des tests.
+# Exigences : NXV_LIVR_REQ_011, NXV_LIVR_REQ_012.
+JOURNALS = HERE / "journaux-de-construction"
+DELIVERED_JOURNAL = "journal-de-construction.log"
 # Ce qui n'est pas livré : fichiers compilés, quarantaine de l'antivirus, commit.txt (réécrit).
 # Les fichiers et dossiers cachés (.git, .gitignore, .gitattributes, .idea…) ne sont jamais livrés.
 # Les tests unitaires (tests/, pytest.ini, .venv-tests) non plus : main ne copie que les dossiers qu'il nomme.
@@ -110,7 +122,8 @@ NOT_CHECKED = [f":(exclude,glob)**/{p}" for p in NOT_DELIVERED] + [f":(exclude,g
     + [":(exclude)installer/livraison", ":(exclude)installer/notes-de-livraison",
        ":(exclude)installer/derniere-livraison.json",
        ":(exclude)installer/empreintes.json",
-       ":(exclude)installer/rapports-de-tests"]   # produits par le constructeur lui-même
+       ":(exclude)installer/rapports-de-tests",
+       ":(exclude)installer/journaux-de-construction"]   # produits par le constructeur lui-même
 
 
 def use_colors() -> bool:
@@ -157,12 +170,56 @@ class LevelFormatter(logging.Formatter):
         return f"{head} | {first}" + "".join(f"\n{' ' * len(label)} | {line}" for line in rest)
 
 
+class BuildJournal(logging.Handler):
+    """Le journal de la construction : chaque ligne de la console, sans couleurs, précédée de sa date et de son heure.
+    Les lignes sont gardées en mémoire dès le début (text), et écrites dans le fichier du journal dès qu'il est connu
+    (open) : une construction arrêtée a donc aussi son journal.
+    Exigence : NXV_LIVR_REQ_011."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFormatter(LevelFormatter(False))
+        self.lines, self.path = [], None
+
+    def reset(self):
+        """Un nouveau journal, pour une nouvelle construction."""
+        self.lines, self.path = [], None
+
+    def emit(self, record: logging.LogRecord):
+        stamp = f"{datetime.datetime.fromtimestamp(record.created):%Y-%m-%d %H:%M:%S}"
+        line = stamp + " | " + self.format(record).replace("\n", "\n" + " " * (len(stamp) + 3))
+        self.lines.append(line)
+        if self.path is not None:
+            with self.path.open("a", encoding="utf-8") as out:
+                out.write(line + "\n")
+
+    def open(self, path: Path):
+        """Écrit le journal dans `path` (remplacé s'il existe), puis chaque nouvelle ligne à sa suite."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.text(), encoding="utf-8")
+        self.path = path
+
+    def close(self):
+        """Arrête d'écrire dans le fichier du journal (fin de la construction) ; les lignes restent en mémoire."""
+        self.path = None
+        super().close()
+
+    def text(self) -> str:
+        """Le journal jusqu'ici."""
+        return "".join(line + "\n" for line in self.lines)
+
+
+JOURNAL = BuildJournal()
+
+
 def make_logger() -> logging.Logger:
-    """Le logger du constructeur : vers la sortie standard, au format du journal de NEXUS-V."""
+    """Le logger du constructeur : vers la sortie standard, au format du journal de NEXUS-V, et vers le journal de la
+    construction (JOURNAL).
+    Exigence : NXV_LIVR_REQ_011."""
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(LevelFormatter(use_colors()))
     made = logging.getLogger("nexus-v.construction")
-    made.handlers[:] = [handler]
+    made.handlers[:] = [handler, JOURNAL]
     made.setLevel(logging.INFO)
     made.propagate = False
     return made
@@ -488,6 +545,13 @@ def record_report(version: str, content: bytes) -> Path:
     return path
 
 
+def journal_path(version: str, trial: bool) -> Path:
+    """Le fichier du journal d'une construction : dans JOURNALS pour une livraison, dans OUT pour un essai, avec le
+    suffixe de l'essai ; `version` est celle du programme (« version-inconnue » quand elle n'est pas encore lue).
+    Exigences : NXV_LIVR_REQ_011, NXV_LIVR_REQ_012."""
+    return OUT / f"construction-{version}-NON-LIVRABLE.log" if trial else JOURNALS / f"construction-{version}.log"
+
+
 def record_delivery(version: str, code: str, date: str):
     """Note cette livraison dans derniere-livraison.json ; la précédente y est gardée (pour une nouvelle livraison de
     la même version).
@@ -505,8 +569,35 @@ def record_delivery(version: str, code: str, date: str):
     log.info(f"{LAST.name} mis à jour : livraison {version} ({code.split()[0]})")
 
 
-# Exigences : NXV_INSTALL_REQ_001, NXV_LIVR_REQ_001, NXV_LIVR_REQ_003, NXV_LIVR_REQ_008, NXV_LIVR_REQ_010.
 def main():
+    """Construit l'installeur ; une construction arrêtée (erreur ou exception) laisse son journal, avec la cause.
+    Exigence : NXV_LIVR_REQ_011."""
+    args = parse_arguments()
+    JOURNAL.reset()
+    try:
+        build(args)
+    except SystemExit as stop:
+        if stop.code not in (0, None):
+            stopped(args)
+        raise
+    except Exception:
+        log.exception("Erreur inattendue")
+        stopped(args)
+        raise
+    finally:
+        JOURNAL.close()
+
+
+def stopped(args):
+    """Note l'arrêt de la construction et garde son journal, même quand la version n'a pas encore été lue.
+    Exigence : NXV_LIVR_REQ_011."""
+    if JOURNAL.path is None:
+        JOURNAL.open(journal_path("version-inconnue", args.sans_git))
+    log.error(f"Construction arrêtée ; journal : {JOURNAL.path}")
+
+
+def parse_arguments():
+    """Les options de la ligne de commande."""
     parser = argparse.ArgumentParser(description="Construit installer/livraison/installeur-nexus-v-<version>.pyz")
     parser.add_argument("--sans-git", action="store_true",
                         help="essai : ni contrôle des commits ni commit.txt ; fichier marqué NON-LIVRABLE")
@@ -516,12 +607,20 @@ def main():
     args = parser.parse_args()
     if args.sans_note and not args.sans_git:
         parser.error("--sans-note ne va qu'avec --sans-git : une livraison a toujours sa note")
+    return args
+
+
+# Exigences : NXV_INSTALL_REQ_001, NXV_LIVR_REQ_001, NXV_LIVR_REQ_003, NXV_LIVR_REQ_008, NXV_LIVR_REQ_010,
+# NXV_LIVR_REQ_011, NXV_LIVR_REQ_012.
+def build(args):
     log.info(f"Construction de l'installeur de NEXUS-V depuis {ROOT}")
     version = schema_version()
     log.info(f"Version de la base : {version} (nexus_db.SCHEMA_VERSION, identique à programme/nexus-v-schema.sql)")
     program = program_version(version)
     log.info(f"Version du programme : {program} (indice de révision : nexus_db.REVISION)")
     suffix = "-NON-LIVRABLE" if args.sans_git else ""
+    JOURNAL.open(journal_path(program, args.sans_git))
+    log.info(f"Journal de la construction : {JOURNAL.path}")
     target = OUT / f"installeur-nexus-v-{program}{suffix}.pyz"
     confirm_overwrite(target, args.oui)
     if not DOCS.is_dir():
@@ -576,6 +675,12 @@ def main():
         shutil.copytree(TESTS, stage / "base-test", ignore=IGNORED)
         tests = sum(1 for p in (stage / "base-test").rglob("*") if p.is_file())
         log.info(f"  {tests} fichiers d'exemple")
+        # Le journal livré s'arrête ici : les empreintes le comptent avec les documents (NXV_LIVR_REQ_012).
+        log.info(f"Journal joint à la livraison, arrêté ici : documentation/tests/{DELIVERED_JOURNAL} (la suite est "
+                 f"dans {JOURNAL.path.name})")
+        (stage / "documentation" / "tests").mkdir(exist_ok=True)
+        (stage / "documentation" / "tests" / DELIVERED_JOURNAL).write_text(JOURNAL.text(), encoding="utf-8")
+        docs += 1
         prints = fingerprints(stage)
         log.info(f"  empreintes : {len(prints)} fichiers Python et documents (comparées à la livraison suivante)")
         (stage / "livraison.json").write_text(json.dumps({"version": version, "programme": program,
@@ -594,6 +699,7 @@ def main():
         kept = record_report(program, report) if report is not None else None
         log.warning(f"À commiter : {LAST.name}, {PRINTS.name}"
                     + (f", {REPORTS.name}/{kept.name}" if kept else "")
+                    + f", {JOURNALS.name}/{JOURNAL.path.name}"
                     + (f" et notes-de-livraison/{note.name}" if note is not None else ""))
     log.info(f"Terminé : {target.name}, programme {program} ({code}), base {version}, {files} fichiers, "
           f"{target.stat().st_size // 1024} Ko")
