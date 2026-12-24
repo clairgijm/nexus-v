@@ -3991,12 +3991,13 @@ function showConfigTab(name) {
 }
 
 // Dossier des fichiers : montré partout où il est cité, changé depuis l'onglet « Stockage ».
-// Exigences : NXV_CONF_REQ_013, NXV_CONF_REQ_016.
+// La version du programme est montrée en tête de la page Configuration.
+// Exigences : NXV_CONF_REQ_013, NXV_CONF_REQ_016, NXV_LIVR_REQ_005.
 function renderStorage(info) {
     $("#files-dir").textContent = info.files_dir;
     $("#database-path").textContent = info.database;
     $("#config-path").textContent = info.config;
-    $("#base-version").textContent = info.version ?? "—";   // version du schéma de la base
+    $("#program-version").textContent = info.program_version ?? "—";
     const sqlPath = $("#sql-path");   // le chemin de la base, s'il est cité dans la page
     if (sqlPath) sqlPath.textContent = info.sql ?? "nexus-v.db";
     $("#storage-path").value = info.files_dir;

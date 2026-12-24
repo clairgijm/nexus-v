@@ -12,15 +12,14 @@ numéro de son fichier (table files) ; retirer le fichier retire son contenu (ca
 rattache le STDHL à un tome, ou à aucun : il s'applique alors à tous les tomes (un seul STDHL pour toute la
 spécification).
 
-Le nom du STDHL vient du nom de son fichier : [date]_[texte]_STDHL_[nom du STDHL]_rev[texte].docx. Les fiches (tests)
-sont les paragraphes SYS_[type]_[fonctions]_[N°] ; chacune est suivie de tableaux dont l'en-tête correspond au
-réglage headers_stdhl. Seuls les numéros d'exigence de la colonne « Exigences associées » sont enregistrés, chacun
-avec sa fiche (le test demandé) ; la vérification s'assure ensuite que chaque test demandé couvre l'exigence dans les
-fiches.
+Le STDHL est désigné par le nom de son fichier, sans règle de nommage. Les fiches (tests) sont les paragraphes
+SYS_[type]_[fonctions]_[N°] ; chacune est suivie de tableaux dont l'en-tête correspond au réglage headers_stdhl. Seuls
+les numéros d'exigence de la colonne « Exigences associées » sont enregistrés, chacun avec sa fiche (le test demandé) ;
+la vérification s'assure ensuite que chaque test demandé couvre l'exigence dans les fiches.
 
 Un tableau sans les colonnes attendues est laissé de côté sans arrêter la lecture ; le fichier n'est refusé que si
-aucun tableau n'a un en-tête correct. Les anomalies du document (nom de fichier, tableau sans fiche, tableau laissé
-de côté, aucun numéro d'exigence reconnu) sont enregistrées avec lui et montrées dans la page STDHL.
+aucun tableau n'a un en-tête correct. Les anomalies du document (tableau sans fiche, tableau laissé de
+côté, aucun numéro d'exigence reconnu) sont enregistrées avec lui et montrées dans la page STDHL.
 
 Pour la page (to_dict) :
 

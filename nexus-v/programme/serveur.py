@@ -196,9 +196,11 @@ def open_storage(base):
 
 
 def storage_info():
-    """Chemins montrés par la page (dossier des fichiers, base, configuration), et la version de la base."""
+    """Chemins montrés par la page (dossier des fichiers, base, configuration), et la version du programme, montrée en
+    tête de la page Configuration.
+    Exigences : NXV_CONF_REQ_013, NXV_LIVR_REQ_005."""
     return {"files_dir": str(files_dir), "database": str(database.path), "config": str(configuration.path),
-            "version": sql.version,
+            "program_version": PROGRAM_VERSION,
             "requirements": str(requirements.path), "plans": str(plans.path), "sql": str(sql.path),
             "base": str(base_dir)}
 
