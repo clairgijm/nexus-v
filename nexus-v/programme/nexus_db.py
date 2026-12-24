@@ -208,14 +208,14 @@ def clean_config(folder):
 
 
 # Version de la base attendue par ce programme, à changer avec chaque nouvelle version ; c'est aussi celle de son
-# nexus-v-schema.sql (SCHEMA_PATH, dans le dossier programme, livré avec le code). Le programme ne migre pas : une base
-# d'une autre version est refusée, et l'installeur (installer/installeur.py, migrations dans installer/migrations.py)
-# la migre, après l'avoir sauvegardée et l'avoir essayée sur une copie.
-SCHEMA_VERSION = "1.6"
+# nexus-v-schema.sql (SCHEMA_PATH, dans le dossier programme, livré avec le code). NexusDatabase refuse une base d'une
+# autre version : le serveur migre une base plus ancienne à son ouverture, avec l'accord de l'utilisateur, après l'avoir
+# sauvegardée et l'avoir essayée sur une copie (ouverture.py, migrations dans migrations.py).
+SCHEMA_VERSION = "1.7"
 # Version du programme : celle de la base, suivie d'un indice de révision. L'indice augmente de 1 à chaque livraison qui
 # garde la même version de base (1.6.0, puis 1.6.1), et revient à 0 quand la version de la base change. Le constructeur
 # et l'installeur lisent ces deux lignes sans exécuter le programme. Exigence : NXV_LIVR_REQ_005.
-REVISION = 3
+REVISION = 0
 PROGRAM_VERSION = f"{SCHEMA_VERSION}.{REVISION}"
 SCHEMA_PATH = Path(__file__).resolve().parent / SCHEMA_NAME
 
@@ -233,8 +233,8 @@ class NexusDatabase:
     def __init__(self, path):
         """path : le fichier de la base (nexus-v.db), créé s'il manque ; ses tables sont définies par le
         nexus-v-schema.sql du programme (SCHEMA_PATH). ValueError quand le schéma manque ou n'est pas de la version
-        du programme (SCHEMA_VERSION), ou que la base est d'une autre version (sans y toucher : l'installeur la
-        migre).
+        du programme (SCHEMA_VERSION), ou que la base est d'une autre version (sans y toucher : NEXUS-V la migre à
+        son ouverture, ouverture.py).
         Exigences : NXV_CONC_REQ_017, NXV_CONC_REQ_023."""
         self.path = Path(path)
         self.release = ""   # la release de la base, fixée par Configuration (general.release)
@@ -259,7 +259,7 @@ class NexusDatabase:
             # fichier reste valide. Les fichiers -wal et -shm existent tant que la base est ouverte.
             self.db.execute("PRAGMA journal_mode = WAL")
             self.db.execute("PRAGMA synchronous = NORMAL")
-            # Une base d'une autre version est refusée avant d'y toucher : l'installeur la migre.
+            # Une base d'une autre version est refusée avant d'y toucher : NEXUS-V la migre à son ouverture.
             stored = self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone()
             version = self.db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone() if stored else None
             version = version[0] if version else None
@@ -268,8 +268,7 @@ class NexusDatabase:
                 newer = version_key(version) > version_key(self.version)
                 raise ValueError(f"{self.path} : base en version {version}, ce programme attend la version "
                                  f"{self.version} ; " + ("installer un programme plus récent" if newer else
-                                                         f"lancer l'installeur de NEXUS-V (installeur-nexus-v-"
-                                                         f"{self.version}.pyz) pour la migrer"))
+                                                         "l'ouvrir par la page de NEXUS-V pour la migrer"))
             if version is None:   # une base neuve, peut-être à côté d'un ancien config.json
                 clean_config(self.path.parent)
             # CREATE TABLE IF NOT EXISTS : une nouvelle base reçoit ses tables, une base de la version du programme

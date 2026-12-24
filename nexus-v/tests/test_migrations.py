@@ -1,4 +1,5 @@
-"""Tests de installer/migrations.py : une base en 1.5 passe en 1.6 sans rien perdre, ou reste telle quelle.
+"""Tests de programme/migrations.py : une base en 1.5 passe en 1.7 sans rien perdre, ou reste telle quelle ; la 1.6
+passe en 1.7 en renommant son journal.
 
 La base 1.5 est reconstruite d'après le schéma livré, sans ce que la 1.6 ajoute : elle ne dépend d'aucun fichier du
 poste.
@@ -9,7 +10,6 @@ import json
 import re
 import sqlite3
 from contextlib import closing
-from pathlib import Path
 
 import pytest
 
@@ -34,9 +34,8 @@ def schema_1_5():
 
 
 @pytest.fixture
-def migrations(monkeypatch):
-    """Le module de migration de l'installeur."""
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parent.parent / "installer"))
+def migrations():
+    """Le module des migrations, dans le programme."""
     return importlib.import_module("migrations")
 
 
@@ -70,8 +69,8 @@ def definition(db, table):
 def test_a_1_5_base_becomes_the_base_of_the_program(migrations, old_base, tmp_path):
     """La base migrée a la définition d'une base neuve, ses lignes et leurs numéros ; les faits techniques déjà saisis
     n'ont pas de fichier ; les réglages nouveaux sont écrits sans toucher aux autres.
-    Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014, NXV_INSTALL_REQ_023."""
-    assert migrations.upgrade(old_base, SCHEMA) == [("1.5", "1.6")]
+    Exigences : NXV_CONC_REQ_024, NXV_CONF_REQ_026, NXV_INSTALL_REQ_023."""
+    assert migrations.upgrade(old_base, SCHEMA) == [("1.5", "1.6"), ("1.6", "1.7")]
     assert migrations.upgrade(old_base, SCHEMA) == []
     db, fresh = sqlite3.connect(old_base), sqlite3.connect(":memory:")
     fresh.executescript(SCHEMA)
@@ -84,6 +83,7 @@ def test_a_1_5_base_becomes_the_base_of_the_program(migrations, old_base, tmp_pa
     assert db.execute("SELECT requirement_id, fait_id, file_id FROM exi_ft").fetchall() == [(3, 5, None)]
     db.execute("INSERT INTO files (source, name, stored_name) VALUES ('justif', 'j.xlsx', 'j.xlsx')")
     db.close()
+    fresh.close()
     config = json.loads((tmp_path / CONFIG_NAME).read_text(encoding="utf-8"))
     assert config["requirements"]["headers_requirements"] == {"N°": "id", "Clé": "is_key", "Spéciale": "is_special"}
     assert config["general"] == {"release": "A", "use_faits": True, "use_justifs": True}
@@ -189,3 +189,39 @@ def test_a_failed_migration_changes_nothing(migrations, old_base):
         migrations.upgrade(old_base, SCHEMA)
     assert list(db.iterdump()) == before
     db.close()
+
+
+def test_the_journal_of_a_1_6_base_becomes_base_log(migrations, tmp_path):
+    """La migration 1.6 -> 1.7 renomme nexus-v.log et ses tranches en base.log ; une tranche dont le nouveau nom existe
+    déjà garde son ancien nom. Rien d'autre ne change dans la base.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_031."""
+    sql = NexusDatabase(tmp_path / DATABASE_NAME)
+    sql.close()
+    with closing(sqlite3.connect(tmp_path / DATABASE_NAME)) as db, db:
+        db.execute("UPDATE meta SET value = '1.6' WHERE key = 'schema_version'")
+    for name in ("nexus-v.log", "nexus-v.log.1", "nexus-v.log.2", "base.log.2"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    assert migrations.upgrade(tmp_path / DATABASE_NAME, SCHEMA) == [("1.6", "1.7")]
+    assert sorted(p.name for p in tmp_path.glob("*.log*")) == ["base.log", "base.log.1", "base.log.2", "nexus-v.log.2"]
+    assert (tmp_path / "base.log.1").read_text(encoding="utf-8") == "nexus-v.log.1"
+    assert (tmp_path / "base.log.2").read_text(encoding="utf-8") == "base.log.2"
+    assert migrations.stored_version(tmp_path / DATABASE_NAME) == "1.7"
+
+
+@pytest.mark.parametrize("version, cause", [("1.3", "plus ancienne version que ce programme sait migrer (1.4)"),
+                                            ("9.0", "plus récente que ce programme")])
+def test_a_base_that_cannot_be_migrated_is_refused_untouched(migrations, tmp_path, version, cause):
+    """Une base antérieure à la plus ancienne version migrable, ou plus récente que le programme, est refusée avec la
+    cause, sans être changée.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_025."""
+    assert migrations.OLDEST == "1.4"
+    sql = NexusDatabase(tmp_path / DATABASE_NAME)
+    sql.close()
+    with closing(sqlite3.connect(tmp_path / DATABASE_NAME)) as db, db:
+        db.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (version,))
+    before = (tmp_path / DATABASE_NAME).read_bytes()
+    with pytest.raises(ValueError, match=re.escape(cause)):
+        migrations.upgrade(tmp_path / DATABASE_NAME, SCHEMA)
+    assert (tmp_path / DATABASE_NAME).read_bytes() == before
+    assert migrations.planned_steps(version, "1.7") == []
+    assert migrations.planned_steps("1.4", "1.7") == [("1.4", "1.5"), ("1.5", "1.6"), ("1.6", "1.7")]

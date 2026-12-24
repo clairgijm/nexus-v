@@ -45,8 +45,8 @@ from urllib.parse import parse_qs, urlparse
 from nexus_db import PROGRAM_VERSION, error_text
 
 try:
-    from configuration import (COMPUTED_VALUES, FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold, plural,
-                               storage_path)
+    from configuration import (COMPUTED_VALUES, DEFAULT_CONFIG, FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold,
+                               plural, storage_path)
     from couleurs import close_states, css
     from faits_db import FaitsTechniquesDatabase
     from fiches_db import FichesDatabase
@@ -54,8 +54,9 @@ try:
     from file_database import FileDatabase
     import journal
     from justifs_db import CONCLUSIONS, METHODS, JustificatifsDatabase
-    from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
+    from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, NexusDatabase
     import openpyxl
+    import ouverture
     from plans_db import PlansDatabase, natural_key
     from releves_db import RelevesDatabase
     from regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html,
@@ -203,6 +204,99 @@ def storage_info():
             "program_version": PROGRAM_VERSION,
             "requirements": str(requirements.path), "plans": str(plans.path), "sql": str(sql.path),
             "base": str(base_dir)}
+
+
+# --------------------------------------------------------------------------- #
+# Ouverture de la base : ouverte, à migrer avec l'accord de l'utilisateur, ou refusée
+# --------------------------------------------------------------------------- #
+
+# L'état de la base quand elle n'est pas ouverte (à migrer ou refusée, ouverture.base_state), None quand elle l'est ; la
+# migration en cours ou finie. Exigence : NXV_CONF_REQ_026.
+pending: Optional[dict] = None
+migration: Optional["ouverture.Migration"] = None
+base_lock = threading.Lock()
+# Les adresses de l'API servies quand la base n'est pas ouverte : son état et sa migration.
+BASE_ROUTES = ("/api/base", "/api/base/migrate")
+
+
+class ClosedBaseSettings:
+    """Les réglages du démarrage (port, navigateur, slogan) quand la base n'est pas ouverte : lus dans la partie
+    general de son config.json sans rien y écrire, les autres ayant leur valeur par défaut.
+    Exigence : NXV_CONF_REQ_026."""
+
+    STARTUP = ("server_port", "open_browser", "slogan")
+
+    def __init__(self, folder):
+        """folder : le dossier de la base."""
+        self.values = dict(DEFAULT_CONFIG)
+        general = ouverture.read_config(Path(folder)).get("general")
+        if isinstance(general, dict):
+            self.values.update({k: general[k] for k in self.STARTUP if k in general})
+
+    def get(self, name, default=None):
+        """La valeur d'un réglage, comme Configuration.get."""
+        return self.values.get(name, default)
+
+
+def open_base(base):
+    """Ouvre la base du dossier `base` quand elle est de la version du programme, ou neuve ; sinon la laisse fermée, à
+    migrer ou refusée (pending), sans y toucher : la page montre alors la cause du refus, ou demande l'accord de
+    l'utilisateur pour la migrer.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_025."""
+    global pending, base_dir, migration
+    state = ouverture.base_state(base)
+    migration = None
+    if state["action"] == ouverture.OPEN:
+        open_storage(base)
+        pending = None
+    else:
+        base_dir = Path(base).resolve()
+        pending = state
+
+
+def base_info() -> dict:
+    """GET /api/base : l'état de la base (action « open » quand elle est ouverte) et l'avancement de sa migration.
+    Exigence : NXV_CONF_REQ_026."""
+    state = pending if pending is not None else {
+        "folder": str(base_dir), "version": SCHEMA_VERSION, "program": SCHEMA_VERSION, "action": ouverture.OPEN,
+        "reason": "", "steps": [], "backups": str(base_dir / ouverture.BACKUP_FOLDER)}
+    return {"state": state, "migration": migration.progress() if migration is not None else None}
+
+
+def start_migration() -> dict:
+    """POST /api/base/migrate : lance la migration de la base, avec l'accord de l'utilisateur donné dans la page, et
+    renvoie base_info ; une migration déjà lancée n'est pas relancée, une migration qui a échoué peut l'être.
+    ValueError quand la base n'a pas à être migrée.
+    Exigence : NXV_CONF_REQ_026."""
+    global migration
+    with base_lock:
+        if pending is None or pending["action"] != ouverture.MIGRATE:
+            raise ValueError("la base n'a pas à être migrée")
+        if migration is None or migration.error:
+            migration = ouverture.Migration(pending["folder"])
+            migration.start(migrated)
+    return base_info()
+
+
+def migrated(done):
+    """Ouvre la base qui vient d'être migrée, puis écrit dans son journal la migration : étapes, sauvegarde, lignes et
+    réglages de la configuration ajoutés, changés ou retirés.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_023, NXV_JOURNAL_REQ_001."""
+    global pending
+    with base_lock:
+        try:
+            open_storage(done.folder)
+        except (ValueError, OSError, sqlite3.Error) as e:
+            done.error = f"la base a été migrée, mais ne s'ouvre pas : {error_text(e)}"
+            return
+        pending = None
+    r = done.result
+    lines = ["migration de la base : " + ", ".join(f"{a} → {b}" for a, b in r["steps"]),
+             f"sauvegarde avant migration : {r['backup']}", f"essai sur une copie réussi : {r['rows']} lignes"]
+    if r["config_changes"]:
+        lines += ["configuration :", *(f"  {line}" for line in r["config_changes"])]
+    journal.info("BASE", "\n".join(lines))
+    journal.info("SERVEUR", f"ouverture : programme {PROGRAM_VERSION}, base {base_dir} (schéma {sql.version})")
 
 
 # Paquets Python installés dont NEXUS-V se sert (openpyxl lit et écrit les classeurs Excel ; et_xmlfile est sa
@@ -494,6 +588,17 @@ class Handler(SimpleHTTPRequestHandler):
         """Octets envoyés avec la requête."""
         return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
+    def base_closed(self) -> bool:
+        """Quand la base n'est pas ouverte (à migrer ou refusée), seuls la page, ses fichiers et les adresses de la base
+        (BASE_ROUTES) sont servis ; une autre adresse de l'API est refusée. Renvoie vrai quand la requête l'est.
+        Exigence : NXV_CONF_REQ_026."""
+        path = urlparse(self.path).path
+        if pending is None or not path.startswith("/api/") or path in BASE_ROUTES:
+            return False
+        self.send_text_error(HTTPStatus.CONFLICT, "la base n'est pas ouverte : "
+                             + (pending["reason"] or "elle doit d'abord être migrée"))
+        return True
+
     def file_id(self, suffix=""):
         """Numéro de fichier d'une adresse /api/files/<n°><suffixe>, ou None."""
         m = re.fullmatch(rf"/api/files/(\d+){suffix}", urlparse(self.path).path)
@@ -504,10 +609,15 @@ class Handler(SimpleHTTPRequestHandler):
         """Routes de lecture de l'API ; toute autre adresse est un fichier statique de l'interface.
         Exigence : NXV_JOURNAL_REQ_002."""
         path = urlparse(self.path).path
+        if self.base_closed():
+            return
         # L'adresse racine sert la page ; les autres adresses sont des routes de l'API, ou des fichiers statiques de
         # l'interface.
         if path == "/":
             self.path = "/" + INDEX_PAGE
+        elif path == "/api/base":   # état de la base et de sa migration (NXV_CONF_REQ_026)
+            self.send_json(base_info())
+            return
         elif path == "/api/files":
             self.send_json(database.list())
             return
@@ -516,8 +626,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         # Couleurs d'état de la page, d'après le jeu choisi dans la configuration.
         # Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_021.
-        elif path == "/couleurs.css":
-            self.send_body(css(configuration).encode("utf-8"), "text/css; charset=utf-8")
+        elif path == "/couleurs.css":   # base fermée : couleurs par défaut
+            self.send_body(css(configuration if pending is None else None).encode("utf-8"), "text/css; charset=utf-8")
             return
         elif path == "/api/requirements":   # avec la part de chaque tome et ses délégations
             colors = configuration.get("chart_colors")
@@ -693,6 +803,14 @@ class Handler(SimpleHTTPRequestHandler):
         """Routes qui importent ou modifient des données.
         Exigence : NXV_GEN_REQ_015."""
         url = urlparse(self.path)
+        if self.base_closed():
+            return
+        if url.path == "/api/base/migrate":   # avec l'accord de l'utilisateur (NXV_CONF_REQ_026)
+            try:
+                self.send_json(start_migration())
+            except ValueError as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
+            return
         if url.path == "/api/documentation/open":
             # Ouvre un document de la documentation sur le poste ({"name": clé de DOCUMENTS}).
             try:
@@ -1410,6 +1528,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_PUT(self):
         """Enregistre la configuration ou une ligne d'une table.
         Exigences : NXV_PROCESS_REQ_003, NXV_CONF_REQ_004, NXV_JOURNAL_REQ_001."""
+        if self.base_closed():
+            return
         if m := re.fullmatch(r"/api/tables/(\w+)/(-?\d+)", urlparse(self.path).path):
             # PUT /api/tables/<table>/<id> : une ligne modifiée dans la page Tables de la base.
             table, row_id = m[1], int(m[2])
@@ -1462,6 +1582,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_DELETE(self):
         """Retire une ligne d'une table, un relevé des statistiques ou un fichier.
         Exigences : NXV_IMPORT_REQ_053, NXV_EVOL_REQ_008, NXV_BASE_REQ_001."""
+        if self.base_closed():
+            return
         if m := re.fullmatch(r"/api/tables/(\w+)/(-?\d+)", urlparse(self.path).path):
             # Une ligne de fichier est retirée comme depuis la page Gestion des fichiers : sa copie et son contenu
             # partent avec elle.
@@ -1507,8 +1629,8 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    """Lit les options, ouvre le dossier des fichiers et lance le serveur.
-    Exigences : NXV_GEN_REQ_004, NXV_GEN_REQ_013, NXV_CONF_REQ_015."""
+    """Lit les options, ouvre la base (ou la laisse fermée, à migrer ou refusée) et lance le serveur.
+    Exigences : NXV_GEN_REQ_004, NXV_GEN_REQ_013, NXV_CONF_REQ_015, NXV_CONF_REQ_026."""
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", type=Path, default=BASE_DIR,
                         help=f"Dossier de config.json et nexus-v.db, pour les essais (défaut : {BASE_DIR})")
@@ -1518,12 +1640,14 @@ def main():
     args = parser.parse_args()
 
     try:
-        open_storage(args.base)
+        open_base(args.base)
     except (ValueError, OSError, sqlite3.Error) as e:
         sys.exit(f"Base inutilisable : {error_text(e)}")
+    # Base fermée : les réglages du démarrage sont lus sans ouvrir la base.
+    settings = configuration if pending is None else ClosedBaseSettings(base_dir)
 
     # Le port donné en ligne de commande l'emporte sur la configuration.
-    port = args.port or configuration.get("server_port")
+    port = args.port or settings.get("server_port")
     # Usage local seulement : écoute sur l'interface de bouclage, pas sur le réseau.
     try:
         server = Server(("127.0.0.1", port), Handler)
@@ -1531,11 +1655,19 @@ def main():
         sys.exit(f"Le port {port} est déjà utilisé : un serveur NEXUS-V tourne sans doute déjà. Fermer sa fenêtre, "
                  "ou choisir un autre port avec --port.")
     url = f"http://localhost:{port}/"
-    journal.info("SERVEUR", f"démarrage : programme {PROGRAM_VERSION}, base {base_dir} (schéma {sql.version}), "
-                            f"fichiers importés {files_dir}, port {port}, release {configuration.get('release') or '(non réglée)'}")
-    print(f"NEXUS-V — {configuration.get('slogan')}\n"
-          f"Interface : {url}\nBase : {base_dir}\nFichiers importés : {files_dir}\nCtrl+C pour arrêter.", flush=True)
-    if configuration.get("open_browser") and not args.no_browser:
+    if pending is None:
+        journal.info("SERVEUR", f"démarrage : programme {PROGRAM_VERSION}, base {base_dir} (schéma {sql.version}), "
+                                f"fichiers importés {files_dir}, port {port}, "
+                                f"release {configuration.get('release') or '(non réglée)'}")
+        print(f"NEXUS-V — {configuration.get('slogan')}\n"
+              f"Interface : {url}\nBase : {base_dir}\nFichiers importés : {files_dir}\nCtrl+C pour arrêter.",
+              flush=True)
+    else:
+        what = ("à migrer : ouvrir la page pour donner son accord" if pending["action"] == ouverture.MIGRATE else
+                f"refusée : {pending['reason']}")
+        print(f"NEXUS-V — {settings.get('slogan')}\nInterface : {url}\nBase : {base_dir}, en version "
+              f"{pending['version']}, {what}\nCtrl+C pour arrêter.", flush=True)
+    if settings.get("open_browser") and not args.no_browser:
         webbrowser.open(url)
     try:
         server.serve_forever()

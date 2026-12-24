@@ -5,14 +5,15 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Journal de NEXUS-V : chaque action qui modifie quelque chose, dans nexus-v.log, à côté de la base (nexus-v.db).
+"""Journal d'une base de NEXUS-V : chaque action qui modifie quelque chose, dans base.log, à côté de la base
+(nexus-v.db) ; jusqu'à la 1.6, il s'appelait nexus-v.log (renommé par la migration 1.6 -> 1.7, migrations.py).
 
 Une entrée par action : « date | niveau | catégorie | message », le message éventuellement sur plusieurs lignes (les
 lignes suivantes commencent par quatre espaces). Niveaux : INFO, REFUS (fichier rejeté), ERREUR (erreur inattendue du
-serveur). Catégories : SERVEUR, IMPORT, FICHIER, EXIGENCE, STDHL, FICHE, FAIT, CONFIG, TABLE, EXPORT. Les consultations
-(pages, lectures, vérification recalculée, vérification avant import) ne sont pas tracées.
+serveur). Catégories : SERVEUR, BASE (migration), IMPORT, FICHIER, EXIGENCE, STDHL, FICHE, FAIT, CONFIG, TABLE,
+EXPORT. Les consultations (pages, lectures, vérification recalculée, vérification avant import) ne sont pas tracées.
 
-Le fichier est découpé par taille : MAX_BYTES par fichier, BACKUPS anciens fichiers gardés (nexus-v.log.1, .2…). La page
+Le fichier est découpé par taille : MAX_BYTES par fichier, BACKUPS anciens fichiers gardés (base.log.1, .2…). La page
 Journal lit les entrées par read_entries, les plus récentes d'abord.
 
 Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_004.
@@ -24,7 +25,7 @@ import traceback
 from pathlib import Path
 from typing import Any, Optional
 
-LOG_NAME = "nexus-v.log"
+LOG_NAME = "base.log"
 MAX_BYTES = 5 * 1024 * 1024   # taille d'un fichier du journal
 BACKUPS = 5                   # anciens fichiers gardés
 REFUS = 25                    # niveau d'un fichier rejeté, entre INFO et WARNING
@@ -39,7 +40,7 @@ ENTRY = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \| (\S+)\s*\| (\S+)\
 
 
 def open_journal(folder):
-    """Écrit désormais dans <folder>/nexus-v.log (le dossier de la base) ; un journal déjà ouvert est fermé.
+    """Écrit désormais dans <folder>/base.log (le dossier de la base) ; un journal déjà ouvert est fermé.
     Exigence : NXV_JOURNAL_REQ_004."""
     global _path
     for handler in list(_logger.handlers):

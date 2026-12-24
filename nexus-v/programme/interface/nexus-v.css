@@ -3752,3 +3752,47 @@ dialog::backdrop {
     color: var(--accent);
     background: rgba(5, 105, 163, .1);
 }
+
+/* ================================================================================================================
+   24. BASE À MIGRER OU REFUSÉE À SON OUVERTURE (NXV_CONF_REQ_026)
+   ================================================================================================================ */
+.base-gate {
+    max-width: 820px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 22px 18px;
+}
+
+.base-steps {
+    list-style: none;
+    padding-left: 4px;
+}
+
+.base-steps li {
+    margin: 6px 0;
+    color: var(--muted);
+}
+
+.base-steps li.current {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.base-steps li.ok {
+    color: var(--ok);
+}
+
+.base-steps li.ko {
+    color: var(--ko);
+}
+
+.base-step-mark {
+    display: inline-block;
+    width: 1.2em;
+    text-align: center;
+}
+
+.base-result button {
+    margin-left: 10px;
+}

@@ -8,8 +8,9 @@
 """NEXUS-V — installation et mise à jour.
 
 Ce fichier est le point d'entrée (__main__.py) du fichier unique installeur-nexus-v-<version>.pyz, que fabrique
-construire_installeur.py : l'archive contient aussi migrations.py (les migrations de la base, faites ici et jamais par
-le programme), les images de la fenêtre, tout le programme à installer (dossier nexus-v/ : programme/ et nexus-v.py)
+construire_installeur.py : l'archive contient aussi migrations.py (copie de programme/migrations.py, les migrations de
+la base ; jusqu'à l'étape qui limite l'installeur au programme, NXV_INSTALL_REQ_032, elles sont encore faites ici),
+les images de la fenêtre, tout le programme à installer (dossier nexus-v/ : programme/ et nexus-v.py)
 livraison.json (versions de la base et du programme, commit, date) et empreintes.json (empreintes des livraisons précédentes). Rien
 d'autre n'est à copier sur le poste.
 
@@ -70,7 +71,10 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Literal, Optional
 
-import migrations   # à côté de ce fichier, dans l'archive comme dans installer/
+# migrations.py : à côté de ce fichier dans l'archive ; hors archive, celui du programme (programme/migrations.py).
+if not (Path(__file__).resolve().parent / "migrations.py").is_file():
+    sys.path.insert(1, str(Path(__file__).resolve().parent.parent / "programme"))
+import migrations  # noqa: E402
 
 ARCHIVE = Path(__file__).resolve().parent   # le .pyz (ou le dossier de ce fichier, lancé hors archive)
 PAYLOAD = "nexus-v/"                         # le programme livré, dans l'archive

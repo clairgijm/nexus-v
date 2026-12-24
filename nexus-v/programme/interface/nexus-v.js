@@ -128,7 +128,7 @@ const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").repla
 /**
  * @typedef {Object} JournalAnswer  Réponse de api/journal (journal.py).
  * @property {JournalEntry[]} entries  du plus récent au plus ancien
- * @property {string} path  chemin du fichier nexus-v.log
+ * @property {string} path  chemin du journal de la base, base.log
  * @property {boolean} truncated  vrai quand seules les entrées les plus récentes sont données
  */
 /**
@@ -4740,9 +4740,127 @@ const brandHeight = () => document.documentElement.style.setProperty("--brand-h"
 new ResizeObserver(brandHeight).observe($(".brand"));
 brandHeight();
 
-// La page a besoin du serveur : sans lui, elle ne fait que le dire.
+// ----------------------------------------------------------------------------------------------------------------
+// Base à migrer ou refusée à son ouverture : la page ne montre que son état et la cause d'un refus, ou demande l'accord
+// de l'utilisateur pour la migrer, puis montre l'avancement des trois étapes (sauvegarde, essai, migration).
+// Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_025.
+// ----------------------------------------------------------------------------------------------------------------
+
+/** La page réduite à un panneau, sans menu ni release : la base n'est pas ouverte. */
+function onlyPanel(panel) {
+    document.querySelector("main").replaceChildren(document.querySelector(".brand"), panel);
+    document.querySelector(".nav-item").parentElement.style.display = "none";
+    document.body.style.paddingLeft = "0";
+    document.querySelector(".release-picker").style.display = "none";
+}
+
+/** Les étapes d'une migration et leur état : faite, en cours, en échec ou à faire. */
+function migrationSteps(progress) {
+    return progress.steps.map((label, i) => {
+        const done = i < progress.step || (progress.finished && !progress.error);
+        const failed = progress.error && i === progress.step;
+        const mark = failed ? "✗" : done ? "✓" : i === progress.step ? "…" : "·";
+        const kind = failed ? "ko" : done ? "ok" : i === progress.step ? "current" : "";
+        return `<li class="${kind}"><span class="base-step-mark">${mark}</span> ${escapeHtml(label)}</li>`;
+    }).join("");
+}
+
+/**
+ * Le panneau de la base fermée : la cause du refus, ou la demande d'accord pour la migrer, puis l'avancement.
+ * @param {{state: Object, migration: ?Object}} info  réponse de api/base
+ */
+function renderBaseGate(info) {
+    const s = info.state;
+    const panel = document.createElement("section");
+    panel.className = "base-gate";
+    const where = `<p>Base : <code>${escapeHtml(s.folder)}</code>, en version ${escapeHtml(s.version)} ; ce programme
+        utilise la version ${escapeHtml(s.program)}.</p>`;
+    if (s.action === "refuse") {
+        panel.innerHTML = `<h2>Base refusée</h2>${where}<p class="msg">${escapeHtml(s.reason)}.</p>
+            <p>La base n'a pas été ouverte ; elle reste telle qu'elle était.</p>`;
+        onlyPanel(panel);
+        return;
+    }
+    const steps = s.steps.map(([a, b]) => `${a} → ${b}`).join(", ");
+    panel.innerHTML = `<h2>Base à migrer</h2>${where}
+        <p>Pour l'ouvrir, NEXUS-V doit la migrer (${escapeHtml(steps)}) :</p>
+        <ol class="base-steps"></ol>
+        <p>La sauvegarde est écrite dans <code>${escapeHtml(s.backups)}</code>. Si l'essai ou la migration échoue,
+            la base reste telle qu'avant, et elle n'est pas ouverte.</p>
+        <div class="toolbar">
+            <button class="primary" id="base-migrate">Migrer la base</button>
+            <button id="base-refuse">Ne pas migrer</button>
+        </div>
+        <p class="base-result" aria-live="polite"></p>`;
+    const list = panel.querySelector(".base-steps");
+    const result = panel.querySelector(".base-result");
+    const buttons = panel.querySelector(".toolbar");
+    const show = progress => {
+        list.innerHTML = migrationSteps(progress);
+        if (!progress.finished) {
+            return false;
+        }
+        if (progress.error) {
+            result.className = "base-result msg";
+            result.textContent = `Migration impossible : ${progress.error}. La base n'a pas été ouverte.`;
+            buttons.hidden = false;
+            panel.querySelector("#base-migrate").textContent = "Recommencer";
+        } else {
+            const r = progress.result;
+            result.className = "base-result";
+            result.innerHTML = `Base migrée (${escapeHtml(r.steps.map(([a, b]) => `${a} → ${b}`).join(", "))}),
+                ${r.rows} lignes, aucune perdue. Sauvegarde : <code>${escapeHtml(r.backup)}</code>.
+                <button class="primary" id="base-open">Ouvrir la base</button>`;
+            result.querySelector("#base-open").addEventListener("click", () => location.reload());
+        }
+        return true;
+    };
+    list.innerHTML = migrationSteps({steps: ["Sauvegarde de la base et de sa configuration",
+        "Essai de la migration sur une copie", "Migration de la base et de sa configuration"], step: -1});
+    if (info.migration) {   // une migration lancée avant un rechargement de la page
+        buttons.hidden = !info.migration.finished || !info.migration.error;
+        if (!show(info.migration)) {
+            follow();
+        }
+    }
+    async function follow() {
+        let progress;
+        do {
+            await new Promise(done => setTimeout(done, 300));
+            progress = (await request("api/base").then(r => r.json())).migration;
+        } while (!show(progress));
+    }
+    panel.querySelector("#base-migrate").addEventListener("click", async () => {
+        buttons.hidden = true;
+        result.textContent = "";
+        try {
+            const started = await request("api/base/migrate", {method: "POST"}).then(r => r.json());
+            if (!show(started.migration)) {
+                await follow();
+            }
+        } catch (e) {
+            result.className = "base-result msg";
+            result.textContent = e.message;
+            buttons.hidden = false;
+        }
+    });
+    panel.querySelector("#base-refuse").addEventListener("click", () => {
+        buttons.hidden = true;
+        result.className = "base-result";
+        result.textContent = "La base n'a pas été migrée, ni ouverte. Arrêter le serveur, ou recharger la page " +
+            "pour la migrer.";
+    });
+    onlyPanel(panel);
+}
+
+// La page a besoin du serveur : sans lui, elle ne fait que le dire. Une base à migrer ou refusée n'est pas ouverte.
 (async () => {
     try {
+        const base = await request("api/base").then(r => r.json());
+        if (base.state.action !== "open") {
+            renderBaseGate(base);
+            return;
+        }
         state.config = await serverStore.getConfig();
         // Montre où le serveur range réellement les fichiers.
         const info = await request("api/info").then(r => r.json());
@@ -4750,10 +4868,7 @@ brandHeight();
     } catch {
         // Rien n'est utilisable sans le serveur : seul le message reste.
         $storeWarning.hidden = false;
-        document.querySelector("main").replaceChildren(document.querySelector(".brand"), $storeWarning);
-        document.querySelector(".nav-item").parentElement.style.display = "none";
-        document.body.style.paddingLeft = "0";
-        document.querySelector(".release-picker").style.display = "none";
+        onlyPanel($storeWarning);
         return;
     }
     state.draft = toDraft(state.config);

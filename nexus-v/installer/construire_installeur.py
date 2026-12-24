@@ -8,7 +8,7 @@
 """Fabrique le fichier unique d'installation et de mise à jour de NEXUS-V : installer/livraison/installeur-nexus-v-
 <version>.pyz, une archive que Python exécute directement (py installeur-nexus-v-1.6.0.pyz, ou double-clic).
 
-Elle contient installeur.py (son point d'entrée, __main__.py), migrations.py (les migrations de la base), les
+Elle contient installeur.py (son point d'entrée, __main__.py), migrations.py (copie de programme/migrations.py), les
 images de la fenêtre (images/), le programme à installer (nexus-v/programme, avec son
 nexus-v-schema.sql, et nexus-v/nexus-v.py), les fichiers d'exemple (base-test/, le dossier voisin de nexus-v, installés
 seulement sur demande), la documentation (documentation/ : manuel, architecture, exigences, présentation ; installée par défaut)
@@ -701,7 +701,7 @@ def build(args):
         stage = Path(tmp)
         log.info("Copie de l'installeur : installeur.py (point d'entrée), migrations.py, images/")
         shutil.copy2(HERE / "installeur.py", stage / "__main__.py")
-        shutil.copy2(HERE / "migrations.py", stage / "migrations.py")
+        shutil.copy2(PROGRAM / "migrations.py", stage / "migrations.py")
         shutil.copytree(HERE / "images", stage / "images")
         log.info("Copie du programme : programme/ et nexus-v.py (sans " + ", ".join(NOT_DELIVERED) + ")")
         shutil.copytree(PROGRAM, stage / "nexus-v" / "programme", ignore=IGNORED)

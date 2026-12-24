@@ -5,8 +5,8 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Migrations de la base de NEXUS-V et de son config.json, faites par l'installeur (installeur.py), jamais par le
-programme : il ne lit qu'une base de sa version et refuse les autres en demandant l'installeur.
+"""Migrations d'une base de NEXUS-V et de son config.json, faites par NEXUS-V à l'ouverture de la base, avec l'accord
+de l'utilisateur (ouverture.py : sauvegarde, essai sur une copie, puis migration) ; l'installeur ne migre pas les bases.
 
 upgrade(chemin de la base, schéma) fait passer une base d'une version plus ancienne à celle du schéma livré, pas à pas
 (MIGRATIONS : {version: fonction(connexion, schéma, dossier de la base) -> version suivante}), puis applique le schéma
@@ -14,11 +14,12 @@ upgrade(chemin de la base, schéma) fait passer une base d'une version plus anci
 d'une version sans migration connue est refusée sans être touchée.
 
 Pour une nouvelle version : écrire migrate_<version d'avant> ici, l'ajouter à MIGRATIONS, et changer SCHEMA_VERSION et
-le schéma du programme. Les postes déployés sont en 1.4 ou 1.5.
+le schéma du programme. La plus ancienne version migrable (OLDEST) est la plus ancienne clé de MIGRATIONS.
 
-Bibliothèque standard seulement, compatible Python 3.9 (le Python du poste).
+Bibliothèque standard seulement, compatible Python 3.9 (le Python du poste) : l'installeur s'en sert encore tant qu'il
+n'est pas limité au programme (NXV_INSTALL_REQ_032).
 
-Exigences : NXV_CONC_REQ_003, NXV_CONC_REQ_024, NXV_INSTALL_REQ_014.
+Exigences : NXV_CONC_REQ_003, NXV_CONF_REQ_026, NXV_INSTALL_REQ_025.
 """
 import json
 import os
@@ -92,7 +93,7 @@ def migrate_1_4(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     déclencheurs supprimés sont créés par le schéma après la migration. config.json : les réglages de SETTINGS_1_5
     sont écrits quand ils manquent (étape Robot non retenue). Renvoie la nouvelle version. ValueError quand la copie
     de files échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant.
-    Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014."""
+    Exigences : NXV_CONC_REQ_024, NXV_CONF_REQ_026."""
     create = re.search(r"CREATE TABLE IF NOT EXISTS files \((.*?)\n\);", schema, re.S)
     if not create:
         raise ValueError("migration 1.4 -> 1.5 : table files introuvable dans le schéma")
@@ -350,7 +351,7 @@ def migrate_1_5(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     quand il a encore celle de la 1.5 ; une expression modifiée sur le poste est gardée. Les couleurs des exigences
     qualifiées et hors scope passent dans les couleurs d'état du jeu normal. Renvoie la nouvelle version.
     ValueError quand une étape échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant.
-    Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014."""
+    Exigences : NXV_CONC_REQ_024, NXV_CONF_REQ_026."""
     db.commit()
     db.execute("PRAGMA foreign_keys = OFF")   # sans effet dans une transaction : posé avant
     try:
@@ -377,16 +378,107 @@ def migrate_1_5(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     return "1.6"
 
 
+# Journal d'une base : nexus-v.log jusqu'à la 1.6, base.log depuis la 1.7 (journal.LOG_NAME), avec ses tranches
+# (.1 à .5).
+OLD_LOG_NAME, LOG_NAME_1_7, LOG_SLICES = "nexus-v.log", "base.log", 5
+
+
+def rename_journal(folder):
+    """Renomme le journal du dossier de la base, nexus-v.log et ses tranches (nexus-v.log.1 à .5), en base.log et ses
+    tranches. Une tranche dont le nouveau nom existe déjà est laissée sous son ancien nom. Renvoie les fichiers
+    renommés.
+    Exigence : NXV_INSTALL_REQ_031."""
+    folder = Path(folder)
+    done = []
+    for suffix in [""] + [f".{k}" for k in range(1, LOG_SLICES + 1)]:
+        old, new = folder / (OLD_LOG_NAME + suffix), folder / (LOG_NAME_1_7 + suffix)
+        if old.is_file() and not new.exists():
+            old.rename(new)
+            done.append(f"{old.name} → {new.name}")
+    return done
+
+
+# noinspection PyUnusedLocal
+def migrate_1_6(db: sqlite3.Connection, schema: str, folder: Path) -> str:
+    """1.6 -> 1.7. Tables : aucun changement. config.json : les réglages bornés et les palettes de la 1.6.1
+    (update_1_6_1), pour une base laissée par la 1.6.0. Journal : nexus-v.log et ses tranches deviennent base.log
+    (rename_journal), le nom nexus-v.log étant désormais celui du journal du programme. Renvoie la nouvelle version.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_023, NXV_INSTALL_REQ_031."""
+    db.commit()   # update_1_6_1 corrige des couleurs par sa propre connexion
+    update_1_6_1(folder)
+    rename_journal(folder)
+    return "1.7"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}, appelées pas à pas jusqu'à la version du schéma.
-MIGRATIONS: dict[str, Callable[[sqlite3.Connection, str, Path], str]] = {"1.4": migrate_1_4, "1.5": migrate_1_5}
+MIGRATIONS: dict[str, Callable[[sqlite3.Connection, str, Path], str]] = {"1.4": migrate_1_4, "1.5": migrate_1_5,
+                                                                         "1.6": migrate_1_6}
+# La plus ancienne version qu'une migration sait faire évoluer. Exigence : NXV_INSTALL_REQ_025.
+OLDEST = min(MIGRATIONS, key=version_key)
+
+
+def stored_version(path) -> Optional[str]:
+    """La version d'une base (meta.schema_version), lue sans rien y écrire ; None sans fichier, sans table meta ou sans
+    version (une base neuve, que le programme créera).
+    Exigence : NXV_CONF_REQ_026."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone() is None:
+            return None
+        row = db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        return None if row is None else str(row[0])
+    finally:
+        db.close()
+
+
+def refusal(version, target) -> Optional[str]:
+    """La cause du refus d'une base en version `version` par un programme en version `target`, ou None quand elle
+    s'ouvre telle quelle ou après migration.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_025."""
+    if version is None or version == target:
+        return None
+    if version_key(version) > version_key(target):
+        return (f"base en version {version}, plus récente que ce programme (version {target}) : l'ouvrir avec un "
+                "programme NEXUS-V plus récent")
+    if version_key(version) < version_key(OLDEST):
+        return (f"base en version {version}, antérieure à la plus ancienne version que ce programme sait migrer "
+                f"({OLDEST}) : la migrer d'abord avec une version plus ancienne de NEXUS-V")
+    current, seen = version, set()
+    while current != target:
+        if current not in MIGRATIONS or current in seen:
+            return (f"base en version {version} : aucune migration connue de la version {current} vers la version "
+                    f"{target}")
+        seen.add(current)
+        current = PLANNED[current]
+    return None
+
+
+# Version obtenue par chaque migration, sans la faire : pour annoncer les étapes avant l'accord de l'utilisateur.
+PLANNED = {"1.4": "1.5", "1.5": "1.6", "1.6": "1.7"}
+
+
+def planned_steps(version, target) -> list:
+    """Les étapes [(version, version suivante)] qui feront passer une base de `version` à `target`, sans rien faire ;
+    vide quand la base est refusée ou n'a rien à migrer.
+    Exigence : NXV_CONF_REQ_026."""
+    if refusal(version, target) is not None or version is None:
+        return []
+    steps, current = [], version
+    while current != target:
+        steps.append((current, PLANNED[current]))
+        current = PLANNED[current]
+    return steps
 
 
 def upgrade(path, schema):
     """Migre la base `path` jusqu'à la version de `schema` (son texte) ; renvoie les étapes faites [(version,
     version suivante)], vide quand la base est déjà à jour ou n'existe pas (le programme la créera). ValueError,
-    base non touchée, quand sa version n'a pas de migration connue ou est plus récente que le schéma.
-    Exigences : NXV_CONC_REQ_024, NXV_INSTALL_REQ_014, NXV_INSTALL_REQ_025."""
+    base non touchée, quand sa version est refusée (refusal) : plus récente que le schéma, ou sans migration connue.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_025."""
     path = Path(path)
     target = schema_version(schema)
     if not path.is_file():
@@ -402,10 +494,9 @@ def upgrade(path, schema):
         if version is None or version == target:
             return []
         current: str = version
-        if version_key(current) > version_key(target):
-            raise ValueError(f"base en version {current}, plus récente que celle livrée ({target})")
-        if current not in MIGRATIONS:
-            raise ValueError(f"base en version {current} : aucune migration connue vers la version {target}")
+        cause = refusal(current, target)
+        if cause is not None:
+            raise ValueError(cause)
         steps = []
         while current != target:
             if current not in MIGRATIONS:

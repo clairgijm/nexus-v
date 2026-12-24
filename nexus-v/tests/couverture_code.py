@@ -27,8 +27,9 @@ OBJECTIVE = 80     # couverture des lignes visée pour chaque fichier des couche
 LAYERS = (
     ("business_rules", "Règles métier", OBJECTIVE, ("couleurs.py", "file_check.py", "regles.py", "verification.py")),
     ("data_access", "Accès aux données", OBJECTIVE,
-     ("configuration.py", "faits_db.py", "fiches_db.py", "file_database.py", "justifs_db.py", "nexus_db.py",
-      "plans_db.py", "releves_db.py", "requirements_db.py", "robot_db.py", "stdhl_db.py")),
+     ("configuration.py", "faits_db.py", "fiches_db.py", "file_database.py", "justifs_db.py", "migrations.py",
+      "nexus_db.py", "ouverture.py", "plans_db.py", "releves_db.py", "requirements_db.py", "robot_db.py",
+      "stdhl_db.py")),
     ("server_and_launch", "Serveur et lancement", None,
      ("serveur.py", "verif_coherence.py", "classeur.py", "journal.py", "nexus-v.py")),
 )
