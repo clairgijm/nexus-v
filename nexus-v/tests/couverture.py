@@ -33,6 +33,8 @@ REPORT_NAME = "rapport-des-tests-unitaires.html"     # le rapport d'exécution, 
 REQUIREMENT = re.compile(r"NXV_[A-Z]+_REQ_\d+")
 TITLE = re.compile(r"(NXV_[A-Z]+_REQ_\d+) — ([^:]*)")
 METHOD = re.compile(r"Vérification\s*:\s*(.*)")
+# Une exigence obsolète garde son ID, son titre est rayé et suivi de cette mention : elle n'est plus à vérifier.
+OBSOLETE = "Exigence obsolète"
 
 # Résultats d'un test et statuts d'une exigence, du plus grave au moins grave.
 FAILED, GAP, PASSED, SKIPPED = "Échec", "Écart prévu", "Réussi", "Non exécuté"
@@ -90,7 +92,8 @@ tr.total td {{ font-weight: 600; background: #eef4f8; }}
 
 
 def read_requirements(path):
-    """Les exigences de la spécification : {ID: (titre, méthode de vérification)}, dans l'ordre du document."""
+    """Les exigences de la spécification : {ID: (titre, méthode de vérification)}, dans l'ordre du document ; une
+    exigence obsolète (OBSOLETE après son titre) n'en fait pas partie, comme dans le cahier de test."""
     with zipfile.ZipFile(path) as archive:
         content = archive.read("word/document.xml").decode("utf-8")
     # L'ancien emplacement d'un paragraphe déplacé en mode révision n'est pas lu.
@@ -99,8 +102,9 @@ def read_requirements(path):
     for paragraph in re.findall(r"<w:p[ >].*?</w:p>", content, re.S):
         text = html.unescape("".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)", paragraph))).strip()
         if title := TITLE.match(text):
-            current = title[1]
-            found[current] = (title[2].strip(), "")
+            current = None if OBSOLETE in title[2] else title[1]
+            if current:
+                found[current] = (title[2].strip(), "")
         elif current and (method := METHOD.match(text)):
             found[current] = (found[current][0], method[1].strip(" ."))
             current = None

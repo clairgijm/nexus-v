@@ -40,6 +40,16 @@ def test_the_requirements_are_read_in_the_specification(tmp_path):
     assert read_requirements(path) == {TESTED: ("Un titre", "Test"), SHOWN: ("Autre titre", "Démonstration")}
 
 
+def test_an_obsolete_requirement_is_not_to_be_verified(tmp_path):
+    """Une exigence obsolète, dont le titre est suivi de « Exigence obsolète, remplacée par … », n'est pas lue : elle
+    n'est plus à vérifier, ni comptée.
+    Exigence : NXV_CONC_REQ_033."""
+    path = tmp_path / "exigences.docx"
+    path.write_bytes(word(f"{ALONE} — Ancien titre — Exigence obsolète, remplacée par {TESTED}. : Ancien texte.",
+                          "Vérification : Test.", f"{TESTED} — Un titre : Texte.", "Vérification : Test."))
+    assert read_requirements(path) == {TESTED: ("Un titre", "Test")}
+
+
 def test_the_real_specification_can_be_read():
     """La spécification du projet donne ses exigences, chacune avec sa méthode de vérification.
     Exigence : NXV_CONC_REQ_033."""

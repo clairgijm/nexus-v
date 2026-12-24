@@ -30,7 +30,7 @@ def test_a_new_base_carries_the_version_of_the_program(chain):
 @pytest.mark.parametrize("version, hint", [("1.0", "migrer"), ("99.0", "programme plus récent")])
 def test_a_base_of_another_version_is_refused_untouched(tmp_path, version, hint):
     """Une base d'une autre version est refusée, sans être changée, en disant quoi lancer.
-    Exigences : NXV_CONC_REQ_023, NXV_CONC_REQ_024."""
+    Exigences : NXV_CONC_REQ_023, NXV_CONF_REQ_026."""
     path = tmp_path / "nexus-v.db"
     NexusDatabase(path).close()
     db = sqlite3.connect(path)

@@ -93,7 +93,7 @@ def migrate_1_4(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     déclencheurs supprimés sont créés par le schéma après la migration. config.json : les réglages de SETTINGS_1_5
     sont écrits quand ils manquent (étape Robot non retenue). Renvoie la nouvelle version. ValueError quand la copie
     de files échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant.
-    Exigences : NXV_CONC_REQ_024, NXV_CONF_REQ_026."""
+    Exigence : NXV_CONF_REQ_026."""
     create = re.search(r"CREATE TABLE IF NOT EXISTS files \((.*?)\n\);", schema, re.S)
     if not create:
         raise ValueError("migration 1.4 -> 1.5 : table files introuvable dans le schéma")
@@ -330,7 +330,7 @@ def rebuild_table(db: sqlite3.Connection, schema: str, table: str) -> None:
     """Reconstruit une table d'après sa définition dans `schema`, avec les mêmes lignes et les mêmes numéros ; une
     colonne nouvelle prend sa valeur par défaut. À appeler dans une transaction, clés étrangères suspendues : SQLite ne
     sait pas changer une contrainte d'une table existante. ValueError quand la table n'est pas dans le schéma.
-    Exigence : NXV_CONC_REQ_024."""
+    Exigence : NXV_CONF_REQ_026."""
     create = re.search(rf"CREATE TABLE IF NOT EXISTS {table} \((.*?)\n\);", schema, re.S)
     if not create:
         raise ValueError(f"table {table} introuvable dans le schéma")
@@ -351,7 +351,7 @@ def migrate_1_5(db: sqlite3.Connection, schema: str, folder: Path) -> str:
     quand il a encore celle de la 1.5 ; une expression modifiée sur le poste est gardée. Les couleurs des exigences
     qualifiées et hors scope passent dans les couleurs d'état du jeu normal. Renvoie la nouvelle version.
     ValueError quand une étape échoue ou laisse un lien cassé : la base est alors laissée telle qu'avant.
-    Exigences : NXV_CONC_REQ_024, NXV_CONF_REQ_026."""
+    Exigence : NXV_CONF_REQ_026."""
     db.commit()
     db.execute("PRAGMA foreign_keys = OFF")   # sans effet dans une transaction : posé avant
     try:

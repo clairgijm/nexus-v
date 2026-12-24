@@ -69,7 +69,7 @@ def definition(db, table):
 def test_a_1_5_base_becomes_the_base_of_the_program(migrations, old_base, tmp_path):
     """La base migrée a la définition d'une base neuve, ses lignes et leurs numéros ; les faits techniques déjà saisis
     n'ont pas de fichier ; les réglages nouveaux sont écrits sans toucher aux autres.
-    Exigences : NXV_CONC_REQ_024, NXV_CONF_REQ_026, NXV_INSTALL_REQ_023."""
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_023."""
     assert migrations.upgrade(old_base, SCHEMA) == [("1.5", "1.6"), ("1.6", "1.7")]
     assert migrations.upgrade(old_base, SCHEMA) == []
     db, fresh = sqlite3.connect(old_base), sqlite3.connect(":memory:")
@@ -180,7 +180,7 @@ def test_the_duplicate_colours_of_1_6_0_are_corrected_once(migrations, tmp_path)
 
 def test_a_failed_migration_changes_nothing(migrations, old_base):
     """Un lien cassé arrête la migration : la base reste en 1.5, telle qu'avant.
-    Exigence : NXV_CONC_REQ_024."""
+    Exigence : NXV_CONF_REQ_026."""
     db = sqlite3.connect(old_base)
     db.execute("INSERT INTO exi_ft (requirement_id, fait_id) VALUES (99, 5)")
     db.commit()
