@@ -36,6 +36,7 @@
    23. Traçabilité d'une exigence : fenêtre, colonnes reliées, aide, icône loupe
    24. Base à migrer ou refusée à son ouverture : état, étapes de la migration
    25. Menu des bases : liste, ajout, création, retrait
+   26. Sauvegardes de la base : création, remise, suppression des plus anciennes
 */
 
 /* ================================================================================================================
@@ -3908,4 +3909,33 @@ dialog::backdrop {
 
 .base-form input.base-create-release {
     flex: 0 0 140px;
+}
+
+/* ================================================================================================================
+   26. SAUVEGARDES DE LA BASE, DANS LA PAGE TABLES (NXV_BASE_REQ_006, NXV_BASE_REQ_007)
+   ================================================================================================================ */
+.backup-box {
+    margin: 4px 0 8px;
+}
+
+.backup-box summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.backup-box summary .hint {
+    font-weight: 400;
+}
+
+#backup-choice {
+    width: auto;
+    max-width: 480px;
+}
+
+.backup-panel {
+    margin: 6px 0;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-2);
 }

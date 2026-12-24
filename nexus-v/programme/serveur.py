@@ -39,6 +39,7 @@ import sys
 import threading
 import time
 import webbrowser
+import zipfile
 from http import HTTPStatus
 from importlib import metadata
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -61,7 +62,9 @@ try:
     from bases import BaseList, is_base, same_folder
     from nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, STORAGE_FOLDER, NexusDatabase
     import openpyxl
+    import migrations
     import ouverture
+    import sauvegardes
     from plans_db import PlansDatabase, natural_key
     from releves_db import RelevesDatabase
     from regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html,
@@ -222,6 +225,11 @@ pending: Optional[dict] = None
 migration: Optional["ouverture.Migration"] = None
 known_bases: Optional[BaseList] = None
 base_lock = threading.Lock()
+
+
+# Requêtes sur la base qui ne sont pas suivies par ACTIVITY : la remise d'une sauvegarde attend elle-même la fin des
+# autres requêtes (ACTIVITY.switching), elle ne doit pas s'attendre elle-même.
+UNTRACKED = ("/api/backups/restore",)
 
 
 def is_base_route(path) -> bool:
@@ -493,6 +501,91 @@ def base_request(action, data) -> dict:
     return {**bases_info(), "base": opened or base_info()}
 
 
+# --------------------------------------------------------------------------- #
+# Sauvegardes de la base ouverte
+# --------------------------------------------------------------------------- #
+
+def backups_info() -> dict:
+    """GET /api/backups : le dossier des sauvegardes de la base ouverte, ses sauvegardes, la plus récente d'abord,
+    celles plus anciennes que les KEEP dernières (proposées à la suppression) et KEEP.
+    Exigences : NXV_BASE_REQ_006, NXV_BASE_REQ_007."""
+    return {"folder": str(base_dir / sauvegardes.BACKUP_FOLDER), "backups": sauvegardes.list_backups(base_dir),
+            "old": sauvegardes.old_backups(base_dir), "keep": sauvegardes.KEEP}
+
+
+def make_backup(with_files: bool) -> Path:
+    """Une sauvegarde datée de la base ouverte et de sa configuration, avec ou sans les fichiers importés.
+    Exigences : NXV_BASE_REQ_006, NXV_INSTALL_REQ_027."""
+    return sauvegardes.backup(base_dir, files_dir=files_dir if with_files else None,
+                              folders=[configuration.get(name) for name in FOLDER_VARIABLES])
+
+
+def files_text(with_files: bool) -> str:
+    """« avec les fichiers importés » ou « sans les fichiers importés », pour le journal."""
+    return f"{'avec' if with_files else 'sans'} les fichiers importés"
+
+
+def create_backup(with_files: bool) -> dict:
+    """POST /api/backups : crée une sauvegarde de la base ouverte, sans arrêter le serveur, l'écrit au journal et
+    renvoie backups_info avec son nom.
+    Exigences : NXV_BASE_REQ_006, NXV_JOURNAL_REQ_001."""
+    path = make_backup(with_files)
+    journal.info("SAUVEGARDE", f"sauvegarde créée : {path.name} ({files_text(with_files)})")
+    return {**backups_info(), "created": path.name}
+
+
+def restore_backup(name) -> dict:
+    """POST /api/backups/restore : remet la sauvegarde `name` de la base ouverte, après confirmation dans la page.
+    L'état actuel est d'abord sauvegardé, fichiers importés compris ; la base est fermée, remise avec sa configuration
+    et, quand la sauvegarde les contient, ses fichiers importés, puis rouverte. Une sauvegarde d'une version plus
+    ancienne reste fermée, à migrer comme à l'ouverture ; une sauvegarde plus récente que le programme est refusée.
+    Si la remise échoue, l'état d'avant est remis. Refusé pendant un import, une vérification ou une migration.
+    Renvoie backups_info, avec la sauvegarde remise, celle de l'état d'avant, files (fichiers importés remis) et
+    base_info.
+    Exigences : NXV_BASE_REQ_007, NXV_CONF_REQ_026, NXV_INSTALL_REQ_027, NXV_JOURNAL_REQ_001."""
+    with base_lock:
+        if pending is not None:
+            raise ValueError("aucune base n'est ouverte")
+        if migration is not None and not migration.finished:
+            raise ValueError("remise impossible : une migration est en cours, attendre sa fin")
+        path = sauvegardes.backup_path(base_dir, name)
+        version = sauvegardes.zip_version(path)
+        cause = migrations.refusal(version, SCHEMA_VERSION)
+        if cause:
+            raise ValueError(f"sauvegarde refusée : {cause}")
+        files = sauvegardes.has_files(path)
+        folder = base_dir
+        with ACTIVITY.switching():
+            before = make_backup(True)
+            journal.info("SAUVEGARDE", f"remise de la sauvegarde {name} (base {version or 'sans version'}, "
+                                       f"{files_text(files)}) ; état actuel sauvegardé dans {before.name}")
+            close_base()
+            try:
+                sauvegardes.restore(folder, path)
+                open_base(folder)
+            except (ValueError, OSError, sqlite3.Error, zipfile.BadZipFile) as e:
+                journal.close_journal()
+                sauvegardes.restore(folder, before)
+                open_base(folder)
+                journal.info("SAUVEGARDE", f"remise de la sauvegarde {name} en échec : {error_text(e)} ; état "
+                                           f"d'avant remis depuis {before.name}")
+                raise ValueError(f"remise impossible : {error_text(e)} ; la base a été remise telle qu'avant") \
+                    from None
+    if pending is None:
+        journal.info("SAUVEGARDE", f"sauvegarde {name} remise")
+    return {**backups_info(), "restored": name, "before": before.name, "files": files, "base": base_info()}
+
+
+def prune_backups(names) -> dict:
+    """POST /api/backups/prune : supprime, après confirmation dans la page, les sauvegardes de `names` plus anciennes
+    que les KEEP dernières (jamais une des KEEP dernières), l'écrit au journal et renvoie backups_info.
+    Exigences : NXV_BASE_REQ_007, NXV_JOURNAL_REQ_001."""
+    removed = sauvegardes.prune(base_dir, [str(name) for name in names or []])
+    if removed:
+        journal.info("SAUVEGARDE", "sauvegardes anciennes supprimées : " + ", ".join(removed))
+    return {**backups_info(), "removed": removed}
+
+
 # Paquets Python installés dont NEXUS-V se sert (openpyxl lit et écrit les classeurs Excel ; et_xmlfile est sa
 # dépendance), montrés avec leur version dans la fenêtre À propos.
 PACKAGES = ("openpyxl", "et_xmlfile")
@@ -710,7 +803,7 @@ def guarded(route):
     def call(self):
         path = urlparse(self.path).path
         try:
-            if not path.startswith("/api/") or is_base_route(path):
+            if not path.startswith("/api/") or is_base_route(path) or path in UNTRACKED:
                 route(self)
             else:
                 with ACTIVITY.use(BaseActivity.kind(self.command, path)):
@@ -821,6 +914,9 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/bases":   # liste des bases (NXV_CONF_REQ_024)
             self.send_json(bases_info())
+            return
+        elif path == "/api/backups":   # sauvegardes de la base ouverte (NXV_BASE_REQ_007)
+            self.send_json(backups_info())
             return
         elif path == "/api/files":
             self.send_json(database.list())
@@ -1030,6 +1126,20 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_json(base_request(m[1], data if isinstance(data, dict) else {}))
             except (ValueError, OSError, sqlite3.Error) as e:   # ValueError couvre aussi un JSON invalide
                 busy = str(e).startswith("changement de base impossible")
+                self.send_text_error(HTTPStatus.CONFLICT if busy else HTTPStatus.BAD_REQUEST, error_text(e))
+            return
+        if m := re.fullmatch(r"/api/backups(/restore|/prune)?", url.path):   # NXV_BASE_REQ_006, NXV_BASE_REQ_007
+            try:
+                data = json.loads(self.read_body() or b"{}")
+                data = data if isinstance(data, dict) else {}
+                if m[1] == "/restore":
+                    self.send_json(restore_backup(data.get("name")))
+                elif m[1] == "/prune":
+                    self.send_json(prune_backups(data.get("names")))
+                else:
+                    self.send_json(create_backup(bool(data.get("files", True))))
+            except (ValueError, OSError, sqlite3.Error, zipfile.BadZipFile) as e:   # ValueError : JSON invalide aussi
+                busy = "impossible :" in str(e) and "en cours" in str(e)
                 self.send_text_error(HTTPStatus.CONFLICT if busy else HTTPStatus.BAD_REQUEST, error_text(e))
             return
         if url.path == "/api/documentation/open":

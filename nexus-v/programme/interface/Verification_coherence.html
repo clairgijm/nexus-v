@@ -455,7 +455,7 @@
 
     <!-- ==============================================================================================================
          7. PAGE TABLES DE LA BASE
-         Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_002, NXV_BASE_REQ_003.
+         Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_002, NXV_BASE_REQ_003, NXV_BASE_REQ_006, NXV_BASE_REQ_007.
          ============================================================================================================== -->
     <div data-panel="tables" hidden>
         <section>
@@ -473,6 +473,22 @@
                             title="Les tables, leurs colonnes et leurs liens">Schéma des tables
                     </button>
                 </div>
+                <!-- Sauvegardes de la base ouverte : créer, remettre, supprimer les plus anciennes. -->
+                <details class="backup-box" id="backup-box">
+                    <summary>Sauvegardes de la base <span class="hint" id="backup-summary"></span></summary>
+                    <p class="hint">Sauvegardes datées de la base et de sa configuration et, sur demande, des
+                        fichiers importés, dans <code id="backup-folder"></code>. NEXUS-V garde les cinq dernières.</p>
+                    <div class="tome-toolbar">
+                        <label class="check"><input type="checkbox" id="backup-files" checked>
+                            avec les fichiers importés</label>
+                        <button class="small" id="backup-create">Créer une sauvegarde</button>
+                        <select id="backup-choice" aria-label="Sauvegarde à remettre"></select>
+                        <button class="small" id="backup-restore">Remettre cette sauvegarde…</button>
+                    </div>
+                    <div class="backup-panel" id="backup-confirm" hidden></div>
+                    <div class="backup-panel" id="backup-prune" hidden></div>
+                    <p class="base-message" id="backup-message" aria-live="polite"></p>
+                </details>
                 <div id="db-tabs" role="tablist"></div>
             </div>
             <div class="tome-toolbar">

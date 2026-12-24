@@ -4068,7 +4068,10 @@ for (const item of document.querySelectorAll(".nav-item")) {
         document.querySelectorAll("[data-panel]").forEach(p => {
             p.hidden = p.dataset.panel !== item.dataset.tab;
         });
-        if (item.dataset.tab === "tables") void renderTables();
+        if (item.dataset.tab === "tables") {
+            void renderTables();
+            void loadBackups();
+        }
         if (item.dataset.tab === "journal") void loadJournal();
         if (item.dataset.tab === "evolution") void loadReleves();
     });
@@ -4099,6 +4102,113 @@ $("#req-export").addEventListener("click", async () => {
 });
 const $storeWarning = $("#store-warning");
 $("#backup-sql").addEventListener("click", () => location.assign("api/backup"));
+
+// ----------------------------------------------------------------------------------------------------------------
+// Sauvegardes de la base ouverte (page Tables) : en créer une, avec ou sans les fichiers importés ; en remettre une, la
+// plus récente par défaut, après confirmation, l'état actuel étant d'abord sauvegardé ; au-delà des cinq dernières,
+// proposer de supprimer les plus anciennes, case cochée, sans rien supprimer avant la confirmation.
+// Exigences : NXV_BASE_REQ_006, NXV_BASE_REQ_007, NXV_INSTALL_REQ_027.
+// ----------------------------------------------------------------------------------------------------------------
+/** Réponse de api/backups : {folder, backups: [{name, date, version, size, files}], old: [noms], keep}. */
+let backupsInfo = null;
+// Taille d'une sauvegarde : en Ko sous 1 Mo, sinon en Mo.
+const sizeText = n => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1048576).toLocaleString("fr-FR", {maximumFractionDigits: 1})} Mo`;
+const backupLabel = b => `${frDateTime(b.date)} — base ${b.version}, ${b.files ? "avec" : "sans"} les fichiers importés (${sizeText(b.size)})`;
+
+function backupMessage(text, ok = false) {
+    const $message = $("#backup-message");
+    $message.className = ok ? "base-message" : "base-message msg";
+    $message.textContent = text;
+}
+
+async function loadBackups() {
+    try {
+        backupsInfo = await request("api/backups").then(r => r.json());
+        renderBackups();
+    } catch (e) {
+        backupMessage(e.message);
+    }
+}
+
+function renderBackups() {
+    const info = backupsInfo;
+    $("#backup-folder").textContent = info.folder;
+    $("#backup-summary").textContent = info.backups.length ? `(${plural(info.backups.length, "sauvegarde")}, la plus récente le ${frDateTime(info.backups[0].date)})` : "(aucune)";
+    $("#backup-choice").innerHTML = info.backups.map((b, i) => `<option value="${escapeHtml(b.name)}" ${i === 0 ? "selected" : ""}>${escapeHtml(backupLabel(b))}</option>`).join("") || `<option value="">Aucune sauvegarde</option>`;
+    $("#backup-restore").disabled = !info.backups.length;
+    $("#backup-confirm").hidden = true;
+    const $prune = $("#backup-prune");
+    $prune.hidden = !info.old.length;
+    $prune.innerHTML = info.old.length ? `<label class="check"><input type="checkbox" id="backup-prune-check" checked>
+        Supprimer ${info.old.length > 1 ? `les ${info.old.length} sauvegardes plus anciennes` : "la sauvegarde plus ancienne"} que les ${info.keep} dernières :
+        ${escapeHtml(info.old.join(", "))}</label> <button class="small" id="backup-prune-confirm">Confirmer</button>` : "";
+}
+
+$("#backup-create").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+        backupsInfo = await request("api/backups", jsonOptions("POST", {files: $("#backup-files").checked})).then(r => r.json());
+        renderBackups();
+        backupMessage(`Sauvegarde créée : ${backupsInfo.created}.`, true);
+    } catch (e) {
+        backupMessage(e.message);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+$("#backup-prune").addEventListener("click", async event => {
+    if (event.target.id !== "backup-prune-confirm") {
+        return;
+    }
+    if (!$("#backup-prune-check").checked) {   // case décochée : les sauvegardes sont gardées
+        $("#backup-prune").hidden = true;
+        backupMessage("Les sauvegardes plus anciennes sont gardées.", true);
+        return;
+    }
+    try {
+        backupsInfo = await request("api/backups/prune", jsonOptions("POST", {names: backupsInfo.old})).then(r => r.json());
+        renderBackups();
+        backupMessage(`${plural(backupsInfo.removed.length, "sauvegarde supprimée", "sauvegardes supprimées")}.`, true);
+    } catch (e) {
+        backupMessage(e.message);
+    }
+});
+
+$("#backup-restore").addEventListener("click", () => {
+    const chosen = backupsInfo?.backups.find(b => b.name === $("#backup-choice").value);
+    if (!chosen) {
+        return;
+    }
+    const older = shownBase && chosen.version !== shownBase.program;
+    const $confirm = $("#backup-confirm");
+    $confirm.innerHTML = `<p><strong>Remettre la sauvegarde du ${escapeHtml(frDateTime(chosen.date))} ?</strong>
+        L'état actuel de la base, fichiers importés compris, sera d'abord sauvegardé.
+        ${chosen.files ? "Les fichiers importés de la sauvegarde remplaceront les fichiers actuels."
+            : "Cette sauvegarde ne contient pas les fichiers importés : les fichiers actuels seront gardés, et peuvent ne pas correspondre à la base remise."}
+        ${older ? `Sa base est en version ${escapeHtml(chosen.version)} : elle devra être migrée pour être rouverte.` : ""}</p>
+        <div class="toolbar"><button class="small primary" id="backup-restore-confirm">Remettre</button>
+        <button class="small" id="backup-restore-cancel">Annuler</button></div>`;
+    $confirm.hidden = false;
+    $("#backup-restore-cancel").addEventListener("click", () => { $confirm.hidden = true; });
+    $("#backup-restore-confirm").addEventListener("click", async event => {
+        event.currentTarget.disabled = true;
+        try {
+            const done = await request("api/backups/restore", jsonOptions("POST", {name: chosen.name})).then(r => r.json());
+            baseChannel?.postMessage("changée");   // les autres onglets se rechargent sur la base remise
+            $confirm.innerHTML = `<p>Sauvegarde du ${escapeHtml(frDateTime(chosen.date))} remise. L'état d'avant est
+                sauvegardé dans <code>${escapeHtml(done.before)}</code>.
+                ${done.files ? "Les fichiers importés ont été remis." : "Elle ne contenait pas les fichiers importés : les fichiers actuels ont été gardés."}
+                ${done.base.state.action === "migrate" ? "Sa base doit être migrée pour être rouverte." : ""}</p>
+                <button class="small primary" id="backup-reload">Recharger la page</button>`;
+            $("#backup-reload").addEventListener("click", () => location.reload());
+        } catch (e) {
+            $confirm.hidden = true;
+            backupMessage(e.message);
+        }
+    });
+});
 
 // ==================================================================================================================
 // 21. PAGE ÉVOLUTION : relevés, tuiles, courbes, barres des résultats

@@ -15,7 +15,7 @@ l'utilisateur donné dans la page, en trois étapes (Migration) :
   3. la migration de la base et de sa configuration, seulement si l'essai a réussi.
 Une migration refusée ou qui échoue laisse la base telle qu'avant ; elle n'est pas ouverte. Une base plus récente que
 le programme, ou antérieure à la plus ancienne version migrable (migrations.OLDEST), est refusée avec la cause.
-Les migrations elles-mêmes sont dans migrations.py.
+Les migrations elles-mêmes sont dans migrations.py, les sauvegardes dans sauvegardes.py.
 
 Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_012, NXV_INSTALL_REQ_023, NXV_INSTALL_REQ_025.
 """
@@ -25,7 +25,6 @@ import sqlite3
 import tempfile
 import threading
 import zipfile
-from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -33,8 +32,8 @@ import migrations
 from configuration import Configuration
 from journal import changes
 from nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_PATH, SCHEMA_VERSION, NexusDatabase
+from sauvegardes import BACKUP_FOLDER, backup, copy_database
 
-BACKUP_FOLDER = "sauvegardes"   # dans le dossier de la base (tableau « Organisation du dossier d'une base »)
 
 # Ce que fait NEXUS-V d'une base à son ouverture.
 OPEN, MIGRATE, REFUSE = "open", "migrate", "refuse"
@@ -73,20 +72,6 @@ def closed_state(folder, action, reason) -> dict:
             "reason": reason, "steps": [], "backups": ""}
 
 
-def copy_database(source: Path, target: Path):
-    """Copie cohérente d'une base SQLite (API de sauvegarde de SQLite, journal WAL compris), sans écrire dans la
-    source."""
-    src = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
-    try:
-        dst = sqlite3.connect(target)
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-    finally:
-        src.close()
-
-
 def table_counts(path: Path) -> dict:
     """{table: nombre de lignes} d'une base.
     Exigence : NXV_INSTALL_REQ_012."""
@@ -97,28 +82,6 @@ def table_counts(path: Path) -> dict:
         return {n: db.execute(f'SELECT COUNT(*) FROM "{n}"').fetchone()[0] for n in names}
     finally:
         db.close()
-
-
-def backup(folder, now: Optional[datetime] = None) -> Path:
-    """Sauvegarde datée de la base et de sa configuration : un zip
-    <dossier>/sauvegardes/sauvegarde-AAAA-MM-JJ-HHMMSS-base-<version>.zip, avec nexus-v.db et config.json. Renvoie
-    son chemin.
-    Exigence : NXV_CONF_REQ_026."""
-    folder = Path(folder)
-    version = migrations.stored_version(folder / DATABASE_NAME) or "neuve"
-    stamp = (now or datetime.now()).strftime("%Y-%m-%d-%H%M%S")
-    target = folder / BACKUP_FOLDER / f"sauvegarde-{stamp}-base-{version}.zip"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="nexus-v-sauvegarde-") as tmp:
-        copy = Path(tmp) / DATABASE_NAME
-        copy_database(folder / DATABASE_NAME, copy)
-        partial = target.with_suffix(".tmp")
-        with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(copy, DATABASE_NAME)
-            if (folder / CONFIG_NAME).is_file():
-                z.write(folder / CONFIG_NAME, CONFIG_NAME)
-        partial.replace(target)
-    return target
 
 
 def check_opened(folder: Path) -> dict:
