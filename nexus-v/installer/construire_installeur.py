@@ -40,6 +40,9 @@ Règles de construction :
   - après la construction, le rapport d'exécution des tests unitaires de la livraison est gardé dans
     installer/rapports-de-tests/, sous le numéro de version du programme, sans toucher à ceux des versions précédentes
     (à commiter avec la note) ;
+  - la suite mesure aussi la couverture du code : ses taux, en lignes et en branches, sont écrits dans le journal ;
+    après la construction d'une livraison (pas d'un essai), ses couvertures (exigences et code) sont ajoutées à
+    installer/couvertures-par-livraison.json, que le rapport des tests montre (à commiter avec la note) ;
   - chaque construction écrit son journal, les lignes de la console avec la date et l'heure, même quand elle
     s'arrête : installer/journaux-de-construction/construction-<version>.log pour une livraison (à commiter avec la
     note ; une nouvelle construction de la même version le remplace), installer/livraison/construction-<version>-
@@ -59,7 +62,7 @@ Usage (depuis n'importe où) : python installer/construire_installeur.py
 Ne demande que la bibliothèque standard (Python 3.9 ou plus récent) et git.
 
 Exigences : NXV_CONC_REQ_003, NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_LIVR_REQ_001, NXV_LIVR_REQ_005,
-NXV_LIVR_REQ_011, NXV_LIVR_REQ_012.
+NXV_LIVR_REQ_011, NXV_LIVR_REQ_012, NXV_LIVR_REQ_015, NXV_LIVR_REQ_016.
 """
 import argparse
 import datetime
@@ -92,6 +95,9 @@ PROOFS = ("couverture-des-exigences.xlsx", REPORT)
 # Écrit par la même suite : le nombre d'exigences à vérifier par Test de chaque statut, mis dans livraison.json pour la
 # fenêtre À propos. Exigence : NXV_GEN_REQ_024.
 COUNTS = "couverture.json"
+# Écrit par la même suite : ses couvertures, des exigences et du code (tests/conftest.py), ajoutées à HISTORY après la
+# construction d'une livraison. Exigences : NXV_LIVR_REQ_015, NXV_LIVR_REQ_016.
+SURVEY = "releve-des-couvertures.json"
 # Avancement de la suite pendant la construction (pytest -v : une ligne par test) : le nombre de tests trouvés, la ligne
 # d'un test terminé (son ID, son résultat, le pourcentage de pytest), et un relevé tous les PROGRESS_STEP %.
 # Exigence : NXV_LIVR_REQ_009.
@@ -105,6 +111,9 @@ NOTES = HERE / "notes-de-livraison"             # les notes de livraison, une pa
 # Le rapport d'exécution des tests unitaires de chaque version livrée, gardé dans la gestion de configuration.
 # Exigence : NXV_LIVR_REQ_010.
 REPORTS = HERE / "rapports-de-tests"
+# Les couvertures des exigences et du code de chaque livraison, gardées dans la gestion de configuration et montrées
+# par le rapport des tests. Exigence : NXV_LIVR_REQ_016.
+HISTORY = HERE / "couvertures-par-livraison.json"
 # Le journal de la construction de chaque version livrée, gardé dans la gestion de configuration (celui d'un essai va
 # dans OUT, jamais commité), et son nom dans la livraison, à côté des preuves des tests.
 # Exigences : NXV_LIVR_REQ_011, NXV_LIVR_REQ_012.
@@ -123,6 +132,7 @@ NOT_CHECKED = [f":(exclude,glob)**/{p}" for p in NOT_DELIVERED] + [f":(exclude,g
        ":(exclude)installer/derniere-livraison.json",
        ":(exclude)installer/empreintes.json",
        ":(exclude)installer/rapports-de-tests",
+       ":(exclude)installer/couvertures-par-livraison.json",
        ":(exclude)installer/journaux-de-construction"]   # produits par le constructeur lui-même
 
 
@@ -379,17 +389,53 @@ def run_unit_tests(delivery: str) -> tuple:
                     log.log(level, text)
             code = process.wait()
             reader.join()
-        proofs = {name: (Path(folder) / name).read_bytes() for name in (*PROOFS, COUNTS)
+        proofs = {name: (Path(folder) / name).read_bytes() for name in (*PROOFS, COUNTS, SURVEY)
                   if (Path(folder) / name).is_file()}
     result = lines[-1].strip("= ") if lines else "aucun résultat"
     if code == 0:
         log.info(f"  {result}")
-        missing = [name for name in (*PROOFS, COUNTS) if name not in proofs]
+        missing = [name for name in (*PROOFS, COUNTS, SURVEY) if name not in proofs]
         return f"Preuves des tests unitaires non écrites : {', '.join(missing)}" if missing else "", proofs
     failed = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
     details = failed or "".join(errors).strip().splitlines()[-15:] or lines[-15:]
     return (f"Tests unitaires non réussis (pytest, code {code}) : {result}\n"
             + "\n".join(f"  {line}" for line in details)), proofs
+
+
+def rate(value) -> str:
+    """Un pourcentage du relevé des couvertures, à la française (« 81,2 % »), ou « non mesurée »."""
+    return "non mesurée" if value is None else f"{value:.1f}".replace(".", ",") + " %"
+
+
+def log_code_coverage(survey):
+    """Écrit dans le journal la couverture du code de la suite : lignes et branches exécutées, en tout et par couche.
+    Exigence : NXV_LIVR_REQ_015."""
+    code = (survey or {}).get("code")
+    if not code:
+        log.warning("Couverture du code non mesurée (pytest-cov absent de .venv-tests ?)")
+        return
+    log.info(f"Couverture du code : {rate(code.get('lines'))} des lignes, {rate(code.get('branches'))} des branches")
+    for layer in code.get("layers", []):
+        goal = f", objectif {layer['objective']} %" if layer.get("objective") is not None else ""
+        log.info(f"  {layer['label']} : {rate(layer.get('lines'))} des lignes, {rate(layer.get('branches'))} des "
+                 f"branches{goal}")
+
+
+def record_coverages(version: str, code: str, survey):
+    """Ajoute les couvertures de cette livraison à HISTORY, après les précédentes ; une nouvelle livraison de la même
+    version remplace la sienne. Une couverture du code absente est notée null (« non mesurée » dans le rapport).
+    Exigence : NXV_LIVR_REQ_016."""
+    try:
+        data = json.loads(HISTORY.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    survey = survey or {}
+    entry = {"version": version, "commit": code.split()[0],
+             "tests_date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+             "requirements": survey.get("requirements"), "code": survey.get("code")}
+    data["deliveries"] = [d for d in data.get("deliveries", []) if d.get("version") != version] + [entry]
+    HISTORY.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    log.info(f"{HISTORY.name} mis à jour : couvertures de la livraison {version}")
 
 
 def check_unit_tests(delivery: str, trial: bool) -> dict:
@@ -611,7 +657,7 @@ def parse_arguments():
 
 
 # Exigences : NXV_INSTALL_REQ_001, NXV_LIVR_REQ_001, NXV_LIVR_REQ_003, NXV_LIVR_REQ_008, NXV_LIVR_REQ_010,
-# NXV_LIVR_REQ_011, NXV_LIVR_REQ_012.
+# NXV_LIVR_REQ_011, NXV_LIVR_REQ_012, NXV_LIVR_REQ_015, NXV_LIVR_REQ_016.
 def build(args):
     log.info(f"Construction de l'installeur de NEXUS-V depuis {ROOT}")
     version = schema_version()
@@ -642,6 +688,8 @@ def build(args):
         (PROGRAM / "commit.txt").write_text(text + "\n", encoding="utf-8")
         log.info(f"commit.txt écrit : {text}")
     coverage = json.loads(proofs.pop(COUNTS, b"null"))
+    survey = json.loads(proofs.pop(SURVEY, b"null"))
+    log_code_coverage(survey)
     report = proofs.get(REPORT)   # gardé après la construction d'une livraison (NXV_LIVR_REQ_010)
     code = text.split(" — ")[0]   # hash et branche, sans la date d'écriture
     if args.sans_note:
@@ -697,7 +745,8 @@ def build(args):
         record_delivery(program, code, date)
         record_prints(before, program, code, date, prints)
         kept = record_report(program, report) if report is not None else None
-        log.warning(f"À commiter : {LAST.name}, {PRINTS.name}"
+        record_coverages(program, code, survey)
+        log.warning(f"À commiter : {LAST.name}, {PRINTS.name}, {HISTORY.name}"
                     + (f", {REPORTS.name}/{kept.name}" if kept else "")
                     + f", {JOURNALS.name}/{JOURNAL.path.name}"
                     + (f" et notes-de-livraison/{note.name}" if note is not None else ""))

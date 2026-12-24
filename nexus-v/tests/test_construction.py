@@ -1,7 +1,7 @@
 """Tests de l'outil de construction (installer/construire_installeur.py) : arrêt quand un test unitaire échoue, et
 contenu de la livraison. Ni git, ni la vraie suite de tests, ni les fenêtres de la note ne sont lancés.
 Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_035, NXV_LIVR_REQ_002, NXV_LIVR_REQ_011,
-NXV_LIVR_REQ_012."""
+NXV_LIVR_REQ_012, NXV_LIVR_REQ_015, NXV_LIVR_REQ_016."""
 import importlib
 import io
 import json
@@ -14,10 +14,19 @@ from pathlib import Path
 import pytest
 
 from couverture import COUNTS_NAME, REPORT_NAME, WORKBOOK
+from couverture_code import SURVEY_NAME
 from nexus_db import PROGRAM_VERSION, SCHEMA_VERSION
 
 INSTALLER = Path(__file__).resolve().parent.parent / "installer"
 FAILING = "FAILED tests/metier/test_a.py::test_un - assert 1 == 2\n1 failed, 3 passed in 0.10s\n"
+# Le relevé des couvertures écrit par la suite : exigences, et code par couche.
+SURVEY = {"requirements": {"to_verify": 4, "covered": 3, "partially_covered": 0, "failed": 0, "not_covered": 1},
+          "code": {"measured": "2026-12-24", "tool": "coverage 7.10.7, pytest-cov 7.0.0", "files": 2,
+                   "statements": 100, "lines": 81.2, "branches": 76.6,
+                   "layers": [{"layer": "business_rules", "label": "Règles métier", "objective": 80, "files": 1,
+                               "statements": 60, "lines": 95.0, "branches": 90.0},
+                              {"layer": "server_and_launch", "label": "Serveur et lancement", "objective": None,
+                               "files": 1, "statements": 40, "lines": 60.5, "branches": 56.4}]}}
 
 
 @pytest.fixture
@@ -31,6 +40,7 @@ def builder(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "OUT", tmp_path / "livraison")
     monkeypatch.setattr(module, "REPORTS", tmp_path / "rapports-de-tests")
     monkeypatch.setattr(module, "JOURNALS", tmp_path / "journaux-de-construction")
+    monkeypatch.setattr(module, "HISTORY", tmp_path / "couvertures-par-livraison.json")
     for name, folder in (("DOCS", "documentation"), ("TESTS", "base-test")):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / "exemple.txt").write_text("contenu", encoding="utf-8")
@@ -42,7 +52,7 @@ def builder(tmp_path, monkeypatch):
 def suite(builder, monkeypatch):
     """Remplace le lancement de la suite : suite(code, sortie, erreurs, preuves) règle son résultat et renvoie les
     appels."""
-    def prepare(code, stdout="", stderr="", proofs=(*builder.PROOFS, builder.COUNTS)):
+    def prepare(code, stdout="", stderr="", proofs=(*builder.PROOFS, builder.COUNTS, builder.SURVEY)):
         calls = []
 
         class Process:
@@ -51,7 +61,8 @@ def suite(builder, monkeypatch):
                 calls.append((command, options))
                 folder = next(Path(a.partition("=")[2]) for a in command if a.startswith("--preuves="))
                 for name in proofs:
-                    text = '{"Réussi": 3, "Sans test": 1}' if name == builder.COUNTS else f"preuve {name}"
+                    text = ('{"Réussi": 3, "Sans test": 1}' if name == builder.COUNTS
+                            else json.dumps(SURVEY) if name == builder.SURVEY else f"preuve {name}")
                     (folder / name).write_text(text, encoding="utf-8")
                 self.stdout, self.stderr = io.StringIO(stdout), io.StringIO(stderr)
 
@@ -84,7 +95,8 @@ def test_a_successful_suite_lets_the_construction_go_on(builder, suite, monkeypa
     Exigences : NXV_CONC_REQ_033, NXV_CONC_REQ_034."""
     monkeypatch.setenv("PYTEST_ADDOPTS", "-k rien")
     calls = suite(0, "....\n504 passed, 31 xfailed in 19.11s\n")
-    assert list(builder.check_unit_tests("1.6, abc1234", trial=False)) == [*builder.PROOFS, builder.COUNTS]
+    assert list(builder.check_unit_tests("1.6, abc1234", trial=False)) == [*builder.PROOFS, builder.COUNTS,
+                                                                           builder.SURVEY]
     (command, options), = calls
     assert command[:5] == [str(builder.TEST_PYTHONS[1]), "-m", "pytest", "-v", "--color=no"]
     assert command[5].startswith("--preuves=") and command[6:] == ["--livraison=1.6, abc1234"]
@@ -138,11 +150,12 @@ def test_an_unsuccessful_suite_stops_the_construction(builder, suite, code):
     assert stopped.value.code == 1
 
 
-@pytest.mark.parametrize("missing", [0, 1, 2])
+@pytest.mark.parametrize("missing", [0, 1, 2, 3])
 def test_a_delivery_without_its_proofs_is_stopped(builder, suite, missing):
-    """Suite réussie, mais classeur de couverture, rapport d'exécution ou nombres non écrits : la construction s'arrête.
-    Exigences : NXV_CONC_REQ_028, NXV_GEN_REQ_024."""
-    names = [*builder.PROOFS, builder.COUNTS]
+    """Suite réussie, mais classeur de couverture, rapport d'exécution, nombres ou relevé des couvertures non écrits :
+    la construction s'arrête.
+    Exigences : NXV_CONC_REQ_028, NXV_GEN_REQ_024, NXV_LIVR_REQ_016."""
+    names = [*builder.PROOFS, builder.COUNTS, builder.SURVEY]
     lost = names.pop(missing)
     suite(0, "504 passed", proofs=names)
     assert lost in builder.run_unit_tests("1.6")[0]
@@ -153,7 +166,8 @@ def test_a_delivery_without_its_proofs_is_stopped(builder, suite, missing):
 def test_the_proofs_are_those_the_suite_writes(builder):
     """Les noms des preuves sont les mêmes dans l'outil de construction et dans la suite.
     Exigence : NXV_CONC_REQ_028."""
-    assert (*builder.PROOFS, builder.COUNTS) == (WORKBOOK.name, REPORT_NAME, COUNTS_NAME)
+    assert (*builder.PROOFS, builder.COUNTS, builder.SURVEY) == (WORKBOOK.name, REPORT_NAME, COUNTS_NAME,
+                                                                SURVEY_NAME)
 
 
 def test_the_program_version_is_the_base_version_and_a_revision(builder, monkeypatch, tmp_path):
@@ -209,7 +223,7 @@ def test_a_delivery_is_stopped_before_anything_is_written(builder, suite, steps,
     Exigences : NXV_CONC_REQ_033, NXV_LIVR_REQ_002."""
     monkeypatch.setattr(builder, "commit_text", lambda: "abc1234 (branche main) — écrit le 20/12/2026 15:00")
     before = (builder.PROGRAM / "commit.txt").read_bytes() if (builder.PROGRAM / "commit.txt").exists() else None
-    for name in ("release_note", "record_delivery", "record_prints"):
+    for name in ("release_note", "record_delivery", "record_prints", "record_coverages"):
         monkeypatch.setattr(builder, name, lambda *_, _name=name, **__: pytest.fail(f"{_name} appelé"))
     monkeypatch.setattr(sys, "argv", ["construire_installeur.py", "--oui"])
     suite(1, FAILING)
@@ -324,3 +338,46 @@ def test_a_trial_goes_on_and_contains_no_unit_test(builder, suite, steps, monkey
                 or any(word in n for word in ("pytest", ".venv", "conftest", "test_"))]
     assert not builder.REPORTS.exists()   # un essai n'est pas livré : son rapport n'est pas gardé (NXV_LIVR_REQ_010)
     assert not builder.JOURNALS.exists()   # ni son journal (NXV_LIVR_REQ_012)
+    assert not builder.HISTORY.exists()   # ni ses couvertures (NXV_LIVR_REQ_016)
+    assert "Couverture du code : 81,2 % des lignes, 76,6 % des branches" in full   # NXV_LIVR_REQ_015
+    assert not [n for n in names if builder.SURVEY in n]   # le relevé n'est pas livré
+
+
+def test_the_code_coverage_is_written_in_the_journal(builder, monkeypatch):
+    """La construction écrit dans son journal les taux de la couverture du code, en tout et par couche, avec
+    l'objectif ; une couverture non mesurée est signalée.
+    Exigence : NXV_LIVR_REQ_015."""
+    monkeypatch.setattr(builder.JOURNAL, "lines", [])
+    monkeypatch.setattr(builder.JOURNAL, "path", None)
+    builder.log_code_coverage(SURVEY)
+    builder.log_code_coverage({"requirements": SURVEY["requirements"], "code": None})
+    assert [line.split(" | ", 2)[2] for line in builder.JOURNAL.lines] == [
+        "Couverture du code : 81,2 % des lignes, 76,6 % des branches",
+        "  Règles métier : 95,0 % des lignes, 90,0 % des branches, objectif 80 %",
+        "  Serveur et lancement : 60,5 % des lignes, 56,4 % des branches",
+        "Couverture du code non mesurée (pytest-cov absent de .venv-tests ?)"]
+
+
+def test_the_coverages_of_each_delivery_are_kept(builder):
+    """Les couvertures d'une livraison sont ajoutées à l'historique après celles des précédentes ; une nouvelle
+    livraison de la même version remplace la sienne ; une couverture du code absente est notée null.
+    Exigence : NXV_LIVR_REQ_016."""
+    builder.HISTORY.write_text(json.dumps({"_comment": ["gardé"], "deliveries": [
+        {"version": "1.6.2", "commit": "aaa1111", "code": None}]}), encoding="utf-8")
+    builder.record_coverages("1.6.3", "bbb2222 (branche main)", SURVEY)
+    builder.record_coverages("1.6.4", "ccc3333 (branche main)", {"requirements": SURVEY["requirements"]})
+    builder.record_coverages("1.6.3", "ddd4444 (branche main)", SURVEY)
+    data = json.loads(builder.HISTORY.read_text(encoding="utf-8"))
+    assert data["_comment"] == ["gardé"]
+    assert [(d["version"], d["commit"]) for d in data["deliveries"]] == [
+        ("1.6.2", "aaa1111"), ("1.6.4", "ccc3333"), ("1.6.3", "ddd4444")]
+    assert data["deliveries"][1]["code"] is None
+    assert data["deliveries"][2]["requirements"] == SURVEY["requirements"]
+    assert data["deliveries"][2]["code"] == SURVEY["code"]
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", data["deliveries"][2]["tests_date"])
+
+
+def test_the_history_of_the_coverages_is_left_out_of_the_commit_check(builder):
+    """L'historique des couvertures est écrit par le constructeur : le contrôle des commits ne l'attend pas.
+    Exigences : NXV_LIVR_REQ_002, NXV_LIVR_REQ_016."""
+    assert ":(exclude)installer/couvertures-par-livraison.json" in builder.NOT_CHECKED

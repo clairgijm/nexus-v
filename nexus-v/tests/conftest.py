@@ -1,7 +1,9 @@
 """Ressources communes à tous les tests unitaires, et classeur de couverture des exigences écrit à la fin de la suite
-complète (couverture.py). Avec --preuves=<dossier>, donné par l'outil de construction, le classeur et le rapport
-d'exécution sont écrits dans ce dossier. Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033."""
+complète (couverture.py), avec la couverture du code (couverture_code.py). Avec --preuves=<dossier>, donné par l'outil
+de construction, le classeur, le rapport d'exécution et le relevé des couvertures sont écrits dans ce dossier.
+Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_041, NXV_LIVR_REQ_015, NXV_LIVR_REQ_016."""
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,10 @@ import pytest
 from chain import Chain
 from couverture import (COUNTS_NAME, FAILED, GAP, PASSED, REPORT_NAME, ROOT, SKIPPED, SPECIFICATION, UNTESTED,
                         WORKBOOK, Coverage, read_requirements)
+from couverture_code import (HTML_FOLDER, SURVEY_NAME, current_version, measure, read_history, requirement_counts,
+                             shown, with_current)
+
+HTML_FOLDER.mkdir(exist_ok=True)   # les données de coverage y sont écrites (tests/couverture-du-code.ini)
 
 COVERAGE = Coverage()
 
@@ -53,11 +59,17 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     try:
         requirements = read_requirements(SPECIFICATION)
         counts = COVERAGE.write(requirements, workbook)
+        code = code_coverage(config)
         if proofs:
-            COVERAGE.write_report(Path(proofs) / REPORT_NAME, config.getoption("livraison"), requirements)
+            delivery = config.getoption("livraison")
+            survey = {"requirements": requirement_counts(counts, FAILED, GAP, PASSED, UNTESTED), "code": code}
+            (Path(proofs) / SURVEY_NAME).write_text(json.dumps(survey, ensure_ascii=False), encoding="utf-8")
+            current = {"version": current_version(delivery), **survey}
+            COVERAGE.write_report(Path(proofs) / REPORT_NAME, delivery, requirements, code,
+                                  with_current(read_history(), current))
             # Un échec, que seul un essai non livrable peut avoir, est donné aussi.
-            shown = [s for s in (FAILED, PASSED, GAP, UNTESTED) if s != FAILED or counts[FAILED]]
-            (Path(proofs) / COUNTS_NAME).write_text(json.dumps({s: counts[s] for s in shown}), encoding="utf-8")
+            given = [s for s in (FAILED, PASSED, GAP, UNTESTED) if s != FAILED or counts[FAILED]]
+            (Path(proofs) / COUNTS_NAME).write_text(json.dumps({s: counts[s] for s in given}), encoding="utf-8")
     except OSError as error:     # classeur ouvert dans Excel, spécification absente
         terminalreporter.write_line(f"Classeur de couverture non écrit (ouvert dans Excel ?) : {error}", yellow=True)
         return
@@ -65,3 +77,20 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         f"Exigences à vérifier par Test : {sum(counts.values())}, dont {counts[PASSED]} aux tests réussis, "
         f"{counts[GAP]} avec un écart prévu, {counts[FAILED]} en échec et {counts[UNTESTED]} sans test.")
     terminalreporter.write_line(f"Classeur : {workbook if proofs else WORKBOOK.relative_to(ROOT).as_posix()}")
+    if code:
+        terminalreporter.write_line(f"Couverture du code : {shown(code['lines'])} des lignes et "
+                                    f"{shown(code['branches'])} des branches exécutées ; détail : "
+                                    f"{(HTML_FOLDER / 'index.html').relative_to(ROOT).as_posix()}")
+    else:
+        terminalreporter.write_line("Couverture du code non mesurée (pytest-cov absent, ou --no-cov).")
+
+
+def code_coverage(config):
+    """La couverture du code de la suite complète, mesurée par pytest-cov (son greffon « _cov »), résumée par couche,
+    avec le rapport HTML détaillé ; None quand elle n'est pas mesurée (pytest-cov absent, ou --no-cov).
+    Exigence : NXV_CONC_REQ_041."""
+    plugin = config.pluginmanager.getplugin("_cov")
+    controller = getattr(plugin, "cov_controller", None)
+    if controller is None:
+        return None
+    return measure(controller.cov, date.today().isoformat())
