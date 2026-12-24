@@ -120,6 +120,7 @@ const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").repla
  */
 /**
  * @typedef {Object} JournalEntry  Ligne de api/journal (journal.py).
+ * @property {string} journal  « NEXUS-V » (journal du programme) ou le nom de la base
  * @property {string} date
  * @property {string} category
  * @property {string} level
@@ -128,7 +129,7 @@ const fold = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").repla
 /**
  * @typedef {Object} JournalAnswer  Réponse de api/journal (journal.py).
  * @property {JournalEntry[]} entries  du plus récent au plus ancien
- * @property {string} path  chemin du journal de la base, base.log
+ * @property {string[]} files  chemins des journaux : nexus-v.log (programme), base.log (base ouverte)
  * @property {boolean} truncated  vrai quand seules les entrées les plus récentes sont données
  */
 /**
@@ -4511,7 +4512,10 @@ async function loadJournal() {
         /** @type {JournalAnswer} */
         const data = await store.getJournal();
         journalEntries = data.entries;
-        $("#journal-path").textContent = data.path;
+        $("#journal-path").textContent = data.files.join(" ; ");
+        const names = [...new Set(journalEntries.map(x => x.journal))].sort(byName);
+        const name = $("#journal-name").value;
+        $("#journal-name").innerHTML = `<option value="">Tous les journaux</option>` + names.map(n => `<option ${n === name ? "selected" : ""}>${escapeHtml(n)}</option>`).join("");
         const categories = [...new Set(journalEntries.map(x => x.category))].sort(byName);
         const chosen = $("#journal-category").value;
         $("#journal-category").innerHTML = `<option value="">Toutes les catégories</option>` + categories.map(c => `<option ${c === chosen ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
@@ -4524,14 +4528,15 @@ async function loadJournal() {
 // Exigences : NXV_GEN_REQ_017, NXV_JOURNAL_REQ_003.
 function renderJournal(truncated = false) {
     const words = fold($("#journal-search").value).split(" ").filter(Boolean);
-    const category = $("#journal-category").value, level = $("#journal-level").value;
-    const shown = journalEntries.filter(x => (!category || x.category === category) && (!level || x.level === level) && words.every(w => fold(`${frDateTime(x.date)} ${x.category} ${x.message}`).includes(w)));
+    const name = $("#journal-name").value, category = $("#journal-category").value, level = $("#journal-level").value;
+    const shown = journalEntries.filter(x => (!name || x.journal === name) && (!category || x.category === category) && (!level || x.level === level) && words.every(w => fold(`${x.journal} ${frDateTime(x.date)} ${x.category} ${x.message}`).includes(w)));
     $("#journal-count").textContent = `${plural(shown.length, "entrée")}${shown.length < journalEntries.length ? ` sur ${journalEntries.length}` : ""}${truncated ? " (les plus récentes)" : ""}`;
-    $("#journal-table").innerHTML = shown.length ? `<thead><tr><th>Date</th><th>Niveau</th><th>Catégorie</th><th>Action</th></tr></thead><tbody>${shown.map(x => `<tr><td class="when">${escapeHtml(frDateTime(x.date))}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
+    $("#journal-table").innerHTML = shown.length ? `<thead><tr><th>Journal</th><th>Date</th><th>Niveau</th><th>Catégorie</th><th>Action</th></tr></thead><tbody>${shown.map(x => `<tr><td class="cat">${escapeHtml(x.journal)}</td><td class="when">${escapeHtml(frDateTime(x.date))}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
          <td class="cat">${escapeHtml(x.category)}</td><td class="jmsg">${escapeHtml(x.message)}</td></tr>`).join("")}</tbody>` : `<tbody><tr><td class="hint">${journalEntries.length ? "Aucune entrée ne correspond au filtre." : "Le journal est vide."}</td></tr></tbody>`;
 }
 
 $("#journal-search").addEventListener("input", () => renderJournal());
+$("#journal-name").addEventListener("change", () => renderJournal());
 $("#journal-category").addEventListener("change", () => renderJournal());
 $("#journal-level").addEventListener("change", () => renderJournal());
 $("#journal-refresh").addEventListener("click", loadJournal);

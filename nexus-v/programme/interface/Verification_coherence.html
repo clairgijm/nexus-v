@@ -731,14 +731,17 @@
     <div data-panel="journal" hidden>
         <section>
             <h2>Journal des actions</h2>
-            <p class="hint">Chaque action qui modifie quelque chose : imports et refus, fichiers supprimés,
-                modifications à la
-                main, configuration, tables de la base, exports, démarrages et erreurs du serveur. Les plus récentes
-                d'abord.
-                Fichier : <code id="journal-path"></code></p>
+            <p class="hint">Le journal du programme (« NEXUS-V » : démarrages et arrêts du serveur, bases, erreurs
+                sans base ouverte) et celui de la base ouverte (chaque action qui la modifie : imports et refus,
+                fichiers supprimés, modifications à la main, configuration, tables de la base, exports, ouvertures,
+                fermetures, migrations et erreurs), fusionnés. Les plus récentes d'abord.
+                Fichiers : <code id="journal-path"></code></p>
             <div class="tome-toolbar">
                 <input type="search" id="journal-search" placeholder="Filtrer : texte, numéro d'exigence, fichier…"
                        aria-label="Filtrer le journal" spellcheck="false">
+                <select id="journal-name" aria-label="Journal">
+                    <option value="">Tous les journaux</option>
+                </select>
                 <select id="journal-category" aria-label="Catégorie">
                     <option value="">Toutes les catégories</option>
                 </select>

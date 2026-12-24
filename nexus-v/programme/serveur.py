@@ -249,6 +249,7 @@ def open_base(base):
     if state["action"] == ouverture.OPEN:
         open_storage(base)
         pending = None
+        journal_opening()
     else:
         base_dir = Path(base).resolve()
         pending = state
@@ -296,7 +297,14 @@ def migrated(done):
     if r["config_changes"]:
         lines += ["configuration :", *(f"  {line}" for line in r["config_changes"])]
     journal.info("BASE", "\n".join(lines))
-    journal.info("SERVEUR", f"ouverture : programme {PROGRAM_VERSION}, base {base_dir} (schéma {sql.version})")
+    journal_opening()
+
+
+def journal_opening():
+    """Écrit l'ouverture de la base dans son journal, avec la version du programme.
+    Exigences : NXV_JOURNAL_REQ_001, NXV_LIVR_REQ_005."""
+    journal.info("BASE", f"ouverture : programme {PROGRAM_VERSION}, base {base_dir} (schéma {sql.version}), "
+                         f"fichiers importés {files_dir}, release {configuration.get('release') or '(non réglée)'}")
 
 
 # Paquets Python installés dont NEXUS-V se sert (openpyxl lit et écrit les classeurs Excel ; et_xmlfile est sa
@@ -518,7 +526,7 @@ def guarded(route):
         except ConnectionError:
             raise
         except Exception as e:
-            journal.erreur("SERVEUR", f"erreur inattendue : {self.command} {urlparse(self.path).path}")
+            journal.unexpected(f"erreur inattendue : {self.command} {urlparse(self.path).path}")
             self.send_unexpected("cette action", e)
     return call
 
@@ -1122,7 +1130,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.reject("requirements", query, content, error_text(e))
                 return
             except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
-                journal.erreur("SERVEUR", f"import d'exigences en échec : {query.get('name', '')}")
+                journal.erreur("IMPORT", f"import d'exigences en échec : {query.get('name', '')}")
                 self.send_unexpected("l'import", e)
                 return
             finally:
@@ -1210,7 +1218,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.reject(m[1], query, content, error_text(e))
                 return
             except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
-                journal.erreur("SERVEUR", f"import ({m[1]}) en échec : {query.get('name', '')}")
+                journal.erreur("IMPORT", f"import ({m[1]}) en échec : {query.get('name', '')}")
                 self.send_unexpected("l'import", e)
                 return
             finally:
@@ -1260,7 +1268,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
             except Exception as e:   # erreur inattendue : tracée, et la page reçoit un message au lieu d'attendre
-                journal.erreur("SERVEUR", f"vérification avant import ({m[1]}) en échec")
+                journal.erreur("IMPORT", f"vérification avant import ({m[1]}) en échec")
                 self.send_unexpected("la vérification", e)
                 return
         if url.path == "/api/storage/choose":
@@ -1621,7 +1629,7 @@ class Server(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         """Une erreur inattendue pendant une requête : gardée dans le journal avec sa trace, puis affichée.
         Exigence : NXV_GEN_REQ_015."""
-        journal.erreur("SERVEUR", f"erreur inattendue pendant une requête de {client_address[0]}")
+        journal.unexpected(f"erreur inattendue pendant une requête de {client_address[0]}")
         super().handle_error(request, client_address)
     # Sous Windows, la réutilisation d'adresse laisserait deux serveurs partager un port, et écrire tour à tour dans la
     # même base.
@@ -1630,7 +1638,8 @@ class Server(ThreadingHTTPServer):
 
 def main():
     """Lit les options, ouvre la base (ou la laisse fermée, à migrer ou refusée) et lance le serveur.
-    Exigences : NXV_GEN_REQ_004, NXV_GEN_REQ_013, NXV_CONF_REQ_015, NXV_CONF_REQ_026."""
+    Exigences : NXV_GEN_REQ_004, NXV_GEN_REQ_013, NXV_CONF_REQ_015, NXV_CONF_REQ_026, NXV_JOURNAL_REQ_005,
+    NXV_LIVR_REQ_005."""
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", type=Path, default=BASE_DIR,
                         help=f"Dossier de config.json et nexus-v.db, pour les essais (défaut : {BASE_DIR})")
@@ -1639,6 +1648,8 @@ def main():
                         help="Ne pas ouvrir le navigateur au démarrage (défaut : variable open_browser)")
     args = parser.parse_args()
 
+    # Le journal du programme, dans le dossier de NEXUS-V, est ouvert avant la base.
+    journal.open_program_journal(APP_DIR)
     try:
         open_base(args.base)
     except (ValueError, OSError, sqlite3.Error) as e:
@@ -1652,13 +1663,15 @@ def main():
     try:
         server = Server(("127.0.0.1", port), Handler)
     except OSError:
+        if pending is None:
+            journal.info("BASE", "fermeture : le serveur n'a pas pu démarrer")
         sys.exit(f"Le port {port} est déjà utilisé : un serveur NEXUS-V tourne sans doute déjà. Fermer sa fenêtre, "
                  "ou choisir un autre port avec --port.")
     url = f"http://localhost:{port}/"
+    closed = "" if pending is None else (f" (version {pending['version']}, fermée : "
+                                         + ("à migrer)" if pending["action"] == ouverture.MIGRATE else "refusée)"))
+    journal.info("SERVEUR", f"démarrage : programme {PROGRAM_VERSION}, port {port}, base {base_dir}{closed}")
     if pending is None:
-        journal.info("SERVEUR", f"démarrage : programme {PROGRAM_VERSION}, base {base_dir} (schéma {sql.version}), "
-                                f"fichiers importés {files_dir}, port {port}, "
-                                f"release {configuration.get('release') or '(non réglée)'}")
         print(f"NEXUS-V — {configuration.get('slogan')}\n"
               f"Interface : {url}\nBase : {base_dir}\nFichiers importés : {files_dir}\nCtrl+C pour arrêter.",
               flush=True)
@@ -1673,7 +1686,10 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nArrêt du serveur.")
-        journal.info("SERVEUR", "arrêt")
+        if pending is None:
+            journal.info("BASE", "fermeture")
+        journal.info("SERVEUR", f"arrêt : programme {PROGRAM_VERSION}")
+        journal.close_all()
 
 
 if __name__ == "__main__":

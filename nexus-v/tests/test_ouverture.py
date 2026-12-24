@@ -5,7 +5,6 @@ ses fonctions sont appelées directement.
 Exigence : NXV_CONC_REQ_033.
 """
 import json
-import logging
 import sqlite3
 import zipfile
 from contextlib import closing
@@ -56,12 +55,9 @@ def base(tmp_path):
 
 @pytest.fixture
 def closed_journal():
-    """Le journal ouvert par le serveur pendant le test est fermé ensuite."""
+    """Les journaux ouverts par le serveur pendant le test sont fermés ensuite."""
     yield
-    for handler in list(logging.getLogger("nexus-v.journal").handlers):
-        logging.getLogger("nexus-v.journal").removeHandler(handler)
-        handler.close()
-    journal._path = None
+    journal.close_all()
 
 
 def test_the_state_of_a_base_at_its_opening(base, tmp_path):
@@ -173,8 +169,9 @@ def closed(path):
 
 def test_the_server_opens_a_base_only_after_its_migration(base, monkeypatch, closed_journal):
     """Le serveur laisse fermée une base à migrer : seules la page et les adresses de la base sont servies. Avec
-    l'accord de l'utilisateur, il la migre, l'ouvre et écrit la migration dans son journal, base.log.
-    Exigences : NXV_CONF_REQ_026, NXV_JOURNAL_REQ_001."""
+    l'accord de l'utilisateur, il la migre, l'ouvre et écrit la migration dans son journal, base.log, puis son
+    ouverture avec la version du programme.
+    Exigences : NXV_CONF_REQ_026, NXV_JOURNAL_REQ_001, NXV_LIVR_REQ_005."""
     monkeypatch.setattr(serveur, "pending", None)
     monkeypatch.setattr(serveur, "migration", None)
     serveur.open_base(base)
@@ -193,6 +190,7 @@ def test_the_server_opens_a_base_only_after_its_migration(base, monkeypatch, clo
     assert serveur.sql.version == SCHEMA_VERSION and closed("/api/files") == (False, [])
     text = (base / "base.log").read_text(encoding="utf-8")
     assert "migration de la base : 1.6 → 1.7" in text and "use_justifs" in text
+    assert f"| BASE     | ouverture : programme {serveur.PROGRAM_VERSION}, base {base}" in text
     with pytest.raises(ValueError, match="pas à être migrée"):
         serveur.start_migration()
     serveur.sql.close()

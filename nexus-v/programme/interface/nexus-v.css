@@ -2838,7 +2838,7 @@ table.journal td.jmsg {
     padding: 6px 8px;
 }
 
-#journal-category, #journal-level {
+#journal-name, #journal-category, #journal-level {
     width: auto;
     flex: 0 0 auto;
 }

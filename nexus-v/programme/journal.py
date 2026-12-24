@@ -5,18 +5,27 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Journal d'une base de NEXUS-V : chaque action qui modifie quelque chose, dans base.log, à côté de la base
-(nexus-v.db) ; jusqu'à la 1.6, il s'appelait nexus-v.log (renommé par la migration 1.6 -> 1.7, migrations.py).
+"""Les deux journaux de NEXUS-V :
+- le journal du programme, nexus-v.log dans le dossier de NEXUS-V : démarrages et arrêts du serveur, bases ajoutées,
+  créées, retirées ou changées, erreurs survenues sans base ouverte (catégories SERVEUR, BASES ; INSTALLATION est
+  écrite par l'installeur) ;
+- le journal de la base ouverte, base.log à côté de nexus-v.db : chaque action qui modifie cette base ; jusqu'à la
+  1.6, il s'appelait nexus-v.log (renommé par la migration 1.6 -> 1.7, migrations.py).
+
+La catégorie d'une entrée choisit son journal : celles du programme (PROGRAM_CATEGORIES) ne sont jamais écrites dans
+le journal d'une base ; les autres vont au journal de la base ouverte. Une erreur inattendue (unexpected) va au journal
+de la base ouverte, sous la catégorie BASE, ou, sans base ouverte, au journal du programme, sous la catégorie SERVEUR.
 
 Une entrée par action : « date | niveau | catégorie | message », le message éventuellement sur plusieurs lignes (les
 lignes suivantes commencent par quatre espaces). Niveaux : INFO, REFUS (fichier rejeté), ERREUR (erreur inattendue du
-serveur). Catégories : SERVEUR, BASE (migration), IMPORT, FICHIER, EXIGENCE, STDHL, FICHE, FAIT, CONFIG, TABLE,
-EXPORT. Les consultations (pages, lectures, vérification recalculée, vérification avant import) ne sont pas tracées.
+serveur). Catégories d'une base : BASE (ouverture, fermeture, migration, erreurs), IMPORT, FICHIER, EXIGENCE, STDHL,
+RÉSULTATS, FICHE, FAIT, JUSTIFICATIF, CONFIG, TABLE, EXPORT, STATISTIQUES. Les consultations (pages, lectures,
+vérification recalculée, vérification avant import) ne sont pas tracées.
 
-Le fichier est découpé par taille : MAX_BYTES par fichier, BACKUPS anciens fichiers gardés (base.log.1, .2…). La page
-Journal lit les entrées par read_entries, les plus récentes d'abord.
+Chaque journal est découpé par taille : MAX_BYTES par fichier, BACKUPS anciens fichiers gardés (base.log.1, .2…). La
+page Journal lit les entrées des deux journaux par read_entries, fusionnées, les plus récentes d'abord.
 
-Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_004.
+Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_003, NXV_JOURNAL_REQ_004, NXV_JOURNAL_REQ_005.
 """
 import logging
 import logging.handlers
@@ -25,50 +34,114 @@ import traceback
 from pathlib import Path
 from typing import Any, Optional
 
-LOG_NAME = "base.log"
+LOG_NAME = "base.log"              # journal d'une base, dans son dossier
+PROGRAM_LOG_NAME = "nexus-v.log"   # journal du programme, dans le dossier de NEXUS-V
+PROGRAM_JOURNAL = "NEXUS-V"        # nom du journal du programme dans la page Journal
+# Catégories du journal du programme, jamais employées dans le journal d'une base (NXV_JOURNAL_REQ_005).
+PROGRAM_CATEGORIES = ("INSTALLATION", "SERVEUR", "BASES")
 MAX_BYTES = 5 * 1024 * 1024   # taille d'un fichier du journal
 BACKUPS = 5                   # anciens fichiers gardés
 REFUS = 25                    # niveau d'un fichier rejeté, entre INFO et WARNING
 logging.addLevelName(REFUS, "REFUS")
 logging.addLevelName(logging.ERROR, "ERREUR")
-
-_logger = logging.getLogger("nexus-v.journal")
-_logger.setLevel(logging.INFO)
-_logger.propagate = False
-_path: Optional[Path] = None
 ENTRY = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \| (\S+)\s*\| (\S+)\s*\| ?(.*)$")
 
 
-def open_journal(folder):
-    """Écrit désormais dans <folder>/base.log (le dossier de la base) ; un journal déjà ouvert est fermé.
+class Journal:
+    """Un journal : un fichier découpé en tranches, écrit par son propre logger.
     Exigence : NXV_JOURNAL_REQ_004."""
-    global _path
-    for handler in list(_logger.handlers):
-        _logger.removeHandler(handler)
-        handler.close()
-    path = Path(folder) / LOG_NAME
-    _path = path
-    handler = logging.handlers.RotatingFileHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
-    handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)-6s | %(category)-8s | %(message)s",
-                                           datefmt="%Y-%m-%d %H:%M:%S"))
-    _logger.addHandler(handler)
+
+    def __init__(self, logger_name: str, file_name: str):
+        self.logger = logging.getLogger(logger_name)
+        self.logger.setLevel(logging.INFO)
+        self.logger.propagate = False
+        self.file_name = file_name
+        self.path: Optional[Path] = None
+
+    def open(self, folder):
+        """Écrit désormais dans <folder>/<file_name>, le dossier créé au besoin (base neuve) ; un fichier déjà ouvert est
+        fermé."""
+        self.close()
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        self.path = Path(folder) / self.file_name
+        handler = logging.handlers.RotatingFileHandler(self.path, maxBytes=MAX_BYTES, backupCount=BACKUPS,
+                                                       encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)-6s | %(category)-8s | %(message)s",
+                                               datefmt="%Y-%m-%d %H:%M:%S"))
+        self.logger.addHandler(handler)
+
+    def close(self):
+        """Ferme le fichier : plus rien n'y est écrit."""
+        for handler in list(self.logger.handlers):
+            self.logger.removeHandler(handler)
+            handler.close()
+        self.path = None
+
+    def entries(self) -> list[dict[str, str]]:
+        """Les entrées de toutes les tranches, de la plus ancienne à la plus récente.
+        Exigence : NXV_JOURNAL_REQ_003."""
+        if self.path is None:
+            return []
+        files = [self.path.with_name(f"{self.file_name}.{k}") for k in range(BACKUPS, 0, -1)] + [self.path]
+        entries = []
+        for path in files:   # du plus ancien au plus récent
+            if not path.is_file():
+                continue
+            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+                m = ENTRY.match(line)
+                if m:
+                    entries.append({"date": m[1], "level": m[2], "category": m[3], "message": m[4]})
+                elif entries:   # suite d'un message de plusieurs lignes, ou trace d'une erreur
+                    entries[-1]["message"] += "\n" + (line[4:] if line.startswith("    ") else line)
+        return entries
+
+
+_program = Journal("nexus-v.journal.programme", PROGRAM_LOG_NAME)
+_base = Journal("nexus-v.journal", LOG_NAME)
+
+
+def open_program_journal(folder):
+    """Écrit désormais le journal du programme dans <folder>/nexus-v.log (le dossier de NEXUS-V).
+    Exigence : NXV_JOURNAL_REQ_005."""
+    _program.open(folder)
+
+
+def open_journal(folder):
+    """Écrit désormais le journal de la base dans <folder>/base.log (le dossier de la base) ; le journal d'une base
+    déjà ouverte est fermé.
+    Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_004."""
+    _base.open(folder)
+
+
+def close_journal():
+    """Ferme le journal de la base (base fermée) : les entrées suivantes vont au journal du programme.
+    Exigence : NXV_JOURNAL_REQ_005."""
+    _base.close()
+
+
+def close_all():
+    """Ferme les deux journaux (arrêt du serveur, fin d'un test)."""
+    _base.close()
+    _program.close()
 
 
 def _write(level, category, message):
-    """Une entrée ; les lignes suivantes d'un message de plusieurs lignes sont décalées de quatre espaces.
-    Exigences : NXV_GEN_REQ_017, NXV_JOURNAL_REQ_001."""
+    """Une entrée, dans le journal de sa catégorie ; les lignes suivantes d'un message de plusieurs lignes sont décalées
+    de quatre espaces.
+    Exigences : NXV_GEN_REQ_017, NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005."""
     text = str(message).replace("\r", "").rstrip("\n").replace("\n", "\n    ")
+    target = _program if category in PROGRAM_CATEGORIES or _base.path is None else _base
     # Le journal ne doit jamais empêcher une action : une erreur d'écriture est laissée de côté.
     # noinspection PyBroadException
     try:
-        _logger.log(level, text, extra={"category": category})
+        target.logger.log(level, text, extra={"category": category})
     except Exception:
         pass
 
 
 def info(category, message):
     """Une action faite.
-    Exigence : NXV_JOURNAL_REQ_001."""
+    Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005."""
     _write(logging.INFO, category, message)
 
 
@@ -83,6 +156,13 @@ def erreur(category, message):
     du message, décalée comme lui.
     Exigences : NXV_GEN_REQ_015, NXV_JOURNAL_REQ_001."""
     _write(logging.ERROR, category, f"{message}\n{traceback.format_exc()}")
+
+
+def unexpected(message):
+    """Une erreur inattendue du serveur, avec sa trace : au journal de la base ouverte (catégorie BASE), ou, sans base
+    ouverte, au journal du programme (catégorie SERVEUR).
+    Exigences : NXV_GEN_REQ_015, NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005."""
+    erreur("SERVEUR" if _base.path is None else "BASE", message)
 
 
 # ------------------------------------------------------------------ textes des différences
@@ -124,21 +204,17 @@ def changes(before: dict, after: dict, labels: Optional[dict] = None) -> list[st
 
 # ------------------------------------------------------------------ lecture, pour la page Journal
 def read_entries(limit=5000) -> dict[str, Any]:
-    """Les entrées du journal, les plus récentes d'abord (`limit` au plus, anciens fichiers compris) :
-    {"path", "entries": [{date, level, category, message}], "truncated": bool}.
+    """Les entrées du journal du programme et de celui de la base ouverte, fusionnées, les plus récentes d'abord
+    (`limit` au plus, anciennes tranches comprises), chacune avec son journal (« NEXUS-V » ou le nom du dossier de la
+    base) : {"files": [chemins des journaux], "entries": [{journal, date, level, category, message}],
+    "truncated": bool}. À la même seconde, l'entrée du programme est tenue pour la plus ancienne (un démarrage
+    précède l'ouverture de la base).
     Exigence : NXV_JOURNAL_REQ_003."""
-    if _path is None:
-        return {"path": "", "entries": [], "truncated": False}
-    files = [_path.with_name(f"{LOG_NAME}.{k}") for k in range(BACKUPS, 0, -1)] + [_path]
-    entries = []
-    for path in files:   # du plus ancien au plus récent
-        if not path.is_file():
-            continue
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            m = ENTRY.match(line)
-            if m:
-                entries.append({"date": m[1], "level": m[2], "category": m[3], "message": m[4]})
-            elif entries:   # suite d'un message de plusieurs lignes, ou trace d'une erreur
-                entries[-1]["message"] += "\n" + (line[4:] if line.startswith("    ") else line)
+    entries, files = [], []
+    for journal, name in ((_program, PROGRAM_JOURNAL), (_base, _base.path.parent.name if _base.path else "")):
+        if journal.path is not None:
+            files.append(str(journal.path))
+            entries += [{"journal": name, **entry} for entry in journal.entries()]
+    entries.sort(key=lambda entry: entry["date"])   # tri stable : à la même seconde, le programme d'abord
     entries.reverse()
-    return {"path": str(_path), "entries": entries[:limit], "truncated": len(entries) > limit}
+    return {"files": files, "entries": entries[:limit], "truncated": len(entries) > limit}
