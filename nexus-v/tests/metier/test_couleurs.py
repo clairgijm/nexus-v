@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Tests de couleurs.py : les deux jeux de couleurs de la spécification, leurs écarts, leurs variantes, et leur
 application à la page, aux rapports et aux exports.
 

@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Tests des messages d'erreur : en français, avec la cause et l'action possible, sans texte technique ni
 trace ; la trace va au journal. Le serveur n'est pas lancé. Exigences : NXV_GEN_REQ_005, NXV_GEN_REQ_015."""
 import errno

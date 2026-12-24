@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """De petits documents d'essai fabriqués en mémoire pour les tests unitaires : classeurs d'exigences, de
 justificatifs et de faits techniques, documents Word
 (plan d'acceptation, STDHL des deux formats), fiche Robot et fichier de résultats XML.

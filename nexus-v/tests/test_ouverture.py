@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Tests de programme/ouverture.py et de l'ouverture d'une base par le serveur : une base plus ancienne que le
 programme est migrée à son ouverture, avec l'accord de l'utilisateur (sauvegarde, essai sur une copie, migration) ;
 une migration qui échoue, ou une base refusée, laisse la base telle qu'avant et fermée. Le serveur n'est pas lancé :

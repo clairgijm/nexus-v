@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Tests des informations de la fenêtre À propos (serveur.py) : version du programme et couverture de test de la
 livraison, et son rapport des tests. Le serveur n'est pas lancé.
 Exigences : NXV_GEN_REQ_022, NXV_GEN_REQ_024, NXV_GEN_REQ_026."""

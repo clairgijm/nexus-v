@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Contrôle de la syntaxe Python 3.9 du code livré, que l'option feature_version d'ast.parse ne voit pas en entier : les
 f-strings écrites comme l'accepte Python 3.12 (sur plusieurs lignes, mêmes guillemets ou barre oblique inverse dans une
 expression, commentaire dans une expression) font refuser tout le module par Python 3.9, et le serveur ne démarre pas.

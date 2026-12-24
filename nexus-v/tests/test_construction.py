@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Tests de l'outil de construction (installer/construire_installeur.py) : arrêt quand un test unitaire échoue, et
 contenu de la livraison. Ni git, ni la vraie suite de tests, ni les fenêtres de la note ne sont lancés.
 Exigences : NXV_CONC_REQ_028, NXV_CONC_REQ_033, NXV_CONC_REQ_035, NXV_LIVR_REQ_002, NXV_LIVR_REQ_011,

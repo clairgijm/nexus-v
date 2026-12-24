@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Tests de la page web, lue sans navigateur : ordre, titres et pastilles du menu. Ce qui dépend d'une action de
 l'utilisateur est vérifié par démonstration. Exigences : NXV_GEN_REQ_005, NXV_GEN_REQ_020."""
 import re

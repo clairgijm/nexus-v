@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Le SQL est réservé aux classes d'accès aux données : ni les règles métier, ni le serveur, ni le lanceur n'en
 écrivent. Contrôle du texte du code, d'après les couches de la mesure de couverture (couverture_code.LAYERS).
 Exigence : NXV_CONC_REQ_014."""

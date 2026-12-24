@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Ressources communes à tous les tests unitaires, et classeur de couverture des exigences écrit à la fin de la suite
 complète (couverture.py), avec la couverture du code (couverture_code.py). Avec --preuves=<dossier>, donné par l'outil
 de construction, le classeur, le rapport d'exécution et le relevé des couvertures sont écrits dans ce dossier.

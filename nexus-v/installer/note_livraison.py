@@ -1,3 +1,10 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
 """Note de livraison de NEXUS-V, préparée par construire_installeur.py : fenêtre de rédaction (une zone par partie,
 les commits depuis la livraison précédente à ajouter d'un clic), puis fenêtre de revue (la note mise en forme, à
 approuver ou à rééditer). La note est un fichier texte :
