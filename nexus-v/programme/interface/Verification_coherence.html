@@ -198,9 +198,13 @@
                 <p class="slogan" id="slogan">Le fil d’Ariane de la traçabilité, de la spécification à l'essai</p>
             </div>
         </div>
+        <!-- Release et nom de la base ouverte ; un clic ouvre le menu des bases (NXV_CONF_REQ_024). -->
         <div class="release-picker">
-            <span class="release-name" id="release-name"
-                  title="Release de la base : elle se change dans Configuration &gt; Général, quand aucun fichier n'est importé"></span>
+            <button type="button" class="base-button" id="base-button" aria-haspopup="true" aria-expanded="false"
+                    title="Base ouverte : cliquer pour changer de base, en ajouter, en créer ou en retirer une de la liste">
+                <span class="release-name" id="release-name"></span><span class="base-name" id="base-name"></span>
+            </button>
+            <div class="base-menu" id="base-menu" hidden></div>
         </div>
     </header>
 

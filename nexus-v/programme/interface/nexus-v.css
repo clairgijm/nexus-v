@@ -34,6 +34,8 @@
    21. Configuration : processus retenu, release et plateforme, camemberts de l'accueil, listes, règles, MOC
    22. Fenêtres : releases, import, différences, conflits, rejet
    23. Traçabilité d'une exigence : fenêtre, colonnes reliées, aide, icône loupe
+   24. Base à migrer ou refusée à son ouverture : état, étapes de la migration
+   25. Menu des bases : liste, ajout, création, retrait
 */
 
 /* ================================================================================================================
@@ -286,6 +288,35 @@ h1 .v, #about-title .v {
 
 .release-name.missing {
     background: var(--ko);
+}
+
+/* Release et nom de la base ouverte : un seul bouton, qui ouvre le menu des bases. */
+.base-button {
+    display: flex;
+    align-items: center;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+}
+
+.base-button .release-name {
+    border-radius: 999px 0 0 999px;
+}
+
+.base-name {
+    padding: 3px 12px;
+    border: 1px solid var(--brand-dark);
+    border-radius: 0 999px 999px 0;
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.base-name::after {
+    content: " ▾";
+    color: var(--muted);
 }
 
 .brand .title-line {
@@ -3795,4 +3826,86 @@ dialog::backdrop {
 
 .base-result button {
     margin-left: 10px;
+}
+
+/* ================================================================================================================
+   25. MENU DES BASES (NXV_CONF_REQ_024)
+   ================================================================================================================ */
+.base-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 50;
+    width: min(600px, 90vw);
+    padding: 4px 16px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
+}
+
+.base-chooser h3, .base-menu h3 {
+    margin: 12px 0 4px;
+    font-size: .9rem;
+}
+
+.base-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.base-list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.base-where {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.base-where code {
+    display: block;
+    font-size: .75rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.base-list li.current .base-label {
+    font-weight: 700;
+}
+
+.base-tag {
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: .75rem;
+    background: var(--surface-2);
+    color: var(--muted);
+}
+
+/*noinspection CssUnresolvedCustomProperty*/
+.base-tag.ko {
+    background: var(--st-failed-badge);
+    color: var(--st-failed-badge-text);
+}
+
+.base-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0;
+}
+
+.base-form input[type=text] {
+    flex: 1 1 260px;
+    padding: 5px 7px;
+}
+
+.base-form input.base-create-release {
+    flex: 0 0 140px;
 }

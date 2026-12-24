@@ -38,7 +38,7 @@
 //   22. Page Journal : entrées filtrées
 //   23. Traçabilité d'une exigence : fenêtre et traits entre les colonnes
 //   24. Schéma des tables : boîtes et liens
-//   25. Démarrage : hauteur du bandeau, premier chargement
+//   25. Démarrage : hauteur du bandeau, menu des bases, base fermée, premier chargement
 
 // ==================================================================================================================
 // 1. CONSTANTES ET ÉTAT DE LA PAGE : étapes, emplacements, état partagé, petits outils
@@ -1516,8 +1516,8 @@ function lockRelease() {
     $cfgRelease.title = loaded ? "Des fichiers sont importés : les supprimer pour changer de release." : "";
 }
 
-// Montre la release de la base dans l'en-tête.
-// Exigence : NXV_GEN_REQ_006.
+// Montre la release de la base dans l'en-tête, suivie du nom de la base (boot).
+// Exigences : NXV_GEN_REQ_006, NXV_CONF_REQ_024.
 function renderReleasePicker() {
     const $releaseName = $("#release-name");
     const release = state.config.release ?? "";
@@ -4746,9 +4746,162 @@ new ResizeObserver(brandHeight).observe($(".brand"));
 brandHeight();
 
 // ----------------------------------------------------------------------------------------------------------------
+// Menu des bases, ouvert par la release et le nom de la base dans l'en-tête, ou montré quand aucune base n'est ouverte :
+// choisir une base de la liste, en ajouter une existante, en créer une avec sa release, en retirer une de la liste
+// (ses fichiers sont gardés). Après un changement de base, la page et les autres onglets se rechargent sur la nouvelle.
+// Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025.
+// ----------------------------------------------------------------------------------------------------------------
+
+/** Les autres onglets de NEXUS-V ouverts dans ce navigateur, prévenus d'un changement de base. */
+const baseChannel = "BroadcastChannel" in window ? new BroadcastChannel("nexus-v-base") : null;
+/** La base montrée par cette page ({folder, action, name}), pour voir si un autre onglet ou poste en a changé. */
+let shownBase = null;
+
+/** Recharge la page sur la nouvelle base, et les autres onglets avec elle. */
+function baseChanged() {
+    baseChannel?.postMessage("changée");
+    location.reload();
+}
+
+baseChannel?.addEventListener("message", () => location.reload());
+// Un onglet qui revient au premier plan vérifie que sa base est toujours celle du serveur (changée ailleurs).
+document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || shownBase === null) {
+        return;
+    }
+    try {
+        const {state: now} = await request("api/base").then(r => r.json());
+        if (now.folder !== shownBase.folder || now.action !== shownBase.action) {
+            location.reload();
+        }
+    } catch {
+        // Serveur arrêté : la prochaine action le dira.
+    }
+});
+
+/**
+ * Remplit `box` avec le menu des bases, lu sur le serveur.
+ * @param {HTMLElement} box
+ */
+async function renderBaseChooser(box) {
+    box.innerHTML = `<p class="hint">Chargement…</p>`;
+    let info;
+    try {
+        info = await request("api/bases").then(r => r.json());
+    } catch (e) {
+        box.innerHTML = `<p class="msg">${escapeHtml(e.message)}</p>`;
+        return;
+    }
+    const rows = info.bases.map(b => {
+        const current = b.folder === info.current;
+        const tag = current ? `<span class="base-tag">ouverte</span>` : b.found ? "" : `<span class="base-tag ko">introuvable</span>`;
+        return `<li class="${current ? "current" : ""}" data-folder="${escapeHtml(b.folder)}">
+            <span class="base-where"><span class="base-label">${escapeHtml(b.name)}</span> ${tag}<code>${escapeHtml(b.folder)}</code></span>
+            ${!current && b.found ? `<button type="button" class="small primary" data-action="open">Ouvrir</button>` : ""}
+            ${current ? "" : `<button type="button" class="small" data-action="remove" title="Retirer de la liste, sans supprimer ses fichiers">Retirer</button>`}</li>`;
+    }).join("");
+    box.innerHTML = `${info.error ? `<p class="msg">${escapeHtml(info.error)}.</p>` : ""}
+        <h3>Bases connues</h3>
+        ${rows ? `<ul class="base-list">${rows}</ul>` : `<p class="hint">Aucune base dans la liste : en ajouter une existante, ou en créer une.</p>`}
+        <h3>Ajouter une base existante</h3>
+        <div class="base-form">
+            <input type="text" class="base-add-folder" placeholder="Dossier de la base (il contient nexus-v.db)" aria-label="Dossier de la base à ajouter" spellcheck="false">
+            <button type="button" class="small" data-choose="add">Parcourir…</button>
+            <button type="button" class="small primary" data-action="add">Ajouter et ouvrir</button>
+        </div>
+        <h3>Créer une base</h3>
+        <div class="base-form">
+            <input type="text" class="base-create-folder" placeholder="Dossier vide ou nouveau, hors du dossier de NEXUS-V" aria-label="Dossier de la nouvelle base" spellcheck="false">
+            <button type="button" class="small" data-choose="create">Parcourir…</button>
+        </div>
+        <div class="base-form">
+            <input type="text" class="base-create-release" placeholder="Release" aria-label="Release que la base va gérer" spellcheck="false">
+            <button type="button" class="small primary" data-action="create">Créer et ouvrir</button>
+        </div>
+        <p class="base-message" aria-live="polite"></p>`;
+    const message = box.querySelector(".base-message");
+    const fail = text => {
+        message.className = "base-message msg";
+        message.textContent = text;
+    };
+    box.onclick = async event => {
+        const button = event.target.closest("button");
+        if (!button) {
+            return;
+        }
+        message.textContent = "";
+        if (button.dataset.choose) {   // fenêtre de choix de dossier, ouverte par le serveur sur ce PC
+            try {
+                const {path} = await request(`api/bases/choose?for=${button.dataset.choose}`, {method: "POST"}).then(r => r.json());
+                if (path) {
+                    box.querySelector(`.base-${button.dataset.choose}-folder`).value = path;
+                }
+            } catch (e) {
+                fail(e.message);
+            }
+            return;
+        }
+        const action = button.dataset.action;
+        if (!action) {
+            return;
+        }
+        const body = {folder: action === "add" ? box.querySelector(".base-add-folder").value
+                : action === "create" ? box.querySelector(".base-create-folder").value : button.closest("li").dataset.folder};
+        if (action === "create") {
+            body.release = box.querySelector(".base-create-release").value.trim();
+            if (!body.release) {
+                fail("Donner la release que la base va gérer.");
+                return;
+            }
+        }
+        button.disabled = true;
+        try {
+            await request(`api/bases/${action}`, jsonOptions("POST", body));
+            if (action === "remove") {
+                await renderBaseChooser(box);
+            } else {
+                baseChanged();
+            }
+        } catch (e) {
+            fail(e.message);
+            button.disabled = false;
+        }
+    };
+}
+
+// Le menu des bases de l'en-tête : ouvert et fermé par le bouton, fermé par Échap ou un clic ailleurs.
+const $baseButton = $("#base-button"), $baseMenu = $("#base-menu");
+
+function closeBaseMenu() {
+    $baseMenu.hidden = true;
+    $baseButton.setAttribute("aria-expanded", "false");
+}
+
+$baseButton.addEventListener("click", async () => {
+    if (!$baseMenu.hidden) {
+        closeBaseMenu();
+        return;
+    }
+    $baseMenu.hidden = false;
+    $baseButton.setAttribute("aria-expanded", "true");
+    await renderBaseChooser($baseMenu);
+});
+document.addEventListener("click", event => {
+    if (!$baseMenu.hidden && !event.target.closest(".release-picker") && event.target.isConnected) {
+        closeBaseMenu();
+    }
+});
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !$baseMenu.hidden) {
+        closeBaseMenu();
+    }
+});
+
+// ----------------------------------------------------------------------------------------------------------------
 // Base à migrer ou refusée à son ouverture : la page ne montre que son état et la cause d'un refus, ou demande l'accord
-// de l'utilisateur pour la migrer, puis montre l'avancement des trois étapes (sauvegarde, essai, migration).
-// Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_025.
+// de l'utilisateur pour la migrer, puis montre l'avancement des trois étapes (sauvegarde, essai, migration). Sans
+// base ouverte (aucune, introuvable, refusée ou pas migrée), elle propose aussi le menu des bases.
+// Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_026, NXV_INSTALL_REQ_025.
 // ----------------------------------------------------------------------------------------------------------------
 
 /** La page réduite à un panneau, sans menu ni release : la base n'est pas ouverte. */
@@ -4778,12 +4931,35 @@ function renderBaseGate(info) {
     const s = info.state;
     const panel = document.createElement("section");
     panel.className = "base-gate";
-    const where = `<p>Base : <code>${escapeHtml(s.folder)}</code>, en version ${escapeHtml(s.version)} ; ce programme
-        utilise la version ${escapeHtml(s.program)}.</p>`;
+    // Le menu des bases, sous l'état de la base : en choisir, en ajouter ou en créer une autre.
+    const withChooser = title => {
+        const box = document.createElement("div");
+        box.className = "base-chooser";
+        if (title) {
+            panel.insertAdjacentHTML("beforeend", `<h2>${title}</h2>`);
+        }
+        panel.append(box);
+        void renderBaseChooser(box);
+        onlyPanel(panel);
+    };
+    if (s.action === "none") {
+        panel.innerHTML = `<h2>Choisir une base</h2><p>Aucune base n'est ouverte. Choisir une base de la liste, en
+            ajouter une existante, ou en créer une.</p>`;
+        withChooser("");
+        return;
+    }
+    if (s.action === "missing") {
+        panel.innerHTML = `<h2>Base introuvable</h2><p>La dernière base ouverte, <code>${escapeHtml(s.folder)}</code>,
+            est introuvable : son dossier a été déplacé, renommé ou supprimé, ou son disque n'est pas accessible.</p>`;
+        withChooser("Choisir une autre base");
+        return;
+    }
+    const where = `<p>Base : <code>${escapeHtml(s.folder)}</code>${s.version ? `, en version ${escapeHtml(s.version)} ; ce
+        programme utilise la version ${escapeHtml(s.program)}` : ""}.</p>`;
     if (s.action === "refuse") {
         panel.innerHTML = `<h2>Base refusée</h2>${where}<p class="msg">${escapeHtml(s.reason)}.</p>
             <p>La base n'a pas été ouverte ; elle reste telle qu'elle était.</p>`;
-        onlyPanel(panel);
+        withChooser("Choisir une autre base");
         return;
     }
     const steps = s.steps.map(([a, b]) => `${a} → ${b}`).join(", ");
@@ -4852,16 +5028,19 @@ function renderBaseGate(info) {
     panel.querySelector("#base-refuse").addEventListener("click", () => {
         buttons.hidden = true;
         result.className = "base-result";
-        result.textContent = "La base n'a pas été migrée, ni ouverte. Arrêter le serveur, ou recharger la page " +
-            "pour la migrer.";
+        result.textContent = "La base n'a pas été migrée, ni ouverte. Choisir une autre base ci-dessous, ou " +
+            "recharger la page pour la migrer.";
     });
-    onlyPanel(panel);
+    withChooser("Choisir une autre base");
 }
 
-// La page a besoin du serveur : sans lui, elle ne fait que le dire. Une base à migrer ou refusée n'est pas ouverte.
+// La page a besoin du serveur : sans lui, elle ne fait que le dire. Sans base ouverte (aucune, introuvable, à migrer
+// ou refusée), elle ne montre que son état et le menu des bases.
 (async () => {
     try {
         const base = await request("api/base").then(r => r.json());
+        shownBase = base.state;
+        $("#base-name").textContent = base.state.name;
         if (base.state.action !== "open") {
             renderBaseGate(base);
             return;

@@ -43,6 +43,8 @@ from couleurs import DEFAULT_PALETTES, first_free
 # Fichiers propres à NEXUS-V, dans un dossier de nom fixe, relatif au dossier de NEXUS-V : réglages, définition des
 # tables, base. Il se trouve dans le dossier des fichiers importés, à côté de leurs sous-dossiers.
 BASE_FOLDER = "fichiers-references/base"
+# Dans le dossier d'une base : le dossier des fichiers importés quand general.storage_dir vaut « . » (NXV_CONC_REQ_009).
+STORAGE_FOLDER = "fichiers-references"
 CONFIG_NAME = "config.json"
 SCHEMA_NAME = "nexus-v-schema.sql"
 DATABASE_NAME = "nexus-v.db"

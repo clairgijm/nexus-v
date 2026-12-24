@@ -463,9 +463,9 @@ METHOD_PLATFORM = re.compile(r"^\s*V\s*&\s*V\s*\[\s*([^]]*?)\s*]", re.I)
 
 
 def storage_path(config, base):
-    """Dossier des fichiers importés : general.storage_dir, relatif à `base` (le dossier qui contient le dossier
-    base, fichiers-references pour NEXUS-V ; « . » est ce dossier lui-même) sauf s'il est absolu.
-    Exigence : NXV_CONF_REQ_013."""
+    """Dossier des fichiers importés : general.storage_dir, relatif à `base` (pour NEXUS-V, le dossier
+    fichiers-references de la base ; « . » est ce dossier lui-même) sauf s'il est absolu.
+    Exigences : NXV_CONF_REQ_013, NXV_CONF_REQ_016."""
     folder = Path(config.get("storage_dir"))
     return (folder if folder.is_absolute() else Path(base) / folder).resolve()
 

@@ -38,6 +38,8 @@ BACKUP_FOLDER = "sauvegardes"   # dans le dossier de la base (tableau « Organis
 
 # Ce que fait NEXUS-V d'une base à son ouverture.
 OPEN, MIGRATE, REFUSE = "open", "migrate", "refuse"
+# Pas de base ouverte sans qu'elle soit à migrer : aucune base choisie, ou base introuvable (NXV_CONF_REQ_025).
+NONE, MISSING = "none", "missing"
 
 
 def base_state(folder) -> dict:
@@ -61,6 +63,14 @@ def base_state(folder) -> dict:
     elif version is not None and version != SCHEMA_VERSION:
         state.update(action=MIGRATE, steps=[list(s) for s in migrations.planned_steps(version, SCHEMA_VERSION)])
     return state
+
+
+def closed_state(folder, action, reason) -> dict:
+    """L'état d'une base qui n'est pas ouverte sans être à migrer, de la même forme que base_state : aucune base
+    (NONE), base introuvable (MISSING) ou base inutilisable (REFUSE), avec la cause.
+    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025."""
+    return {"folder": str(folder or ""), "version": None, "program": SCHEMA_VERSION, "action": action,
+            "reason": reason, "steps": [], "backups": ""}
 
 
 def copy_database(source: Path, target: Path):
