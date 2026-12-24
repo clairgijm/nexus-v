@@ -26,3 +26,6 @@ nexus-v/tests/couverture-des-exigences.xlsx
 # Rapport détaillé de la couverture du code, fichier par fichier, produit par les tests (NXV_CONC_REQ_041) :
 # il reste sur le poste de développement.
 nexus-v/tests/coverage/
+
+# Journal du programme (NXV_JOURNAL_REQ_005), écrit par le serveur dans le dossier de NEXUS-V, avec ses tranches
+nexus-v/nexus-v.log*
