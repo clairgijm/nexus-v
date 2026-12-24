@@ -3907,7 +3907,7 @@ dialog::backdrop {
     padding: 5px 7px;
 }
 
-.base-form input.base-create-release {
+.base-form input.base-create-project, .base-form input.base-create-release {
     flex: 0 0 140px;
 }
 

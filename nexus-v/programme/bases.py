@@ -21,6 +21,7 @@ Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025.
 """
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -36,6 +37,14 @@ FORMAT = 1
 def same_folder(a, b) -> bool:
     """Vrai quand deux chemins désignent le même dossier (casse ignorée sous Windows)."""
     return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(Path(b).resolve()))
+
+
+def default_name(project, release) -> str:
+    """Le nom proposé pour le dossier d'une nouvelle base : « base-<projet>-<release> », sans les parties vides ; les
+    caractères interdits dans un nom de dossier sont remplacés par « - ».
+    Exigence : NXV_CONF_REQ_024."""
+    parts = ["base"] + [str(p).strip() for p in (project, release) if str(p or "").strip()]
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", "-".join(parts)).strip(" .")
 
 
 def is_base(folder) -> bool:

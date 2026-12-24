@@ -4921,11 +4921,12 @@ async function renderBaseChooser(box) {
         </div>
         <h3>Créer une base</h3>
         <div class="base-form">
-            <input type="text" class="base-create-folder" placeholder="Dossier vide ou nouveau, hors du dossier de NEXUS-V" aria-label="Dossier de la nouvelle base" spellcheck="false">
-            <button type="button" class="small" data-choose="create">Parcourir…</button>
+            <input type="text" class="base-create-project" placeholder="Projet" aria-label="Projet, pour nommer le dossier de la base" spellcheck="false">
+            <input type="text" class="base-create-release" placeholder="Release" aria-label="Release que la base va gérer" spellcheck="false">
         </div>
         <div class="base-form">
-            <input type="text" class="base-create-release" placeholder="Release" aria-label="Release que la base va gérer" spellcheck="false">
+            <input type="text" class="base-create-folder" placeholder="Dossier (par défaut : base-projet-release)" title="Dossier vide ou nouveau, hors du dossier de NEXUS-V ; par défaut base-projet-release, à côté de la base ouverte" aria-label="Dossier de la nouvelle base" spellcheck="false">
+            <button type="button" class="small" data-choose="create">Parcourir…</button>
             <button type="button" class="small primary" data-action="create">Créer et ouvrir</button>
         </div>
         <p class="base-message" aria-live="polite"></p>`;
@@ -4959,6 +4960,7 @@ async function renderBaseChooser(box) {
                 : action === "create" ? box.querySelector(".base-create-folder").value : button.closest("li").dataset.folder};
         if (action === "create") {
             body.release = box.querySelector(".base-create-release").value.trim();
+            body.project = box.querySelector(".base-create-project").value.trim();
             if (!body.release) {
                 fail("Donner la release que la base va gérer.");
                 return;

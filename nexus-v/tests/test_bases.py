@@ -19,7 +19,7 @@ import pytest
 import journal
 import ouverture
 import serveur
-from bases import LIST_NAME, UNREADABLE_NAME, BaseList
+from bases import LIST_NAME, UNREADABLE_NAME, BaseList, default_name
 from configuration import Configuration
 from nexus_db import CONFIG_NAME, DATABASE_NAME, STORAGE_FOLDER, NexusDatabase
 
@@ -202,6 +202,21 @@ def test_the_menu_adds_creates_opens_and_removes_bases(server):
     base_b = (bases / "release-B" / journal.LOG_NAME).read_text(encoding="utf-8")
     assert "| BASE     | ouverture : programme" in base_b and base_b.rstrip().endswith("| BASE     | fermeture")
     assert "BASES" not in base_b and "SERVEUR" not in base_b
+
+
+def test_a_new_base_is_proposed_as_base_project_release(server):
+    """Sans dossier choisi, la nouvelle base est créée dans base-<projet>-<release>, à côté de la base ouverte ; les
+    parties vides sont omises et les caractères interdits dans un nom de dossier remplacés. /api/base donne aussi le
+    dossier du programme, par lequel l'installeur reconnaît un NEXUS-V en marche.
+    Exigences : NXV_CONF_REQ_024, NXV_INSTALL_REQ_004."""
+    app_dir, bases = server
+    assert default_name("Projet X", "A") == "base-Projet X-A" and default_name("", " B ") == "base-B"
+    assert default_name("a/b", "1:2") == "base-a-b-1-2" and default_name(None, "") == "base"
+    assert serveur.base_info()["app_dir"] == str(app_dir)
+    serveur.base_request("add", {"folder": str(make_base(bases / "release-A"))})
+    answer = serveur.base_request("create", {"folder": "", "release": "B", "project": "Suivi"})
+    assert answer["current"] == str((bases / "base-Suivi-B").resolve())
+    assert serveur.configuration.get("release") == "B"
 
 
 def test_a_missing_base_of_the_list_does_not_close_the_open_one(server):
