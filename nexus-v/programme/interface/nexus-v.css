@@ -39,6 +39,7 @@
 /* ================================================================================================================
    1. THÈMES ET COULEURS
    ================================================================================================================ */
+/*noinspection CssUnresolvedCustomProperty*/
 :root {
     /* Hauteur du bandeau NEXUS-V, mesurée par la page dès son ouverture (brandHeight) ; valeur d'attente. */
     --brand-h: 135px;
@@ -46,8 +47,10 @@
     --brand-light: #10aed6;
     --brand-dark: #0569a3;
     /* Couleurs des états : variables --st-… de couleurs.css, que le serveur déduit du jeu de couleurs choisi
-       (couleurs.py). Ici, seulement les noms courts de celles que le style emploie partout.
-       Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020. */
+       (couleurs.py). Ici, seulement les noms courts de celles que le style emploie partout. L'éditeur ne voit pas
+       couleurs.css, produite au démarrage : chaque règle qui emploie une variable --st-… est annotée
+       « noinspection CssUnresolvedCustomProperty », pour ne pas copier ici les couleurs, dont couleurs.py reste la
+       seule source. Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020, NXV_CONC_REQ_026. */
     --chev-todo: var(--st-todo);
     --chev-doing: var(--st-incomplete);
     --chev-done: var(--st-passed);
@@ -708,11 +711,13 @@ button.icon.ko {
     font-weight: 600;
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .tag.known {
     background: var(--st-passed-badge);
     color: var(--st-passed-badge-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .tag.new {
     background: var(--st-incomplete-badge);
     color: var(--st-incomplete-badge-text);
@@ -720,17 +725,20 @@ button.icon.ko {
 
 /* Exigence : NXV_STAT_REQ_006. */
 /* Résultat d'un test case dans la page Résultats : PASSED, FAILED, NOT RUN. */
+/*noinspection CssUnresolvedCustomProperty*/
 .tag.passed {
     background: var(--st-passed-badge);
     color: var(--st-passed-badge-text);
 }
 
 /* Exigence partiellement passée : un test demandé par le STDHL manque, les autres sont passés (vert clair). */
+/*noinspection CssUnresolvedCustomProperty*/
 .tag.partially-passed {
     background: var(--st-partially-passed-badge);
     color: var(--st-partially-passed-badge-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .tag.failed {
     background: var(--st-failed-badge);
     color: var(--st-failed-badge-text);
@@ -854,22 +862,26 @@ td .hint {
     font-weight: 600;
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .badge.ok {
     background: var(--st-passed-badge);
     color: var(--st-passed-badge-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .badge.ko, .badge.err {
     background: var(--st-failed-badge);
     color: var(--st-failed-badge-text);
 }
 
 /* PARTIEL : orange, entre le manquant (rouge) et l'OK (vert). */
+/*noinspection CssUnresolvedCustomProperty*/
 .badge.test {
     background: var(--st-partial-badge);
     color: var(--st-partial-badge-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .badge.nodoc, .badge.justify {
     background: var(--st-incomplete-badge);
     color: var(--st-incomplete-badge-text);
@@ -1278,9 +1290,11 @@ body:not(.no-faits) .drop[data-slot=requirements] .drop-check, body:not(.no-just
     padding: 0 3px 0 4px;
     border: none;
     border-radius: 0;
+    /* Couleurs par défaut du chevron ; nexus-v.js donne à chacun les siennes (style --chev et --chev-ink). */
     --chev: var(--chev-todo);
+    --chev-ink: #fff;
     background: var(--chev);
-    color: var(--chev-ink, #fff);
+    color: var(--chev-ink);
     font-size: .65rem;
     font-weight: 700;
     letter-spacing: .03em;
@@ -1996,11 +2010,13 @@ tr.req-manual td {
 
 /* ajoutée ou modifiée à la main */
 /* Validation : hors scope en orange, déjà qualifiée en vert (texte et fond), quelles que soient les marques. */
+/*noinspection CssUnresolvedCustomProperty*/
 tr.req-scope td {
     background: var(--row-scope-bg);
     color: var(--st-partial-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 tr.req-qualified td {
     background: var(--row-qualified-bg);
     color: var(--st-qualified-text);
@@ -2012,11 +2028,13 @@ tr.req-qualified td {
     border-radius: 4px;
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .mark-scope {
     background: var(--row-scope-bg);
     color: var(--st-partial-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .mark-qualified {
     background: var(--row-qualified-bg);
     color: var(--st-qualified-text);
@@ -2568,21 +2586,25 @@ tr.diff-removed td {
     content: "–";
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .fe-dot.partially-passed {
     background: var(--st-partially-passed);
     color: var(--st-partially-passed-on);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .fe-dot.passed {
     background: var(--st-passed);
     color: var(--st-passed-on);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .fe-dot.failed {
     background: var(--st-failed);
     color: var(--st-failed-on);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .fe-dot.not-run {
     background: var(--st-todo);
     color: var(--st-todo-on);
@@ -2838,11 +2860,13 @@ table.journal .cat {
     color: var(--muted);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .lvl.REFUS {
     background: var(--st-incomplete-badge);
     color: var(--st-incomplete-badge-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .lvl.ERREUR {
     background: var(--st-failed-badge);
     color: var(--st-failed-badge-text);
@@ -3625,6 +3649,7 @@ dialog::backdrop {
 
 /* Fait technique (à la place d'un test), exigence qualifiée ou hors scope : seul le bord est orange ; l'étiquette FT
    aussi. */
+/*noinspection CssUnresolvedCustomProperty*/
 .tr-node.ft, .tr-node.ended {
     border-color: var(--st-partial);
 }
@@ -3684,10 +3709,12 @@ dialog::backdrop {
     color: var(--ko);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .trace-help .k-ft {
     color: var(--st-partial-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .tag.ft-tag {
     background: var(--st-partial);
     color: var(--st-partial-on);
