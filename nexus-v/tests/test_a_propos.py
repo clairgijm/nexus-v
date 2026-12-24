@@ -22,10 +22,11 @@ def delivery(tmp_path, monkeypatch):
 def test_the_coverage_of_the_installed_delivery(delivery):
     """Le nombre d'exigences à vérifier par Test, puis le nombre et le pourcentage de chaque statut.
     Exigence : NXV_GEN_REQ_024."""
-    delivery.write_text(json.dumps({"couverture": {"Réussi": 5, "Écart prévu": 1, "Sans test": 2}}), encoding="utf-8")
+    delivery.write_text(json.dumps({"couverture": {"Couverte": 5, "Partiellement couverte": 1, "Non couverte": 2}}), encoding="utf-8")
     assert serveur.test_coverage() == {"total": 8, "statuses": [
-        {"label": "Réussi", "count": 5, "percent": 62.5}, {"label": "Écart prévu", "count": 1, "percent": 12.5},
-        {"label": "Sans test", "count": 2, "percent": 25.0}]}
+        {"label": "Couverte", "count": 5, "percent": 62.5},
+        {"label": "Partiellement couverte", "count": 1, "percent": 12.5},
+        {"label": "Non couverte", "count": 2, "percent": 25.0}]}
 
 
 @pytest.mark.parametrize("content", [None, "", "[]", "{}", '{"couverture": null}', '{"couverture": {}}',

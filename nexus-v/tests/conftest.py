@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from chain import Chain
-from couverture import (COUNTS_NAME, FAILED, GAP, PASSED, REPORT_NAME, ROOT, SKIPPED, SPECIFICATION, UNTESTED,
-                        WORKBOOK, Coverage, read_requirements)
+from couverture import (COUNTS_NAME, FAILED, GAP, PASSED, REPORT_NAME, REQUIREMENT_STATES, ROOT, SKIPPED,
+                        SPECIFICATION, UNTESTED, WORKBOOK, Coverage, read_requirements)
 from couverture_code import (HTML_FOLDER, SURVEY_NAME, current_version, measure, read_history, requirement_counts,
                              shown, with_current)
 
@@ -67,15 +67,19 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
             current = {"version": current_version(delivery), **survey}
             COVERAGE.write_report(Path(proofs) / REPORT_NAME, delivery, requirements, code,
                                   with_current(read_history(), current))
-            # Un échec, que seul un essai non livrable peut avoir, est donné aussi.
-            given = [s for s in (FAILED, PASSED, GAP, UNTESTED) if s != FAILED or counts[FAILED]]
-            (Path(proofs) / COUNTS_NAME).write_text(json.dumps({s: counts[s] for s in given}), encoding="utf-8")
+            # Les exigences de chaque statut, sous le libellé montré par la fenêtre À propos (couverte, et non
+            # « réussie ») ; un échec, que seul un essai non livrable peut avoir, est donné aussi.
+            # Exigences : NXV_GEN_REQ_024, NXV_CONC_REQ_036.
+            given = [s for s in (PASSED, GAP, FAILED, UNTESTED) if s != FAILED or counts[FAILED]]
+            (Path(proofs) / COUNTS_NAME).write_text(json.dumps({REQUIREMENT_STATES[s]: counts[s] for s in given}),
+                                                    encoding="utf-8")
     except OSError as error:     # classeur ouvert dans Excel, spécification absente
         terminalreporter.write_line(f"Classeur de couverture non écrit (ouvert dans Excel ?) : {error}", yellow=True)
         return
     terminalreporter.write_line(
-        f"Exigences à vérifier par Test : {sum(counts.values())}, dont {counts[PASSED]} aux tests réussis, "
-        f"{counts[GAP]} avec un écart prévu, {counts[FAILED]} en échec et {counts[UNTESTED]} sans test.")
+        f"Exigences à vérifier par Test : {sum(counts.values())}, dont {counts[PASSED]} couvertes, "
+        f"{counts[GAP]} partiellement couvertes (écart prévu), {counts[FAILED]} en échec et {counts[UNTESTED]} "
+        f"non couvertes (sans test).")
     terminalreporter.write_line(f"Classeur : {workbook if proofs else WORKBOOK.relative_to(ROOT).as_posix()}")
     if code:
         terminalreporter.write_line(f"Couverture du code : {shown(code['lines'])} des lignes et "

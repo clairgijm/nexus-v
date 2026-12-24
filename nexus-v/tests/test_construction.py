@@ -61,7 +61,7 @@ def suite(builder, monkeypatch):
                 calls.append((command, options))
                 folder = next(Path(a.partition("=")[2]) for a in command if a.startswith("--preuves="))
                 for name in proofs:
-                    text = ('{"Réussi": 3, "Sans test": 1}' if name == builder.COUNTS
+                    text = ('{"Couverte": 3, "Non couverte": 1}' if name == builder.COUNTS
                             else json.dumps(SURVEY) if name == builder.SURVEY else f"preuve {name}")
                     (folder / name).write_text(text, encoding="utf-8")
                 self.stdout, self.stderr = io.StringIO(stdout), io.StringIO(stderr)
@@ -332,7 +332,7 @@ def test_a_trial_goes_on_and_contains_no_unit_test(builder, suite, steps, monkey
     assert "Écriture de l'archive" not in delivered and "Écriture de l'archive" in full and "Terminé" in full
     assert delivery["docs"] == 2 + len(builder.PROOFS)
     assert (delivery["version"], delivery["programme"]) == (SCHEMA_VERSION, PROGRAM_VERSION)
-    assert delivery["couverture"] == {"Réussi": 3, "Sans test": 1}
+    assert delivery["couverture"] == {"Couverte": 3, "Non couverte": 1}
     assert {"__main__.py", "nexus-v/nexus-v.py", "nexus-v/programme/verification.py"} <= set(names)
     assert not [n for n in names if n.startswith(("tests/", "nexus-v/tests"))
                 or any(word in n for word in ("pytest", ".venv", "conftest", "test_"))]
