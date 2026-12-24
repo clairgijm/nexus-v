@@ -22,3 +22,7 @@ nexus-v/programme/commit.txt
 
 # Classeur de couverture des exigences, réécrit par tests/couverture.py à chaque suite de tests complète
 nexus-v/tests/couverture-des-exigences.xlsx
+
+# Rapport détaillé de la couverture du code, fichier par fichier, produit par les tests (NXV_CONC_REQ_041) :
+# il reste sur le poste de développement.
+nexus-v/tests/coverage/

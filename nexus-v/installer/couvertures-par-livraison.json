@@ -1,0 +1,61 @@
+{
+  "_comment": [
+    "Historique des couvertures, livraison après livraison (NXV_LIVR_REQ_016), ajouté par l'outil de construction",
+    "à chaque livraison ; montré dans le rapport des tests après le résumé de la couverture du code (NXV_LIVR_REQ_015).",
+    "requirements : exigences à vérifier par Test, d'après le rapport des tests de la livraison (NXV_CONC_REQ_036).",
+    "code : couverture du code Python du programme par les tests unitaires (NXV_CONC_REQ_041), en % des instructions",
+    "(lines) et des branches exécutées ; null si elle n'a pas été mesurée."
+  ],
+  "deliveries": [
+    {
+      "version": "1.6.2",
+      "commit": "3bbacf2",
+      "tests_date": "2026-12-23 07:08",
+      "requirements": {
+        "to_verify": 272,
+        "covered": 172,
+        "partially_covered": 4,
+        "failed": 0,
+        "not_covered": 96
+      },
+      "code": {
+        "measured": "2026-12-24",
+        "note": "Relevé fait le 24/12/2026 sur le code d'après la 1.6.2 (corrections de NXV_IMPORT_REQ_065), compté pour la 1.6.2. nexus-v.py n'est exécuté par aucun test : compté à 0 %.",
+        "tool": "coverage 7.10.7, pytest-cov 7.0.0",
+        "files": 20,
+        "statements": 5936,
+        "lines": 81.2,
+        "branches": 76.6,
+        "layers": [
+          {
+            "layer": "business_rules",
+            "label": "Règles métier",
+            "objective": 80,
+            "files": 4,
+            "statements": 1661,
+            "lines": 99.2,
+            "branches": 95.6
+          },
+          {
+            "layer": "data_access",
+            "label": "Accès aux données",
+            "objective": 80,
+            "files": 11,
+            "statements": 2902,
+            "lines": 95.0,
+            "branches": 91.1
+          },
+          {
+            "layer": "server_and_launch",
+            "label": "Serveur et lancement",
+            "objective": null,
+            "files": 5,
+            "statements": 1373,
+            "lines": 30.5,
+            "branches": 14.8
+          }
+        ]
+      }
+    }
+  ]
+}

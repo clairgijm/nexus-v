@@ -1,8 +1,11 @@
 # Modules Python nécessaires aux tests unitaires (poste de développement seulement, jamais livrés).
-# Exigences : NXV_CONC_REQ_002, NXV_CONC_REQ_034.
+# Exigences : NXV_CONC_REQ_002, NXV_CONC_REQ_034, NXV_CONC_REQ_041.
 # Installation, depuis nexus-v/ :
 #     python -m venv .venv-tests
 #     .venv-tests/Scripts/python -m pip install -r tests/requirements.txt
-# pytest 8.4 est la dernière série compatible avec Python 3.9.
+# pytest 8.4, coverage 7.10 et pytest-cov 7.0 sont les dernières séries compatibles avec Python 3.9.
 -r ../programme/requirements.txt
 pytest>=8.4,<9
+# Mesure de la couverture du code (NXV_CONC_REQ_041), approuvée le 24/12/2026.
+coverage>=7.10,<7.11
+pytest-cov>=7.0,<7.1
