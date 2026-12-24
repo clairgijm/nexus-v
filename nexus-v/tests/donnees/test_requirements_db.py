@@ -10,6 +10,7 @@ import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
 from documents import REQUIREMENT_HEADERS, requirement_row, requirements_file, workbook
+from configuration import DEFAULT_CONFIG
 from couleurs import excel
 from requirements_db import RequirementsDatabase, effective_validation, sheet_title
 
@@ -199,6 +200,17 @@ def test_a_wrong_reference_refuses_the_file(chain, fields, message):
     with pytest.raises(ValueError, match=message):
         load(chain, requirement_row(R1), requirement_row(R2, **fields))
     assert stored(chain) == {} and chain.files.list() == []
+
+
+def test_an_iadt_without_rule_accepts_no_moc():
+    """Une configuration ancienne où un IADT n'a pas de règle : ses exigences sont rejetées, pas acceptées avec
+    n'importe quel MOC.
+    Exigence : NXV_IMPORT_REQ_065."""
+    config = {**DEFAULT_CONFIG, "iadt_moc_rules": {"T": ["MOC4"]}}
+    row = {"id": "SSS_T1_REQ_001", "row": 2, "iadt": "D", "moc": "MOC4", "delegation": SYSTEM,
+           "validation_releases": ["A"]}
+    with pytest.raises(ValueError, match="aucun MOC attendu pour l'IADT « D »"):
+        RequirementsDatabase.check_reference([row], config)
 
 
 def test_values_are_written_as_in_the_configuration(chain):

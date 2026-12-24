@@ -207,6 +207,39 @@ def test_renamed_codes_keep_their_rules(chain):
     assert "T" not in chain.config.get("iadt_moc_rules")
 
 
+@pytest.mark.parametrize("values", [
+    {"iadt_moc_rules": {"A": ["MOC2"], "I": ["MOC7"], "T": ["MOC4"]}},
+    {"iadt": {"A": "", "D": "", "I": "", "T": "", "X": "Autre"}},
+])
+def test_every_iadt_needs_an_expected_moc(chain, values):
+    """Quand le MOC est utilisé, un IADT sans MOC attendu (règle retirée, IADT ajouté sans règle) refuse
+    l'enregistrement.
+    Exigence : NXV_IMPORT_REQ_065."""
+    before = chain.config.path.read_bytes()
+    with pytest.raises(ValueError, match="chaque IADT doit avoir au moins un MOC attendu"):
+        chain.config.update(values)
+    assert chain.config.path.read_bytes() == before
+
+
+def test_without_moc_an_iadt_needs_no_rule(chain):
+    """Sans MOC utilisé, les règles ne sont pas exigées ; le MOC ne revient qu'avec une règle par IADT.
+    Exigence : NXV_IMPORT_REQ_065."""
+    chain.config.update({"use_moc": False, "iadt": {"A": "", "D": "", "I": "", "T": "", "X": "Autre"}})
+    with pytest.raises(ValueError, match="sans règle : X"):
+        chain.config.update({"use_moc": True})
+    chain.config.update({"use_moc": True, "iadt_moc_rules": {**chain.config.get("iadt_moc_rules"), "X": ["MOC1"]}})
+    assert chain.config.get("use_moc")
+
+
+def test_an_older_configuration_does_not_block_other_settings(chain):
+    """Un réglage sans rapport avec le MOC s'enregistre même si une configuration ancienne a un IADT sans règle.
+    Exigence : NXV_IMPORT_REQ_065."""
+    chain.config.update({"use_moc": False, "iadt": {"A": "", "D": "", "I": "", "T": "", "X": "Autre"}})
+    chain.config._values["use_moc"] = True   # configuration écrite avant la règle
+    chain.config.update({"slogan": "Autre"})
+    assert chain.config.get("slogan") == "Autre"
+
+
 def test_moc_cannot_come_back_once_requirements_are_loaded(chain):
     """Le MOC peut cesser d'être utilisé à tout moment, mais ne revient que sans exigence.
     Exigence : NXV_PROCESS_REQ_005."""

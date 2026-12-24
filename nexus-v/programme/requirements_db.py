@@ -497,7 +497,7 @@ class RequirementsDatabase:
         attendent ; son champ validation fixé pour la release de la base d'après ses « Validation releases » (jamais
         une erreur). ValueError qui liste les lignes sinon. Une délégation vers une plateforme absente de la
         configuration n'est pas une erreur : renvoie ces nouvelles plateformes, {nom: [numéros]}.
-        Exigences : NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022."""
+        Exigences : NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_065."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         known = {"iadt": list(get("iadt") or {}), "moc": list(get("mocs") or {}), "delegation": list(get("platforms") or [])}
         names = {"iadt": "IADT", "moc": "MOC", "delegation": "délégation"}
@@ -527,9 +527,15 @@ class RequirementsDatabase:
                     problems.append(f"ligne {r['row']} ({r['id']}) : plusieurs valeurs {names[field]} « {value} »")
                 else:
                     problems.append(f"ligne {r['row']} ({r['id']}) : {names[field]} « {value} » absent de la configuration")
-            # Les règles IADT / MOC de la configuration : le MOC doit être l'un de ceux attendus pour l'IADT.
-            expected: list[str] = ((get("iadt_moc_rules") or {}).get(r["iadt"]) or []) if uses_moc(config) else []
-            if expected and r["moc"] and r["moc"] in known["moc"] and r["moc"] not in expected:
+            # Les règles IADT / MOC de la configuration : le MOC doit être l'un de ceux attendus pour l'IADT, et chaque
+            # IADT en a au moins un (un IADT sans règle n'accepte aucun MOC).
+            if not uses_moc(config) or not r["moc"] or r["moc"] not in known["moc"] or r["iadt"] not in known["iadt"]:
+                continue
+            expected: list[str] = (get("iadt_moc_rules") or {}).get(r["iadt"]) or []
+            if not expected:
+                problems.append(f"ligne {r['row']} ({r['id']}) : aucun MOC attendu pour l'IADT « {r['iadt']} » "
+                                "(Configuration > MOC : règles IADT → MOC)")
+            elif r["moc"] not in expected:
                 problems.append(f"ligne {r['row']} ({r['id']}) : MOC « {r['moc']} » non attendu pour l'IADT "
                                 f"« {r['iadt']} » (attendu : {' ou '.join(expected)})")
         if problems:

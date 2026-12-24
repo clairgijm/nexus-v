@@ -762,7 +762,7 @@ class Configuration:
 
         Une variable fixée à sa valeur par défaut n'est pas écrite dans le fichier, pour qu'un changement ultérieur
         de la valeur par défaut s'applique encore à elle.
-        Exigence : NXV_CONF_REQ_004.
+        Exigences : NXV_CONF_REQ_004, NXV_IMPORT_REQ_065.
         """
         values: dict[str, Any] = dict(values)
         # Valeurs que la page envoie en plus des variables : les renommages, les couleurs et les descriptions vont dans
@@ -803,6 +803,16 @@ class Configuration:
             rules = clean.get("iadt_moc_rules", self.get("iadt_moc_rules"))
             clean["iadt_moc_rules"] = {moved["iadt"].get(i, i): [moved["mocs"].get(m, m) for m in mocs]
                                        for i, mocs in rules.items()}
+        # Quand le MOC est utilisé, chaque IADT a au moins un MOC attendu : vérifié dès qu'un enregistrement touche
+        # l'utilisation du MOC, les IADT ou les règles (un autre réglage ne bute pas sur une configuration ancienne).
+        if ({"use_moc", "iadt", "iadt_moc_rules"} & set(clean) or moved["iadt"]) \
+                and clean.get("use_moc", self.get("use_moc")):
+            rules = clean.get("iadt_moc_rules", self.get("iadt_moc_rules")) or {}
+            codes = [moved["iadt"].get(c, c) for c in (clean.get("iadt", self.get("iadt")) or {})]
+            missing = [c for c in codes if not rules.get(c)]
+            if missing:
+                raise ValueError("règles IADT → MOC : chaque IADT doit avoir au moins un MOC attendu ; sans règle : "
+                                 + ", ".join(missing))
         # La plateforme de niveau système suit le renommage de sa plateforme ; quand elle est fixée, ce doit être l'une
         # des plateformes auxquelles les exigences importées sont déléguées.
         moved_platforms = renames.get("platforms") or {}

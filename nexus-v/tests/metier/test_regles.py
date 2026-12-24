@@ -75,14 +75,15 @@ def test_plans_and_requirements_have_no_waiver(chain):
 
 def test_the_requirements_page_follows_the_configuration(chain):
     """En-têtes, release, référentiels, règles IADT → MOC et plateformes sont ceux de la configuration.
-    Exigence : NXV_VERIF_REQ_010."""
+    Exigences : NXV_VERIF_REQ_010, NXV_IMPORT_REQ_065."""
     report = page(chain, "requirements")
     for text in ("Specification releases", "Délégation", chain.config.get("requirement_regex"), "PLT1, PLT2, TOP",
                  "Aucune exigence en release A."):
         assert text in plain(report), text
     assert re.search(r"<td>A</td><td>MOC2 ou MOC3</td>", report.html)
-    chain.config.update({"iadt_moc_rules": {}})
-    assert "aucune règle : tout MOC de la configuration est accepté" in plain(page(chain, "requirements"))
+    # Chaque IADT de la configuration a sa ligne (NXV_IMPORT_REQ_065).
+    for code in chain.config.get("iadt"):
+        assert re.search(rf"<td>{code}</td><td>MOC", report.html), code
 
 
 def test_without_moc_the_pages_do_not_ask_for_it(chain):

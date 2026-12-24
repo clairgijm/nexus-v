@@ -115,9 +115,10 @@ la qualification de cette façon :
   (IADT : {e(", ".join(iadt)) or "aucun"} ; MOC : {e(", ".join(mocs)) or "aucun"}). Une valeur nulle est rejetée.  Le MOC
   doit être l'un de ceux que les règles IADT / MOC attendent pour l'IADT (tableau ci-dessous).
   <table><thead><tr><th>IADT</th><th>MOC attendus</th></tr></thead><tbody>""")
-        out += [f"<tr><td>{e(k)}</td><td>{e(' ou '.join(v))}</td></tr>" for k, v in rules.items()]
-        if not rules:
-            out.append('<tr><td colspan="2">aucune règle : tout MOC de la configuration est accepté</td></tr>')
+        # Chaque IADT de la configuration a au moins un MOC attendu (NXV_IMPORT_REQ_065) ; un IADT sans règle, d'une
+        # configuration ancienne, est montré : ses exigences sont rejetées.
+        out += [f"<tr><td>{e(k)}</td><td>{e(' ou '.join(rules.get(k) or [])) or 'aucun : exigence rejetée'}</td></tr>"
+                for k in iadt]
         out.append("</tbody></table></li>")
     else:
         out.append(f"""<li><strong>IADT</strong> : obligatoire, les valeurs sont celles de la configuration
