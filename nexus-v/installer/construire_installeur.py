@@ -8,10 +8,10 @@
 """Fabrique le fichier unique d'installation et de mise à jour de NEXUS-V : installer/livraison/installeur-nexus-v-
 <version>.pyz, une archive que Python exécute directement (py installeur-nexus-v-1.6.0.pyz, ou double-clic).
 
-Elle contient installeur.py (son point d'entrée, __main__.py), les
-images de la fenêtre (images/), le programme à installer (nexus-v/programme, avec son
-nexus-v-schema.sql, et nexus-v/nexus-v.py), les fichiers d'exemple (base-test/, le dossier voisin de nexus-v, installés
-seulement sur demande), la documentation (documentation/ : manuel, architecture, exigences, présentation ; installée par défaut)
+Elle contient installeur.py (son point d'entrée, __main__.py), les images de la fenêtre (images/), le programme à
+installer (nexus-v/programme, avec son schéma donnees/nexus-v-schema.sql, et nexus-v/nexus-v.py), les fichiers d'exemple
+(base-test/, le dossier voisin de nexus-v, installés seulement sur demande), la documentation (documentation/ : manuel,
+architecture, exigences, présentation ; installée par défaut)
 livraison.json (versions de la base et du programme, commit, date, couverture de test, empreintes des
 fichiers livrés) et empreintes.json (celles des livraisons précédentes).
 
@@ -24,8 +24,8 @@ Règles de construction :
     compilés, quarantaine de l'antivirus, livraison/, commit.txt, et ce que le constructeur écrit lui-même :
     notes-de-livraison/, derniere-livraison.json, empreintes.json, rapports-de-tests/, journaux-de-construction/) ;
     sinon la construction s'arrête en listant les fichiers ;
-  - programme/config_default.json (config.json d'une installation neuve) doit donner chaque réglage, sans release ni
-    plateforme de niveau système, toutes les options à true et aucune courbe masquée (configuration.creation_problems) ;
+  - programme/donnees/config_default.json (config.json d'une installation neuve) doit donner chaque réglage, sans
+    release ni plateforme de niveau système, toutes les options à true et aucune courbe masquée (configuration.creation_problems) ;
   - tous les tests unitaires doivent réussir : la suite complète est lancée avec le Python de .venv-tests (voir
     tests/requirements.txt) ; un test en échec, une suite incomplète ou cet environnement absent arrête la construction.
     Un écart prévu dans un lot (planned_gap) ne l'arrête pas ; leur nombre est affiché. Le classeur de couverture des
@@ -247,11 +247,11 @@ def fail(message: str):
 def schema_version():
     """La version de la base du programme (nexus_db.SCHEMA_VERSION), vérifiée avec celle de son schéma.
     Exigence : NXV_LIVR_REQ_003."""
-    code = (PROGRAM / "nexus_db.py").read_text(encoding="utf-8")
+    code = (PROGRAM / "donnees" / "nexus_db.py").read_text(encoding="utf-8")
     m = re.search(r'^SCHEMA_VERSION = "([^"]+)"', code, re.M)
     if not m:
-        fail("SCHEMA_VERSION introuvable dans programme/nexus_db.py")
-    schema = PROGRAM / "nexus-v-schema.sql"
+        fail("SCHEMA_VERSION introuvable dans programme/donnees/nexus_db.py")
+    schema = PROGRAM / "donnees" / "nexus-v-schema.sql"
     if not schema.is_file():
         fail(f"{schema} manque : le schéma est livré avec le programme")
     s = re.search(r"^--\s*version\s*:\s*(\S+)", schema.read_text(encoding="utf-8"), re.M)
@@ -263,9 +263,9 @@ def schema_version():
 def program_version(base: str) -> str:
     """La version du programme : celle de la base suivie de l'indice de révision (nexus_db.REVISION).
     Exigence : NXV_LIVR_REQ_005."""
-    m = re.search(r"^REVISION = (\d+)$", (PROGRAM / "nexus_db.py").read_text(encoding="utf-8"), re.M)
+    m = re.search(r"^REVISION = (\d+)$", (PROGRAM / "donnees" / "nexus_db.py").read_text(encoding="utf-8"), re.M)
     if not m:
-        fail("REVISION introuvable dans programme/nexus_db.py")
+        fail("REVISION introuvable dans programme/donnees/nexus_db.py")
     return f"{base}.{m[1]}"
 
 
@@ -293,11 +293,11 @@ def check_committed():
 
 
 def check_creation_file():
-    """Arrête la construction quand programme/config_default.json ne respecte pas ses règles. Le contrôle est celui du
-    programme (configuration.creation_problems), lancé dans programme/ par ce même Python.
+    """Arrête la construction quand programme/donnees/config_default.json ne respecte pas ses règles. Le contrôle est
+    celui du programme (configuration.creation_problems), lancé dans programme/ par ce même Python.
     Exigences : NXV_CONF_REQ_014, NXV_LIVR_REQ_002."""
-    log.info("Contrôle de programme/config_default.json…")
-    done = subprocess.run([sys.executable, "-c", "import json, configuration; "
+    log.info("Contrôle de programme/donnees/config_default.json…")
+    done = subprocess.run([sys.executable, "-c", "import json; from donnees import configuration; "
                            "print(json.dumps(configuration.creation_problems()))"],
                           cwd=PROGRAM, capture_output=True, text=True, encoding="utf-8",
                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"})
@@ -661,7 +661,8 @@ def parse_arguments():
 def build(args):
     log.info(f"Construction de l'installeur de NEXUS-V depuis {ROOT}")
     version = schema_version()
-    log.info(f"Version de la base : {version} (nexus_db.SCHEMA_VERSION, identique à programme/nexus-v-schema.sql)")
+    log.info(f"Version de la base : {version} (nexus_db.SCHEMA_VERSION, identique à "
+             "programme/donnees/nexus-v-schema.sql)")
     program = program_version(version)
     log.info(f"Version du programme : {program} (indice de révision : nexus_db.REVISION)")
     suffix = "-NON-LIVRABLE" if args.sans_git else ""

@@ -14,8 +14,8 @@ import sqlite3
 import pytest
 
 from chain import SYSTEM
-from couleurs import DEFAULT_PALETTES
-from nexus_db import SCHEMA_VERSION, NexusDatabase, version_key
+from metier.couleurs import DEFAULT_PALETTES
+from donnees.nexus_db import SCHEMA_VERSION, NexusDatabase, version_key
 
 R1, R2 = "SSS_COM_REQ_1", "SSS_COM_REQ_2"
 T1, T2 = "SYS_COM_A_1", "SYS_COM_A_2"

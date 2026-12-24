@@ -15,13 +15,13 @@ from xml.etree import ElementTree
 
 import pytest
 
-import journal
+from donnees import journal
 import serveur
-from configuration import Configuration
-from fiches_db import FichesDatabase
-from file_database import WordDocument
-from nexus_db import error_text
-from requirements_db import RequirementsDatabase
+from donnees.configuration import Configuration
+from donnees.fiches_db import FichesDatabase
+from donnees.file_database import WordDocument
+from donnees.nexus_db import error_text
+from donnees.requirements_db import RequirementsDatabase
 
 ENGLISH = re.compile(r"\b(not|file|found|error|line|column|expected|invalid|failed|token|element|the|is)\b", re.I)
 

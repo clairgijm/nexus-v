@@ -31,8 +31,8 @@ Pour la page (to_dict) :
 import re
 from typing import Any, Optional
 
-from configuration import DEFAULT_CONFIG, fold, header_column, header_text, match_header, plural, table_left_out
-from file_database import FileDatabase, WordDocument
+from donnees.configuration import DEFAULT_CONFIG, fold, header_column, header_text, match_header, plural, table_left_out
+from donnees.file_database import FileDatabase, WordDocument
 
 
 def found(match: Any) -> str:
@@ -247,7 +247,7 @@ class StdhlDatabase:
         absent des exigences de la base n'est pas enregistré : c'est une anomalie du document. Une ligne supprimée
         par l'utilisateur (page STDHL) reste supprimée quand le fichier est relu.
         Exigence : NXV_IMPORT_REQ_038."""
-        from nexus_db import test_id as test_of
+        from donnees.nexus_db import test_id as test_of
         deleted = {f"{r[0] or ''}|{r[1]}" for r in db.execute(
             "SELECT t.name, q.req_id FROM stdhl_exi x JOIN requirements q ON q.id = x.requirement_id "
             "LEFT JOIN fe_tests t ON t.id = x.test_id WHERE x.file_id = ? AND x.deleted = 1", (file_id,))}
@@ -448,7 +448,7 @@ class StdhlDatabase:
         """Remet les changements faits à la main mis de côté par marks() : une ligne ajoutée l'est à nouveau quand son
         exigence existe encore, une ligne supprimée l'est à nouveau quand le document la contient encore.
         Exigence : NXV_STDHL_REQ_004."""
-        from nexus_db import test_id as test_of
+        from donnees.nexus_db import test_id as test_of
         with self.sql.transaction() as db:
             for file_id, number, test, manual, deleted in marks:
                 if not db.execute("SELECT 1 FROM files WHERE id = ?", (file_id,)).fetchone():
@@ -475,7 +475,7 @@ class StdhlDatabase:
         Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005."""
         if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
-        from nexus_db import test_id as test_of
+        from donnees.nexus_db import test_id as test_of
         system = (config.get("system_platform") if config is not None else "") or ""
         with self.sql.transaction() as db:
             head = db.execute("SELECT tome_id FROM files WHERE id = ? AND source = 'stdhl'", (file_id,)).fetchone()

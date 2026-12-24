@@ -12,7 +12,7 @@ Exigence : NXV_CONC_REQ_033.
 import pytest
 
 from documents import PLAN_HEADERS, plan_file, plan_row, word
-from plans_db import PlansDatabase, natural_key
+from donnees.plans_db import PlansDatabase, natural_key
 
 R1, R2, R3 = (f"SSS_COM_REQ_{k}" for k in range(1, 4))
 

@@ -28,8 +28,8 @@ from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
-import migrations
-from nexus_db import CONFIG_NAME, DATABASE_NAME, STORAGE_FOLDER
+from donnees import migrations
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, STORAGE_FOLDER
 
 BACKUP_FOLDER = "sauvegardes"            # dans le dossier de la base (tableau « Organisation du dossier d'une base »)
 FILES_PREFIX = STORAGE_FOLDER + "/"      # les fichiers importés dans le zip

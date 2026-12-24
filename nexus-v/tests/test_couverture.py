@@ -16,8 +16,8 @@ from types import SimpleNamespace
 import openpyxl
 
 from couverture import FAILED, GAP, PASSED, SKIPPED, SPECIFICATION, UNTESTED, Coverage, cited, read_requirements, status
-from couverture_code import (LAYERS, OTHER, ROOT, current_version, read_history, requirement_counts, summarize,
-                             with_current)
+from couverture_code import (LAYERS, OTHER, ROOT, current_version, layer_of, read_history, requirement_counts,
+                             summarize, with_current)
 from documents import word
 
 TESTED, FAILING, PLANNED, ALONE, SHOWN = (f"NXV_ESSAI_REQ_{k:03}" for k in range(1, 6))
@@ -157,9 +157,9 @@ def test_the_code_coverage_is_given_by_layer():
     """La couverture du code est donnée en tout et par couche, en lignes et en branches exécutées, avec l'objectif des
     couches des règles métier et de l'accès aux données ; un fichier sans couche est rangé à part.
     Exigences : NXV_CONC_REQ_041, NXV_LIVR_REQ_015."""
-    code = summarize(coverage_report({"programme\\regles.py": (100, 90, 20, 15),
-                                      "programme/verification.py": (100, 70, 0, 0),
-                                      "programme/nexus_db.py": (50, 50, 10, 10), "nexus-v.py": (50, 0, 10, 0),
+    code = summarize(coverage_report({"programme\\metier\\regles.py": (100, 90, 20, 15),
+                                      "programme/metier/verification.py": (100, 70, 0, 0),
+                                      "programme/donnees/nexus_db.py": (50, 50, 10, 10), "nexus-v.py": (50, 0, 10, 0),
                                       "programme/nouveau.py": (10, 5, 0, 0)}), "2026-12-24", "coverage 7.10.7")
     assert (code["files"], code["statements"], code["lines"], code["branches"]) == (5, 310, 69.4, 62.5)
     assert [(r["label"], r["objective"], r["files"], r["statements"], r["lines"], r["branches"])
@@ -171,11 +171,16 @@ def test_the_code_coverage_is_given_by_layer():
 
 
 def test_every_file_of_the_program_has_a_layer():
-    """Chaque fichier Python du programme est rangé dans une couche, une seule.
-    Exigence : NXV_CONC_REQ_041."""
-    named = [name for *_, files in LAYERS for name in files]
-    assert len(named) == len(set(named))
-    assert sorted(named) == sorted([p.name for p in (ROOT / "programme").glob("*.py")] + ["nexus-v.py"])
+    """Chaque fichier Python du programme est rangé dans une couche, une seule, d'après son dossier ou son nom ; chaque
+    chemin des couches existe.
+    Exigences : NXV_CONC_REQ_012, NXV_CONC_REQ_041."""
+    paths = [p for *_, found in LAYERS for p in found]
+    assert all((ROOT / p).exists() for p in paths)
+    files = [p.relative_to(ROOT).as_posix() for p in (ROOT / "programme").rglob("*.py")
+             if "__pycache__" not in p.parts and "_avast_" not in p.parts] + ["nexus-v.py"]
+    for path in files:
+        assert layer_of(path) != OTHER, path
+        assert sum(path == p or path.startswith(p + "/") for p in paths) == 1, path
 
 
 def test_the_current_suite_follows_the_history(tmp_path):
@@ -213,7 +218,7 @@ def test_the_report_starts_with_its_contents_and_the_code_coverage(tmp_path):
                       item("tests/b.py::deux", f"Exigence : {TESTED}.")])
     for line in (report("tests/a.py::un", "passed"), report("tests/b.py::deux", "passed")):
         coverage.record(line)
-    code = summarize(coverage_report({"programme/regles.py": (100, 90, 20, 15), "nexus-v.py": (50, 0, 10, 0)}),
+    code = summarize(coverage_report({"programme/metier/regles.py": (100, 90, 20, 15), "nexus-v.py": (50, 0, 10, 0)}),
                      "2026-12-24", "coverage 7.10.7")
     counts = {"to_verify": 2, "covered": 1, "partially_covered": 0, "failed": 0, "not_covered": 1}
     deliveries = [{"version": "1.6.2", "requirements": counts, "code": None},

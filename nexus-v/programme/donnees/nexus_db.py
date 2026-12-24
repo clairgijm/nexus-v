@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any, Optional
 from xml.etree import ElementTree
 
-from couleurs import DEFAULT_PALETTES, first_free
+from metier.couleurs import DEFAULT_PALETTES, first_free
 
 # Fichiers propres à NEXUS-V, dans un dossier de nom fixe, relatif au dossier de NEXUS-V : réglages, définition des
 # tables, base. Il se trouve dans le dossier des fichiers importés, à côté de leurs sous-dossiers.

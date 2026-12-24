@@ -17,9 +17,9 @@ import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
 from documents import REQUIREMENT_HEADERS, requirement_row, requirements_file, workbook
-from configuration import DEFAULT_CONFIG
-from couleurs import excel
-from requirements_db import RequirementsDatabase, effective_validation, sheet_title
+from donnees.configuration import DEFAULT_CONFIG
+from metier.couleurs import excel
+from donnees.requirements_db import RequirementsDatabase, effective_validation, sheet_title
 
 R1, R2, R3, R4 = (f"SSS_COM_REQ_{k}" for k in range(1, 5))
 

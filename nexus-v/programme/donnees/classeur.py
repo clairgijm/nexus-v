@@ -14,7 +14,7 @@ from typing import Any
 
 import openpyxl
 
-from configuration import match_header, plural
+from donnees.configuration import match_header, plural
 
 # Caractères que Word / Excel mettent à la place des espaces et des tirets ordinaires.
 # Un numéro d'exigence collé depuis Word ou une page web porte souvent de tels caractères : il ne correspondrait pas.

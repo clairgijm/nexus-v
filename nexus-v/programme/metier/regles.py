@@ -14,9 +14,9 @@ import) : une règle changée dans ces modules se change aussi ici.
 """
 import html
 
-from configuration import HEADER_FIELDS, headers_in_use, uses_moc
-from couleurs import report_css
-from requirements_db import QUALIFIED
+from donnees.configuration import HEADER_FIELDS, headers_in_use, uses_moc
+from metier.couleurs import report_css
+from donnees.requirements_db import QUALIFIED
 
 # Les couleurs des états viennent de couleurs.report_css, d'après le jeu choisi.
 STYLE = """

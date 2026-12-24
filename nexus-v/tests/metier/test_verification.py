@@ -19,13 +19,11 @@ import openpyxl
 import pytest
 
 from chain import SYSTEM, planned_gap
-from couleurs import excel
-from verification import (COVERED, ENDED_OUT, ENDED_QUALIFIED, FAILED, MISSING, NO_DOC, NOT_ASKED, NOT_COVERED, NOT_RUN,
-                          OK, OTHER,
-                          OUT_OF_SCOPE, PARTIAL, PASSED, PENDING, QUALIFIED, RESERVED, STAGE_FICHES, STAGE_PLAN,
-                          STAGE_ROBOT, STAGE_STDHL, STALE, STATUS_LABELS, TEST_MISSING, TO_JUSTIFY, Verification,
-                          by_name, percent,
-                          result_parts, unique)
+from metier.couleurs import excel
+from metier.verification import (COVERED, ENDED_OUT, ENDED_QUALIFIED, FAILED, MISSING, NO_DOC, NOT_ASKED, NOT_COVERED,
+                                 NOT_RUN, OK, OTHER, OUT_OF_SCOPE, PARTIAL, PASSED, PENDING, QUALIFIED, RESERVED,
+                                 STAGE_FICHES, STAGE_PLAN, STAGE_ROBOT, STAGE_STDHL, STALE, STATUS_LABELS, TEST_MISSING,
+                                 TO_JUSTIFY, Verification, by_name, percent, result_parts, unique)
 
 R1, R2, R3, R4 = (f"SSS_REQ_{k}" for k in range(1, 5))
 T1, T2, T3 = "SYS_COM_1", "SYS_COM_2", "SYS_COM_3"

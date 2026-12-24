@@ -14,7 +14,7 @@ import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM
 from documents import Item, requirement_row, requirements_file, word
-from file_database import FileDatabase, WordDocument
+from donnees.file_database import FileDatabase, WordDocument
 
 R1, R2 = "SSS_COM_REQ_1", "SSS_COM_REQ_2"
 

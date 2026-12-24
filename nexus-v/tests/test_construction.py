@@ -22,7 +22,7 @@ import pytest
 
 from couverture import COUNTS_NAME, REPORT_NAME, WORKBOOK
 from couverture_code import SURVEY_NAME
-from nexus_db import PROGRAM_VERSION, SCHEMA_VERSION
+from donnees.nexus_db import PROGRAM_VERSION, SCHEMA_VERSION
 
 INSTALLER = Path(__file__).resolve().parent.parent / "installer"
 FAILING = "FAILED tests/metier/test_a.py::test_un - assert 1 == 2\n1 failed, 3 passed in 0.10s\n"
@@ -183,9 +183,10 @@ def test_the_program_version_is_the_base_version_and_a_revision(builder, monkeyp
     assert builder.program_version(builder.schema_version()) == PROGRAM_VERSION
     assert re.fullmatch(re.escape(SCHEMA_VERSION) + r"\.\d+", PROGRAM_VERSION)
     monkeypatch.setattr(builder, "PROGRAM", tmp_path)
-    (tmp_path / "nexus_db.py").write_text("REVISION = 1\n", encoding="utf-8")
+    (tmp_path / "donnees").mkdir()
+    (tmp_path / "donnees" / "nexus_db.py").write_text("REVISION = 1\n", encoding="utf-8")
     assert builder.program_version("1.6") == "1.6.1"
-    (tmp_path / "nexus_db.py").write_text("", encoding="utf-8")
+    (tmp_path / "donnees" / "nexus_db.py").write_text("", encoding="utf-8")
     with pytest.raises(SystemExit):
         builder.program_version("1.6")
 
@@ -340,7 +341,7 @@ def test_a_trial_goes_on_and_contains_no_unit_test(builder, suite, steps, monkey
     assert delivery["docs"] == 2 + len(builder.PROOFS)
     assert (delivery["version"], delivery["programme"]) == (SCHEMA_VERSION, PROGRAM_VERSION)
     assert delivery["couverture"] == {"Couverte": 3, "Non couverte": 1}
-    assert {"__main__.py", "nexus-v/nexus-v.py", "nexus-v/programme/verification.py"} <= set(names)
+    assert {"__main__.py", "nexus-v/nexus-v.py", "nexus-v/programme/metier/verification.py"} <= set(names)
     assert not [n for n in names if n.startswith(("tests/", "nexus-v/tests"))
                 or any(word in n for word in ("pytest", ".venv", "conftest", "test_"))]
     assert not builder.REPORTS.exists()   # un essai n'est pas livré : son rapport n'est pas gardé (NXV_LIVR_REQ_010)

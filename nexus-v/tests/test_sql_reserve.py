@@ -12,13 +12,14 @@ import re
 
 import pytest
 
-from couverture_code import LAYERS, ROOT
+from couverture_code import ROOT, layer_of
 
 # Les appels à la base et les mots du SQL (en majuscules, comme dans tout le code de NEXUS-V).
 SQL = re.compile(r"\.(?:execute|executemany|executescript|query|scalar)\(|\b(?:SELECT|INSERT INTO|DELETE FROM|PRAGMA)\b"
                  r"|\bUPDATE \w+ SET\b|\bCREATE (?:TABLE|INDEX|TRIGGER)\b")
-DATA_ACCESS = next(files for key, _, _, files in LAYERS if key == "data_access")
-OTHERS = sorted(p for p in [ROOT / "nexus-v.py", *(ROOT / "programme").glob("*.py")] if p.name not in DATA_ACCESS)
+OTHERS = sorted(p for p in [ROOT / "nexus-v.py", *(ROOT / "programme").rglob("*.py")]
+                if "__pycache__" not in p.parts and "_avast_" not in p.parts
+                and layer_of(p.relative_to(ROOT).as_posix())[0] != "data_access")
 
 
 @pytest.mark.parametrize("path", OTHERS, ids=lambda p: p.name)

@@ -12,16 +12,18 @@ Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020, NXV_CONF_REQ_021, NXV_CONF_REQ_02
 """
 import io
 import itertools
+import os
 import re
 
 import openpyxl
 import pytest
 
-import couleurs
+from metier import couleurs
 from chain import SYSTEM
-from configuration import DEFAULT_CONFIG
-from couleurs import DEFAULT_PALETTES, DEFAULT_STATES, MINIMUM_GAP, STATES, ciede2000, close_states, color_gap, contrast
-from regles import requirements_rules_html
+from donnees.configuration import DEFAULT_CONFIG
+from metier.couleurs import (DEFAULT_PALETTES, DEFAULT_STATES, MINIMUM_GAP, STATES, ciede2000, close_states, color_gap,
+                             contrast)
+from metier.regles import requirements_rules_html
 
 R1, R2, R3 = (f"SSS_A_REQ_{n}" for n in (1, 2, 3))
 T1 = "SYS_A_B_1"
@@ -188,7 +190,7 @@ def test_a_chart_takes_the_colour_of_the_chosen_set(chain):
 def test_the_style_has_no_state_colour_of_its_own():
     """Le style de la page ne redéfinit aucune variable d'état, et n'en emploie aucune qui n'existe pas.
     Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020."""
-    folder = couleurs.__file__.replace("couleurs.py", "interface")
+    folder = couleurs.__file__.replace("metier" + os.sep + "couleurs.py", "interface")
     texts = [open(f"{folder}/{name}", encoding="utf-8").read() for name in ("nexus-v.css", "nexus-v.js")]
     known = set(re.findall(r"(--st-[\w-]+):", couleurs.css_variables(None)))
     assert not re.search(r"--st-[\w-]+:", texts[0])
@@ -199,7 +201,7 @@ def test_the_first_ten_colours_of_a_palette_stay_apart():
     """Les 10 premières couleurs de chaque palette, prises par les premières valeurs d'un référentiel, gardent entre elles
     l'écart de NXV_GEN_REQ_025 : en vue normale pour le jeu normal, dans les quatre vues pour le jeu pour daltoniens.
     Exigence : NXV_CONF_REQ_023."""
-    from couleurs import VIEWS, _lab, ciede2000
+    from metier.couleurs import VIEWS, _lab, ciede2000
     for name, views in (("normal", ["vue normale"]), ("daltonian", list(VIEWS))):
         first = DEFAULT_PALETTES[name][:10]
         gaps = [ciede2000(_lab(a, VIEWS[v]), _lab(b, VIEWS[v])) for a, b in itertools.combinations(first, 2)

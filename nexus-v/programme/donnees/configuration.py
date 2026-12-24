@@ -28,9 +28,9 @@ accessibles ici comme les autres variables (get, update, to_dict). Une nouvelle 
 défaut, une fois. La release, une seule, est le réglage general.release : « releases » ne fait que la donner. Une
 variable absente du fichier prend sa valeur par défaut (DEFAULT_CONFIG), puis y est ajoutée.
 
-Création : quand config.json n'existe pas, il est écrit d'après programme/config_default.json (CREATION_NAME), et une
-base neuve reçoit les référentiels de sa partie « referentiels ». Ce fichier donne chaque réglage, sans release ni
-plateforme de niveau système, toutes les options à true, aucune courbe masquée (creation_problems le vérifie ; le
+Création : quand config.json n'existe pas, il est écrit d'après programme/donnees/config_default.json (CREATION_NAME),
+et une base neuve reçoit les référentiels de sa partie « referentiels ». Ce fichier donne chaque réglage, sans release
+ni plateforme de niveau système, toutes les options à true, aucune courbe masquée (creation_problems le vérifie ; le
 constructeur de l'installeur refuse un fichier qui ne le respecte pas).
 
 Variables :
@@ -162,9 +162,9 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Optional
 
-from couleurs import (COLOR_SETS, DEFAULT_PALETTES, DEFAULT_STATES, MINIMUM_GAP, STATES, by_rank, color_set,
-                      is_color)
-from nexus_db import OBSOLETE_SETTINGS, error_text
+from metier.couleurs import (COLOR_SETS, DEFAULT_PALETTES, DEFAULT_STATES, MINIMUM_GAP, STATES, by_rank, color_set,
+                             is_color)
+from donnees.nexus_db import OBSOLETE_SETTINGS, error_text
 
 # Les mêmes valeurs que config_default.json, le fichier d'une installation neuve (NXV_CONF_REQ_014).
 # Exigences : NXV_CONF_REQ_012, NXV_CONF_REQ_013, NXV_CONF_REQ_018, NXV_CONF_REQ_019.

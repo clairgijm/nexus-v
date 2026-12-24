@@ -20,8 +20,8 @@ import pytest
 from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
 from documents import (PLAN_HEADERS, REQUIREMENT_HEADERS, plan_file, plan_row, requirement_row, requirements_file,
                        results_file, robot_file, single_stdhl_file, stdhl_file, word, workbook)
-from file_check import FileCheck, listed, robot_date
-from file_database import EXPECTED_TYPES, FileDatabase
+from metier.file_check import FileCheck, listed, robot_date
+from donnees.file_database import EXPECTED_TYPES, FileDatabase
 from reports import BETWEEN, COMPLEMENT, COVERAGE, REPLACE, SUMMARY, Report, table_rows, text_of
 
 R1, R2, R3, R4, GHOST = "SSS_COM_REQ_1", "SSS_COM_REQ_2", "SSS_COM_REQ_3", "SSS_COM_REQ_4", "SSS_COM_REQ_99"

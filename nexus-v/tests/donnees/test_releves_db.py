@@ -14,7 +14,7 @@ import time
 import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM
-from releves_db import RelevesDatabase
+from donnees.releves_db import RelevesDatabase
 
 R1, R2, R3, R4, R5 = (f"SSS_COM_REQ_{k}" for k in range(1, 6))
 T1, T2 = "SYS_COM_A_1", "SYS_COM_A_2"

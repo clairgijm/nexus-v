@@ -13,7 +13,7 @@ import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM
 from documents import robot_file
-from robot_db import RobotDatabase
+from donnees.robot_db import RobotDatabase
 
 R1, R2, R3 = (f"SSS_COM_REQ_{k}" for k in range(1, 4))
 T1 = "SYS_COM_A_1"

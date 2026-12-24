@@ -44,9 +44,9 @@ import re
 from pathlib import PurePath
 from typing import Any
 
-from classeur import empty_file
-from configuration import DEFAULT_CONFIG, fold, plural
-from file_database import FileDatabase
+from donnees.classeur import empty_file
+from donnees.configuration import DEFAULT_CONFIG, fold, plural
+from donnees.file_database import FileDatabase
 
 # Un mot d'une liste d'exigences : une variable ${…} (son nom peut contenir des espaces), ou un mot sans espace ni
 # virgule.
@@ -311,7 +311,7 @@ class RobotDatabase:
         """Remplace le contenu enregistré d'une fiche Robot (dans une transaction) : une ligne de robot_exi par
         exigence citée, rattachée au test du fichier ; un numéro absent de la base n'est pas enregistré. La
         plateforme est celle de niveau système au moment de la lecture."""
-        from nexus_db import test_id as test_of
+        from donnees.nexus_db import test_id as test_of
         db.execute("DELETE FROM robot_exi WHERE file_id = ?", (file_id,))
         known = {r[0]: r[1] for r in db.execute("SELECT req_id, id FROM requirements")}
         test = test_of(db, data["test"])

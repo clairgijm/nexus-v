@@ -47,9 +47,9 @@ from typing import Any
 import openpyxl
 from openpyxl.styles import Font, PatternFill
 
-from configuration import fold, plural, uses_moc
-from couleurs import excel
-from requirements_db import effective_validation, write_sheet
+from donnees.configuration import fold, plural, uses_moc
+from metier.couleurs import excel
+from donnees.requirements_db import effective_validation, write_sheet
 
 SOURCE_NAME = "Exigences"
 STAGE_PLAN, STAGE_STDHL, STAGE_ROBOT, STAGE_FICHES = "Plan d'acceptation", "STDHL", "Robot", "Résultats"

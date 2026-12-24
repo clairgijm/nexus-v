@@ -14,7 +14,7 @@ import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM
 from documents import results_file, single_stdhl_file
-from fiches_db import FichesDatabase
+from donnees.fiches_db import FichesDatabase
 
 R1, R2, R3 = (f"SSS_COM_REQ_{k}" for k in range(1, 4))
 T1, T2 = "SYS_COM_A_1", "SYS_COM_A_2"

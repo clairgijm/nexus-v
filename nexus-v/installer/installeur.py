@@ -42,7 +42,7 @@ Déroulé, sans rien toucher tant qu'une étape échoue :
      bases.json) ;
   3. installation du programme (l'ancien est mis de côté jusqu'à la fin) ;
   4. nouvelle installation : création de la première base, vide, avec sa release, dans le dossier choisi, inscrite
-     dans bases.json (par programme/bases.py du programme installé) ;
+     dans bases.json (par programme/donnees/bases.py du programme installé) ;
   5. nettoyage : l'ancien programme est retiré (il reste dans la sauvegarde), la documentation et les fichiers
      d'exemple sont installés, l'installation est notée dans le journal du programme (nexus-v.log du dossier de
      NEXUS-V, catégorie INSTALLATION).
@@ -87,7 +87,7 @@ TESTS = "base-test"                          # les fichiers d'exemple, dans l'ar
 # jour (NEXUS-V s'installe alors dans un nouveau dossier).
 LEGACY_BASE = Path("fichiers-references") / "base"
 LOG_NAME = "nexus-v.log"
-BASES_LIST = "bases.json"   # la liste des bases connues, à la racine du dossier de NEXUS-V (programme/bases.py)
+BASES_LIST = "bases.json"   # la liste des bases connues, à la racine du dossier de NEXUS-V (programme/donnees/bases.py)
 BACKUPS = "sauvegardes"
 CHECK_TITLES = ("Python", "SQLite", "openpyxl", "Dossier", "NEXUS-V arrêté", "Versions", "Dossier de la base",
                 "Release", "Place sur le disque")   # titres des contrôles (largeur de leur colonne dans la fenêtre)
@@ -195,7 +195,7 @@ def installed(target: Path) -> dict:
     prog = target / "programme"
     version, program, commit = None, None, None
     try:
-        code = (prog / "nexus_db.py").read_text(encoding="utf-8")
+        code = (prog / "donnees" / "nexus_db.py").read_text(encoding="utf-8")
         m = re.search(r'^SCHEMA_VERSION = "([^"]+)"', code, re.M)
         version = m[1] if m else "?"
         revision = re.search(r"^REVISION = (\d+)$", code, re.M)
@@ -228,7 +228,7 @@ def backups(target: Path) -> list:
 
 def default_base_folder(target: Path, project="", release="") -> Path:
     """Le dossier proposé pour la première base : base-<projet>-<release> à côté du dossier de NEXUS-V, sans les
-    parties vides ; le même nom que programme/bases.py (default_name).
+    parties vides ; le même nom que programme/donnees/bases.py (default_name).
     Exigence : NXV_INSTALL_REQ_016."""
     parts = ["base"] + [str(p).strip() for p in (project, release) if str(p or "").strip()]
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", "-".join(parts)).strip(" .")
@@ -401,7 +401,7 @@ def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pau
 
 
 # --------------------------------------------------------------------------- #
-# Première base : créée par le programme installé (programme/bases.py)
+# Première base : créée par le programme installé (programme/donnees/bases.py)
 # --------------------------------------------------------------------------- #
 
 # Crée une base vide avec sa release, l'inscrit dans bases.json et la retient comme dernière ouverte, avec le code du
@@ -409,7 +409,7 @@ def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pau
 BASES_CODE = r'''
 import json, sys
 sys.path.insert(0, sys.argv[1])
-from bases import BaseList
+from donnees.bases import BaseList
 app, folder, release = sys.argv[2:5]
 known = BaseList(app)
 done = known.create(folder, release)

@@ -35,10 +35,10 @@ import re
 from xml.etree import ElementTree
 from typing import Any
 
-from classeur import empty_file
-from configuration import DEFAULT_CONFIG, plural
-from file_database import WordDocument
-from nexus_db import error_text
+from donnees.classeur import empty_file
+from donnees.configuration import DEFAULT_CONFIG, plural
+from donnees.file_database import WordDocument
+from donnees.nexus_db import error_text
 
 
 def local_name(el):
@@ -233,7 +233,7 @@ class FichesDatabase:
         déléguée à une autre plateforme que `platform`, sauf avec skip_non_delegated_req (elle est alors ignorée).
         Une exigence citée par aucun STDHL ne refuse pas le fichier (une information).
         Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049, NXV_CONF_REQ_012."""
-        from file_database import FileDatabase
+        from donnees.file_database import FileDatabase
         parts = []
         if found["unknown"] and not FileDatabase.skip_unknown(config, platform):
             parts.append(FileDatabase.unknown_refusal(found["unknown"]).removesuffix(" : fichier non importé"))
@@ -248,7 +248,7 @@ class FichesDatabase:
         """Les anomalies d'un fichier de résultats importé, d'après screen : les exigences laissées de côté, absentes
         de la base ou déléguées à une autre plateforme que `platform`.
         Exigence : NXV_IMPORT_REQ_064."""
-        from file_database import FileDatabase
+        from donnees.file_database import FileDatabase
         issues = [FileDatabase.absent_issue(found["unknown"])] if found["unknown"] else []
         if found["delegated"]:
             s = "s" if len(found["delegated"]) > 1 else ""
@@ -276,7 +276,7 @@ class FichesDatabase:
         de la base (du tome `tome_id` s'il est donné) sont enregistrées. Une ligne pointe toujours vers son test ;
         avec `by_case` (fiches XML), aussi vers son test case.
         Exigence : NXV_RESULT_REQ_005."""
-        from nexus_db import test_id as test_of
+        from donnees.nexus_db import test_id as test_of
         # Les résultats déjà enregistrés pour ce fichier (lus, ou changés à la main dans la page) sont gardés quand il
         # est relu : la ligne de même exigence, test et test case reprend son résultat. Relevés par leurs noms : les
         # tests et test cases que plus rien ne cite sont retirés par les déclencheurs pendant la relecture, et

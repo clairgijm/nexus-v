@@ -14,7 +14,7 @@ import datetime
 import pytest
 
 from documents import justif_row, justifs_file, workbook
-from justifs_db import JustificatifsDatabase, conclusion_of, date_of, method_of
+from donnees.justifs_db import JustificatifsDatabase, conclusion_of, date_of, method_of
 
 R1, R2, R3 = (f"SSS_COM_REQ_{k}" for k in range(1, 4))
 

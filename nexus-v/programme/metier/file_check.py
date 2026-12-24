@@ -26,18 +26,18 @@ from typing import Any, Optional
 from datetime import datetime
 from pathlib import Path
 
-from classeur import at_lines
-from configuration import fold, plural, uses_moc
-from couleurs import report_css
-from faits_db import FaitsTechniquesDatabase
-from file_database import FileDatabase
-from justifs_db import METHODS, JustificatifsDatabase, key_of
-from nexus_db import error_text, natural_key
-from plans_db import COMPARED, PlansDatabase, natural_key
-from requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
-from robot_db import RobotDatabase
-from stdhl_db import StdhlDatabase, unique
-from verification import Verification
+from donnees.classeur import at_lines
+from donnees.configuration import fold, plural, uses_moc
+from metier.couleurs import report_css
+from donnees.faits_db import FaitsTechniquesDatabase
+from donnees.file_database import FileDatabase
+from donnees.justifs_db import METHODS, JustificatifsDatabase, key_of
+from donnees.nexus_db import error_text, natural_key
+from donnees.plans_db import COMPARED, PlansDatabase, natural_key
+from donnees.requirements_db import VALIDATION_STATES, RequirementsDatabase, effective_validation
+from donnees.robot_db import RobotDatabase
+from donnees.stdhl_db import StdhlDatabase, unique
+from metier.verification import Verification
 
 # Sévérité d'un problème, du plus grave : un fichier rejeté, une règle bloquante dont la configuration
 # lève le rejet, un choix demandé à l'import, des lignes que l'import ignore, un point à regarder, une remarque
@@ -57,7 +57,7 @@ FILE_NAMES = {"requirements": "exigences", "plans": "plans", "stdhl": "stdhl", "
               "justifs": "justificatifs", "faits": "faits-techniques"}
 # Logo de Simone & Marcel Software en bas à droite du rapport (le logo horizontal, affiché sur 48 pixels de haut), mis
 # dans la page en base64 pour que le rapport reste autonome (enregistré dans rapport/, ouvert depuis la page).
-COMPANY_LOGO = Path(__file__).resolve().parent / "interface" / "images" / "SMS-logo-horizontal.png"
+COMPANY_LOGO = Path(__file__).resolve().parent.parent / "interface" / "images" / "SMS-logo-horizontal.png"
 
 
 def company_logo_html() -> str:
@@ -1156,7 +1156,7 @@ class FileCheck:
         Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence est cherchée dans toute la base. Les
         fichiers sont pris à tour de rôle, chacun après les précédents.
         Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_049, NXV_IMPORT_REQ_050, NXV_CONF_REQ_018."""
-        from fiches_db import FichesDatabase
+        from donnees.fiches_db import FichesDatabase
         release = self.config.get("release")
         tome_of = {r["id"]: r["tome"] for r in self.requirements.requirements() if not r["deleted"]}
         docs: list[dict[str, Any]] = self.fiches.documents()

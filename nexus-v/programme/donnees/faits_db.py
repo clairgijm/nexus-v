@@ -8,7 +8,7 @@
 """Faits techniques de NEXUS-V : un numéro et un titre, importés d'un classeur Excel ou saisis à la main, et associés
 aux exigences.
 
-Tables (programme/nexus-v-schema.sql) : faits_techniques (id, number, title, file_id) et exi_ft, la jointure
+Tables (programme/donnees/nexus-v-schema.sql) : faits_techniques (id, number, title, file_id) et exi_ft, la jointure
 (requirement_id → requirements, fait_id → faits_techniques, file_id, en cascade). Une exigence qui quitte la base perd
 ses faits techniques ; l'import d'un tome, qui réécrit ses exigences, les garde (keep, put_back).
 
@@ -25,8 +25,8 @@ Pour la page (to_dict), les exigences sont données par leur numéro :
 import re
 from typing import Any
 
-from classeur import blocking, cell_text, read_table, refusal
-from configuration import DEFAULT_CONFIG, fold, header_text, plural
+from donnees.classeur import blocking, cell_text, read_table, refusal
+from donnees.configuration import DEFAULT_CONFIG, fold, header_text, plural
 
 SEPARATORS = re.compile(r"[,;\r\n]+")   # entre les exigences d'une cellule
 

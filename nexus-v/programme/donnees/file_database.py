@@ -30,9 +30,9 @@ import zlib
 from pathlib import Path
 from typing import Any, List, Optional
 
-from classeur import UnreadableError, office_cause
-import journal
-from configuration import DEFAULT_CONFIG, fold, plural
+from donnees.classeur import UnreadableError, office_cause
+from donnees import journal
+from donnees.configuration import DEFAULT_CONFIG, fold, plural
 
 SLOTS = ("requirements", "plan", "stdhl", "robot", "xml", "justif", "ft")
 # Réglage donnant le sous-dossier du dossier des fichiers pour chaque type de fichier.

@@ -29,16 +29,15 @@ HISTORY = ROOT / "installer" / "couvertures-par-livraison.json"
 SURVEY_NAME = "releve-des-couvertures.json"
 OBJECTIVE = 80     # couverture des lignes visée pour chaque fichier des couches qui ont un objectif, en %
 
-# Les couches du code mesuré : (clé, libellé, objectif en % ou None, fichiers). Un fichier qui n'y est pas est rangé
-# dans OTHER ; un test demande que chaque fichier du programme ait sa couche. Exigence : NXV_CONC_REQ_041.
+# Les couches du code mesuré : (clé, libellé, objectif en % ou None, chemins). Un chemin est un dossier du programme
+# (ses fichiers, sous-dossiers compris) ou un fichier, relatif au dossier de NEXUS-V. Un fichier qui n'y est pas est
+# rangé dans OTHER ; un test demande que chaque fichier du programme ait sa couche. Exigences : NXV_CONC_REQ_012,
+# NXV_CONC_REQ_041.
 LAYERS = (
-    ("business_rules", "Règles métier", OBJECTIVE, ("couleurs.py", "file_check.py", "regles.py", "verification.py")),
-    ("data_access", "Accès aux données", OBJECTIVE,
-     ("bases.py", "configuration.py", "faits_db.py", "fiches_db.py", "file_database.py", "justifs_db.py", "migrations.py",
-      "nexus_db.py", "ouverture.py", "plans_db.py", "releves_db.py", "requirements_db.py", "robot_db.py",
-      "sauvegardes.py", "stdhl_db.py")),
+    ("business_rules", "Règles métier", OBJECTIVE, ("programme/metier",)),
+    ("data_access", "Accès aux données", OBJECTIVE, ("programme/donnees",)),
     ("server_and_launch", "Serveur et lancement", None,
-     ("serveur.py", "verif_coherence.py", "classeur.py", "journal.py", "nexus-v.py")),
+     ("programme/serveur.py", "programme/verif_coherence.py", "nexus-v.py")),
 )
 OTHER = ("other", "Sans couche", None)
 
@@ -61,9 +60,12 @@ def number(value):
     return f"{value:,}".replace(",", "\u202f")
 
 
-def layer_of(name):
-    """La couche d'un fichier mesuré, d'après son nom : (clé, libellé, objectif)."""
-    return next(((key, label, goal) for key, label, goal, files in LAYERS if name in files), OTHER)
+def layer_of(path):
+    """La couche d'un fichier mesuré, d'après son chemin relatif au dossier de NEXUS-V (« programme/metier/regles.py »,
+    séparateurs « / » ou « \\ ») : (clé, libellé, objectif)."""
+    path = str(path).replace("\\", "/")
+    return next(((key, label, goal) for key, label, goal, paths in LAYERS
+                 if any(path == p or path.startswith(p + "/") for p in paths)), OTHER)
 
 
 def summarize(report, date, tool):
@@ -73,7 +75,7 @@ def summarize(report, date, tool):
     Exigences : NXV_CONC_REQ_041, NXV_LIVR_REQ_015."""
     layers = {}
     for path, data in report["files"].items():
-        key, label, goal = layer_of(Path(path).name)
+        key, label, goal = layer_of(path)
         found = layers.setdefault(key, {"layer": key, "label": label, "objective": goal, "files": 0,
                                         "statements": 0, "covered": 0, "branches_total": 0, "branches_covered": 0})
         summary = data["summary"]

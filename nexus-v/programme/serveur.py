@@ -17,7 +17,9 @@ programme. Le dossier de NEXUS-V ne contient aucune base : il garde la liste des
   fichiers-references/ les fichiers importés, quand general.storage_dir de config.json vaut « . » (par défaut), un
                       sous-dossier par type, sous le nom « <n°>_<nom du fichier> » ; ce dossier peut être changé dans
                       la page.
-La définition des tables et la version de la base, nexus-v-schema.sql, sont livrées avec le code, dans programme.
+La définition des tables et la version de la base, nexus-v-schema.sql, sont livrées avec le code, dans
+programme/donnees. Le code est rangé par couche : serveur.py (le serveur), donnees/ (l'accès aux données) et metier/
+(les règles métier).
 Le menu de l'en-tête de la page change de base, en ajoute, en crée ou en retire de la liste.
 L'aide de la ligne de commande (HELP) donne l'usage.
 
@@ -47,32 +49,32 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-from nexus_db import PROGRAM_VERSION, error_text
+from donnees.nexus_db import PROGRAM_VERSION, error_text
 
 try:
-    from configuration import (COMPUTED_VALUES, DEFAULT_CONFIG, FOLDER_VARIABLES, TAG_VARIABLES, Configuration, fold,
-                               plural, storage_path)
-    from couleurs import close_states, css
-    from faits_db import FaitsTechniquesDatabase
-    from fiches_db import FichesDatabase
-    from file_check import FileCheck
-    from file_database import FileDatabase
-    import journal
-    from justifs_db import CONCLUSIONS, METHODS, JustificatifsDatabase
-    from bases import BaseList, default_name, is_base, same_folder
-    from nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, STORAGE_FOLDER, NexusDatabase
+    from donnees.configuration import (COMPUTED_VALUES, DEFAULT_CONFIG, FOLDER_VARIABLES, TAG_VARIABLES, Configuration,
+                                       fold, plural, storage_path)
+    from metier.couleurs import close_states, css
+    from donnees.faits_db import FaitsTechniquesDatabase
+    from donnees.fiches_db import FichesDatabase
+    from metier.file_check import FileCheck
+    from donnees.file_database import FileDatabase
+    from donnees import journal
+    from donnees.justifs_db import CONCLUSIONS, METHODS, JustificatifsDatabase
+    from donnees.bases import BaseList, default_name, is_base, same_folder
+    from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, STORAGE_FOLDER, NexusDatabase
     import openpyxl
-    import migrations
-    import ouverture
-    import sauvegardes
-    from plans_db import PlansDatabase, natural_key
-    from releves_db import RelevesDatabase
-    from regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html,
-                        requirements_rules_html, robot_rules_html, stdhl_rules_html)
-    from requirements_db import VALIDATION_STATES, RequirementsDatabase, write_sheet
-    from robot_db import RobotDatabase
-    from stdhl_db import StdhlDatabase
-    from verification import Verification
+    from donnees import migrations
+    from donnees import ouverture
+    from donnees import sauvegardes
+    from donnees.plans_db import PlansDatabase, natural_key
+    from donnees.releves_db import RelevesDatabase
+    from metier.regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html,
+                               requirements_rules_html, robot_rules_html, stdhl_rules_html)
+    from donnees.requirements_db import VALIDATION_STATES, RequirementsDatabase, write_sheet
+    from donnees.robot_db import RobotDatabase
+    from donnees.stdhl_db import StdhlDatabase
+    from metier.verification import Verification
 except ModuleNotFoundError as missing:
     # En général, le serveur a été lancé avec un Python qui n'est pas celui du projet (.venv).
     sys.exit(f"Module Python manquant : {missing.name}\n"

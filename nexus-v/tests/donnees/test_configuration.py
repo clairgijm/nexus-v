@@ -14,8 +14,8 @@ import json
 import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
-from configuration import (DEFAULT_CONFIG, REFERENTIALS, Configuration, creation_problems, fold, header_column,
-                           match_header, method_platform, plural, storage_path)
+from donnees.configuration import (DEFAULT_CONFIG, REFERENTIALS, Configuration, creation_problems, fold, header_column,
+                                   match_header, method_platform, plural, storage_path)
 
 R1 = "SSS_COM_REQ_1"
 

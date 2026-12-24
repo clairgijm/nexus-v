@@ -5,10 +5,10 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Tests de programme/bases.py et du changement de base par le serveur : la liste des bases connues (bases.json, dans
-le dossier de NEXUS-V), l'ajout, la création et le retrait d'une base, la base rouverte au démarrage, et le changement
-de base, refusé pendant un import ou une vérification. Le serveur n'est pas lancé : ses fonctions sont appelées
-directement.
+"""Tests de programme/donnees/bases.py et du changement de base par le serveur : la liste des bases connues (bases.json,
+dans le dossier de NEXUS-V), l'ajout, la création et le retrait d'une base, la base rouverte au démarrage, et le
+changement de base, refusé pendant un import ou une vérification. Le serveur n'est pas lancé : ses fonctions sont
+appelées directement.
 Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025.
 """
 import json
@@ -16,12 +16,12 @@ import threading
 
 import pytest
 
-import journal
-import ouverture
+from donnees import journal
+from donnees import ouverture
 import serveur
-from bases import LIST_NAME, UNREADABLE_NAME, BaseList, default_name
-from configuration import Configuration
-from nexus_db import CONFIG_NAME, DATABASE_NAME, STORAGE_FOLDER, NexusDatabase
+from donnees.bases import LIST_NAME, UNREADABLE_NAME, BaseList, default_name
+from donnees.configuration import Configuration
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, STORAGE_FOLDER, NexusDatabase
 
 
 def make_base(folder, release="A"):

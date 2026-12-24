@@ -20,7 +20,7 @@ import pytest
 from chain import OTHER_PLATFORMS, SYSTEM
 from documents import (plan_file, plan_row, requirement_row, requirements_file, results_file, robot_file,
                        single_stdhl_file, stdhl_file)
-from file_check import file_order
+from metier.file_check import file_order
 from reports import Report
 
 R1, R2, R3, R4, GHOST = "SSS_COM_REQ_1", "SSS_COM_REQ_2", "SSS_COM_REQ_3", "SSS_COM_REQ_4", "SSS_COM_REQ_99"

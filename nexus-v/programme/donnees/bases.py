@@ -26,8 +26,8 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
-from configuration import Configuration
-from nexus_db import CONFIG_NAME, DATABASE_NAME, NexusDatabase
+from donnees.configuration import Configuration
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, NexusDatabase
 
 LIST_NAME = "bases.json"
 UNREADABLE_NAME = "bases-illisible.json"

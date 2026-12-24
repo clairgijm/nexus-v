@@ -7,9 +7,9 @@
 
 """Justificatifs des exigences vérifiées par Analyse ou Inspection, importés d'un classeur Excel ou saisis à la main.
 
-Table (programme/nexus-v-schema.sql) : justificatifs (requirement_id → requirements, file_id → files, tous deux en
-cascade ; file_id vide : saisi à la main). Une exigence a un justificatif au plus par référence de document. Le titre et
-le code IADT de l'exigence au moment de l'enregistrement sont gardés : quand ils changent, le justificatif est « à
+Table (programme/donnees/nexus-v-schema.sql) : justificatifs (requirement_id → requirements, file_id → files, tous deux
+en cascade ; file_id vide : saisi à la main). Une exigence a un justificatif au plus par référence de document. Le titre
+et le code IADT de l'exigence au moment de l'enregistrement sont gardés : quand ils changent, le justificatif est « à
 revoir », jusqu'à ce qu'il soit enregistré de nouveau, à la main ou par un import.
 
 Import : chaque ligne du fichier est ajoutée, ou remplace le justificatif de même exigence et de même référence, qui
@@ -20,8 +20,8 @@ import re
 from datetime import date, datetime
 from typing import Any
 
-from classeur import blocking, cell_text, read_table, refusal
-from configuration import DEFAULT_CONFIG, fold, header_text
+from donnees.classeur import blocking, cell_text, read_table, refusal
+from donnees.configuration import DEFAULT_CONFIG, fold, header_text
 
 METHODS = {"A": "Analyse", "I": "Inspection"}   # méthode d'un justificatif : son code IADT et son libellé
 CONCLUSIONS = {True: "conforme", False: "non conforme"}

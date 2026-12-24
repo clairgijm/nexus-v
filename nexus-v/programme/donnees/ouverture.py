@@ -28,11 +28,11 @@ import zipfile
 from pathlib import Path
 from typing import Callable, Optional
 
-import migrations
-from configuration import Configuration
-from journal import changes
-from nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_PATH, SCHEMA_VERSION, NexusDatabase
-from sauvegardes import BACKUP_FOLDER, backup, copy_database
+from donnees import migrations
+from donnees.configuration import Configuration
+from donnees.journal import changes
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_PATH, SCHEMA_VERSION, NexusDatabase
+from donnees.sauvegardes import BACKUP_FOLDER, backup, copy_database
 
 
 # Ce que fait NEXUS-V d'une base à son ouverture.

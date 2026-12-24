@@ -54,13 +54,13 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 from typing import Any, Optional
 
-from classeur import cell_text, missing_columns, open_workbook
-from configuration import (DEFAULT_CONFIG, OPTIONAL_HEADER_FIELDS, fold, headers_in_use, match_header, plural,
-                           uses_faits, uses_moc)
-from couleurs import excel
-from faits_db import FaitsTechniquesDatabase
-from justifs_db import JustificatifsDatabase
-from plans_db import natural_key
+from donnees.classeur import cell_text, missing_columns, open_workbook
+from donnees.configuration import (DEFAULT_CONFIG, OPTIONAL_HEADER_FIELDS, fold, headers_in_use, match_header, plural,
+                                   uses_faits, uses_moc)
+from metier.couleurs import excel
+from donnees.faits_db import FaitsTechniquesDatabase
+from donnees.justifs_db import JustificatifsDatabase
+from donnees.plans_db import natural_key
 
 MODES = ("replace", "complement")
 

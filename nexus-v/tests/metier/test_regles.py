@@ -14,8 +14,8 @@ import re
 import pytest
 
 from chain import SYSTEM, planned_gap
-from regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html, requirements_rules_html,
-                    robot_rules_html, stdhl_rules_html)
+from metier.regles import (faits_rules_html, fiches_rules_html, justifs_rules_html, plans_rules_html,
+                           requirements_rules_html, robot_rules_html, stdhl_rules_html)
 from reports import Report, text_of
 
 PAGES = {"requirements": requirements_rules_html, "plans": plans_rules_html, "stdhl": stdhl_rules_html,

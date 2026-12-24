@@ -27,7 +27,7 @@ import pytest
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from couleurs import DEFAULT_STATES
+from metier.couleurs import DEFAULT_STATES
 from couverture_code import code_section, covered_chart, evolution_section
 
 ROOT = Path(__file__).resolve().parent.parent

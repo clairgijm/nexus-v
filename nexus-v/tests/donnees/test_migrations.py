@@ -5,7 +5,7 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Tests de programme/migrations.py : le mécanisme des migrations d'une base, pas à pas jusqu'à la version du
+"""Tests de programme/donnees/migrations.py : le mécanisme des migrations d'une base, pas à pas jusqu'à la version du
 programme, et le refus d'une base sans migration connue. NEXUS-V repart de la 1.7 : aucune migration n'est livrée, les
 tests en déclarent de fictives.
 Exigence : NXV_CONC_REQ_033.
@@ -16,7 +16,7 @@ from contextlib import closing
 
 import pytest
 
-from nexus_db import DATABASE_NAME, SCHEMA_PATH, SCHEMA_VERSION, NexusDatabase
+from donnees.nexus_db import DATABASE_NAME, SCHEMA_PATH, SCHEMA_VERSION, NexusDatabase
 
 SCHEMA = SCHEMA_PATH.read_text(encoding="utf-8")
 
@@ -24,7 +24,7 @@ SCHEMA = SCHEMA_PATH.read_text(encoding="utf-8")
 @pytest.fixture
 def migrations():
     """Le module des migrations, dans le programme."""
-    return importlib.import_module("migrations")
+    return importlib.import_module("donnees.migrations")
 
 
 @pytest.fixture

@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-import bases
-from nexus_db import CONFIG_NAME, DATABASE_NAME, PROGRAM_VERSION, SCHEMA_VERSION
+from donnees import bases
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, PROGRAM_VERSION, SCHEMA_VERSION
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -134,15 +134,16 @@ def test_an_update_replaces_only_the_program(inst, tmp_path):
     Exigences : NXV_INSTALL_REQ_011, NXV_INSTALL_REQ_032."""
     target, base = tmp_path / "nexus-v", tmp_path / "base-A"
     install(inst, target, base)
-    (target / "programme" / "regles.py").write_bytes("# modifié sur le poste\n".encode("utf-8"))
+    (target / "programme" / "metier" / "regles.py").write_bytes("# modifié sur le poste\n".encode("utf-8"))
     before_base, before_list = tree(base), (target / "bases.json").read_bytes()
     done, _ = run(inst, target)
     assert done["update"] and done["base"] is None
     assert tree(base) == before_base and (target / "bases.json").read_bytes() == before_list
-    assert (target / "programme" / "regles.py").read_bytes() == (ROOT / "programme" / "regles.py").read_bytes()
+    rules = Path("programme") / "metier" / "regles.py"
+    assert (target / rules).read_bytes() == (ROOT / rules).read_bytes()
     with zipfile.ZipFile(done["backup"]) as z:
         names = z.namelist()
-        assert z.read("programme/regles.py") == "# modifié sur le poste\n".encode("utf-8")
+        assert z.read("programme/metier/regles.py") == "# modifié sur le poste\n".encode("utf-8")
     assert {"nexus-v.py", "bases.json", "sauvegarde.json"} <= set(names)
     assert not [n for n in names if n.endswith(".db") or n.startswith("base/")]
     assert done["backup"].parent == target / "sauvegardes"
@@ -210,12 +211,12 @@ def test_going_back_restores_the_program_and_saves_the_current_one(inst, tmp_pat
     Exigences : NXV_INSTALL_REQ_018, NXV_INSTALL_REQ_022."""
     target = tmp_path / "nexus-v"
     install(inst, target, tmp_path / "base-A")
-    (target / "programme" / "regles.py").write_text("# ancien\n", encoding="utf-8")
+    (target / "programme" / "metier" / "regles.py").write_text("# ancien\n", encoding="utf-8")
     done, _ = run(inst, target)
     current = inst.go_back(target, done["backup"], lambda *a: None)
-    assert (target / "programme" / "regles.py").read_text(encoding="utf-8") == "# ancien\n"
+    assert (target / "programme" / "metier" / "regles.py").read_text(encoding="utf-8") == "# ancien\n"
     with zipfile.ZipFile(current) as z:
-        assert z.read("programme/regles.py") == (ROOT / "programme" / "regles.py").read_bytes()
+        assert z.read("programme/metier/regles.py") == (ROOT / "programme" / "metier" / "regles.py").read_bytes()
     assert [f for f, _ in inst.backups(target)][0] in (current, done["backup"])
     assert f"retour à la sauvegarde {done['backup'].name}" in (target / "nexus-v.log").read_text(encoding="utf-8")
 

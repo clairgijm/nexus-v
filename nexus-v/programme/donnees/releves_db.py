@@ -16,10 +16,10 @@ Les fiches Robot sont la référence de la couverture : les nombres de tests (un
 cases sont ceux des fiches Robot de la plateforme, les fichiers de résultats XML (les mêmes tests, exécutés) ne donnant
 que les résultats PASSED, FAILED...
 
-Tables (programme/nexus-v-schema.sql) : releves (date, heure, release, plateforme, STDHL et Robot retenus, nombre de
-fichiers XML de fiches (gardé, non montré), de tests et de test cases des fiches Robot de la plateforme ; pour un relevé
-enregistré avant, ceux des fichiers de résultats) et releves_tomes (une ligne par tome : exigences déléguées à la
-plateforme, dont à qualifier, citées par un STDHL, couvertes par les fiches, puis le résultat de leurs tests par les
+Tables (programme/donnees/nexus-v-schema.sql) : releves (date, heure, release, plateforme, STDHL et Robot retenus,
+nombre de fichiers XML de fiches (gardé, non montré), de tests et de test cases des fiches Robot de la plateforme ; pour
+un relevé enregistré avant, ceux des fichiers de résultats) et releves_tomes (une ligne par tome : exigences déléguées à
+la plateforme, dont à qualifier, citées par un STDHL, couvertes par les fiches, puis le résultat de leurs tests par les
 fiches de la plateforme, comme l'onglet Couverture des statistiques : PASSED, PARTIALLY PASSED, FAILED, NOT RUN, non
 couverte ; en cascade).
 
@@ -34,9 +34,10 @@ import re
 import time
 from typing import Any
 
-from configuration import fold
-from nexus_db import natural_key
-from verification import FAILED, NOT_COVERED, NOT_RUN, OK, PARTIAL, PASSED, STAGE_FICHES, STAGE_ROBOT, STAGE_STDHL
+from donnees.configuration import fold
+from donnees.nexus_db import natural_key
+from metier.verification import (FAILED, NOT_COVERED, NOT_RUN, OK, PARTIAL, PASSED, STAGE_FICHES, STAGE_ROBOT,
+                                 STAGE_STDHL)
 
 # Résultat des tests d'une exigence (Verification) -> colonne de releves_tomes.
 RESULT_COLUMNS = {PASSED: "passed", PARTIAL: "partial", FAILED: "failed", NOT_RUN: "not_run", NOT_COVERED: "not_covered"}

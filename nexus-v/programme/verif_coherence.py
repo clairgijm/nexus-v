@@ -21,16 +21,16 @@ import tempfile
 from pathlib import Path
 
 try:
-    from configuration import Configuration, plural
-    from fiches_db import FichesDatabase
-    from file_database import FileDatabase
-    from justifs_db import JustificatifsDatabase
-    from nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
-    from plans_db import PlansDatabase
-    from requirements_db import RequirementsDatabase
-    from robot_db import RobotDatabase
-    from stdhl_db import StdhlDatabase
-    from verification import Verification
+    from donnees.configuration import Configuration, plural
+    from donnees.fiches_db import FichesDatabase
+    from donnees.file_database import FileDatabase
+    from donnees.justifs_db import JustificatifsDatabase
+    from donnees.nexus_db import BASE_FOLDER, CONFIG_NAME, DATABASE_NAME, NexusDatabase
+    from donnees.plans_db import PlansDatabase
+    from donnees.requirements_db import RequirementsDatabase
+    from donnees.robot_db import RobotDatabase
+    from donnees.stdhl_db import StdhlDatabase
+    from metier.verification import Verification
 except ModuleNotFoundError as missing:
     sys.exit(f"Module Python manquant : {missing.name}\n"
              f"Installer les modules nécessaires : python -m pip install -r requirements.txt")

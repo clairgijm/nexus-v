@@ -5,15 +5,15 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Tests de programme/journal.py : le journal du programme (nexus-v.log) et celui de la base ouverte (base.log), chaque
-entrée dans le journal de sa catégorie, découpés en tranches, et fusionnés pour la page Journal.
+"""Tests de programme/donnees/journal.py : le journal du programme (nexus-v.log) et celui de la base ouverte (base.log),
+chaque entrée dans le journal de sa catégorie, découpés en tranches, et fusionnés pour la page Journal.
 Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_003, NXV_JOURNAL_REQ_004, NXV_JOURNAL_REQ_005.
 """
 import logging
 
 import pytest
 
-import journal
+from donnees import journal
 
 
 @pytest.fixture

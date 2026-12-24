@@ -28,9 +28,10 @@ code, pour que les deux ne divergent pas.
 import re
 from typing import Any, Optional
 
-from configuration import DEFAULT_CONFIG, fold, header_column, header_text, headers_in_use, match_header, plural, table_left_out, uses_moc
-from file_database import WordDocument
-from nexus_db import natural_key
+from donnees.configuration import (DEFAULT_CONFIG, fold, header_column, header_text, headers_in_use, match_header,
+                                   plural, table_left_out, uses_moc)
+from donnees.file_database import WordDocument
+from donnees.nexus_db import natural_key
 
 # Champs d'un tableau de plan (leurs textes d'en-tête attendus sont dans la configuration : headers_plan).
 PLAN_COLUMNS = ("exigence", "iadt", "moc", "delegation", "validation")

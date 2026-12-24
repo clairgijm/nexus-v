@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 import serveur
-from nexus_db import PROGRAM_VERSION, SCHEMA_VERSION
+from donnees.nexus_db import PROGRAM_VERSION, SCHEMA_VERSION
 
 
 @pytest.fixture

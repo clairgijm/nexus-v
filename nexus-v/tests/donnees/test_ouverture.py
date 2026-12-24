@@ -5,7 +5,7 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Tests de programme/ouverture.py et de l'ouverture d'une base par le serveur : une base plus ancienne que le
+"""Tests de programme/donnees/ouverture.py et de l'ouverture d'une base par le serveur : une base plus ancienne que le
 programme est migrée à son ouverture, avec l'accord de l'utilisateur (sauvegarde, essai sur une copie, migration) ;
 une migration qui échoue, ou une base refusée, laisse la base telle qu'avant et fermée. NEXUS-V repart de la 1.7 et ne
 livre aucune migration : les tests en déclarent une fictive, de 1.6 à la version du programme. Le serveur n'est pas
@@ -20,12 +20,12 @@ from types import SimpleNamespace
 
 import pytest
 
-import journal
-import migrations
-import ouverture
+from donnees import journal
+from donnees import migrations
+from donnees import ouverture
 import serveur
-from configuration import Configuration
-from nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, NexusDatabase
+from donnees.configuration import Configuration
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, NexusDatabase
 
 JOURNAL_LINE = "2026-12-01 10:00:00 | INFO   | SERVEUR  | démarrage\n"
 

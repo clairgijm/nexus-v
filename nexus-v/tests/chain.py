@@ -15,18 +15,18 @@ Exigence : NXV_CONC_REQ_033.
 """
 import pytest
 
-from configuration import Configuration
-from faits_db import FaitsTechniquesDatabase
-from fiches_db import FichesDatabase
-from file_check import FileCheck
-from file_database import FileDatabase
-from justifs_db import JustificatifsDatabase
-from nexus_db import NexusDatabase
-from plans_db import PlansDatabase
-from requirements_db import RequirementsDatabase
-from robot_db import RobotDatabase
-from stdhl_db import StdhlDatabase
-from verification import Verification
+from donnees.configuration import Configuration
+from donnees.faits_db import FaitsTechniquesDatabase
+from donnees.fiches_db import FichesDatabase
+from metier.file_check import FileCheck
+from donnees.file_database import FileDatabase
+from donnees.justifs_db import JustificatifsDatabase
+from donnees.nexus_db import NexusDatabase
+from donnees.plans_db import PlansDatabase
+from donnees.requirements_db import RequirementsDatabase
+from donnees.robot_db import RobotDatabase
+from donnees.stdhl_db import StdhlDatabase
+from metier.verification import Verification
 
 SYSTEM = "TOP"   # la plateforme de niveau système
 OTHER_PLATFORMS = ("PLT1", "PLT2")

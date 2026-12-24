@@ -5,10 +5,10 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Tests de programme/sauvegardes.py et des sauvegardes de la base ouverte par le serveur : sauvegarde à la demande,
-avec ou sans les fichiers importés, remise d'une sauvegarde au choix (l'état actuel sauvegardé d'abord, une sauvegarde
-plus ancienne migrée comme à l'ouverture), et suppression des sauvegardes plus anciennes que les cinq dernières,
-seulement sur confirmation. Le serveur n'est pas lancé : ses fonctions sont appelées directement.
+"""Tests de programme/donnees/sauvegardes.py et des sauvegardes de la base ouverte par le serveur : sauvegarde à la
+demande, avec ou sans les fichiers importés, remise d'une sauvegarde au choix (l'état actuel sauvegardé d'abord, une
+sauvegarde plus ancienne migrée comme à l'ouverture), et suppression des sauvegardes plus anciennes que les cinq
+dernières, seulement sur confirmation. Le serveur n'est pas lancé : ses fonctions sont appelées directement.
 Exigences : NXV_BASE_REQ_006, NXV_BASE_REQ_007, NXV_INSTALL_REQ_027.
 """
 import sqlite3
@@ -18,13 +18,13 @@ from datetime import datetime
 
 import pytest
 
-import journal
-import ouverture
-import sauvegardes
+from donnees import journal
+from donnees import ouverture
+from donnees import sauvegardes
 import serveur
-from bases import BaseList
-from configuration import Configuration
-from nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, STORAGE_FOLDER, NexusDatabase
+from donnees.bases import BaseList
+from donnees.configuration import Configuration
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, STORAGE_FOLDER, NexusDatabase
 
 NOON = datetime(2026, 12, 24, 12, 0, 0)
 
