@@ -266,7 +266,7 @@ def test_the_change_is_refused_during_an_import_or_a_verification(server):
     assert reading.is_set() and finished == [(bases / "release-B").resolve()]
 
 
-def test_a_base_to_migrate_is_kept_as_the_last_one(server):
+def test_a_base_to_migrate_is_kept_as_the_last_one(server, migration_1_6):
     """Une base à migrer, choisie dans la liste, reste fermée jusqu'à l'accord de l'utilisateur ; elle est retenue
     comme dernière base, pour être proposée de nouveau au démarrage.
     Exigences : NXV_CONF_REQ_025, NXV_CONF_REQ_026."""

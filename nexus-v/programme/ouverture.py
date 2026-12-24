@@ -14,7 +14,7 @@ l'utilisateur donné dans la page, en trois étapes (Migration) :
      nombre de lignes de chaque table ;
   3. la migration de la base et de sa configuration, seulement si l'essai a réussi.
 Une migration refusée ou qui échoue laisse la base telle qu'avant ; elle n'est pas ouverte. Une base plus récente que
-le programme, ou antérieure à la plus ancienne version migrable (migrations.OLDEST), est refusée avec la cause.
+le programme, ou antérieure à la plus ancienne version migrable (migrations.oldest), est refusée avec la cause.
 Les migrations elles-mêmes sont dans migrations.py, les sauvegardes dans sauvegardes.py.
 
 Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_012, NXV_INSTALL_REQ_023, NXV_INSTALL_REQ_025.
@@ -144,20 +144,14 @@ def read_config(folder: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def restore(folder: Path, saved: Path, journal_names: set):
-    """Remet la base et sa configuration de la sauvegarde `saved` (backup) après une migration qui a échoué, et rend
-    leur ancien nom aux fichiers du journal renommés (journal_names : les noms présents avant la migration).
+def restore(folder: Path, saved: Path):
+    """Remet la base et sa configuration de la sauvegarde `saved` (backup) après une migration qui a échoué.
     Exigence : NXV_CONF_REQ_026."""
     for suffix in ("-wal", "-shm"):
         (folder / (DATABASE_NAME + suffix)).unlink(missing_ok=True)
     with zipfile.ZipFile(saved) as z:
         for name in z.namelist():
             (folder / name).write_bytes(z.read(name))
-    for name in journal_names:
-        old = folder / name
-        new = folder / name.replace(migrations.OLD_LOG_NAME, migrations.LOG_NAME_1_7, 1)
-        if not old.exists() and new.is_file():
-            new.rename(old)
 
 
 class Migration:
@@ -200,11 +194,10 @@ class Migration:
             self.step = 2
             config_before = read_config(self.folder)
             before = table_counts(self.folder / DATABASE_NAME)
-            journal_names = {f.name for f in self.folder.glob(migrations.OLD_LOG_NAME + "*")}
             try:
                 steps = migrate_and_check(self.folder, self.schema, before)
             except (ValueError, sqlite3.Error, OSError) as e:
-                restore(self.folder, saved, journal_names)
+                restore(self.folder, saved)
                 raise ValueError(f"{e} ; la base et sa configuration ont été remises telles qu'avant") from None
             self.result = {"steps": [list(s) for s in steps], "backup": str(saved), "rows": tried["rows"],
                            "config_changes": changes(config_before, read_config(self.folder))}

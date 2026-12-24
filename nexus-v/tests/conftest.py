@@ -33,6 +33,16 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture
+def migration_1_6(monkeypatch):
+    """Une migration fictive de 1.6 à la version du programme, qui ne change rien à la base : NEXUS-V repart de la 1.7
+    et n'en livre aucune, mais le mécanisme des migrations à l'ouverture se teste avec elle."""
+    import migrations
+    from nexus_db import SCHEMA_VERSION
+    monkeypatch.setattr(migrations, "MIGRATIONS", {"1.6": lambda db, schema, folder: SCHEMA_VERSION})
+    monkeypatch.setattr(migrations, "PLANNED", {"1.6": SCHEMA_VERSION})
+
+
+@pytest.fixture
 def chain(tmp_path):
     """Une chaîne de traçabilité vide sur une base neuve, dans un dossier temporaire propre à chaque test."""
     made = Chain(tmp_path)

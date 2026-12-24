@@ -7,8 +7,9 @@
 
 """Tests de programme/ouverture.py et de l'ouverture d'une base par le serveur : une base plus ancienne que le
 programme est migrée à son ouverture, avec l'accord de l'utilisateur (sauvegarde, essai sur une copie, migration) ;
-une migration qui échoue, ou une base refusée, laisse la base telle qu'avant et fermée. Le serveur n'est pas lancé :
-ses fonctions sont appelées directement.
+une migration qui échoue, ou une base refusée, laisse la base telle qu'avant et fermée. NEXUS-V repart de la 1.7 et ne
+livre aucune migration : les tests en déclarent une fictive, de 1.6 à la version du programme. Le serveur n'est pas
+lancé : ses fonctions sont appelées directement.
 Exigence : NXV_CONC_REQ_033.
 """
 import json
@@ -41,10 +42,13 @@ def platforms(folder):
         return [r[0] for r in db.execute("SELECT name FROM list_plateformes ORDER BY id")]
 
 
+pytestmark = pytest.mark.usefixtures("migration_1_6")   # la migration fictive de conftest.py
+
+
 @pytest.fixture
 def base(tmp_path):
     """Le dossier d'une base en 1.6 : deux plateformes, une configuration complète, sauf use_justifs, avec un réglage
-    obsolète, et un journal nexus-v.log avec une tranche."""
+    obsolète, et un journal base.log avec une tranche."""
     folder = tmp_path / "base"
     sql = NexusDatabase(folder / DATABASE_NAME)
     Configuration(folder / CONFIG_NAME, database=sql)
@@ -55,8 +59,8 @@ def base(tmp_path):
     del config["general"]["use_justifs"]
     config["general"]["results_tome"] = "T1"
     (folder / CONFIG_NAME).write_text(json.dumps(config), encoding="utf-8")
-    (folder / "nexus-v.log").write_text(JOURNAL_LINE, encoding="utf-8")
-    (folder / "nexus-v.log.1").write_text(JOURNAL_LINE, encoding="utf-8")
+    (folder / "base.log").write_text(JOURNAL_LINE, encoding="utf-8")
+    (folder / "base.log.1").write_text(JOURNAL_LINE, encoding="utf-8")
     return folder
 
 
@@ -74,7 +78,7 @@ def test_the_state_of_a_base_at_its_opening(base, tmp_path):
     assert ouverture.base_state(tmp_path / "neuve")["action"] == ouverture.OPEN
     state = ouverture.base_state(base)
     assert (state["action"], state["version"], state["program"], state["steps"]) == \
-        (ouverture.MIGRATE, "1.6", SCHEMA_VERSION, [["1.6", "1.7"]])
+        (ouverture.MIGRATE, "1.6", SCHEMA_VERSION, [["1.6", SCHEMA_VERSION]])
     assert state["backups"] == str((base / "sauvegardes").resolve())
     for version, cause in (("9.0", "plus récente"), ("1.3", "plus ancienne version")):
         set_version(base, version)
@@ -86,13 +90,13 @@ def test_the_state_of_a_base_at_its_opening(base, tmp_path):
 
 def test_a_base_is_saved_tried_then_migrated(base):
     """La migration fait une sauvegarde datée de la base et de sa configuration dans le dossier des sauvegardes de la
-    base, l'essaie sur une copie, puis migre la base : version du programme, mêmes lignes, journal renommé, réglage
+    base, l'essaie sur une copie, puis migre la base : version du programme, mêmes lignes, journal gardé, réglage
     nouveau ajouté avec sa valeur par défaut, réglage obsolète retiré, les autres gardés.
     Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_012, NXV_INSTALL_REQ_023."""
     release = json.loads((base / CONFIG_NAME).read_text(encoding="utf-8"))["general"]["release"]
     job = ouverture.Migration(base)
     assert job.run(), job.error
-    assert job.progress()["step"] == 2 and job.result["steps"] == [["1.6", "1.7"]]
+    assert job.progress()["step"] == 2 and job.result["steps"] == [["1.6", SCHEMA_VERSION]]
     saved = list((base / "sauvegardes").glob("sauvegarde-*-base-1.6.zip"))
     assert [str(p) for p in saved] == [job.result["backup"]]
     with zipfile.ZipFile(saved[0]) as z:
@@ -120,7 +124,7 @@ def test_a_failed_trial_leaves_the_base_as_it_was(base):
     assert not job.run()
     assert "lien(s) cassé(s)" in job.error and job.progress()["step"] == 1
     assert ((base / DATABASE_NAME).read_bytes(), (base / CONFIG_NAME).read_bytes()) == before
-    assert sorted(p.name for p in base.glob("*.log*")) == ["nexus-v.log", "nexus-v.log.1"]
+    assert sorted(p.name for p in base.glob("*.log*")) == ["base.log", "base.log.1"]
 
 
 def test_a_trial_that_loses_rows_is_refused(base, monkeypatch):
@@ -129,7 +133,7 @@ def test_a_trial_that_loses_rows_is_refused(base, monkeypatch):
     def lossy(db, _schema, _folder):
         db.execute("DELETE FROM list_plateformes WHERE name = 'P2'")
         db.commit()
-        return "1.7"
+        return SCHEMA_VERSION
     monkeypatch.setitem(migrations.MIGRATIONS, "1.6", lossy)
     job = ouverture.Migration(base)
     assert not job.run()
@@ -138,14 +142,12 @@ def test_a_trial_that_loses_rows_is_refused(base, monkeypatch):
 
 
 def test_a_failed_migration_puts_the_base_back(base, monkeypatch):
-    """Quand la migration de la base échoue malgré l'essai, la base et sa configuration sont remises de la sauvegarde,
-    et le journal reprend son ancien nom.
+    """Quand la migration de la base échoue malgré l'essai, la base et sa configuration sont remises de la sauvegarde.
     Exigence : NXV_CONF_REQ_026."""
-    def lossy(db, _schema, folder):
-        migrations.rename_journal(folder)
+    def lossy(db, _schema, _folder):
         db.execute("DELETE FROM list_plateformes WHERE name = 'P2'")
         db.commit()
-        return "1.7"
+        return SCHEMA_VERSION
     monkeypatch.setattr(ouverture, "trial", lambda folder, schema: {"steps": [], "rows": 0})
     monkeypatch.setitem(migrations.MIGRATIONS, "1.6", lossy)
     config = (base / CONFIG_NAME).read_bytes()
@@ -154,7 +156,6 @@ def test_a_failed_migration_puts_the_base_back(base, monkeypatch):
     assert "remises telles qu'avant" in job.error
     assert platforms(base) == ["P1", "P2"] and migrations.stored_version(base / DATABASE_NAME) == "1.6"
     assert (base / CONFIG_NAME).read_bytes() == config
-    assert sorted(p.name for p in base.glob("*.log*")) == ["nexus-v.log", "nexus-v.log.1"]
 
 
 def test_a_refused_base_is_not_migrated(base):
@@ -196,7 +197,7 @@ def test_the_server_opens_a_base_only_after_its_migration(base, monkeypatch, clo
     assert serveur.pending is None and info["state"]["action"] == ouverture.OPEN
     assert serveur.sql.version == SCHEMA_VERSION and closed("/api/files") == (False, [])
     text = (base / "base.log").read_text(encoding="utf-8")
-    assert "migration de la base : 1.6 → 1.7" in text and "use_justifs" in text
+    assert f"migration de la base : 1.6 → {SCHEMA_VERSION}" in text and "use_justifs" in text
     assert f"| BASE     | ouverture : programme {serveur.PROGRAM_VERSION}, base {base}" in text
     with pytest.raises(ValueError, match="pas à être migrée"):
         serveur.start_migration()

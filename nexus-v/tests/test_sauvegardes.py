@@ -167,7 +167,7 @@ def test_a_backup_without_files_is_reported(server):
     assert [b["files"] for b in done["backups"]] == [True, False]   # l'état d'avant, puis la sauvegarde remise
 
 
-def test_an_older_backup_is_migrated_and_a_newer_one_refused(server):
+def test_an_older_backup_is_migrated_and_a_newer_one_refused(server, migration_1_6):
     """Une sauvegarde d'une version plus ancienne est remise, puis la base reste fermée, à migrer comme à
     l'ouverture ; une sauvegarde plus récente que le programme est refusée, sans rien changer.
     Exigences : NXV_BASE_REQ_007, NXV_CONF_REQ_026."""

@@ -9,8 +9,7 @@
 - le journal du programme, nexus-v.log dans le dossier de NEXUS-V : démarrages et arrêts du serveur, bases ajoutées,
   créées, retirées ou changées, erreurs survenues sans base ouverte (catégories SERVEUR, BASES ; INSTALLATION est
   écrite par l'installeur) ;
-- le journal de la base ouverte, base.log à côté de nexus-v.db : chaque action qui modifie cette base ; jusqu'à la
-  1.6, il s'appelait nexus-v.log (renommé par la migration 1.6 -> 1.7, migrations.py).
+- le journal de la base ouverte, base.log à côté de nexus-v.db : chaque action qui modifie cette base.
 
 La catégorie d'une entrée choisit son journal : celles du programme (PROGRAM_CATEGORIES) ne sont jamais écrites dans
 le journal d'une base ; les autres vont au journal de la base ouverte. Une erreur inattendue (unexpected) va au journal
