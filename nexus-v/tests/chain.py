@@ -51,7 +51,7 @@ class Chain:
         self.justifs = JustificatifsDatabase(self.sql)
         self.verification = Verification(self.config, self.requirements, self.plans, self.stdhl, self.fiches,
                                          self.robot, self.justifs)
-        self.file_check = FileCheck(self.config, self.requirements, self.plans, self.stdhl, self.fiches, self.sql,
+        self.file_check = FileCheck(self.config, self.requirements, self.plans, self.stdhl, self.fiches, self.files,
                                     self.robot, self.justifs, self.faits)
 
     def close(self):

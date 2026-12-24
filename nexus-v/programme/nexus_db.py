@@ -35,7 +35,7 @@ import re
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 from xml.etree import ElementTree
 
 from couleurs import DEFAULT_PALETTES, first_free
@@ -530,7 +530,7 @@ class NexusDatabase:
         order = [t for t in FIRST_TABLES if t in self.tables] + sorted(
             (t for t in self.tables if t not in FIRST_TABLES),
             key=lambda t: (t != "meta", not t.startswith("list_"), self.tables.index(t)))
-        return [{"name": t, "rows": self.scalar(f"SELECT COUNT(*) FROM {t}"), "group": group(t)} for t in order]
+        return [{"name": t, "rows": self.row_count(t), "group": group(t)} for t in order]
 
     def schema(self):
         """Le schéma des tables pour le dessin de la page : {"tables": [{name, level, columns: [{name, type, key,
@@ -600,6 +600,22 @@ class NexusDatabase:
             else:
                 clean[name] = None if not text and not columns[name]["required"] else text
         return clean
+
+    def row_count(self, table) -> int:
+        """Le nombre de lignes d'une table ; KeyError pour une table inconnue.
+        Exigences : NXV_BASE_REQ_001, NXV_CONC_REQ_014."""
+        if table not in self.tables:
+            raise KeyError(table)
+        return self.scalar(f"SELECT COUNT(*) FROM {table}")
+
+    def get_row(self, table, rowid) -> Optional[dict[str, Any]]:
+        """Une ligne d'une table, par son rowid : {colonne: valeur}, ou None quand elle n'existe pas ; KeyError pour une
+        table inconnue.
+        Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_005, NXV_CONC_REQ_014."""
+        if table not in self.tables:
+            raise KeyError(table)
+        found = self.query(f"SELECT * FROM {table} WHERE rowid = ?", (rowid,))
+        return found[0] if found else None
 
     def insert_row(self, table, values):
         """Ajoute une ligne ; les colonnes laissées vides prennent leur valeur par défaut.

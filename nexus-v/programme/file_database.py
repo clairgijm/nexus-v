@@ -301,6 +301,11 @@ class FileDatabase:
             params.append(slot)
         return self._records(("WHERE " + " AND ".join(conditions)) if conditions else "", params)
 
+    def is_imported(self, slot, name) -> bool:
+        """Vrai quand un fichier de ce nom est déjà importé à cette place (slot).
+        Exigences : NXV_IMPORT_REQ_007, NXV_CONC_REQ_014."""
+        return self.sql.scalar("SELECT 1 FROM files WHERE source = ? AND name = ?", (slot, name)) is not None
+
     def get(self, file_id) -> Optional[dict[str, Any]]:
         """Enregistrement de ce numéro, ou None."""
         found = self._records("WHERE id = ?", (file_id,))

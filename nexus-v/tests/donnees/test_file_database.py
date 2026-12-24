@@ -107,6 +107,14 @@ def test_a_file_replaces_the_one_of_the_same_name(chain):
     assert chain.files.remove_older(chain.files.add("plan", "p.docx", b"2", tome="tome2")) == []
 
 
+def test_a_file_already_imported_is_known_by_its_type_and_name(chain):
+    """Un fichier déjà importé est reconnu par son type et son nom, pour la vérification avant import.
+    Exigences : NXV_IMPORT_REQ_007, NXV_CONC_REQ_014."""
+    chain.files.add("stdhl", "a.docx", b"1")
+    assert chain.files.is_imported("stdhl", "a.docx")
+    assert not chain.files.is_imported("stdhl", "b.docx") and not chain.files.is_imported("plan", "a.docx")
+
+
 # --------------------------------------------------------------------------------------------------------- rapports
 
 def test_the_report_leaves_with_its_file(chain):

@@ -240,15 +240,17 @@ class JustifsInMemory:
 
 
 class FileCheck:
-    """Vérification de fichiers par rapport à la base, avant leur import.
-    Exigence : NXV_VERIF_REQ_001."""
+    """Vérification de fichiers par rapport à la base, avant leur import. Comme toute règle métier, elle n'écrit pas de
+    SQL : elle lit la base par les classes d'accès aux données.
+    Exigences : NXV_VERIF_REQ_001, NXV_CONC_REQ_014."""
 
-    def __init__(self, config, requirements, plans, stdhl, fiches, sql, robot=None, justifs=None, faits=None):
-        """robot : la RobotDatabase (aucune : pas de fiche Robot) ; justifs, faits : la JustificatifsDatabase et la
-        FaitsTechniquesDatabase (aucune : ni justificatif ni fait technique dans la base)."""
+    def __init__(self, config, requirements, plans, stdhl, fiches, files, robot=None, justifs=None, faits=None):
+        """files : la FileDatabase (fichiers déjà importés) ; robot : la RobotDatabase (aucune : pas de fiche Robot) ;
+        justifs, faits : la JustificatifsDatabase et la FaitsTechniquesDatabase (aucune : ni justificatif ni fait
+        technique dans la base)."""
         self.justifs, self.faits = justifs, faits
         self.config, self.requirements, self.plans = config, requirements, plans
-        self.stdhl, self.fiches, self.sql, self.robot = stdhl, fiches, sql, robot
+        self.stdhl, self.fiches, self.files, self.robot = stdhl, fiches, files, robot
 
     # ------------------------------------------------------------------ #
     # Exigences
@@ -1337,8 +1339,8 @@ class FileCheck:
 
     def _replaces(self, slot, name):
         """L'information qu'un fichier de même nom est déjà importé ; [] sinon.
-        Exigence : NXV_IMPORT_REQ_007."""
-        if not self.sql.scalar("SELECT 1 FROM files WHERE source = ? AND name = ?", (slot, name)):
+        Exigences : NXV_IMPORT_REQ_007, NXV_CONC_REQ_014."""
+        if not self.files.is_imported(slot, name):
             return []
         return [problem(INFO, "un fichier de même nom est déjà importé : il sera remplacé")]
 

@@ -180,7 +180,7 @@ def open_storage(base):
     justifs = JustificatifsDatabase(sql)
     releves = RelevesDatabase(sql)
     verification = Verification(configuration, requirements, plans, stdhl, fiches, robot, justifs)
-    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, sql, robot, justifs, faits)
+    file_check = FileCheck(configuration, requirements, plans, stdhl, fiches, database, robot, justifs, faits)
     # Les documents dont le contenu manque dans la base (nouvelle base, migration, tables vidées) sont relus depuis leur
     # copie enregistrée : la base peut toujours être reconstruite à partir des fichiers.
     for base in (plans, stdhl, robot, fiches):   # un plan ne garde que sa traçabilité (plan_exi)
@@ -1158,9 +1158,8 @@ class Handler(SimpleHTTPRequestHandler):
     def change_table(self, change, action, table, row_id=None):
         """Applique la modification d'une ligne de table (page Tables de la base), d'après les valeurs envoyées en
         JSON, et la trace dans le journal avec les valeurs avant et après.
-        Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_005."""
-        row = lambda: (sql.query(f"SELECT * FROM {table} WHERE rowid = ?", (row_id,)) or [None])[0] \
-            if table in sql.tables and row_id is not None else None
+        Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_005, NXV_CONC_REQ_014."""
+        row = lambda: sql.get_row(table, row_id) if table in sql.tables and row_id is not None else None
         try:
             before = row()
             values = json.loads(self.read_body() or b"{}")

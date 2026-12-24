@@ -786,13 +786,13 @@ class Configuration:
         # Chaque valeur est validée avant toute écriture : une valeur invalide refuse toute la mise à jour.
         clean: dict[str, Any] = {name: self._check(name, value) for name, value in values.items()}
         if "release" in clean and clean["release"] != self.get("release") and self.database is not None \
-                and self.database.scalar("SELECT COUNT(*) FROM files"):
+                and self.database.row_count("files"):
             raise ValueError("la release ne peut changer que si aucun fichier n'est importé : supprimer d'abord les "
                              "fichiers")
         # Le MOC peut toujours cesser d'être utilisé (les MOC enregistrés sont alors ignorés et masqués). Il ne peut
         # devenir utilisé que tant qu'aucune exigence n'est importée : celles lues sans MOC n'en ont pas.
         if clean.get("use_moc") and not self.get("use_moc") and self.database is not None \
-                and self.database.scalar("SELECT COUNT(*) FROM requirements"):
+                and self.database.row_count("requirements"):
             raise ValueError("le MOC ne peut être utilisé que si aucune exigence n'est importée : les exigences déjà "
                              "importées ont été lues sans leur colonne MOC ; supprimer d'abord les fichiers "
                              "d'exigences")

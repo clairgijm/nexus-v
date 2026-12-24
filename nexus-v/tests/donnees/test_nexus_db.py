@@ -140,6 +140,22 @@ def test_a_shared_test_leaves_with_its_last_file(chain):
         assert chain.sql.scalar(f"SELECT COUNT(*) FROM {table}") == 0, table
 
 
+def test_a_table_gives_its_rows_and_its_count(chain):
+    """Le nombre de lignes d'une table et une ligne par son rowid, pour la configuration et la page Tables de la base ;
+    une table inconnue est refusée.
+    Exigences : NXV_BASE_REQ_001, NXV_CONC_REQ_014."""
+    assert chain.sql.row_count("requirements") == 0
+    chain.add_requirements(R1)
+    assert chain.sql.row_count("requirements") == 1
+    rowid = chain.sql.scalar("SELECT rowid FROM requirements")
+    assert R1 in chain.sql.get_row("requirements", rowid).values()
+    assert chain.sql.get_row("requirements", rowid + 1) is None
+    for call in (lambda: chain.sql.row_count("inconnue"), lambda: chain.sql.get_row("inconnue", 1),
+                 lambda: chain.sql.row_count("requirements; DROP TABLE files")):
+        with pytest.raises(KeyError):
+            call()
+
+
 # ----------------------------------------------------------------------------------------------------- référentiels
 
 def test_a_used_value_cannot_be_removed(chain):
