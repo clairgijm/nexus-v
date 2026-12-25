@@ -919,6 +919,30 @@ td .hint {
     color: var(--st-incomplete-badge-text);
 }
 
+/* Sévérité d'un fait technique, à côté de lui : couleur de l'échec, de PARTIEL ou d'Incomplet (NXV_FT_REQ_010). */
+.badge.sev {
+    margin-left: 6px;
+    font-family: system-ui, sans-serif;
+}
+
+/*noinspection CssUnresolvedCustomProperty*/
+.badge.sev-bloquant {
+    background: var(--st-failed-badge);
+    color: var(--st-failed-badge-text);
+}
+
+/*noinspection CssUnresolvedCustomProperty*/
+.badge.sev-majeur {
+    background: var(--st-partial-badge);
+    color: var(--st-partial-badge-text);
+}
+
+/*noinspection CssUnresolvedCustomProperty*/
+.badge.sev-mineur {
+    background: var(--st-incomplete-badge);
+    color: var(--st-incomplete-badge-text);
+}
+
 .badge.wait, .badge.qualified, .badge.scope, .badge.other, .badge.none, .badge.free {
     color: var(--muted);
     border: 1px solid var(--border);

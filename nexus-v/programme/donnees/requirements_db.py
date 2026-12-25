@@ -58,7 +58,7 @@ from donnees.classeur import cell_text, missing_columns, open_workbook
 from donnees.configuration import (DEFAULT_CONFIG, OPTIONAL_HEADER_FIELDS, fold, headers_in_use, match_header, plural,
                                    uses_faits, uses_moc)
 from metier.couleurs import excel
-from donnees.faits_db import FaitsTechniquesDatabase
+from donnees.faits_db import SEVERITY_STATES, FaitsTechniquesDatabase, fact_text, strongest
 from donnees.justifs_db import JustificatifsDatabase
 from donnees.plans_db import natural_key
 
@@ -352,10 +352,12 @@ class RequirementsDatabase:
         """(nom de fichier, octets) de l'export Excel des exigences par plateforme : une feuille par plateforme de
         délégation, dans l'ordre alphabétique (fct2 avant fct10), plus une feuille « Sans délégation » s'il y en a ;
         dans chaque feuille, les exigences non supprimées, par tome puis par numéro, les lignes hors scope en orange
-        clair et les qualifiées en vert clair, comme dans la page. `facts` : {numéro d'exigence : [numéros de faits
-        techniques]}. `keep` : les seules exigences à exporter, {(tome, numéro)} (celles que montre le filtre de la
-        page Exigences), toutes sinon. ValueError quand il n'y a aucune exigence.
-        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_003, NXV_EXPORT_REQ_007, NXV_PROCESS_REQ_007."""
+        clair et les qualifiées en vert clair, comme dans la page. `facts` : {numéro d'exigence : [faits techniques
+        {number, severity}]}, écrits « numéro (Sévérité) » dans une cellule à la couleur de la plus forte sévérité.
+        `keep` : les seules exigences à exporter, {(tome, numéro)} (celles que montre le filtre de la page Exigences),
+        toutes sinon. ValueError quand il n'y a aucune exigence.
+        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_003, NXV_EXPORT_REQ_007, NXV_PROCESS_REQ_007,
+        NXV_FT_REQ_010."""
         rows = [r for r in self._requirements() if not r["deleted"] and (keep is None or (r["tome"], r["id"]) in keep)]
         if not rows:
             raise ValueError("aucune exigence à exporter")
@@ -375,7 +377,8 @@ class RequirementsDatabase:
                    # La validation qui compte : hors scope tant qu'un fait technique est associé.
                    VALIDATION_STATES.get(effective_validation(r), r["validation"] or ""),
                    *(YES if r[f] else "" for f in FLAGS),
-                   *([", ".join((facts or {}).get(r["id"], []))] if with_facts else [])] for r in by_platform[platform])])
+                   *([", ".join(fact_text(f) for f in (facts or {}).get(r["id"], []))] if with_facts else [])]
+                  for r in by_platform[platform])])
             ws.auto_filter.ref = ws.dimensions
             for line, r in enumerate(by_platform[platform], 2):
                 state = EXPORT_ROW_STATES.get(effective_validation(r))
@@ -384,6 +387,12 @@ class RequirementsDatabase:
                     fill, font = PatternFill("solid", fgColor=ground), Font(color=ink)
                     for cell in ws[line]:
                         cell.fill, cell.font = fill, font
+                # La cellule des faits techniques : la couleur de leur plus forte sévérité, par-dessus celle de la ligne.
+                severity = strongest((facts or {}).get(r["id"], [])) if with_facts else None
+                if severity:
+                    ground, ink = excel(config, SEVERITY_STATES[severity])
+                    cell = ws.cell(line, ws.max_column)
+                    cell.fill, cell.font = PatternFill("solid", fgColor=ground), Font(color=ink)
         buffer = io.BytesIO()
         workbook.save(buffer)
         return f"NEXUS-V_exigences_par_plateforme_{time.strftime('%Y-%m-%d')}.xlsx", buffer.getvalue()

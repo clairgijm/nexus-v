@@ -1112,12 +1112,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     # noinspection PyPep8Naming
     def export_requirements(self, keep=None):
-        """Envoie l'export Excel des exigences, une feuille par plateforme de délégation, avec leurs faits techniques ;
-        `keep` : les seules exigences à exporter, {(tome, numéro)} (filtre de la page Exigences).
-        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_007."""
+        """Envoie l'export Excel des exigences, une feuille par plateforme de délégation, avec leurs faits techniques et
+        leur sévérité ; `keep` : les seules exigences à exporter, {(tome, numéro)} (filtre de la page Exigences).
+        Exigences : NXV_EXPORT_REQ_002, NXV_EXPORT_REQ_007, NXV_FT_REQ_010."""
         known = faits.to_dict()
-        number = {f["id"]: f["number"] for f in known["faits"]}
-        facts = {req: sorted((number[i] for i in ids if i in number), key=natural_key)
+        by_id = {f["id"]: f for f in known["faits"]}
+        facts = {req: sorted((by_id[i] for i in ids if i in by_id), key=lambda f: natural_key(f["number"]))
                  for req, ids in known["by_requirement"].items()}
         try:
             name, content = requirements.export_by_platform(facts, configuration, keep)

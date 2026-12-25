@@ -202,6 +202,18 @@ const escapeHtml = s => String(s ?? "").replace(/[&<>"]/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
 }[c]));
 
+// Sévérités d'un fait technique : valeur enregistrée → nom montré (faits_db.SEVERITIES).
+// Exigences : NXV_FT_REQ_009, NXV_FT_REQ_010.
+const FACT_SEVERITIES = {bloquant: "Bloquant", majeur: "Majeur", mineur: "Mineur"};
+
+// L'étiquette de la sévérité d'un fait technique, à côté de lui : son nom, sur la couleur d'un état (classe sev-*,
+// nexus-v.css) — échec pour Bloquant, PARTIEL pour Majeur, Incomplet pour Mineur.
+// Exigence : NXV_FT_REQ_010.
+function severityLabel(fact) {
+    const name = FACT_SEVERITIES[fact?.severity];
+    return name ? `<span class="badge sev sev-${fact.severity}">${name}</span>` : "";
+}
+
 // Préférences gardées d'une session à l'autre
 // v3 : les versions précédentes gardaient l'expression régulière par défaut elle-même, ce qui masquait les changements
 // ultérieurs de la configuration.
@@ -709,7 +721,7 @@ function showRequirements(title, summary, rows, platform) {
     <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}${withJustifs ? "<th>Justificatifs</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${platform ? `Résultat des tests (${escapeHtml(platform)})` : "Résultat des tests"}</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
-      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}${withJustifs ? `<td class="wrap">${justifsOf(r).map(j => `<div>${escapeHtml(j.reference)} <span class="hint">${conclusionOf(j)}${j.review.length ? ", à revoir" : ""}</span></div>`).join("")}</td>` : ""}
+      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}${severityLabel(f)}</span>`).join("")}</td>` : ""}${withJustifs ? `<td class="wrap">${justifsOf(r).map(j => `<div>${escapeHtml(j.reference)} <span class="hint">${conclusionOf(j)}${j.review.length ? ", à revoir" : ""}</span></div>`).join("")}</td>` : ""}
       <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
       ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
       <td class="c">${resultTag(r, platform)}</td></tr>`).join("")}</tbody></table></div>`;
@@ -1751,7 +1763,7 @@ function renderTomes() {
       <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
       <td><input type="text" data-field="title" value="${escapeHtml(r.title ?? "")}" placeholder="Titre"></td>
 ${referenceCells(r)}
-      <td class="col-faits ft-list">${factsOf(r).map(f => `<span title="${escapeHtml(f.description)}">${escapeHtml(f.number)}</span>`).join(", ")}</td>
+      <td class="col-faits ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}${severityLabel(f)}</span>`).join("")}</td>
       <td class="col-result">${resultTag(testResultOf(r))}</td>
       <td class="actions"><button class="small icon ok" data-req-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
@@ -1770,12 +1782,12 @@ ${referenceCells(r)}
       <td class="col-iadt">${escapeHtml(r.iadt ?? "")}</td><td class="col-moc moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
       <td${byFact(r) ? ` title="À qualifier dans le fichier ; hors scope tant qu'un fait technique lui est associé"` : ""}>${escapeHtml(shownLabel(r))}</td>
       <td class="col-is_key">${yes(r.is_key)}</td><td class="col-is_special">${yes(r.is_special)}</td>
-      <td class="col-faits ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}<button
+      <td class="col-faits ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}${severityLabel(f)}<button
         type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
         aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id ? `<span class="ft-entry">${(() => {
             // Les faits techniques pas encore associés à l'exigence : le choix d'un fait l'associe aussitôt.
             const free = facts.filter(f => !factsOf(r).includes(f)).sort((a, b) => byName(a.number, b.number));
-            return free.length ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)}${f.description ? " — " + escapeHtml(f.description) : ""}</option>`).join("")}</select>` : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
+            return free.length ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)} (${FACT_SEVERITIES[f.severity] ?? ""})${f.description ? " — " + escapeHtml(f.description) : ""}</option>`).join("")}</select>` : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
         })()}<button class="small icon ko" data-ft-cancel title="Fermer" aria-label="Fermer">✕</button></span>` : `<button type="button" class="ft-add" data-ft-add title="Associer un fait technique" aria-label="Associer un fait technique">+</button>`}</td>
       <td class="col-result">${resultTag(testResultOf(r))}</td>
       <td class="actions">${actions}</td></tr>`;
@@ -1806,10 +1818,6 @@ let faitConfirm = null;   // id du fait dont la suppression attend une confirmat
 // ==================================================================================================================
 // 10. PAGE FAITS TECHNIQUES : liste, ajout, modification
 // ==================================================================================================================
-// Sévérités d'un fait technique : valeur enregistrée → nom montré (faits_db.SEVERITIES).
-// Exigences : NXV_FT_REQ_009, NXV_FT_REQ_010.
-const FACT_SEVERITIES = {bloquant: "Bloquant", majeur: "Majeur", mineur: "Mineur"};
-
 // Exigences : NXV_FT_REQ_003, NXV_FT_REQ_010.
 function renderFaits() {
     const facts = state.faitsDb?.faits ?? [];
@@ -1832,7 +1840,7 @@ function renderFaits() {
       <td class="actions"><button class="small icon ok" data-fait-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
     const viewRow = f => `<tr data-fait="${f.id}"><td class="id">${escapeHtml(f.number)}</td>
-      <td class="wrap">${escapeHtml(f.description)}</td><td>${escapeHtml(FACT_SEVERITIES[f.severity] ?? "")}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
+      <td class="wrap">${escapeHtml(f.description)}</td><td>${severityLabel(f)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
       <td class="wrap">${f.file ? escapeHtml(f.file) : `<span class="hint">saisi à la main</span>`}</td>
       <td class="actions">${faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
            <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
@@ -4729,7 +4737,7 @@ async function openTrace(reqId) {
     // Un fait technique tient lieu de test : une exigence à qualifier qui en a un est hors scope (qualifiée, elle le
     // reste). Ses boîtes vont dans la colonne des tests, reliées à l'exigence à laquelle il est associé.
     const ftBox = (f, k) => `<div class="tr-node ft" data-node="ft${k}" title="${escapeHtml(f.description)}">
-      <div class="mono">${escapeHtml(f.number)} <span class="tag ft-tag">FT</span></div>
+      <div class="mono">${escapeHtml(f.number)} <span class="tag ft-tag">FT</span> ${severityLabel(f)}</div>
       <div>${escapeHtml(f.description)}</div></div>`;
     const links = [...t.links, ...t.faits.map((f, k) => ["req", `ft${k}`])];
     const column = (title, boxes, empty) => `<div class="tr-col"><h3>${title}</h3>${boxes || `<div class="tr-empty">${empty}</div>`}</div>`;

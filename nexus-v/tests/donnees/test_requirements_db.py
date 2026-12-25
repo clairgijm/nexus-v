@@ -508,6 +508,26 @@ def test_the_export_is_laid_out(chain):
         [excel(chain.config, state, row=True)[0] for state in ("qualified", "partial")]
 
 
+def test_the_export_shows_the_severity_of_the_facts(chain):
+    """Les faits techniques d'une exigence sont écrits avec leur sévérité, dans une cellule à la couleur de la plus
+    forte : celle de l'échec pour Bloquant, de PARTIEL pour Majeur, d'Incomplet pour Mineur ; dans le jeu pour
+    daltoniens, la couleur de l'état elle-même.
+    Exigence : NXV_FT_REQ_010."""
+    chain.add_requirements(R1, R2, R3)
+    facts = {R1: [{"number": "FT-1", "severity": "mineur"}, {"number": "FT-2", "severity": "bloquant"}],
+             R2: [{"number": "FT-3", "severity": "majeur"}, {"number": "FT-4", "severity": "mineur"}],
+             R3: [{"number": "FT-5", "severity": "mineur"}]}
+    for color_set in ("normal", "daltonian"):
+        chain.config.set("color_set", color_set)
+        sheet = openpyxl.load_workbook(io.BytesIO(chain.requirements.export_by_platform(facts, chain.config)[1]))["TOP"]
+        column = [c.value for c in sheet[1]].index("Faits techniques") + 1
+        cells = [sheet.cell(line, column) for line in (2, 3, 4)]
+        assert [c.value for c in cells] == ["FT-1 (Mineur), FT-2 (Bloquant)", "FT-3 (Majeur), FT-4 (Mineur)",
+                                            "FT-5 (Mineur)"]
+        assert [(c.fill.fgColor.rgb[-6:], c.font.color.rgb[-6:]) for c in cells] == \
+            [excel(chain.config, state) for state in ("failed", "partial", "incomplete")]
+
+
 def test_sheet_titles_are_valid_and_distinct():
     """Un nom de feuille n'a ni caractère interdit, ni plus de 31 caractères, ni double."""
     taken = set()

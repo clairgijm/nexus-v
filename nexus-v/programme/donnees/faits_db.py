@@ -26,7 +26,7 @@ Pour la page (to_dict), les exigences sont données par leur numéro :
      "by_requirement" : {numéro : [id de fait]}}
 """
 import re
-from typing import Any
+from typing import Any, Optional
 
 from donnees.classeur import blocking, cell_text, read_table, refusal
 from donnees.configuration import DEFAULT_CONFIG, fold, header_text, plural
@@ -34,6 +34,22 @@ from donnees.configuration import DEFAULT_CONFIG, fold, header_text, plural
 SEPARATORS = re.compile(r"[,;\r\n]+")   # entre les exigences d'une cellule
 # Sévérités d'un fait technique : la valeur enregistrée, puis le nom montré (NXV_FT_REQ_009).
 SEVERITIES = {"bloquant": "Bloquant", "majeur": "Majeur", "mineur": "Mineur"}
+# État dont la couleur montre chaque sévérité, de la plus forte à la plus faible (NXV_FT_REQ_010).
+SEVERITY_STATES = {"bloquant": "failed", "majeur": "partial", "mineur": "incomplete"}
+
+
+def fact_text(fact) -> str:
+    """Un fait technique cité dans un export : « numéro (Sévérité) ».
+    Exigence : NXV_FT_REQ_010."""
+    name = SEVERITIES.get(fact.get("severity"))
+    return f"{fact['number']} ({name})" if name else fact["number"]
+
+
+def strongest(facts) -> Optional[str]:
+    """La plus forte sévérité des faits techniques `facts`, None s'il n'y en a pas.
+    Exigence : NXV_FT_REQ_010."""
+    found = {f.get("severity") for f in facts}
+    return next((key for key in SEVERITY_STATES if key in found), None)
 
 
 def severity_of(text):

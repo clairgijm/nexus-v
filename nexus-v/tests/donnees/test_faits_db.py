@@ -12,7 +12,7 @@ Exigence : NXV_CONC_REQ_033.
 import pytest
 
 from documents import fait_row, faits_file, requirement_row, requirements_file
-from donnees.faits_db import severity_of
+from donnees.faits_db import SEVERITY_STATES, fact_text, severity_of, strongest
 
 R1, R2 = "SSS_COM_REQ_1", "SSS_COM_REQ_2"
 
@@ -65,6 +65,17 @@ def test_the_severity_ignores_case_and_accents(text, key):
     """La sévérité se reconnaît sans tenir compte des majuscules ni des accents.
     Exigence : NXV_FT_REQ_009."""
     assert severity_of(text) == key
+
+
+def test_a_fact_is_cited_with_its_severity():
+    """Un fait technique est cité avec sa sévérité ; la plus forte sévérité d'une liste de faits donne sa couleur.
+    Exigence : NXV_FT_REQ_010."""
+    assert fact_text({"number": "FT-1", "severity": "majeur"}) == "FT-1 (Majeur)"
+    assert fact_text({"number": "FT-1", "severity": None}) == "FT-1"
+    assert [strongest(facts) for facts in ([], [{"severity": "mineur"}, {"severity": "majeur"}],
+                                           [{"severity": "mineur"}, {"severity": "bloquant"}],
+                                           [{"severity": "mineur"}])] == [None, "majeur", "bloquant", "mineur"]
+    assert SEVERITY_STATES == {"bloquant": "failed", "majeur": "partial", "mineur": "incomplete"}
 
 
 def test_a_fact_can_be_changed_and_removed(chain):
