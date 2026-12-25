@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Project name="erreurs"><Tcr><Campaign name="Roadmap A">
 <TestSuites>
-<TestSuite name="SYS_COM_FCT1_001"><Properties><Property name="Title">SYS_COM_FCT1_001</Property></Properties><TestCases>
+<TestSuite name="SYS_COM_TOME1_001"><Properties><Property name="Title">SYS_COM_TOME1_001</Property></Properties><TestCases>
 <TestCase uid="1"><Properties><Property name="Title">TEST CASE#1 : cas 1</Property></Properties><TestSteps>
 </TestSteps></TestCase>
 </TestCases></TestSuite>

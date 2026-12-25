@@ -14,7 +14,6 @@ Exigence : NXV_JEU_REQ_016.
 """
 import json
 import re
-import shutil
 import sys
 import tempfile
 import zipfile
@@ -28,18 +27,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et clas
 from lisezmoi import write_html
 from classeur_fixe import save_workbook
 from fichiers_produits import ProducedFiles
-from configuration import Configuration
-from requirements_db import RequirementsDatabase
-from stdhl_db import StdhlDatabase
+from donnees.configuration import Configuration
+from donnees.requirements_db import RequirementsDatabase
+from donnees.stdhl_db import StdhlDatabase
 
 BASE = Path(sys.argv[1])
 OUT = BASE / "erreurs"
 produced = ProducedFiles(BASE, "fichiers-produits-erreurs.json")
 SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
-# Lu sur une copie : Configuration complète et réécrit le fichier quand il lui manque une variable, et la base
-# réelle ne doit pas être touchée.
+# La configuration par défaut du programme (config_default.json), lue dans un dossier temporaire : aucune base n'est
+# lue ni touchée, et le jeu de test ne dépend pas des réglages d'une base.
 _config_copy = Path(tempfile.mkdtemp()) / "config.json"
-shutil.copyfile("../fichiers-references/base/config.json", _config_copy)
 cfg = Configuration(_config_copy)   # lecture seule
 RELEASE, SYSTEM = "A", "TOP"
 HEADER_REQ = ["ID", "Titre de l'exigence", "Specification releases", "IADT", "MOC", "Délégation", "Validation releases",
@@ -62,14 +60,14 @@ def case(kind, name, what, severity, expected, platform=""):
 
 # ====================================================================== données du jeu de test
 def rows_of(k):
-    """Les lignes du fichier d'exigences de fctk, telles qu'écrites (une valeur par colonne de HEADER_REQ)."""
-    ws = openpyxl.load_workbook(BASE / "exigences" / f"2026-01-01-fct{k}.xlsx").active
+    """Les lignes du fichier d'exigences de tomek, telles qu'écrites (une valeur par colonne de HEADER_REQ)."""
+    ws = openpyxl.load_workbook(BASE / "exigences" / f"2026-01-01-tome{k}.xlsx").active
     return [list(r) for r in ws.iter_rows(min_row=2, values_only=True)]
 
 
 def imported(k):
-    """Les exigences importées de fctk : {id, title, iadt, moc, delegation, state}."""
-    data = RequirementsDatabase.read_excel((BASE / "exigences" / f"2026-01-01-fct{k}.xlsx").read_bytes(), None, cfg)
+    """Les exigences importées de tomek : {id, title, iadt, moc, delegation, state}."""
+    data = RequirementsDatabase.read_excel((BASE / "exigences" / f"2026-01-01-tome{k}.xlsx").read_bytes(), None, cfg)
     out = []
     for r in data["requirements"]:
         if RELEASE not in [x.upper() for x in r.get("releases", [])]:
@@ -81,8 +79,8 @@ def imported(k):
 
 
 def stdhl_tests(k):
-    """Les tests du STDHL de fctk : {test: [exigences]}."""
-    name = f"2026-01-01_TEST_STDHL_FCT{k}_rev1.docx"
+    """Les tests du STDHL de tomek : {test: [exigences]}."""
+    name = f"2026-01-01_TEST_STDHL_TOME{k}_rev1.docx"
     data = StdhlDatabase.read_docx((BASE / "stdhl" / "perTome" / name).read_bytes(), name, cfg)
     tests = {}
     for r in data["rows"]:
@@ -175,7 +173,7 @@ def plan_row(r, **change):
 
 def write_plan(name, rows, header=HEADER_PLAN, second=None):
     """Un plan : un tableau ; `second` : (en-tête, lignes) d'un second tableau."""
-    body = [p("Plan d'acceptation FCT1", "Titre"), p("FCT1 — release A", "Titre2"), table([header] + rows)]
+    body = [p("Plan d'acceptation TOME1", "Titre"), p("TOME1 — release A", "Titre2"), table([header] + rows)]
     if second:
         body += [p("Suite du plan", "Titre2"), table([second[0]] + second[1])]
     write_docx(OUT / "plans" / name, body)
@@ -230,7 +228,7 @@ case("exigences", "2026-03-01-erreur-sans-release-a.xlsx", "aucune ligne n'a la 
 rows = [list(r) for r in ROWS1]
 for r in rows[:5]:
     r[2] = "C"
-rows[5][0], rows[6][0] = "SSS_FCT1_REQ_A06", "SSS-FCT1-007"
+rows[5][0], rows[6][0] = "SSS_TOME1_REQ_A06", "SSS-TOME1-007"
 write_xlsx("2026-03-01-erreur-hors-release.xlsx", HEADER_REQ, rows)
 case("exigences", "2026-03-01-erreur-hors-release.xlsx", "5 lignes sans la release A, 2 numéros hors format",
      "Ignoré", ["hors de la release", "hors du format des exigences"])
@@ -267,7 +265,7 @@ case("exigences", "2026-03-01-erreur-reference-vide.xlsx", "un IADT vide et un M
      "Bloquant", ["IADT vide", "MOC vide"])
 rows2 = rows_of(2)
 write_xlsx("2026-03-01-erreur-deux-tomes.xlsx", HEADER_REQ, ROWS1 + [r for r in rows2 if "A" in str(r[2])][:5])
-case("exigences", "2026-03-01-erreur-deux-tomes.xlsx", "les exigences de fct1 et 5 exigences de fct2 : un fichier "
+case("exigences", "2026-03-01-erreur-deux-tomes.xlsx", "les exigences de tome1 et 5 exigences de tome2 : un fichier "
      "d'exigences ne porte qu'un tome", "Bloquant", ["exigences de 2 tomes"])
 rows = [list(r) for r in ROWS1 if "A" in str(r[2])]
 for r in rows[:3]:
@@ -280,95 +278,95 @@ write_xlsx("2026-03-01-erreur-deux-feuilles.xlsx", HEADER_REQ, ROWS1, sheets=["N
 case("exigences", "2026-03-01-erreur-deux-feuilles.xlsx", "classeur de deux feuilles (Exigences, Notes)",
      "Information", ["classeur de 2 feuilles"])
 
-# ---------------- plans (fct1 ; le tome est celui des exigences citées)
-write_plan("2026-03-01_PA_FCT1_A-erreur-entetes.docx", [plan_row(r) for r in REQS1],
+# ---------------- plans (tome1 ; le tome est celui des exigences citées)
+write_plan("2026-03-01_PA_TOME1_A-erreur-entetes.docx", [plan_row(r) for r in REQS1],
            header=["Numéro"] + HEADER_PLAN[1:])
-case("plans", "2026-03-01_PA_FCT1_A-erreur-entetes.docx", "en-tête « Exigence » renommé « Numéro »", "Bloquant",
+case("plans", "2026-03-01_PA_TOME1_A-erreur-entetes.docx", "en-tête « Exigence » renommé « Numéro »", "Bloquant",
      ["aucun tableau de plan trouvé"])
-write_plan("2026-03-01_PA_FCT1_A-erreur-incomplet.docx", [plan_row(r) for r in REQS1[:-5]],
+write_plan("2026-03-01_PA_TOME1_A-erreur-incomplet.docx", [plan_row(r) for r in REQS1[:-5]],
            second=(HEADER_PLAN[:5], [plan_row(r)[:5] for r in REQS1[-5:]]))
-case("plans", "2026-03-01_PA_FCT1_A-erreur-incomplet.docx", "un second tableau, sans colonne Validation, porte les "
+case("plans", "2026-03-01_PA_TOME1_A-erreur-incomplet.docx", "un second tableau, sans colonne Validation, porte les "
      "5 dernières exigences", "Bloquant", ["tableau de plan incomplet"])
-write_plan("2026-03-01_PA_FCT1_A-erreur-inconnues.docx",
+write_plan("2026-03-01_PA_TOME1_A-erreur-inconnues.docx",
            [plan_row({**r, "id": r["id"].replace("_REQ_", "_REQ_9")}) for r in REQS1[:10]])
-case("plans", "2026-03-01_PA_FCT1_A-erreur-inconnues.docx", "10 numéros qui ne sont pas dans la base", "Bloquant",
+case("plans", "2026-03-01_PA_TOME1_A-erreur-inconnues.docx", "10 numéros qui ne sont pas dans la base", "Bloquant",
      ["aucune exigence du plan n'est dans la base"])
 changed = {r["id"] for r in REQS1[:3]}
-write_plan("2026-03-01_PA_FCT1_A-erreur-valeurs.docx",
+write_plan("2026-03-01_PA_TOME1_A-erreur-valeurs.docx",
            [plan_row(r, iadt="I" if r["iadt"] != "I" else "T", moc="MOC7" if r["iadt"] != "I" else "MOC4")
             if r["id"] in changed else plan_row(r) for r in REQS1])
-case("plans", "2026-03-01_PA_FCT1_A-erreur-valeurs.docx", f"IADT et MOC changés pour {', '.join(sorted(changed))}",
+case("plans", "2026-03-01_PA_TOME1_A-erreur-valeurs.docx", f"IADT et MOC changés pour {', '.join(sorted(changed))}",
      "Bloquant", ["IADT différente"])
-write_plan("2026-03-01_PA_FCT1_A-erreur-absentes.docx", [plan_row(r) for r in REQS1[:-4]])
-case("plans", "2026-03-01_PA_FCT1_A-erreur-absentes.docx", "4 exigences du tome absentes du plan", "Bloquant",
+write_plan("2026-03-01_PA_TOME1_A-erreur-absentes.docx", [plan_row(r) for r in REQS1[:-4]])
+case("plans", "2026-03-01_PA_TOME1_A-erreur-absentes.docx", "4 exigences du tome absentes du plan", "Bloquant",
      ["absente"])
-write_plan("2026-03-01_PA_FCT1_A-erreur-doublon.docx", [plan_row(r) for r in REQS1] + [plan_row(REQS1[0])])
-case("plans", "2026-03-01_PA_FCT1_A-erreur-doublon.docx", f"{REQS1[0]['id']} sur deux lignes, avec les mêmes valeurs",
+write_plan("2026-03-01_PA_TOME1_A-erreur-doublon.docx", [plan_row(r) for r in REQS1] + [plan_row(REQS1[0])])
+case("plans", "2026-03-01_PA_TOME1_A-erreur-doublon.docx", f"{REQS1[0]['id']} sur deux lignes, avec les mêmes valeurs",
      "Bloquant", ["plus d'une fois dans le plan"])
-write_plan("2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", [plan_row(r) for r in REQS1 + REQS2[:3]])
-case("plans", "2026-03-01_PA_FCT1_A-erreur-autre-tome.docx", "les exigences de fct1 et 3 exigences de fct2",
+write_plan("2026-03-01_PA_TOME1_A-erreur-autre-tome.docx", [plan_row(r) for r in REQS1 + REQS2[:3]])
+case("plans", "2026-03-01_PA_TOME1_A-erreur-autre-tome.docx", "les exigences de tome1 et 3 exigences de tome2",
      "Bloquant", ["d'un autre tome que"])
 
 # ---------------- STDHL (format 1)
-# Les fichiers d'erreur qui partent du STDHL de fct1 importé en sont des révisions : rangés chacun dans un sous-dossier,
+# Les fichiers d'erreur qui partent du STDHL de tome1 importé en sont des révisions : rangés chacun dans un sous-dossier,
 # ils portent le nom du STDHL importé (LOADED1) et le remplacent ; le rapport ne porte alors que sur leur erreur.
-LOADED1 = "2026-01-01_TEST_STDHL_FCT1_rev1.docx"
+LOADED1 = "2026-01-01_TEST_STDHL_TOME1_rev1.docx"
 first_test = next(iter(TESTS1))
 write_stdhl("2026-03-01_STDHL_ERREUR-entetes_rev1.docx", TESTS1,
             header=["Description du test", "Résultat attendu", "Exigences"])
 case("stdhl", "2026-03-01_STDHL_ERREUR-entetes_rev1.docx", "en-tête « Exigences associées » renommé « Exigences »",
      "Bloquant", ["aucun tableau STDHL valide"])
 write_stdhl(f"inconnues/{LOADED1}",
-            {**TESTS1, first_test: TESTS1[first_test] + ["SSS_FCT1_REQ_990", "SSS_FCT1_REQ_991"]})
-case("stdhl", f"inconnues/{LOADED1}", "révision du STDHL de fct1 : 2 exigences absentes de la base "
-     "(SSS_FCT1_REQ_990, 991)", "Bloquant", ["exigences inconnues"])
+            {**TESTS1, first_test: TESTS1[first_test] + ["SSS_TOME1_REQ_990", "SSS_TOME1_REQ_991"]})
+case("stdhl", f"inconnues/{LOADED1}", "révision du STDHL de tome1 : 2 exigences absentes de la base "
+     "(SSS_TOME1_REQ_990, 991)", "Bloquant", ["exigences inconnues"])
 write_stdhl(f"plateforme/{LOADED1}",
             {**TESTS1, first_test: TESTS1[first_test] + [r["id"] for r in OTHER1[:2]]})
-case("stdhl", f"plateforme/{LOADED1}", f"révision du STDHL de fct1 : {', '.join(r['id'] for r in OTHER1[:2])} "
+case("stdhl", f"plateforme/{LOADED1}", f"révision du STDHL de tome1 : {', '.join(r['id'] for r in OTHER1[:2])} "
      f"déléguées à une autre plateforme que {SYSTEM}", "Bloquant", ["déléguées à une autre plateforme"])
 write_stdhl(f"sans-test/{LOADED1}", {t: v for t, v in TESTS1.items() if t != first_test}, orphan=TESTS1[first_test])
-case("stdhl", f"sans-test/{LOADED1}", f"révision du STDHL de fct1 : le tableau de {first_test} placé avant tout "
+case("stdhl", f"sans-test/{LOADED1}", f"révision du STDHL de tome1 : le tableau de {first_test} placé avant tout "
      "paragraphe SYS_", "À vérifier", ["sans test SYS_"])
 moved = TESTS1[first_test][0]
 write_stdhl(f"autre-test/{LOADED1}", {**{t: [i for i in v if i != moved] for t, v in TESTS1.items()},
-                                      "SYS_COM_FCT1_950": [moved]})
-case("stdhl", f"autre-test/{LOADED1}", f"révision du STDHL de fct1 : {moved} demandée pour un autre test "
-     "(SYS_COM_FCT1_950)", "Information", ["test demandé modifié"])
+                                      "SYS_COM_TOME1_950": [moved]})
+case("stdhl", f"autre-test/{LOADED1}", f"révision du STDHL de tome1 : {moved} demandée pour un autre test "
+     "(SYS_COM_TOME1_950)", "Information", ["test demandé modifié"])
 
 # ---------------- STDHL (format 2)
 ids = TESTS1[first_test][:3]
 extra = next(r["id"] for r in TOP1 if all(r["id"] not in v for v in TESTS1.values()))
 write_stdhl2(f"format2-ecart/{LOADED1}",
-             {"SYS_ECART_FCT1_001": (ids[:-1] + [extra], [ids[:2], ids[2:]])})
-case("stdhl", f"format2-ecart/{LOADED1}", f"format 2, à la place du STDHL de fct1 : la liste « Exigences associées » "
+             {"SYS_ECART_TOME1_001": (ids[:-1] + [extra], [ids[:2], ids[2:]])})
+case("stdhl", f"format2-ecart/{LOADED1}", f"format 2, à la place du STDHL de tome1 : la liste « Exigences associées » "
      f"omet {ids[-1]}, citée dans un test case, et ajoute {extra}, citée dans aucun test case", "Bloquant",
      ["absente des exigences associées", "citée dans aucun test case"])
-# Le STDHL de fct1 au format 2 (chaque test : ses exigences dans la liste et dans un test case), avec une erreur dans
+# Le STDHL de tome1 au format 2 (chaque test : ses exigences dans la liste et dans un test case), avec une erreur dans
 # son premier test. Options stdhl_skip_unknown et stdhl_skip_other_platform décochées : Bloquant ; cochées (défaut),
 # ces exigences sont signalées (Dérogation) et non importées.
 for folder, added, what, message in (
-        ("format2-inconnue", ["SSS_FCT1_REQ_990"], "SSS_FCT1_REQ_990, absente de la base", "exigence inconnue"),
+        ("format2-inconnue", ["SSS_TOME1_REQ_990"], "SSS_TOME1_REQ_990, absente de la base", "exigence inconnue"),
         ("format2-plateforme", [r["id"] for r in OTHER1[:2]],
          f"{', '.join(r['id'] for r in OTHER1[:2])}, déléguées à une autre plateforme que {SYSTEM}",
          "déléguées à une autre plateforme")):
     tests = {t: (v + added, [v + added]) if t == first_test else (v, [v]) for t, v in TESTS1.items()}
     write_stdhl2(f"{folder}/{LOADED1}", tests)
-    case("stdhl", f"{folder}/{LOADED1}", f"format 2, à la place du STDHL de fct1 : le test {first_test} cite {what} "
+    case("stdhl", f"{folder}/{LOADED1}", f"format 2, à la place du STDHL de tome1 : le test {first_test} cite {what} "
          "(Dérogation et non importée si l'option de Configuration > STDHL est cochée)", "Bloquant", [message])
 
 # ---------------- fichiers de résultats (format campagne)
 write_campaign("2026-03-01_FE_ERREUR-xml_rev1.xml", {}, raw="<Project><Tcr><Campaign><TestSuites><TestSuite>\n")
 case("fiches", "2026-03-01_FE_ERREUR-xml_rev1.xml", "XML mal formé (balises non fermées)", "Bloquant",
      ["XML mal formé"], SYSTEM)
-write_campaign("2026-03-01_FE_ERREUR-sans-exigence_rev1.xml", {"SYS_COM_FCT1_001": [("TEST CASE#1 : cas 1", [], "PASSED")]})
+write_campaign("2026-03-01_FE_ERREUR-sans-exigence_rev1.xml", {"SYS_COM_TOME1_001": [("TEST CASE#1 : cas 1", [], "PASSED")]})
 case("fiches", "2026-03-01_FE_ERREUR-sans-exigence_rev1.xml", "aucune exigence citée", "Bloquant",
      ["aucun numéro d'exigence trouvé"], SYSTEM)
 write_campaign("2026-03-01_FE_ERREUR-inconnues_rev1.xml",
-               {first_test: [("TEST CASE#1 : cas 1", TESTS1[first_test][:2] + ["SSS_FCT1_REQ_990"], "PASSED")]})
-case("fiches", "2026-03-01_FE_ERREUR-inconnues_rev1.xml", "SSS_FCT1_REQ_990, absente de la base", "Bloquant",
+               {first_test: [("TEST CASE#1 : cas 1", TESTS1[first_test][:2] + ["SSS_TOME1_REQ_990"], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-inconnues_rev1.xml", "SSS_TOME1_REQ_990, absente de la base", "Bloquant",
      ["absent de la base des exigences"], SYSTEM)
 write_campaign("2026-03-01_FE_ERREUR-delegation_rev1.xml",
-               {"ESSAI_PLT1_N-1_FCT1_950": [("TEST CASE#1 : cas 1", [r["id"] for r in TOP1[:2]], "PASSED")]})
+               {"ESSAI_PLT1_N-1_TOME1_950": [("TEST CASE#1 : cas 1", [r["id"] for r in TOP1[:2]], "PASSED")]})
 case("fiches", "2026-03-01_FE_ERREUR-delegation_rev1.xml", f"fiche de PLT1_N-1 qui cite 2 exigences de {SYSTEM}",
      "Bloquant", ["déléguées à une autre plateforme"], "PLT1_N-1")
 write_campaign("2026-03-01_FE_ERREUR-delegation-systeme_rev1.xml",
@@ -378,13 +376,13 @@ case("fiches", "2026-03-01_FE_ERREUR-delegation-systeme_rev1.xml",
      SYSTEM)
 plt1 = [r["id"] for r in OTHER1 if r["delegation"] == "PLT1_N-1"][:2]
 write_campaign("2026-03-01_FE_ERREUR-inconnue-autre-plateforme_rev1.xml",
-               {"ESSAI_PLT1_N-1_FCT1_951": [("TEST CASE#1 : cas 1", plt1 + ["SSS_FCT1_REQ_990"], "PASSED")]})
+               {"ESSAI_PLT1_N-1_TOME1_951": [("TEST CASE#1 : cas 1", plt1 + ["SSS_TOME1_REQ_990"], "PASSED")]})
 case("fiches", "2026-03-01_FE_ERREUR-inconnue-autre-plateforme_rev1.xml",
-     "fiche de PLT1_N-1 qui cite SSS_FCT1_REQ_990, absente de la base", "Information",
+     "fiche de PLT1_N-1 qui cite SSS_TOME1_REQ_990, absente de la base", "Information",
      ["absent de la base des exigences", "ignorées"], "PLT1_N-1")
 write_campaign("2026-03-01_FE_ERREUR-test-non-demande_rev1.xml",
-               {"SYS_COM_FCT1_960": [("TEST CASE#1 : cas 1", TESTS1[first_test][:2], "PASSED")]})
-case("fiches", "2026-03-01_FE_ERREUR-test-non-demande_rev1.xml", "test SYS_COM_FCT1_960, qu'aucun STDHL ne demande "
+               {"SYS_COM_TOME1_960": [("TEST CASE#1 : cas 1", TESTS1[first_test][:2], "PASSED")]})
+case("fiches", "2026-03-01_FE_ERREUR-test-non-demande_rev1.xml", "test SYS_COM_TOME1_960, qu'aucun STDHL ne demande "
      "(importé)", "Information", ["qu'aucun STDHL ne demande, importé"], SYSTEM)
 write_campaign("2026-03-01_FE_ERREUR-sans-titre_rev1.xml",
                {first_test: [("", TESTS1[first_test][:2], "PASSED"),
@@ -426,8 +424,8 @@ workbook_case("justificatifs", "2026-03-01-erreur-valeurs.xlsx",
               "méthode, conclusion et date non reconnues ; référence vide", "Bloquant",
               ["colonne « Méthode », valeur non reconnue", "colonne « Conclusion », valeur non reconnue",
                "colonne « Date », valeur non reconnue", "colonne « Référence » vide"])
-workbook_case("justificatifs", "2026-03-01-erreur-inconnue.xlsx", [good, ["SSS_FCT1_REQ_990", *good[1:]]],
-              "SSS_FCT1_REQ_990, absente de la base", "Bloquant", ["absent de la base des exigences"])
+workbook_case("justificatifs", "2026-03-01-erreur-inconnue.xlsx", [good, ["SSS_TOME1_REQ_990", *good[1:]]],
+              "SSS_TOME1_REQ_990, absente de la base", "Bloquant", ["absent de la base des exigences"])
 workbook_case("justificatifs", "2026-03-01-erreur-doublon.xlsx", [good, good], "même exigence et même référence sur deux "
               "lignes", "Bloquant", ["lignes"])
 workbook_case("justificatifs", "2026-03-01-erreur-methode.xlsx",
@@ -439,8 +437,8 @@ workbook_case("faits-techniques", "2026-03-01-erreur-entetes.xlsx", [["FT-900", 
 workbook_case("faits-techniques", "2026-03-01-erreur-numeros.xlsx",
               [["FT-900", "Panne", None], ["ft-900", "La même", None], [None, "Sans numéro", BY_TEST[0]]],
               "un numéro sur deux lignes, un autre vide", "Bloquant", ["colonne « Numéro » vide", "ft-900"])
-workbook_case("faits-techniques", "2026-03-01-erreur-inconnue.xlsx", [["FT-900", "Panne", "SSS_FCT1_REQ_990"]],
-              "SSS_FCT1_REQ_990, absente de la base", "Bloquant", ["absent de la base des exigences"])
+workbook_case("faits-techniques", "2026-03-01-erreur-inconnue.xlsx", [["FT-900", "Panne", "SSS_TOME1_REQ_990"]],
+              "SSS_TOME1_REQ_990, absente de la base", "Bloquant", ["absent de la base des exigences"])
 workbook_case("faits-techniques", "2026-03-01-erreur-sans-titre.xlsx", [["FT-900", None, BY_TEST[0]]],
               "un fait technique sans titre (importé)", "À vérifier", ["sans titre", ("hors scope après l'import",
                                                                                     "Information")])
@@ -459,7 +457,7 @@ lines = ["# Fichiers erronés", "",
          "Vérifier chaque fichier avec la loupe de sa boîte (une fiche avec la plateforme indiquée) : le rapport "
          "doit donner l'erreur avec la sévérité attendue. Un fichier Bloquant est rejeté à l'import, et son "
          "rapport de rejet s'affiche aussitôt ; un fichier qui n'est pas Bloquant n'est pas rejeté.", "",
-         f"Les fichiers STDHL rangés dans un sous-dossier sont des révisions du STDHL de fct1 importé et portent son nom "
+         f"Les fichiers STDHL rangés dans un sous-dossier sont des révisions du STDHL de tome1 importé et portent son nom "
          f"({LOADED1}) : ils le remplacent, et le rapport ne porte que sur leur erreur.", "",
          "Vérification automatique, sur un serveur où le scénario est importé et ces options décochées : `python "
          "../../base-test/generateurs/verifier_fichiers_erreur.py http://127.0.0.1:8000/api ../../base-test`.", ""]

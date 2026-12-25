@@ -1,25 +1,26 @@
 """Jeu de test de NEXUS-V : toute la chaîne, des exigences aux résultats, depuis zéro (tirage reproductible).
 
 Écrit dans le dossier base-test donné :
-- exigences/2026-01-01-fctk.xlsx (k de 1 à 10) : les exigences de chaque tome. Environ 15 % des lignes n'ont pas la
+- exigences/2026-01-01-tomek.xlsx (k de 1 à 10) : les exigences de chaque tome. Environ 15 % des lignes n'ont pas la
   release A dans « Specification releases » : elles sont ignorées à l'import (release de la base A). IADT et MOC
-  suivent iadt_moc_rules de la configuration. Délégation : TOP (plateforme de niveau système) pour environ 40 %, la
-  plateforme du tome PLTk_N-1 pour la plupart des autres, quelques-unes à PLT11_N-1 à PLT14_N-1. Validation dans la
+  suivent iadt_moc_rules de la configuration. Délégation : TOP (plateforme de niveau système) pour environ 40 %, les
+  autres à l'une des 1 à 3 plateformes du tome, tirées au hasard parmi PLT1_N-1 à PLT9_N-1 (10 plateformes en tout,
+  chacune d'au moins un tome). Validation dans la
   release A : environ 8 % déjà qualifiées (QUALIFIE), 8 % hors scope (sans A), les autres à qualifier ;
   (ces parts reprennent celles des anciens fichiers d'exigences de test). Colonnes « Clé » et « Spéciale » : oui pour
   2 % et 3 % des exigences de la release A, vide pour les autres ; une exigence clé a 20 % de chances d'être aussi
   spéciale (tirage à part : le reste du jeu de test n'en dépend pas)
-- plans/2026-01-01_PA_FCTk_A-plan.docx : le plan d'acceptation de chaque tome, identique à ses exigences importées ;
-- stdhl/perTome/2026-01-01_TEST_STDHL_FCTk_rev1.docx (format 1, tableaux) : les tests demandés pour les exigences de
+- plans/2026-01-01_PA_TOMEk_A-plan.docx : le plan d'acceptation de chaque tome, identique à ses exigences importées ;
+- stdhl/perTome/2026-01-01_TEST_STDHL_TOMEk_rev1.docx (format 1, tableaux) : les tests demandés pour les exigences de
   TOP à qualifier de chaque tome, sauf une ou deux laissées de côté (STDHL MANQUANT), plus quelques exigences de TOP
   qualifiées ou hors scope (signalées en Information). Une exigence pouvant être spécifiée dans plusieurs STDHL, le
-  test SYS_INTER_FCTk_800 de chaque STDHL cite 10 % des exigences à qualifier du tome suivant déjà citées par le
+  test SYS_INTER_TOMEk_800 de chaque STDHL cite 10 % des exigences à qualifier du tome suivant déjà citées par le
   STDHL de ce tome ;
 - stdhl/unique/2026-01-01_TEST_STDHL_UNIQUE_rev1.docx (format 2) : les mêmes tests et test cases, les 10 tomes en un
   document, à importer à la place des STDHL par tome ; phases de 0 à 6 exigences (50 % vides, 25 % à 1, 10 % à 2,
   10 % à 3, 5 % de 4 à 6), de 2 à 6 par test case ;
 - stdhl/complet/2026-01-01_TEST_STDHL_COMPLET_rev1.docx (format 2) : les mêmes, plus les exigences de TOP à qualifier
-  laissées de côté (test SYS_COMP_FCTk_900) : toutes y sont ;
+  laissées de côté (test SYS_COMP_TOMEk_900) : toutes y sont ;
 - fiches/plateformes/2026-01-01_TEST_FE_PARTIEL_<plateforme>_rev1.xml (format campagne) : couverture partielle, de 50 %
   à 90 % des exigences à qualifier de chaque plateforme. TOP suit les tests et test cases du STDHL ; pour un cinquième
   de ses exigences demandées par deux tests, l'un des deux manque (PARTIEL). Résultats par test case : 10 % non
@@ -29,7 +30,7 @@
   le STDHL complet aussi), les autres PASSED ; pour TOP, la moitié des exigences demandées par deux tests n'ont que
   l'un des deux (PARTIEL : PARTIALLY PASSED, leur test trouvé étant passé) ;
 - les fiches de TOP (partielle et complète) ont en plus 5 % de test cases et 5 % de tests que le STDHL ne demande pas
-  (test cases ajoutés à la suite de ceux d'un test du STDHL, tests SYS_SUP_FCTk_95n), sur des exigences qu'elles
+  (test cases ajoutés à la suite de ceux d'un test du STDHL, tests SYS_SUP_TOMEk_95n), sur des exigences qu'elles
   couvrent déjà : ils sont importés et signalés en Information ; un test case en plus n'est vu qu'avec un STDHL au
   format 2 (unique ou complet), le seul qui liste les test cases ;
 - robot/2026-01-01_<test>.robot : une fiche Robot (code Robot Framework) par test des STDHL par tome, plus quelques
@@ -58,7 +59,6 @@ Exigences : NXV_JEU_REQ_001, NXV_JEU_REQ_002, NXV_JEU_REQ_003, NXV_JEU_REQ_005, 
 import math
 import random
 import re
-import shutil
 import sys
 import tempfile
 import zipfile
@@ -72,15 +72,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # lisezmoi.py et clas
 from lisezmoi import write_html
 from classeur_fixe import save_workbook
 from fichiers_produits import ProducedFiles
-from configuration import Configuration
+from donnees.configuration import Configuration
 
 BASE = Path(sys.argv[1])
 produced = ProducedFiles(BASE, "fichiers-produits.json")
 SKELETON = BASE / "stdhl" / "2026-11-11-STDHL-template2.docx"
-# Lu sur une copie : Configuration complète et réécrit le fichier quand il lui manque une variable, et la base
-# réelle ne doit pas être touchée.
+# La configuration par défaut du programme (config_default.json), lue dans un dossier temporaire : aucune base n'est
+# lue ni touchée, et le jeu de test ne dépend pas des réglages d'une base.
 _config_copy = Path(tempfile.mkdtemp()) / "config.json"
-shutil.copyfile("../fichiers-references/base/config.json", _config_copy)
 # Exigences : NXV_JEU_REQ_006, NXV_JEU_REQ_007.
 cfg = Configuration(_config_copy)   # lecture seule : règles IADT/MOC, textes du plan
 # Exigence : NXV_JEU_REQ_004.
@@ -89,7 +88,8 @@ rng = random.Random(20260101)
 RELEASE = "A"
 TOMES = range(1, 11)
 SYSTEM = "TOP"
-PLATFORMS = [SYSTEM] + [f"PLT{k}_N-1" for k in range(1, 15)]
+OTHERS = [f"PLT{k}_N-1" for k in range(1, 10)]   # plateformes déléguées autres que TOP
+PLATFORMS = [SYSTEM] + OTHERS
 KEY_SHARE, SPECIAL_SHARE = 0.02, 0.03          # part des exigences importées clés, et spéciales
 KEY_AND_SPECIAL = 0.20                        # chance qu'une exigence clé soit aussi spéciale
 TWO_TESTS = 0.15                              # règle des tests : part des exigences dans deux tests
@@ -164,6 +164,17 @@ def releases_text(with_a):
     return ", ".join(rng.choice(choices))
 
 
+def tome_platforms():
+    """{tome: [plateformes]} : pour chaque tome, de 1 à 3 plateformes autres que TOP, tirées au hasard parmi OTHERS ;
+    le tirage est refait tant qu'une plateforme n'est d'aucun tome, pour que chacune ait des exigences (et ses fiches).
+    Exigence : NXV_JEU_REQ_002."""
+    while True:
+        drawn = {k: sorted(rng.sample(OTHERS, rng.randint(1, 3)), key=lambda p: int(p[3:].split("_")[0]))
+                 for k in TOMES}
+        if set(OTHERS) <= {p for own in drawn.values() for p in own}:
+            return drawn
+
+
 def make_requirements():
     """{tome: [exigence]} : chaque exigence avec id, title, releases (texte), iadt, moc, delegation, validation (texte),
     imported (release A dans ses releases), state (to_qualify, qualified, out_of_scope).
@@ -172,11 +183,11 @@ def make_requirements():
     tomes = {}
     for k in TOMES:
         reqs = []
+        own = TOME_PLATFORMS[k]
         for n in range(1, rng.randint(110, 150) + 1):
             imported = rng.random() >= 0.15
             iadt = rng.choices(["T", "A", "D", "I"], [50, 20, 20, 10])[0]
-            delegation = SYSTEM if rng.random() < 0.40 else (
-                f"PLT{k}_N-1" if rng.random() < 0.88 else f"PLT{rng.randint(11, 14)}_N-1")
+            delegation = SYSTEM if rng.random() < 0.40 else rng.choice(own)
             draw = rng.random()
             if draw < 0.08:
                 state, validation = "qualified", rng.choice(["QUALIFIE", "A, QUALIFIE"])
@@ -184,7 +195,7 @@ def make_requirements():
                 state, validation = "out_of_scope", releases_text(False)
             else:
                 state, validation = "to_qualify", releases_text(True)
-            reqs.append({"id": f"SSS_FCT{k}_REQ_{n:03d}",
+            reqs.append({"id": f"SSS_TOME{k}_REQ_{n:03d}",
                          "title": f"{rng.choice(SUBJECTS)} doit {rng.choice(VERBS)} {rng.choice(OBJECTS)} "
                                   f"{rng.choice(CONDITIONS)}",
                          "releases": releases_text(True) if imported else releases_text(False),
@@ -226,7 +237,7 @@ def write_requirements(tomes):
                        "oui" if r["is_key"] else None, "oui" if r["is_special"] else None])
         for col, width in zip("ABCDEFGHI", (20, 90, 22, 8, 9, 13, 22, 8, 10)):
             ws.column_dimensions[col].width = width
-        save_workbook(wb, produced.add(folder / f"2026-01-01-fct{k}.xlsx"))
+        save_workbook(wb, produced.add(folder / f"2026-01-01-tome{k}.xlsx"))
 
 
 # Exigences : NXV_JEU_REQ_001, NXV_JEU_REQ_006.
@@ -238,8 +249,8 @@ def write_plans(tomes):
     for k, reqs in tomes.items():
         rows = [[f"{r['id']} {r['title']}", f"V&V [{r['delegation']}] : méthode de test et moyens", r["iadt"],
                  r["moc"], r["delegation"], texts[r["state"]]] for r in reqs if r["imported"]]
-        write_docx(folder / f"2026-01-01_PA_FCT{k}_A-plan.docx",
-                   [p(f"Plan d'acceptation FCT{k}", "Titre"), p(f"FCT{k} — release {RELEASE}", "Titre2"),
+        write_docx(folder / f"2026-01-01_PA_TOME{k}_A-plan.docx",
+                   [p(f"Plan d'acceptation TOME{k}", "Titre"), p(f"TOME{k} — release {RELEASE}", "Titre2"),
                     table([header] + rows, 1600)])
 
 
@@ -322,7 +333,7 @@ def requirements_of_tests(tests):
 # ====================================================================== STDHL
 # Exigence : NXV_JEU_REQ_001.
 def write_stdhl_format1(path, k, tests):
-    body = [p(f"STDHL FCT{k}", "Titre"), p("Description des tests", "Titre1")]
+    body = [p(f"STDHL TOME{k}", "Titre"), p("Description des tests", "Titre1")]
     header = ["Description du test", "Résultat attendu", "Exigences associées"]
     for t, cases in tests.items():
         body += [p(t["name"] if isinstance(t, dict) else t, "Titre2"), p("Procédure de test", "Titre3")]
@@ -462,7 +473,7 @@ def write_campaign(path, tests, not_run, failed, by_requirement=False, extra_cas
 def unasked(tests, asked, draw, avoid=()):
     """Fiches de TOP : des test cases et des tests que le STDHL ne demande pas, UNASKED (5 %) du nombre de test cases
     et du nombre de tests de la fiche `tests` (au moins un de chaque). Un test case en plus prend la suite des test
-    cases que le STDHL `asked` {test: [test cases]} demande pour son test ; un test en plus, SYS_SUP_FCTk_95n, cite des
+    cases que le STDHL `asked` {test: [test cases]} demande pour son test ; un test en plus, SYS_SUP_TOMEk_95n, cite des
     exigences du tome k que la fiche couvre déjà (la couverture ne change pas). Les exigences de `avoid` (FAILED_IDS,
     chacune seule dans son test case) ne sont pas reprises. Renvoie (test cases {test: [(nom, exigences)]}, tests {test:
     [(nom, exigences)]}).
@@ -480,11 +491,11 @@ def unasked(tests, asked, draw, avoid=()):
                                               draw.sample(own, min(len(own), draw.randint(1, PER_CASE)))))
     by_tome = {}
     for r in usable(requirements_of_tests(tests)):
-        by_tome.setdefault(int(re.match(r"SSS_FCT(\d+)_", r["id"])[1]), []).append(r)
+        by_tome.setdefault(int(re.match(r"SSS_TOME(\d+)_", r["id"])[1]), []).append(r)
     extra_tests = {}
     for n, k in enumerate(draw.sample(sorted(by_tome), min(n_tests, len(by_tome))), 1):
         own = by_tome[k]
-        extra_tests[f"SYS_SUP_FCT{k}_{950 + n}"] = [
+        extra_tests[f"SYS_SUP_TOME{k}_{950 + n}"] = [
             (CASE_NAME.format(c, c), draw.sample(own, min(len(own), draw.randint(1, PER_CASE))))
             for c in range(1, draw.randint(1, 3) + 1)]
     return extra_cases, extra_tests
@@ -541,6 +552,7 @@ def complete_without_second(tests, rate, draw, avoid):
 
 
 # ====================================================================== génération
+TOME_PLATFORMS = tome_platforms()
 tomes = make_requirements()
 TITLES = {r["id"]: r["title"] for reqs in tomes.values() for r in reqs}
 KEY_IDS, SPECIAL_IDS = ([r["id"] for reqs in tomes.values() for r in reqs if r[f]] for f in ("is_key", "is_special"))
@@ -556,9 +568,9 @@ for k in TOMES:
     left_out[k] = rng.sample(top, rng.randint(1, 2))
     cited = [r for r in top if r not in left_out[k]] + rng.sample(ended, min(len(ended), rng.randint(1, 3)))
     n_tests = max(2, min(5, round(len(cited) / 9)))
-    names = [f"SYS_{FAMILIES[(k + n) % len(FAMILIES)]}_FCT{k}_{n:03d}" for n in range(1, n_tests + 1)]
-    stdhl_tests[k] = build_tests(cited, names, f"STDHL fct{k}")
-# Une exigence peut être spécifiée dans plusieurs STDHL : le STDHL de chaque tome a aussi un test SYS_INTER_FCTk_800,
+    names = [f"SYS_{FAMILIES[(k + n) % len(FAMILIES)]}_TOME{k}_{n:03d}" for n in range(1, n_tests + 1)]
+    stdhl_tests[k] = build_tests(cited, names, f"STDHL tome{k}")
+# Une exigence peut être spécifiée dans plusieurs STDHL : le STDHL de chaque tome a aussi un test SYS_INTER_TOMEk_800,
 # qui cite SHARED (10 %) des exigences à qualifier du tome suivant déjà citées par le STDHL de ce tome, en test cases
 # suivant make_cases (tirage à part, pour ne pas changer les autres tirages du STDHL).
 SHARED = 0.10
@@ -568,15 +580,15 @@ shared = {}
 for k in TOMES:
     pool = pools[k % len(TOMES) + 1]
     shared[k] = cross.sample(pool, max(1, round(SHARED * len(pool))))
-    stdhl_tests[k][f"SYS_INTER_FCT{k}_800"] = make_cases(shared[k], cross)
+    stdhl_tests[k][f"SYS_INTER_TOME{k}_800"] = make_cases(shared[k], cross)
 for k in TOMES:
-    write_stdhl_format1(BASE / "stdhl" / "perTome" / f"2026-01-01_TEST_STDHL_FCT{k}_rev1.docx", k, stdhl_tests[k])
+    write_stdhl_format1(BASE / "stdhl" / "perTome" / f"2026-01-01_TEST_STDHL_TOME{k}_rev1.docx", k, stdhl_tests[k])
 every_test = {t: cases for k in TOMES for t, cases in stdhl_tests[k].items()}
 write_stdhl_format2(BASE / "stdhl" / "unique" / "2026-01-01_TEST_STDHL_UNIQUE_rev1.docx", "STDHL de tous les tomes",
                     every_test)
 complete_tests = dict(every_test)
 for k in TOMES:
-    complete_tests[f"SYS_COMP_FCT{k}_900"] = make_cases(left_out[k], cross)
+    complete_tests[f"SYS_COMP_TOME{k}_900"] = make_cases(left_out[k], cross)
 # Couverture complète : COMPLETE_FAILED des exigences à qualifier de toutes les plateformes sont FAILED, chacune seule
 # dans son test case (dans le STDHL complet comme dans les fiches), pour que son échec ne touche pas les autres.
 all_expected = [r for k in TOMES for r in imported[k] if r["state"] == "to_qualify"]
@@ -619,11 +631,11 @@ for pl in PLATFORMS:
         # prend tous, chaque exigence FAILED seule dans son test case.
         own_tests = {}
         for k in TOMES:
-            mine = [r for r in own if r["id"].startswith(f"SSS_FCT{k}_")]
+            mine = [r for r in own if r["id"].startswith(f"SSS_TOME{k}_")]
             if mine:
                 n_tests = max(2, min(3, round(len(mine) / 10))) if len(mine) > 1 else 1
-                names = [f"ESSAI_{pl}_FCT{k}_{n:03d}" for n in range(1, n_tests + 1)]
-                own_tests.update(build_tests(mine, names, f"{pl} fct{k}"))
+                names = [f"ESSAI_{pl}_TOME{k}_{n:03d}" for n in range(1, n_tests + 1)]
+                own_tests.update(build_tests(mine, names, f"{pl} tome{k}"))
         complete = failed_alone(own_tests)
     rate = rng.uniform(COVERAGE_MIN, COVERAGE_MAX)
     covered = {r["id"] for r in rng.sample(own, round(rate * len(own)))}
@@ -655,7 +667,7 @@ ROBOT_DUPLICATE = 0.30          # part des exigences d'une fiche citées par au 
 ROBOT_UNCOVERED = 0.05          # part des exigences de TOP à qualifier citées par le STDHL, dans aucune fiche Robot
 ROBOT_MISSING_IN_TEST = 0.05    # part de ces exigences (parmi celles à deux tests) absentes de la fiche de l'un d'eux
 ROBOT_EXTRA_REQ = 0.03          # part de ces exigences ajoutées à une fiche dont le STDHL ne les demande pas
-ROBOT_UNASKED = 0.05            # tests en plus (fiches SYS_SUP_FCTk_96n), que le STDHL ne demande pas
+ROBOT_UNASKED = 0.05            # tests en plus (fiches SYS_SUP_TOMEk_96n), que le STDHL ne demande pas
 ROBOT_OTHER_PLATFORM = (0.15, 0.30)   # part des exigences d'une fiche déléguées à une autre plateforme que TOP
 ROBOT_VARIABLES = 0.40          # part des test cases qui donnent leurs exigences par des variables ${…}
 ROBOT_NESTED = 0.10             # part des variables qui contiennent une autre variable
@@ -666,7 +678,7 @@ STATUSES = ["brouillon", "en cours", "relu", "validé"]
 COMMENTS = ["à rejouer après chaque livraison", "dépend du simulateur", "cas limite", "repris de la campagne V1"]
 robot_draw = random.Random(20261213)
 by_id = {r["id"]: r for k in TOMES for r in imported[k]}
-tome_of_test = lambda t: int(re.search(r"FCT(\d+)", t)[1])
+tome_of_test = lambda t: int(re.search(r"TOME(\d+)", t)[1])
 # Les exigences de chaque test, d'après les STDHL par tome.
 robot_reqs = {t: [r["id"] for r in requirements_of_tests({t: cases})] for t, cases in every_test.items()}
 top_cited = sorted({i for ids in robot_reqs.values() for i in ids
@@ -688,7 +700,7 @@ robot_extra = {}     # exigence -> test dont la fiche Robot la cite sans que le 
 coded = sorted({i for ids in robot_reqs.values() for i in ids if i in top_cited})
 for i in robot_draw.sample(coded, round(ROBOT_EXTRA_REQ * len(top_cited))):
     choices = [t for t in robot_reqs if i not in robot_reqs[t] and i not in robot_missing
-               and tome_of_test(t) == int(i.split("_")[1][3:])]
+               and tome_of_test(t) == int(i.split("_")[1][len("TOME"):])]
     if choices:
         t = robot_draw.choice(sorted(choices))
         robot_reqs[t].append(i)
@@ -696,8 +708,8 @@ for i in robot_draw.sample(coded, round(ROBOT_EXTRA_REQ * len(top_cited))):
 robot_unasked = []
 for n in range(1, max(1, round(ROBOT_UNASKED * len(robot_reqs))) + 1):
     k = robot_draw.choice(list(TOMES))
-    pool = sorted(i for i in coded if int(i.split("_")[1][3:]) == k)
-    t = f"SYS_SUP_FCT{k}_{960 + n}"
+    pool = sorted(i for i in coded if int(i.split("_")[1][len("TOME"):]) == k)
+    t = f"SYS_SUP_TOME{k}_{960 + n}"
     robot_reqs[t] = robot_draw.sample(pool, min(len(pool), robot_draw.randint(2, 6)))
     robot_unasked.append(t)
 # Exigences d'une autre plateforme ajoutées à chaque fiche (signalées et non importées à l'import).
@@ -890,19 +902,20 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "fichiers de résultats. Régénérer depuis `nexus-v/programme` : "
          "`python ../../base-test/generateurs/generer_base_test.py ../../base-test`.", "",
          "Configuration de la base : release A, plateforme de niveau système TOP, plateformes TOP et PLT1_N-1 à "
-         "PLT14_N-1, processus avec plan d'acceptation et STDHL.", "",
+         "PLT9_N-1, processus avec plan d'acceptation et STDHL.", "",
          "## Contenu", "",
          f"- `exigences/` : 10 tomes, {n_imported} exigences importées ; {n_rejected} lignes sans la release A sont "
          "ignorées à l'import. " + f"{len(KEY_IDS)} exigences clés, {len(SPECIAL_IDS)} spéciales, dont "
          f"{len(set(KEY_IDS) & set(SPECIAL_IDS))} les deux ({100 * KEY_SHARE:g} % et {100 * SPECIAL_SHARE:g} % des exigences importées ; une exigence clé a "
-         f"{100 * KEY_AND_SPECIAL:g} % de chances d'être aussi spéciale).",
+         f"{100 * KEY_AND_SPECIAL:g} % de chances d'être aussi spéciale). Délégations de chaque tome, outre TOP : "
+         + "; ".join(f"tome{k} : {', '.join(TOME_PLATFORMS[k])}" for k in TOMES) + ".",
          "- `plans/` : un plan par tome, identique à ses exigences.",
          "- `stdhl/perTome/` : un STDHL par tome (format 1). Il cite les exigences de TOP à qualifier, sauf "
          f"{sum(len(v) for v in left_out.values())} laissées de côté (STDHL MANQUANT, ou NON ATTENDUE par Analyse ou "
          "Inspection), et quelques exigences de TOP qualifiées ou hors scope (Information). Une exigence pouvant être spécifiée dans plusieurs STDHL, le test "
-         f"SYS_INTER_FCTk_800 de chaque STDHL cite {round(SHARED * 100)} % des exigences à qualifier du tome suivant, "
+         f"SYS_INTER_TOMEk_800 de chaque STDHL cite {round(SHARED * 100)} % des exigences à qualifier du tome suivant, "
          "déjà citées par le STDHL de ce tome (aucun message) : "
-         + "; ".join(f"fct{k} : {', '.join(r['id'] for r in shared[k])}" for k in TOMES) + ".",
+         + "; ".join(f"tome{k} : {', '.join(r['id'] for r in shared[k])}" for k in TOMES) + ".",
          "- `stdhl/unique/` : les mêmes tests en un document (format 2), à importer à la place des STDHL par tome.",
          "- `stdhl/complet/` : le STDHL unique plus les exigences laissées de côté : toutes les exigences de TOP à "
          "qualifier y sont.",
