@@ -163,7 +163,7 @@ def test_codes_are_kept_in_capitals(chain):
 
 def test_the_release_is_locked_once_a_file_is_loaded(chain):
     """La release se change tant qu'aucun fichier n'est importé, plus ensuite ; elle est celle de chaque fichier.
-    Exigences : NXV_CONF_REQ_005, NXV_GEN_REQ_006."""
+    Exigences : NXV_CONF_REQ_028, NXV_GEN_REQ_006."""
     chain.config.update({"release": "B"})
     record = chain.files.add("plan", "plan.docx", b"x")
     assert record["releases"] == ["B"]

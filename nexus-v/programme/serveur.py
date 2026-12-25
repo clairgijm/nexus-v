@@ -90,7 +90,8 @@ Serveur local de l'interface. Se lance par nexus-v.py, à la racine de NEXUS-V.
 Usage (depuis la racine de NEXUS-V) :
     py nexus-v.py            puis ouvrir http://localhost:8000
     py nexus-v.py --port 8080 --sans-navigateur
-    py nexus-v.py --base ../essai/base --port 8001     (base d'essai, hors de la liste des bases)
+    py nexus-v.py --base ../essai/base --release A --port 8001
+                             (base d'essai, hors de la liste des bases ; --release pour une base neuve)
 """
 
 ROOT = Path(__file__).resolve().parent   # programme/ : le code
@@ -113,6 +114,8 @@ SLOT_LABELS = {"requirements": "exigences", "plan": "plan d'acceptation", "stdhl
 # Refus d'un STDHL (vérification ou import) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM = ("un STDHL spécifie les exigences de la plateforme de niveau système : la régler d'abord "
                       "(Configuration > Général)")
+# Refus d'un import ou d'une vérification avant import quand la base n'a pas de release (NXV_CONF_REQ_028).
+NO_RELEASE = "release de la base non réglée : la régler dans Configuration > Général"
 # Refus d'une fiche Robot (vérification ou import) quand la plateforme de niveau système n'est pas réglée.
 NO_SYSTEM_PLATFORM_ROBOT = ("une fiche Robot est un test de la plateforme de niveau système : la régler d'abord "
                             "(Configuration > Général)")
@@ -327,17 +330,22 @@ class ClosedBaseSettings:
         return self.values.get(name, default)
 
 
-def open_base(base, create=False):
+def open_base(base, create=False, release=None):
     """Ouvre la base du dossier `base` quand elle est de la version du programme ; sinon la laisse fermée (pending),
     sans y toucher : aucune base (`base` None), base introuvable, à migrer ou refusée. La page montre alors la cause,
     demande l'accord de l'utilisateur pour la migrer, et propose de choisir, d'ajouter ou de créer une base. Une base
-    neuve n'est créée qu'avec `create` (option --base, pour les tests).
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_026, NXV_INSTALL_REQ_025."""
+    neuve n'est créée qu'avec `create` (option --base, pour les tests), et avec sa `release` (option --release) :
+    ValueError sans release, rien n'étant alors créé.
+    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_026, NXV_CONF_REQ_028, NXV_INSTALL_REQ_025."""
     global pending, base_dir, migration
     migration = None
     if base is None:
         base_dir, pending = None, ouverture.closed_state("", ouverture.NONE, "aucune base n'est choisie")
         return
+    release = str(release or "").strip()
+    new = create and not is_base(base)
+    if new and not release:
+        raise ValueError(f"une base neuve a besoin de sa release : ajouter --release à --base ({Path(base).resolve()})")
     if not create and not is_base(base):
         base_dir = Path(base).resolve()
         pending = ouverture.closed_state(base_dir, ouverture.MISSING, f"base introuvable : {base_dir}")
@@ -345,6 +353,8 @@ def open_base(base, create=False):
     state = ouverture.base_state(base)
     if state["action"] == ouverture.OPEN:
         open_storage(base)
+        if new:
+            configuration.update({"release": release})
         pending = None
         journal_opening()
     else:
@@ -890,6 +900,16 @@ class Handler(SimpleHTTPRequestHandler):
         """Octets envoyés avec la requête."""
         return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
+    def release_missing(self, path) -> bool:
+        """Rien ne s'importe ni ne se vérifie avant import tant que la base n'a pas de release : chaque exigence et
+        chaque fichier lui appartiennent. Renvoie vrai quand la requête est refusée.
+        Exigence : NXV_CONF_REQ_028."""
+        importing = path.startswith("/api/") and path.endswith(("/analyse", "/import", "/load"))
+        if (importing or re.fullmatch(rf"/api/check/({KINDS})", path)) and not configuration.get("release"):
+            self.send_text_error(HTTPStatus.BAD_REQUEST, NO_RELEASE)
+            return True
+        return False
+
     def base_closed(self) -> bool:
         """Quand la base n'est pas ouverte (aucune, introuvable, à migrer ou refusée), seuls la page, ses fichiers et
         les adresses de la base et de la liste des bases (is_base_route) sont servis ; une autre adresse de l'API est
@@ -1389,12 +1409,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json({"requirement": req})
             return
-        # Rien ne peut être importé avant que la release de la base soit fixée : chaque exigence et chaque fichier lui
-        # appartient.
-        if url.path.startswith("/api/") and url.path.endswith(("/analyse", "/import", "/load")) \
-                and not configuration.get("release"):
-            self.send_text_error(HTTPStatus.BAD_REQUEST, "définir d'abord la release dans la configuration "
-                                                         "(Configuration > Général)")
+        if self.release_missing(url.path):   # ni import ni vérification avant import sans release (NXV_CONF_REQ_028)
             return
         if url.path in ("/api/requirements/analyse", "/api/requirements/import"):
             # Fichier d'exigences envoyé tel quel (corps) ; sa lecture et l'import sont faits par RequirementsDatabase.
@@ -1562,10 +1577,6 @@ class Handler(SimpleHTTPRequestHandler):
             # Fichiers d'une étape vérifiés avant leur import, rien n'est enregistré : le corps est la liste JSON des
             # fichiers [{name, size}] (manifest_size octets), puis les octets de chaque fichier dans cet ordre. La
             # réponse porte le rapport HTML écrit par FileCheck.
-            if not configuration.get("release"):
-                self.send_text_error(HTTPStatus.BAD_REQUEST, "définir d'abord la release dans la configuration "
-                                                             "(Configuration > Général)")
-                return
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
                 body = self.read_body()
@@ -1969,15 +1980,16 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    """Lit les options, rouvre la dernière base ouverte (ou la base de --base, créée au besoin), ou la laisse fermée
-    (aucune, introuvable, à migrer ou refusée), et lance le serveur.
+    """Lit les options, rouvre la dernière base ouverte (ou la base de --base, créée au besoin avec la release de
+    --release), ou la laisse fermée (aucune, introuvable, à migrer ou refusée), et lance le serveur.
     Exigences : NXV_GEN_REQ_004, NXV_GEN_REQ_013, NXV_CONF_REQ_015, NXV_CONF_REQ_025, NXV_CONF_REQ_026,
-    NXV_JOURNAL_REQ_005, NXV_LIVR_REQ_005."""
+    NXV_CONF_REQ_028, NXV_JOURNAL_REQ_005, NXV_LIVR_REQ_005."""
     global known_bases
     parser = argparse.ArgumentParser(description=HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", type=Path,
                         help="Dossier d'une base (config.json, nexus-v.db), créée au besoin, pour les essais "
                              "(défaut : la dernière base ouverte, dans bases.json)")
+    parser.add_argument("--release", help="Release d'une base neuve créée par --base (obligatoire dans ce cas)")
     parser.add_argument("--port", type=int, help="Port d'écoute (défaut : variable server_port de la configuration)")
     parser.add_argument("--sans-navigateur", dest="no_browser", action="store_true",
                         help="Ne pas ouvrir le navigateur au démarrage (défaut : variable open_browser)")
@@ -1989,7 +2001,7 @@ def main():
     if known_bases.error:
         journal.info("BASES", known_bases.error)
     try:
-        open_base(args.base, create=True) if args.base else open_base(known_bases.last)
+        open_base(args.base, create=True, release=args.release) if args.base else open_base(known_bases.last)
     except (ValueError, OSError, sqlite3.Error) as e:
         sys.exit(f"Base inutilisable : {error_text(e)}")
     # Base fermée : les réglages du démarrage sont lus sans ouvrir la base.

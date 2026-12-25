@@ -908,7 +908,7 @@ $("#check-input").addEventListener("change", async e => {
     const files = [...e.target.files].sort(byFileName);   // listés et simulés dans l'ordre de leur nom
     const step = e.target.dataset.check;
     if (!files.length) return;
-    // La release (et pour un STDHL ou une fiche Robot la plateforme de niveau système) est demandée d'abord.
+    // Pour un STDHL ou une fiche Robot, la plateforme de niveau système est demandée d'abord.
     if (await ensureSettings(step)) return;
     $("#check-title").textContent = `Vérification avant import — fichiers ${CHECKS[step].what}`;
     $("#check-platforms").hidden = step !== "fiches";
@@ -1136,7 +1136,7 @@ function choosePlatform(fileName, previous, slot) {
 // Fenêtre d'un réglage (#setting-dialog) : titre, explication, contenu et libellés des boutons. `read(fail)` lit le
 // choix (fail(message) le refuse : message dans la fenêtre, qui reste ouverte), `save` l'enregistre (une erreur du
 // serveur s'affiche dans la fenêtre). Résout en true si l'utilisateur valide, false s'il annule.
-// Exigences : NXV_IMPORT_REQ_039, NXV_CONF_REQ_005.
+// Exigences : NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_039.
 function askSetting({title, hint, body, ok, cancel, columns = false, read = () => true, save = async () => undefined}) {
     const dialog = $("#setting-dialog");
     const $status = $("#setting-status");
@@ -1182,30 +1182,14 @@ async function saveSettings(values) {
     renderReleasePicker();   // l'en-tête montre aussitôt la release définie
 }
 
-// Réglages sans lesquels rien ne s'importe, demandés au premier import au lieu d'un refus du serveur : la release de
-// la base (chaque exigence importée et chaque fichier importé lui appartiennent), puis, pour un STDHL ou une fiche Robot,
-// la plateforme de niveau système, choisie parmi les plateformes auxquelles les exigences importées sont déléguées.
+// Réglage sans lequel un STDHL ou une fiche Robot ne s'importe pas, demandé au premier import au lieu d'un refus du
+// serveur : la plateforme de niveau système, choisie parmi les plateformes auxquelles les exigences importées sont
+// déléguées. La release n'est pas demandée : elle est donnée à la création de la base, et le serveur refuse tout import
+// d'une base qui n'en a pas (NXV_CONF_REQ_028).
 // `step` : la boîte (requirements, plan, stdhl, robot, xml) ou l'étape vérifiée (requirements, plans, stdhl, robot,
 // fiches). Résout en "" quand tout est réglé, sinon en la raison de l'annulation.
-// Exigences : NXV_IMPORT_REQ_039, NXV_CONF_REQ_005.
+// Exigence : NXV_IMPORT_REQ_039.
 async function ensureSettings(step) {
-    if (!state.config.release && !await askSetting({
-        title: "Release de la base",
-        hint: "Aucune release n'est encore définie. Chaque exigence importée et chaque fichier importé appartiennent à la " +
-            "release de la base : la saisir avant le premier import. Elle ne pourra plus changer tant que des " +
-            "fichiers seront importés (Configuration > Général).",
-        body: `<label class="release-row"><strong>Release</strong><input type="text" id="setting-release" autocomplete="off"
-            placeholder="Nom de la release (sans espace, virgule ni point-virgule)"></label>`,
-        ok: "Définir la release",
-        cancel: "Annuler l'import",
-        read: fail => {
-            const release = $("#setting-release").value.trim().toUpperCase();
-            if (!release) return fail("Saisir le nom de la release.");
-            if (/[\s,;]/.test(release)) return fail("Le nom de la release ne peut contenir ni espace, ni virgule, ni point-virgule.");
-            return release;
-        },
-        save: release => saveSettings({release})
-    })) return "release non définie : import annulé";
     const platforms = sortedNames(state.config.system_platforms ?? []);
     // Sans exigence déléguée, aucune plateforme à proposer : le refus du serveur dit d'importer d'abord les exigences.
     if (["stdhl", "robot"].includes(step) && !state.config.system_platform && platforms.length && !await askSetting({
@@ -1508,7 +1492,8 @@ function applyUses() {
     document.body.classList.toggle("no-justifs", !justifsUsed());
 }
 
-// Exigence : NXV_CONF_REQ_005.
+// Le champ Release est verrouillé dès qu'un fichier est importé.
+// Exigence : NXV_CONF_REQ_028.
 function lockRelease() {
     const $cfgRelease = $("#cfg-release");
     const loaded = state.records.length > 0;
@@ -3051,8 +3036,8 @@ async function importFiles(slot, files) {
         state.errors[slot] = "importer d'abord les exigences";
         return refresh();
     }
-    // Premier import : la release de la base, et pour un STDHL ou une fiche Robot la plateforme de niveau système,
-    // sont demandées ici plutôt que refusées par le serveur.
+    // Premier import d'un STDHL ou d'une fiche Robot : la plateforme de niveau système est demandée ici plutôt que
+    // refusée par le serveur. La release, donnée à la création de la base, n'est jamais demandée (NXV_CONF_REQ_028).
     const missing = await ensureSettings(slot);
     if (missing) {
         state.errors[slot] = missing;

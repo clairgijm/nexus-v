@@ -9,10 +9,11 @@
 dans le dossier de NEXUS-V), l'ajout, la création et le retrait d'une base, la base rouverte au démarrage, et le
 changement de base, refusé pendant un import ou une vérification. Le serveur n'est pas lancé : ses fonctions sont
 appelées directement.
-Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025.
+Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_028.
 """
 import json
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -170,6 +171,39 @@ def test_the_server_opens_the_last_base_or_none(server):
     # Les fichiers importés vont dans le dossier fichiers-references de la base (« . » par défaut).
     assert serveur.files_dir == (bases / "release-A" / STORAGE_FOLDER).resolve()
     assert serveur.ClosedBaseSettings(None).get("server_port") == 8000
+
+
+def test_a_new_base_of_the_command_line_needs_its_release(server):
+    """Avec --base, une base neuve n'est créée qu'avec sa release (--release) ; sans elle, rien n'est créé. Une base
+    existante s'ouvre sans --release.
+    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_028."""
+    _, bases = server
+    with pytest.raises(ValueError, match="--release"):
+        serveur.open_base(bases / "essai", create=True)
+    assert not (bases / "essai").exists() and serveur.pending["action"] == ouverture.NONE
+    serveur.open_base(bases / "essai", create=True, release="B")
+    assert serveur.pending is None and serveur.configuration.get("release") == "B"
+    serveur.sql.close()
+    serveur.open_base(make_base(bases / "release-A"), create=True)
+    assert serveur.pending is None and serveur.configuration.get("release") == "A"
+
+
+def test_a_base_without_release_refuses_imports_and_checks(monkeypatch):
+    """Une base sans release refuse tout import et toute vérification avant import, avec un message qui demande de
+    régler la release dans la configuration ; les autres adresses sont servies.
+    Exigence : NXV_CONF_REQ_028."""
+    def refused(path, release):
+        sent = []
+        monkeypatch.setattr(serveur, "configuration", SimpleNamespace(get=lambda name, default=None: release))
+        handler = SimpleNamespace(send_text_error=lambda status, text: sent.append((status, text)))
+        return serveur.Handler.release_missing(handler, path), sent
+    for path in ("/api/requirements/analyse", "/api/requirements/import", "/api/plans/load", "/api/justifs/load",
+                 "/api/check/plans", "/api/check/requirements"):
+        answer, sent = refused(path, "")
+        assert answer and sent == [(400, serveur.NO_RELEASE)], path
+        assert refused(path, "A") == (False, [])
+    assert "Configuration > Général" in serveur.NO_RELEASE
+    assert refused("/api/config", "") == (False, []) and refused("/api/files", "") == (False, [])
 
 
 def test_the_menu_adds_creates_opens_and_removes_bases(server):
