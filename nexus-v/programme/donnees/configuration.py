@@ -98,6 +98,8 @@ Variables :
                                   non importée ; non, le fichier est refusé
     robot_skip_other_platform     exigence citée déléguée à une autre plateforme que celle de niveau système : oui,
                                   elle est signalée (Dérogation) et non importée ; non, le fichier est refusé
+    robot_skip_gaps               écart entre les exigences déclarées (documentation) et codées (paramètre des
+                                  exigences) : oui, il est signalé (Dérogation) ; non, le fichier est refusé
   release_separator_regex         séparateur des releases dans une cellule d'un fichier d'exigences
   code_separator_regex            séparateur des codes IADT et MOC dans une cellule d'un plan
   plan_validation_to_qualify      texte de la colonne Validation d'un plan pour une exigence à qualifier,
@@ -244,6 +246,7 @@ DEFAULT_CONFIG = {
     "robot_requirements_param": "requirements",
     "robot_skip_unknown": True,
     "robot_skip_other_platform": True,
+    "robot_skip_gaps": True,
     # Dossier des fichiers importés (relatif au dossier de NEXUS-V) et son sous-dossier pour chaque type de fichier.
     "storage_dir": ".",
     "requirements_folder": "exigences",
@@ -362,7 +365,7 @@ SECTIONS = {
     "robot": {"folder": "robot_folder",
               **{n: f"robot_{n}" for n in ("test_name_regex", "test_cases_section", "variables_section",
                                            "documentation_keyword", "requirements_tag", "requirements_param")},
-              **{n: n for n in ("robot_skip_unknown", "robot_skip_other_platform")}},
+              **{n: n for n in ("robot_skip_unknown", "robot_skip_other_platform", "robot_skip_gaps")}},
     "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "step_tag",
                                                             "title_property", "requirement_property",
                                                             "result_property", "skip_non_delegated_req")}},

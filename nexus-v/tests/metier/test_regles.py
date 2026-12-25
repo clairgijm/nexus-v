@@ -27,6 +27,7 @@ WAIVABLE = {"stdhl_skip_unknown": ("stdhl", "Exigences inconnues"),
             "stdhl2_skip_gaps": ("stdhl", "exigences associées d'un test absentes"),
             "robot_skip_unknown": ("robot", "Exigences inconnues"),
             "robot_skip_other_platform": ("robot", "Exigences déléguées à une autre plateforme"),
+            "robot_skip_gaps": ("robot", "Écart entre exigences déclarées et codées"),
             "skip_non_delegated_req": ("fiches", "Exigences déléguées à une autre plateforme")}
 
 

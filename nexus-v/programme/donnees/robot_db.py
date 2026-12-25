@@ -328,14 +328,15 @@ class RobotDatabase:
 
     def _checked(self, content, name, requirements, config=None):
         """Le contenu d'une fiche Robot tel qu'il serait enregistré, avec les exigences inconnues et celles d'une
-        autre plateforme (signalées et retirées, ou refus selon les réglages). Renvoie (data, inconnues, autre
-        plateforme). ValueError quand le fichier est refusé.
+        autre plateforme (signalées et retirées, ou refus selon les réglages) et ses écarts entre exigences déclarées
+        et codées (signalés, ou refus). Renvoie (data, inconnues, autre plateforme). ValueError quand le fichier est
+        refusé.
         Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_046, NXV_IMPORT_REQ_069, NXV_CONF_REQ_012."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         system = (config.get("system_platform") if config is not None else "") or ""
         if config is not None and not system:
             raise ValueError("plateforme de niveau système non réglée (Configuration > Général) : fichier non importé")
-        data = self.read(content, name, config)
+        data = read = self.read(content, name, config)
         reqs = [r for r in requirements.requirements() if not r["deleted"]]
         known = {r["id"] for r in reqs}
         cited = self.cited(data)
@@ -356,7 +357,13 @@ class RobotDatabase:
                 raise ValueError(f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {system} : " + ", ".join(elsewhere)
                                  + " : fichier non importé")
-        data = {**data, "issues": data["issues"] + self.gap_issues(data, config)}
+        # Écart entre exigences déclarées et codées, d'après le fichier lu : refus, ou anomalie avec l'option
+        # robot_skip_gaps (NXV_IMPORT_REQ_069).
+        gaps = self.gap_issues(read, config)
+        if gaps and not get("robot_skip_gaps"):
+            raise ValueError(" ; ".join(gaps) + " : fichier non importé (option « Ne pas bloquer sur un écart », "
+                                                "Configuration > Robot)")
+        data = {**data, "issues": data["issues"] + gaps}
         return data, unknown, elsewhere
 
     def analyse(self, requirements, content, name, config=None):

@@ -189,6 +189,23 @@ def test_a_requirement_out_of_reach(chain, option, number):
     assert [r["requirements"] for r in found["rows"]] == [[R1]] and number in "\n".join(found["issues"])
 
 
+def test_a_gap_refuses_the_sheet_unless_its_option(chain):
+    """Un écart entre exigences déclarées et codées refuse la fiche ; avec l'option « Ne pas bloquer sur un écart »,
+    elle est importée et l'écart est listé dans ses anomalies.
+    Exigences : NXV_IMPORT_REQ_069, NXV_CONF_REQ_012."""
+    chain.add_requirements(R1, R2)
+    content = robot_file({"Cas 1": R1}, declared=f"{R1} {R2}")
+    chain.config.update({"robot_skip_gaps": False})
+    with pytest.raises(ValueError, match=f"{R2}.*Ne pas bloquer sur un écart"):
+        load(chain, content)
+    assert chain.files.list() == []
+    chain.config.update({"robot_skip_gaps": True})
+    load(chain, content)
+    found, = chain.robot.documents()
+    assert [(r["requirements"], r["test_cases"]) for r in found["rows"]] == [([R1], "1 (Cas 1)"), ([R2], "")]
+    assert any(R2 in i and "codée par aucun test case" in i for i in found["issues"])
+
+
 def test_a_sheet_waits_for_requirements_and_platform(chain):
     """Sans exigence ou sans plateforme de niveau système, la fiche n'est pas importée.
     Exigences : NXV_IMPORT_REQ_006, NXV_IMPORT_REQ_039."""

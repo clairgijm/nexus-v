@@ -3564,6 +3564,7 @@ const SCALAR_VARS = {
     stdhl_skip_other_platform: "bool",
     robot_skip_unknown: "bool",
     robot_skip_other_platform: "bool",
+    robot_skip_gaps: "bool",
     color_set: "str",
     show_qualified: "bool",
     show_out_of_scope: "bool"

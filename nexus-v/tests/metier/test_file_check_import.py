@@ -87,7 +87,7 @@ def base(chain):
     load(chain, "robot", robot_file({"cas 1": R1}))
     load(chain, "fiches", results_file((T1, "cas 1", [R1], ["PASSED"])))
     for option in ("stdhl_skip_unknown", "stdhl_skip_other_platform", "robot_skip_unknown",
-                   "robot_skip_other_platform", "skip_non_delegated_req", "stdhl2_skip_gaps"):
+                   "robot_skip_other_platform", "robot_skip_gaps", "skip_non_delegated_req", "stdhl2_skip_gaps"):
         chain.config.update({option: False})
     return chain
 

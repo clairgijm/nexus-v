@@ -99,7 +99,8 @@
     "requirements_tag": "@requirements:",
     "requirements_param": "requirements",
     "robot_skip_unknown": true,
-    "robot_skip_other_platform": true
+    "robot_skip_other_platform": true,
+    "robot_skip_gaps": true
   },
   "fiches": {
     "folder": "fiches",

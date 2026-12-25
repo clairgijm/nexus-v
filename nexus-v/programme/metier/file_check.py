@@ -979,7 +979,7 @@ class FileCheck:
         remplacée (le test est le nom du fichier sans la date). Ses exigences sont comparées à celles que le STDHL demande pour son test (avec le STDHL dans le
         processus). Le point important : après l'import, chaque exigence à qualifier de la plateforme de niveau
         système devrait être citée par une fiche Robot.
-        Exigences : NXV_IMPORT_REQ_045, NXV_IMPORT_REQ_046, NXV_IMPORT_REQ_069, NXV_CONF_REQ_018."""
+        Exigences : NXV_IMPORT_REQ_045, NXV_IMPORT_REQ_046, NXV_IMPORT_REQ_069, NXV_CONF_REQ_012, NXV_CONF_REQ_018."""
         release = self.config.get("release")
         default = self.config.get("system_platform")
         skip_unknown = bool(self.config.get("robot_skip_unknown"))
@@ -1019,10 +1019,16 @@ class FileCheck:
             contents.append((name, test))
             for issue in data["issues"]:
                 p.append(problem(CHECK, issue, "corriger la fiche Robot"))
-            # Écart entre exigences déclarées et codées (NXV_IMPORT_REQ_069).
+            # Écart entre exigences déclarées et codées : la fiche serait rejetée, sauf avec robot_skip_gaps (l'écart
+            # est alors une Dérogation) : NXV_IMPORT_REQ_069, NXV_CONF_REQ_012.
+            skip_gaps = bool(self.config.get("robot_skip_gaps"))
             for issue in RobotDatabase.gap_issues(data, self.config):
-                p.append(problem(CHECK, issue, "déclarer dans la documentation de *** Settings *** les exigences "
-                                               "codées, et coder les exigences déclarées"))
+                p.append(problem(WAIVED if skip_gaps else BLOCKING,
+                                 issue + (waived_by("Ne pas bloquer sur un écart", "Robot") if skip_gaps
+                                          else " — la fiche Robot serait rejetée"),
+                                 "déclarer dans la documentation de *** Settings *** les exigences codées, et coder "
+                                 "les exigences déclarées" + ("" if skip_gaps else " (ou cocher l'option dans "
+                                                                                   "Configuration > Robot)")))
             cited = RobotDatabase.cited(data)
             twice = RobotDatabase.duplicates(data["cases"])
             found["facts"].append(f"test {test} : {plural(len(data['cases']), 'test case')}, "

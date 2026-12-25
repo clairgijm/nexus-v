@@ -30,7 +30,7 @@ OTHER = OTHER_PLATFORMS[0]
 BLOCKING, WAIVED, SETTLE, IGNORED, CHECK, INFO = ("Bloquant", "Dérogation", "À régler", "Ignoré", "À vérifier",
                                                   "Information")
 OPTIONS = ("stdhl_skip_unknown", "stdhl_skip_other_platform", "stdhl2_skip_gaps", "robot_skip_unknown",
-           "robot_skip_other_platform", "skip_non_delegated_req")
+           "robot_skip_other_platform", "robot_skip_gaps", "skip_non_delegated_req")
 
 
 def options(chain, on):
@@ -495,6 +495,8 @@ WAIVABLE = {
                          "Ne pas bloquer sur un écart", R2),
     "robot_skip_unknown": ("robot", f"{T1}.robot", robot_file({"x": f"{R1} {GHOST}"}), UNKNOWN, GHOST),
     "robot_skip_other_platform": ("robot", f"{T1}.robot", robot_file({"x": f"{R1} {R3}"}), ELSEWHERE, R3),
+    "robot_skip_gaps": ("robot", f"{T1}.robot", robot_file({"x": R1}, declared=f"{R1} {R2}"),
+                        "Ne pas bloquer sur un écart", R2),
     "skip_non_delegated_req": ("fiches", "r.xml", results_file((T1, "x", [R1, R3], ["PASSED"])),
                                "Ignorer les exigences non déléguées", R3),
 }

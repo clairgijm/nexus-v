@@ -482,6 +482,7 @@ def robot_rules_html(config) -> str:
     system_text = e(system) if system else "(non réglée : Configuration &gt; Général)"
     skip_unknown = bool(get("robot_skip_unknown"))
     skip_other = bool(get("robot_skip_other_platform"))
+    skip_gaps = bool(get("robot_skip_gaps"))
     with_stdhl = bool(get("process_stdhl"))
     ticked = lambda on: "coché" if on else "décoché"
     tag = get("robot_requirements_tag")
@@ -540,6 +541,8 @@ def robot_rules_html(config) -> str:
 <li>Une exigence déléguée à une autre plateforme que la plateforme de niveau système est signalée (Dérogation) et non importée
   (réglage « Ignorer les exigences d'une autre plateforme », Configuration &gt; Robot, {ticked(skip_other)} ; décoché,
   elle fait rejeter le fichier).</li>
+<li>Un écart entre exigences déclarées et codées est signalé (Dérogation) et la fiche est importée (réglage « Ne pas
+  bloquer sur un écart », Configuration &gt; Robot, {ticked(skip_gaps)} ; décoché, il fait rejeter le fichier).</li>
 <li>Dans la vérification, une exigence à qualifier de la plateforme de niveau système est OK à l'étape Robot quand une
   fiche Robot la cite. {"Avec le STDHL dans le processus, chaque test qu'il demande pour elle doit avoir sa fiche Robot "
   "qui la cite : sinon PARTIEL." if with_stdhl else "Le STDHL ne fait pas partie du processus retenu : les tests "
@@ -569,9 +572,10 @@ pour cette règle ;
         ("À vérifier", f"Anomalies du document : pas de balise {tag} dans la documentation de *** Settings ***, "
                        "aucune exigence déclarée, variable non définie, variables qui se citent l'une l'autre, mot qui "
                        "n'est ni une exigence ni une variable.", "Corriger la fiche Robot."),
-        ("À vérifier", f"Écart entre exigences déclarées et codées : exigence de la documentation codée par aucun "
-                       f"test case, ou codée ({param}) sans être dans la documentation.",
-         "Déclarer les exigences codées, et coder les exigences déclarées."),
+        ("Dérogation" if skip_gaps else "Bloquant",
+         f"Écart entre exigences déclarées et codées : exigence de la documentation codée par aucun test case, ou "
+         f"codée ({param}) sans être dans la documentation (réglage « Ne pas bloquer sur un écart », Configuration > "
+         f"Robot, {ticked(skip_gaps)}).", "Déclarer les exigences codées, et coder les exigences déclarées."),
         ("À vérifier", "Avec le STDHL : exigences demandées par le STDHL pour ce test et citées par aucun test case.",
          "Les déclarer dans la documentation et les coder dans un test case."),
         ("À vérifier", "Exigences à qualifier de la plateforme de niveau système citées par aucune fiche Robot après "
