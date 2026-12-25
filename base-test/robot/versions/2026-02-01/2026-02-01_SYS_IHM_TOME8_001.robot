@@ -1,106 +1,42 @@
 *** Settings ***
-Documentation	Fiche Robot du test SYS_IHM_TOME8_001.
+Documentation	@title: Fiche Robot du test SYS_IHM_TOME8_001
+...	@author: M. Moreau
+...	@writingStatus: validé
+...	@comment: dépend du simulateur
+...	@requirements: SSS_TOME8_REQ_014, SSS_TOME8_REQ_002, SSS_TOME8_REQ_112, SSS_TOME8_REQ_044,
+...	SSS_TOME8_REQ_013, SSS_TOME8_REQ_063, ${exigences_cas_3}, SSS_TOME8_REQ_131,
+...	SSS_TOME8_REQ_094, SSS_TOME8_REQ_084, SSS_TOME8_REQ_096, SSS_TOME8_REQ_119,
+...	SSS_TOME8_REQ_102
 Library	OperatingSystem
 Resource	../commun/mots_cles.resource
 
 *** Variables ***
-${DELAI}	200 ms
-${exigences_cas_5}	SSS_TOME8_REQ_014
-${exigences_cas_6}	SSS_TOME8_REQ_002
-${base_cas_9}	SSS_TOME8_REQ_084
-${exigences_cas_9}	${base_cas_9}
-${exigences_cas_10}	SSS_TOME8_REQ_094
-${exigences_cas_12}	SSS_TOME8_REQ_071
-${exigences_cas_13}	SSS_TOME8_REQ_063
+${DELAI}	500 ms
+${exigences_cas_2}	SSS_TOME8_REQ_044,SSS_TOME8_REQ_013
+${exigences_cas_3}	SSS_TOME8_REQ_071, SSS_TOME8_REQ_066, SSS_TOME8_REQ_059, SSS_TOME8_REQ_063
 
 *** Test Cases ***
 Couper puis rétablir la liaison 1
-	Documentation	@requirements: SSS_TOME8_REQ_066
 	Rejouer la séquence opérateur
-	Lancer le scénario nominal
+	Provoquer le cas dégradé	${DELAI}
+	...	requirements=SSS_TOME8_REQ_014, SSS_TOME8_REQ_002, SSS_TOME8_REQ_112
 
-Rejouer la séquence opérateur 2
-	Documentation	@requirements: SSS_TOME8_REQ_119 SSS_TOME8_REQ_066
-	...	@author: M. Moreau
-	...	@writingStatus: en cours
-	Lancer le scénario nominal	${DELAI}
+Vérifier l'affichage de l'IHM 2
+	Couper puis rétablir la liaison	requirements=${exigences_cas_2}, SSS_TOME8_REQ_063
+	Vérifier l'affichage de l'IHM	${DELAI}
 
-Provoquer le cas dégradé 3
-	Documentation	@requirements: SSS_TOME8_REQ_112
-	...	@author: M. Moreau
-	...	@writingStatus: brouillon
-	...	@comment: repris de la campagne V1
+Contrôler les journaux 3
+	Vérifier l'affichage de l'IHM	${DELAI}	requirements=${exigences_cas_3}
 	Rejouer la séquence opérateur
-	Contrôler les journaux	${DELAI}
-	Lancer le scénario nominal
 
 Couper puis rétablir la liaison 4
-	Documentation	@requirements: SSS_TOME8_REQ_059 SSS_TOME8_REQ_102
-	Contrôler les journaux
-	Lancer le scénario nominal
-	Couper puis rétablir la liaison
+	Lancer le scénario nominal	${DELAI}
+	Lancer le scénario nominal	requirements=SSS_TOME8_REQ_131, SSS_TOME8_REQ_094, SSS_TOME8_REQ_084, SSS_TOME8_REQ_013, SSS_TOME8_REQ_096	timeout=30
 
-Lancer le scénario nominal 5
-	Documentation	@author: M. Moreau
-	...	@writingStatus: brouillon
-	...	@requirements: ${exigences_cas_5}
-	Contrôler les journaux
-	Rejouer la séquence opérateur
-
-Couper puis rétablir la liaison 6
-	Documentation	@author: M. Moreau
-	...	@writingStatus: relu
-	...	@requirements: ${exigences_cas_6} SSS_TOME8_REQ_071
+Contrôler les journaux 5
+	Provoquer le cas dégradé	requirements=SSS_TOME8_REQ_119, SSS_TOME8_REQ_102, SSS_TOME8_REQ_096, SSS_TOME8_REQ_112	retries=3
 	Contrôler les journaux	${DELAI}
-
-Lancer le scénario nominal 7
-	Documentation	@author: C. Bernard
-	...	@writingStatus: en cours
-	...	@requirements: SSS_TOME8_REQ_102
-	...	@comment: repris de la campagne V1
-	Provoquer le cas dégradé	${DELAI}
-
-Couper puis rétablir la liaison 8
-	Documentation	@author: M. Moreau
-	...	@writingStatus: brouillon
-	...	@requirements: SSS_TOME8_REQ_096
-	...	@comment: repris de la campagne V1
-	Contrôler les journaux
-
-Rejouer la séquence opérateur 9
-	Documentation	@author: P. Durand
-	...	@writingStatus: relu
-	...	@requirements: ${exigences_cas_9}
-	...	@comment: à rejouer après chaque livraison
-	Rejouer la séquence opérateur
-	Couper puis rétablir la liaison	${DELAI}
-	Vérifier l'affichage de l'IHM
-
-Lancer le scénario nominal 10
-	Documentation	@requirements: ${exigences_cas_10}
-	...	@author: M. Moreau
-	...	@writingStatus: relu
-	...	@comment: à rejouer après chaque livraison
-	Contrôler les journaux
-	Lancer le scénario nominal
-
-Contrôler les journaux 11
-	Documentation	@author: L. Petit
-	...	@writingStatus: brouillon
-	...	@requirements: SSS_TOME8_REQ_013 SSS_TOME8_REQ_002
-	...	@comment: repris de la campagne V1
-	Lancer le scénario nominal
-	Contrôler les journaux
-
-Provoquer le cas dégradé 12
-	Documentation	@requirements: ${exigences_cas_12}
-	...	@author: P. Durand
-	...	@writingStatus: brouillon
-	Rejouer la séquence opérateur
-
-Vérifier l'affichage de l'IHM 13
-	Documentation	@requirements: ${exigences_cas_13}
-	Rejouer la séquence opérateur
+	Provoquer le cas dégradé
 
 *** Keywords ***
 Lancer le scénario nominal

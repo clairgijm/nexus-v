@@ -1,92 +1,55 @@
 *** Settings ***
-Documentation    Fiche Robot du test SYS_PERF_TOME8_002.
+Documentation    @title: Fiche Robot du test SYS_PERF_TOME8_002
+...    @requirements: ${exigences_cas_1}, SSS_TOME8_REQ_127, SSS_TOME8_REQ_044, SSS_TOME8_REQ_024,
+...    SSS_TOME8_REQ_117, SSS_TOME8_REQ_019, SSS_TOME8_REQ_011, SSS_TOME8_REQ_049,
+...    SSS_TOME8_REQ_050, ${exigences_cas_7}, SSS_TOME8_REQ_118
 Library    OperatingSystem
 Resource    ../commun/mots_cles.resource
 
 *** Variables ***
-${DELAI}    100 ms
-${exigences_cas_2}    SSS_TOME8_REQ_015
-${base_cas_5}    SSS_TOME8_REQ_056
-${exigences_cas_5}    ${base_cas_5}
+${DELAI}    200 ms
+${exigences_cas_1}    SSS_TOME8_REQ_015
+${exigences_cas_6}    SSS_TOME8_REQ_049
+${exigences_cas_7}    SSS_TOME8_REQ_056
 
 *** Test Cases ***
-Provoquer le cas dégradé 1
-    Documentation    @author: C. Bernard
-    ...    @writingStatus: en cours
-    ...    @comment: dépend du simulateur
-    ...    @requirements: SSS_TOME8_REQ_019
-    Rejouer la séquence opérateur
-    Provoquer le cas dégradé    ${DELAI}
+Vérifier l'affichage de l'IHM 1
+    Provoquer le cas dégradé    requirements=${exigences_cas_1},SSS_TOME8_REQ_127
+    Provoquer le cas dégradé
 
-Couper puis rétablir la liaison 2
-    Documentation    @author: P. Durand
-    ...    @writingStatus: validé
-    ...    @requirements: ${exigences_cas_2}
-    ...    @comment: à rejouer après chaque livraison
-    Vérifier l'affichage de l'IHM
-    Contrôler les journaux
-    Contrôler les journaux    ${DELAI}
-
-Lancer le scénario nominal 3
-    Documentation    @requirements: SSS_TOME8_REQ_049
-    ...    @author: L. Petit
-    ...    @writingStatus: brouillon
-    Couper puis rétablir la liaison    ${DELAI}
-    Contrôler les journaux    ${DELAI}
-
-Vérifier l'affichage de l'IHM 4
-    Documentation    @author: C. Bernard
-    ...    @requirements: SSS_TOME8_REQ_127
-    ...    @writingStatus: relu
-    Contrôler les journaux    ${DELAI}
-
-Vérifier l'affichage de l'IHM 5
-    Documentation    @requirements: ${exigences_cas_5}
-    Lancer le scénario nominal
-
-Provoquer le cas dégradé 6
-    Documentation    @requirements: SSS_TOME8_REQ_044
-    ...    @author: J. Martin
-    ...    @writingStatus: relu
+Vérifier l'affichage de l'IHM 2
     Vérifier l'affichage de l'IHM    ${DELAI}
-    Rejouer la séquence opérateur
+    ...    requirements=SSS_TOME8_REQ_044,SSS_TOME8_REQ_024
+    Vérifier l'affichage de l'IHM
+
+Contrôler les journaux 3
+    Provoquer le cas dégradé
+    Rejouer la séquence opérateur    requirements=SSS_TOME8_REQ_117
+
+Lancer le scénario nominal 4
+    Rejouer la séquence opérateur    requirements=SSS_TOME8_REQ_019
+
+Rejouer la séquence opérateur 5
+    Provoquer le cas dégradé
+    Provoquer le cas dégradé    ${DELAI}
+    ...    requirements=SSS_TOME8_REQ_011, SSS_TOME8_REQ_127    retries=3
+    Contrôler les journaux
+
+Vérifier l'affichage de l'IHM 6
+    Lancer le scénario nominal    requirements=${exigences_cas_6}, SSS_TOME8_REQ_050
 
 Rejouer la séquence opérateur 7
-    Documentation    @requirements: SSS_TOME8_REQ_117 SSS_TOME8_REQ_056
-    Rejouer la séquence opérateur
-    Couper puis rétablir la liaison
-    Couper puis rétablir la liaison
+    Couper puis rétablir la liaison    ${DELAI}    requirements=${exigences_cas_7}
 
 Contrôler les journaux 8
-    Documentation    @requirements: SSS_TOME8_REQ_050 SSS_TOME8_REQ_015
-    ...    @author: C. Bernard
-    ...    @writingStatus: en cours
-    ...    @comment: cas limite
-    Rejouer la séquence opérateur    ${DELAI}
-    Couper puis rétablir la liaison    ${DELAI}
-    Provoquer le cas dégradé
-
-Couper puis rétablir la liaison 9
-    Documentation    @author: M. Moreau
-    ...    @requirements: SSS_TOME8_REQ_118
-    ...    @writingStatus: en cours
+    Contrôler les journaux
     Provoquer le cas dégradé    ${DELAI}
-    Rejouer la séquence opérateur
-    Couper puis rétablir la liaison    ${DELAI}
+    ...    requirements=SSS_TOME8_REQ_118    timeout=30
 
-Couper puis rétablir la liaison 10
-    Documentation    @requirements: SSS_TOME8_REQ_011
-    ...    @author: M. Moreau
-    ...    @writingStatus: relu
-    Vérifier l'affichage de l'IHM
-
-Provoquer le cas dégradé 11
-    Documentation    @author: L. Petit
-    ...    @requirements: SSS_TOME8_REQ_024 SSS_TOME8_REQ_050
-    ...    @writingStatus: en cours
-    ...    @comment: cas limite
-    Vérifier l'affichage de l'IHM
-    Provoquer le cas dégradé
+Rejouer la séquence opérateur 9
+    Couper puis rétablir la liaison
+    Lancer le scénario nominal
+    ...    requirements=SSS_TOME8_REQ_050, SSS_TOME8_REQ_049
 
 *** Keywords ***
 Lancer le scénario nominal

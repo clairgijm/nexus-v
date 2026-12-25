@@ -362,6 +362,88 @@
   "platform": ""
  },
  {
+  "type": "robot",
+  "file": "robot/2026-03-01_SYS_ERREUR_ECART.robot",
+  "what": "SSS_TOME1_REQ_005 déclarée dans la documentation, codée par aucun test case",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "codée par aucun test case",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "robot",
+  "file": "robot/2026-03-01_SYS_ERREUR_NON_DECLAREE.robot",
+  "what": "SSS_TOME1_REQ_005 codée sur une ligne de suite sans être dans la documentation",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "absente de la documentation",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "robot",
+  "file": "robot/2026-03-01_SYS_ERREUR_ESPACES.robot",
+  "what": "« requirements = » avec des espaces : pas un argument nommé pour Robot Framework, l'exigence n'est pas codée",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "codée par aucun test case",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "robot",
+  "file": "robot/2026-03-01_SYS_ERREUR_ANCIEN_FORMAT.robot",
+  "what": "ancien format : exigences dans la documentation du test case, qui n'est plus lue (importé)",
+  "severity": "À vérifier",
+  "expected": [
+   [
+    "pas de balise",
+    "À vérifier"
+   ],
+   [
+    "aucune exigence déclarée",
+    "À vérifier"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "robot",
+  "file": "robot/2026-03-01_SYS_ERREUR_INCONNUE.robot",
+  "what": "SSS_TOME1_REQ_990, absente de la base",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "exigence inconnue de la base",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "robot",
+  "file": "robot/2026-03-01_SYS_ERREUR_DELEGATION.robot",
+  "what": "SSS_TOME1_REQ_002, déléguée à PLT3_N-1",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "déléguée à une autre plateforme",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
   "type": "fiches",
   "file": "fiches/2026-03-01_FE_ERREUR-xml_rev1.xml",
   "what": "XML mal formé (balises non fermées)",

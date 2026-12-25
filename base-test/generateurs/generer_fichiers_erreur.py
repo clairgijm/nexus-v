@@ -354,6 +354,48 @@ for folder, added, what, message in (
     case("stdhl", f"{folder}/{LOADED1}", f"format 2, à la place du STDHL de tome1 : le test {first_test} cite {what} "
          "(Dérogation et non importée si l'option de Configuration > STDHL est cochée)", "Bloquant", [message])
 
+# ---------------- fiches Robot (syntaxe Robot Framework ; le test est le nom du fichier)
+def write_robot(name, declared, calls, case_doc=""):
+    """Une fiche Robot : `declared` après la balise @requirements: de la documentation de *** Settings *** (rien :
+    pas de balise), un test case avec les appels `calls` (lignes sans décalage), et éventuellement une
+    documentation de test case `case_doc`.
+    Exigences : NXV_JEU_REQ_016, NXV_JEU_REQ_017."""
+    settings = ["*** Settings ***", "Documentation    @title: fiche erronée"]
+    if declared is not None:
+        settings.append(f"...    @requirements: {declared}")
+    body = ["*** Test Cases ***", "Cas erroné 1"]
+    if case_doc:
+        body.append(f"    [Documentation]    {case_doc}")
+    body += [f"    {c}" for c in calls]
+    produced.add(OUT / "robot" / name).write_text("\n".join(settings + body) + "\n", encoding="utf-8", newline="\n")
+
+
+ROBOT_A, ROBOT_B = TOP1[0]["id"], TOP1[1]["id"]
+write_robot("2026-03-01_SYS_ERREUR_ECART.robot", f"{ROBOT_A}, {ROBOT_B}",
+            [f"Lancer le scénario nominal    requirements={ROBOT_A}"])
+case("robot", "2026-03-01_SYS_ERREUR_ECART.robot", f"{ROBOT_B} déclarée dans la documentation, codée par aucun test "
+     "case", "Bloquant", ["codée par aucun test case"])
+write_robot("2026-03-01_SYS_ERREUR_NON_DECLAREE.robot", ROBOT_A,
+            [f"Lancer le scénario nominal    requirements={ROBOT_A}", "Contrôler les journaux",
+             f"...    requirements={ROBOT_B}    timeout=30"])
+case("robot", "2026-03-01_SYS_ERREUR_NON_DECLAREE.robot", f"{ROBOT_B} codée sur une ligne de suite sans être dans la "
+     "documentation", "Bloquant", ["absente de la documentation"])
+write_robot("2026-03-01_SYS_ERREUR_ESPACES.robot", ROBOT_A, [f"Lancer le scénario nominal    requirements = {ROBOT_A}"])
+case("robot", "2026-03-01_SYS_ERREUR_ESPACES.robot", "« requirements = » avec des espaces : pas un argument nommé pour "
+     "Robot Framework, l'exigence n'est pas codée", "Bloquant", ["codée par aucun test case"])
+write_robot("2026-03-01_SYS_ERREUR_ANCIEN_FORMAT.robot", None, ["Lancer le scénario nominal"],
+            case_doc=f"@requirements: {ROBOT_A}")
+case("robot", "2026-03-01_SYS_ERREUR_ANCIEN_FORMAT.robot", "ancien format : exigences dans la documentation du test "
+     "case, qui n'est plus lue (importé)", "À vérifier", ["pas de balise", "aucune exigence déclarée"])
+write_robot("2026-03-01_SYS_ERREUR_INCONNUE.robot", f"{ROBOT_A}, SSS_TOME1_REQ_990",
+            [f"Lancer le scénario nominal    requirements={ROBOT_A},SSS_TOME1_REQ_990"])
+case("robot", "2026-03-01_SYS_ERREUR_INCONNUE.robot", "SSS_TOME1_REQ_990, absente de la base", "Bloquant",
+     ["exigence inconnue de la base"])
+write_robot("2026-03-01_SYS_ERREUR_DELEGATION.robot", f"{ROBOT_A}, {OTHER1[0]['id']}",
+            [f"Lancer le scénario nominal    requirements={ROBOT_A}, {OTHER1[0]['id']}"])
+case("robot", "2026-03-01_SYS_ERREUR_DELEGATION.robot", f"{OTHER1[0]['id']}, déléguée à {OTHER1[0]['delegation']}",
+     "Bloquant", ["déléguée à une autre plateforme"])
+
 # ---------------- fichiers de résultats (format campagne)
 write_campaign("2026-03-01_FE_ERREUR-xml_rev1.xml", {}, raw="<Project><Tcr><Campaign><TestSuites><TestSuite>\n")
 case("fiches", "2026-03-01_FE_ERREUR-xml_rev1.xml", "XML mal formé (balises non fermées)", "Bloquant",
@@ -445,13 +487,14 @@ workbook_case("faits-techniques", "2026-03-01-erreur-sans-titre.xlsx", [["FT-900
 
 # ====================================================================== LISEZMOI et cas.json
 produced.add(OUT / "cas.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=1), encoding="utf-8")
-labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "fiches": "Résultats",
+labels = {"exigences": "Exigences", "plans": "Plans d'acceptation", "stdhl": "STDHL", "robot": "Fiches Robot",
+          "fiches": "Résultats",
           "justificatifs": "Justificatifs", "faits-techniques": "Faits techniques"}
 lines = ["# Fichiers erronés", "",
          "Générés par `generateurs/generer_fichiers_erreur.py` à partir du jeu de test : un fichier par erreur, pour "
          "essayer la vérification avant import (loupe de chaque boîte) et le rapport de rejet. Prérequis : le "
          "scénario de couverture partielle importé (exigences des 10 tomes, plans, STDHL par tome, fiches de "
-         "`fiches/plateformes/`), et les six options d'import décochées (Configuration > STDHL, Robot et Fiches "
+         "`fiches/plateformes/`), et les sept options d'import décochées (Configuration > STDHL, Robot et Fiches "
          "d'Essai : « Ne pas bloquer sur un écart » et « Ignorer… ») ; cochées, comme au départ, elles donnent une "
          "Dérogation au lieu de Bloquant.", "",
          "Vérifier chaque fichier avec la loupe de sa boîte (une fiche avec la plateforme indiquée) : le rapport "

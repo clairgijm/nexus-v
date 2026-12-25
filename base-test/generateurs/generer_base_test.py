@@ -34,9 +34,11 @@
   couvrent déjà : ils sont importés et signalés en Information ; un test case en plus n'est vu qu'avec un STDHL au
   format 2 (unique ou complet), le seul qui liste les test cases ;
 - robot/2026-01-01_<test>.robot : une fiche Robot (code Robot Framework) par test des STDHL par tome, plus quelques
-  tests que le STDHL ne demande pas ; exigences en clair ou par des variables, d'autres balises dans la documentation,
-  des exigences d'une autre plateforme, quelques exigences non codées ou absentes de la fiche d'un de leurs tests
-  (paramètres ROBOT_*, tirage à part) ;
+  tests que le STDHL ne demande pas ; exigences déclarées par @requirements: dans la documentation de
+  *** Settings *** et codées par requirements= dans les test cases (parfois sur une ligne de suite, suivi d'autres
+  arguments), en clair ou par des variables, d'autres balises dans la documentation, des exigences d'une autre
+  plateforme, quelques exigences non codées ou absentes de la fiche d'un de leurs tests (paramètres ROBOT_*, tirage à
+  part) ;
 - justificatifs/2026-01-01-justificatifs.xlsx : les justificatifs des exigences de TOP à qualifier par Analyse ou
   Inspection que la couverture partielle ne couvre pas, sauf trois laissées À JUSTIFIER ; deux sont non conformes ;
 - faits-techniques/2026-01-01-faits-techniques.xlsx : des faits techniques, sur des exigences à qualifier d'autres
@@ -672,7 +674,10 @@ ROBOT_OTHER_PLATFORM = (0.15, 0.30)   # part des exigences d'une fiche délégu�
 ROBOT_VARIABLES = 0.40          # part des test cases qui donnent leurs exigences par des variables ${…}
 ROBOT_NESTED = 0.10             # part des variables qui contiennent une autre variable
 ROBOT_TAB = 0.30                # part des fichiers décalés par des tabulations (sinon 4 espaces)
-ROBOT_OTHER_TAGS = 0.70         # part des test cases dont la documentation a d'autres balises (@author…)
+ROBOT_OTHER_TAGS = 0.70         # part des fiches dont la documentation a d'autres balises (@author…)
+ROBOT_DECLARED_VARIABLES = 0.50  # part des test cases dont les variables sont reprises dans la documentation
+ROBOT_CONTINUED = 0.30          # part des arguments requirements= écrits sur une ligne de suite « ... »
+ROBOT_MORE_ARGS = 0.30          # part des appels où d'autres arguments suivent requirements=
 AUTHORS = ["J. Martin", "P. Durand", "C. Bernard", "L. Petit", "M. Moreau"]
 STATUSES = ["brouillon", "en cours", "relu", "validé"]
 COMMENTS = ["à rejouer après chaque livraison", "dépend du simulateur", "cas limite", "repris de la campagne V1"]
@@ -740,20 +745,23 @@ def robot_cases(ids, draw):
 
 
 def robot_file(test, ids, draw):
-    """Le texte d'une fiche Robot : sections Settings, Variables, Test Cases et Keywords ; ses test cases citent
-    `ids` (en clair, par des variables, ou les deux).
+    """Le texte d'une fiche Robot, selon la syntaxe de Robot Framework : sections Settings, Variables, Test Cases et
+    Keywords. Les exigences `ids` sont déclarées par la balise @requirements: de la documentation de *** Settings ***
+    (sur plusieurs lignes de suite), et codées par l'argument requirements= des mots clés des test cases (en clair,
+    par des variables, ou les deux). Renvoie (texte, nombre de test cases).
     Exigences : NXV_JEU_REQ_001, NXV_JEU_REQ_011."""
     tab = draw.random() < ROBOT_TAB
     ind, sep = ("\t", "\t") if tab else ("    ", "    ")
     variables = ["${DELAI}" + sep + f"{draw.choice([100, 200, 500])} ms"]
-    body = []
-    for n, case in enumerate(robot_cases(ids, draw), 1):
+    body, declared = [], []
+    cases = robot_cases(ids, draw)
+    for n, case in enumerate(cases, 1):
         words = list(case)
         if draw.random() < ROBOT_VARIABLES:
             # Une partie des exigences (toutes, ou les premières) dans une variable ; parfois deux variables, la
             # seconde contenant la première.
             cut = len(case) if draw.random() < 0.5 or len(case) < 2 else draw.randint(1, len(case) - 1)
-            joined = lambda xs: draw.choice([", ", ",", " "]).join(xs)
+            joined = lambda xs: draw.choice([", ", ","]).join(xs)
             name = f"${{exigences_cas_{n}}}"
             if draw.random() < ROBOT_NESTED:
                 # La seconde variable contient la première, et les autres exigences de la partie s'il y en a.
@@ -764,33 +772,44 @@ def robot_file(test, ids, draw):
             else:
                 variables.append(name + sep + joined(case[:cut]))
             words = [name] + case[cut:]
-        tags = [f"@requirements: {' '.join(words)}"]
-        if draw.random() < ROBOT_OTHER_TAGS:
-            others = [f"@author: {draw.choice(AUTHORS)}", f"@writingStatus: {draw.choice(STATUSES)}"]
-            if draw.random() < 0.5:
-                others.append(f"@comment: {draw.choice(COMMENTS)}")
-            tags = others[:draw.randint(0, len(others))] + tags
-            tags += [x for x in others if x not in tags]
+        # La documentation déclare les mêmes exigences, par les mêmes variables ou en clair.
+        declared += words if draw.random() < ROBOT_DECLARED_VARIABLES else case
         body.append(f"{draw.choice(ACTIONS)} {n}")
-        body.append(f"{ind}Documentation{sep}{tags[0]}")
-        body += [f"{ind}...{sep}{x}" for x in tags[1:]]
-        body += [f"{ind}{draw.choice(ACTIONS)}" + (f"{sep}${{DELAI}}" if draw.random() < 0.3 else "")
+        calls = [f"{ind}{draw.choice(ACTIONS)}" + (f"{sep}${{DELAI}}" if draw.random() < 0.3 else "")
                  for _ in range(draw.randint(1, 3))]
+        k = draw.randrange(len(calls))
+        argument = "requirements=" + draw.choice([", ", ","]).join(words)
+        more = f"{sep}{draw.choice(['timeout=30', 'retries=3', 'mode=nominal'])}" if draw.random() < ROBOT_MORE_ARGS \
+            else ""
+        if draw.random() < ROBOT_CONTINUED:
+            calls[k:k + 1] = [calls[k], f"{ind}...{sep}{argument}{more}"]
+        else:
+            calls[k] += f"{sep}{argument}{more}"
+        body += calls
         body.append("")
-    return "\n".join(["*** Settings ***", f"Documentation{sep}Fiche Robot du test {test}.",
-                      f"Library{sep}OperatingSystem", f"Resource{sep}../commun/mots_cles.resource", "",
+    declared = list(dict.fromkeys(declared))
+    chunks = [declared[k:k + 4] for k in range(0, len(declared), 4)] or [[]]
+    lines = [", ".join(c) + ("," if k < len(chunks) - 1 else "") for k, c in enumerate(chunks)]
+    tags = [f"@title: Fiche Robot du test {test}"]
+    if draw.random() < ROBOT_OTHER_TAGS:
+        tags += [f"@author: {draw.choice(AUTHORS)}", f"@writingStatus: {draw.choice(STATUSES)}"]
+        if draw.random() < 0.5:
+            tags.append(f"@comment: {draw.choice(COMMENTS)}")
+    documentation = [f"Documentation{sep}{tags[0]}", *(f"...{sep}{x}" for x in tags[1:]),
+                     f"...{sep}@requirements: {lines[0]}".rstrip(), *(f"...{sep}{x}" for x in lines[1:])]
+    text = "\n".join(["*** Settings ***", *documentation, f"Library{sep}OperatingSystem",
+                      f"Resource{sep}../commun/mots_cles.resource", "",
                       "*** Variables ***", *variables, "", "*** Test Cases ***", *body,
                       "*** Keywords ***", "Lancer le scénario nominal", f"{ind}Log{sep}scénario nominal", ""])
+    return text, len(cases)
 
 
 ROBOT_ROWS = []   # (fichier, test, test cases, exigences de TOP, d'une autre plateforme, dans plusieurs test cases)
 for t in sorted(robot_reqs, key=lambda x: (tome_of_test(x), x)):
     ids = robot_reqs[t] + robot_other[t]
-    text = robot_file(t, ids, robot_draw)
+    text, n_cases = robot_file(t, ids, robot_draw)
     name = f"2026-01-01_{t}.robot"
     produced.add(BASE / "robot" / name).write_text(text, encoding="utf-8", newline="\n")
-    n_cases = text.split("*** Test Cases ***")[1].count("\n" + ("\t" if "\tDocumentation" in text else "    ")
-                                                         + "Documentation")
     ROBOT_ROWS.append((name, t, n_cases, len(robot_reqs[t]), len(robot_other[t])))
 # Chiffres attendus à l'étape Robot (scénario 1 : STDHL par tome, toutes les fiches Robot), sur les exigences de TOP
 # à qualifier : OK quand les fiches Robot de tous les tests que le STDHL lui donne la citent, PARTIEL quand
@@ -847,12 +866,12 @@ for folder, reqs, changed in (("2026-02-01", v2, sorted(set(v2_fixed) | set(v2_d
                               ("2026-03-01", v3, v3_fixed)):
     out = BASE / "robot" / "versions" / folder
     for t in changed:
-        produced.add(out / f"{folder}_{t}.robot").write_text(robot_file(t, reqs[t] + robot_other[t], robot_draw),
+        produced.add(out / f"{folder}_{t}.robot").write_text(robot_file(t, reqs[t] + robot_other[t], robot_draw)[0],
                                                              encoding="utf-8", newline="\n")
     ROBOT_VERSIONS.append((folder, changed, robot_figures(reqs)))
 robot_back = sorted(v3_fixed or v1)[0]
 produced.add(BASE / "robot" / "versions" / "retour-arriere" / f"2025-12-01_{robot_back}.robot").write_text(
-    robot_file(robot_back, v1[robot_back] + robot_other[robot_back], robot_draw), encoding="utf-8", newline="\n")
+    robot_file(robot_back, v1[robot_back] + robot_other[robot_back], robot_draw)[0], encoding="utf-8", newline="\n")
 
 # ====================================================================== justificatifs et faits techniques
 # Tirage à part, pour ne changer aucun autre fichier du jeu de test.
@@ -927,7 +946,9 @@ lines = ["# Jeu de test de NEXUS-V", "",
          f"donc PARTIALLY PASSED) : {', '.join(complete_missing)}.",
          f"- `robot/` : {len(ROBOT_ROWS)} fiches Robot (.robot), une par test des STDHL par tome plus "
          f"{len(robot_unasked)} tests que le STDHL ne demande pas ({', '.join(robot_unasked)}), sur des exigences "
-         "déjà codées (Information « test demandé par aucun STDHL »). Le test est le nom du fichier. "
+         "déjà codées (Information « test demandé par aucun STDHL »). Le test est le nom du fichier. Les exigences sont "
+         "déclarées par @requirements: dans la documentation de *** Settings *** et codées par requirements= dans "
+         "les mots clés des test cases, en clair ou par des variables ; les deux listes sont les mêmes. "
          f"{len(robot_uncovered)} exigences de TOP à qualifier citées par le STDHL ne sont dans aucune fiche Robot "
          f"(MANQUANT à l'étape Robot, ou NON ATTENDUE par Analyse ou Inspection) : {', '.join(robot_uncovered)}. {len(robot_missing)} exigences demandées par deux "
          "tests sont absentes de la fiche de l'un d'eux (PARTIEL à l'étape Robot) : "

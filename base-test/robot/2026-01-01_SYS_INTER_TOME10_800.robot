@@ -1,21 +1,17 @@
 *** Settings ***
-Documentation    Fiche Robot du test SYS_INTER_TOME10_800.
+Documentation    @title: Fiche Robot du test SYS_INTER_TOME10_800
+...    @requirements: SSS_TOME1_REQ_042
 Library    OperatingSystem
 Resource    ../commun/mots_cles.resource
 
 *** Variables ***
 ${DELAI}    100 ms
-${exigences_cas_1}    SSS_TOME1_REQ_042
 
 *** Test Cases ***
-Provoquer le cas dégradé 1
-    Documentation    @author: L. Petit
-    ...    @writingStatus: brouillon
-    ...    @requirements: ${exigences_cas_1}
-    ...    @comment: cas limite
-    Lancer le scénario nominal
-    Lancer le scénario nominal
+Couper puis rétablir la liaison 1
+    Contrôler les journaux    requirements=SSS_TOME1_REQ_042    mode=nominal
     Rejouer la séquence opérateur
+    Provoquer le cas dégradé
 
 *** Keywords ***
 Lancer le scénario nominal

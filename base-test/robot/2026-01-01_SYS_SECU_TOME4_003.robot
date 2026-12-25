@@ -1,66 +1,52 @@
 *** Settings ***
-Documentation    Fiche Robot du test SYS_SECU_TOME4_003.
-Library    OperatingSystem
-Resource    ../commun/mots_cles.resource
+Documentation	@title: Fiche Robot du test SYS_SECU_TOME4_003
+...	@requirements: SSS_TOME4_REQ_131, SSS_TOME4_REQ_078, SSS_TOME4_REQ_018, ${exigences_cas_4},
+...	SSS_TOME4_REQ_027, SSS_TOME4_REQ_097, SSS_TOME4_REQ_083, SSS_TOME4_REQ_024,
+...	SSS_TOME4_REQ_023
+Library	OperatingSystem
+Resource	../commun/mots_cles.resource
 
 *** Variables ***
-${DELAI}    100 ms
-${exigences_cas_1}    SSS_TOME4_REQ_018
-${exigences_cas_4}    SSS_TOME4_REQ_024
-${exigences_cas_7}    SSS_TOME4_REQ_078,SSS_TOME4_REQ_027
+${DELAI}	100 ms
+${exigences_cas_4}	SSS_TOME4_REQ_083
+${exigences_cas_7}	SSS_TOME4_REQ_024
 
 *** Test Cases ***
 Rejouer la séquence opérateur 1
-    Documentation    @author: C. Bernard
-    ...    @writingStatus: relu
-    ...    @comment: dépend du simulateur
-    ...    @requirements: ${exigences_cas_1} SSS_TOME4_REQ_083
-    Contrôler les journaux    ${DELAI}
-    Lancer le scénario nominal
+	Contrôler les journaux
+	...	requirements=SSS_TOME4_REQ_131
+	Contrôler les journaux
 
 Provoquer le cas dégradé 2
-    Documentation    @author: P. Durand
-    ...    @requirements: SSS_TOME4_REQ_027
-    ...    @writingStatus: en cours
-    Lancer le scénario nominal    ${DELAI}
+	Vérifier l'affichage de l'IHM
+	...	requirements=SSS_TOME4_REQ_078
+	Contrôler les journaux
 
-Lancer le scénario nominal 3
-    Documentation    @author: C. Bernard
-    ...    @requirements: SSS_TOME4_REQ_097
-    ...    @writingStatus: en cours
-    Lancer le scénario nominal    ${DELAI}
-    Lancer le scénario nominal
-    Rejouer la séquence opérateur
+Rejouer la séquence opérateur 3
+	Couper puis rétablir la liaison
+	Lancer le scénario nominal	requirements=SSS_TOME4_REQ_018	mode=nominal
 
 Couper puis rétablir la liaison 4
-    Documentation    @author: C. Bernard
-    ...    @writingStatus: brouillon
-    ...    @comment: cas limite
-    ...    @requirements: ${exigences_cas_4}
-    Rejouer la séquence opérateur
-    Couper puis rétablir la liaison
+	Rejouer la séquence opérateur	requirements=${exigences_cas_4}	retries=3
+	Vérifier l'affichage de l'IHM
+	Couper puis rétablir la liaison
 
-Provoquer le cas dégradé 5
-    Documentation    @author: C. Bernard
-    ...    @requirements: SSS_TOME4_REQ_131 SSS_TOME4_REQ_018
-    ...    @writingStatus: relu
-    Contrôler les journaux
-    Contrôler les journaux
-    Provoquer le cas dégradé
+Couper puis rétablir la liaison 5
+	Lancer le scénario nominal	${DELAI}	requirements=SSS_TOME4_REQ_027, SSS_TOME4_REQ_078
+	Vérifier l'affichage de l'IHM
+	Rejouer la séquence opérateur
 
-Lancer le scénario nominal 6
-    Documentation    @requirements: SSS_TOME4_REQ_023
-    Vérifier l'affichage de l'IHM    ${DELAI}
-    Lancer le scénario nominal    ${DELAI}
-    Rejouer la séquence opérateur
+Rejouer la séquence opérateur 6
+	Vérifier l'affichage de l'IHM
+	Vérifier l'affichage de l'IHM	requirements=SSS_TOME4_REQ_097, SSS_TOME4_REQ_083
+	Couper puis rétablir la liaison
 
-Provoquer le cas dégradé 7
-    Documentation    @author: M. Moreau
-    ...    @writingStatus: brouillon
-    ...    @requirements: ${exigences_cas_7}
-    Vérifier l'affichage de l'IHM    ${DELAI}
-    Vérifier l'affichage de l'IHM
+Contrôler les journaux 7
+	Rejouer la séquence opérateur	requirements=${exigences_cas_7}
+
+Vérifier l'affichage de l'IHM 8
+	Vérifier l'affichage de l'IHM	requirements=SSS_TOME4_REQ_023	mode=nominal
 
 *** Keywords ***
 Lancer le scénario nominal
-    Log    scénario nominal
+	Log	scénario nominal

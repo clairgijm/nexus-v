@@ -1,95 +1,109 @@
 *** Settings ***
-Documentation	Fiche Robot du test SYS_COM_TOME8_004.
+Documentation	@title: Fiche Robot du test SYS_COM_TOME8_004
+...	@author: J. Martin
+...	@writingStatus: en cours
+...	@comment: à rejouer après chaque livraison
+...	@requirements: ${exigences_cas_1}, SSS_TOME8_REQ_020, SSS_TOME8_REQ_130, SSS_TOME8_REQ_065,
+...	SSS_TOME8_REQ_022, SSS_TOME8_REQ_064, SSS_TOME8_REQ_033, ${exigences_cas_6},
+...	SSS_TOME8_REQ_071, SSS_TOME8_REQ_050, SSS_TOME8_REQ_111, SSS_TOME8_REQ_090,
+...	SSS_TOME8_REQ_101, ${exigences_cas_14}, ${exigences_cas_15}, ${exigences_cas_16},
+...	SSS_TOME8_REQ_089
 Library	OperatingSystem
 Resource	../commun/mots_cles.resource
 
 *** Variables ***
-${DELAI}	100 ms
-${base_cas_1}	SSS_TOME8_REQ_033
-${exigences_cas_1}	${base_cas_1}
-${exigences_cas_2}	SSS_TOME8_REQ_022 SSS_TOME8_REQ_001
-${exigences_cas_3}	SSS_TOME8_REQ_050
-${exigences_cas_4}	SSS_TOME8_REQ_038
-${exigences_cas_5}	SSS_TOME8_REQ_020,SSS_TOME8_REQ_111,SSS_TOME8_REQ_050
-${exigences_cas_6}	SSS_TOME8_REQ_060
-${exigences_cas_10}	SSS_TOME8_REQ_035,SSS_TOME8_REQ_071
-${exigences_cas_11}	SSS_TOME8_REQ_101 SSS_TOME8_REQ_033
+${DELAI}	200 ms
+${exigences_cas_1}	SSS_TOME8_REQ_038
+${exigences_cas_4}	SSS_TOME8_REQ_022
+${exigences_cas_6}	SSS_TOME8_REQ_035
+${base_cas_11}	SSS_TOME8_REQ_101
+${exigences_cas_11}	${base_cas_11}
+${exigences_cas_12}	SSS_TOME8_REQ_050
+${base_cas_14}	SSS_TOME8_REQ_060
+${exigences_cas_14}	${base_cas_14}
+${exigences_cas_15}	SSS_TOME8_REQ_014
+${exigences_cas_16}	SSS_TOME8_REQ_001
 
 *** Test Cases ***
-Rejouer la séquence opérateur 1
-	Documentation	@requirements: ${exigences_cas_1} SSS_TOME8_REQ_014
-	...	@author: L. Petit
-	...	@writingStatus: validé
-	...	@comment: repris de la campagne V1
+Couper puis rétablir la liaison 1
+	Rejouer la séquence opérateur	${DELAI}
+	...	requirements=${exigences_cas_1}	retries=3
+	Rejouer la séquence opérateur	${DELAI}
 	Vérifier l'affichage de l'IHM	${DELAI}
-	Provoquer le cas dégradé	${DELAI}
-	Contrôler les journaux
 
-Contrôler les journaux 2
-	Documentation	@author: J. Martin
-	...	@writingStatus: validé
-	...	@requirements: ${exigences_cas_2}
+Lancer le scénario nominal 2
+	Contrôler les journaux
 	Rejouer la séquence opérateur
-	Contrôler les journaux
+	...	requirements=SSS_TOME8_REQ_020
 
-Couper puis rétablir la liaison 3
-	Documentation	@requirements: ${exigences_cas_3} SSS_TOME8_REQ_064
-	...	@author: M. Moreau
-	...	@writingStatus: validé
+Rejouer la séquence opérateur 3
+	Couper puis rétablir la liaison	requirements=SSS_TOME8_REQ_130,SSS_TOME8_REQ_065
+
+Vérifier l'affichage de l'IHM 4
 	Provoquer le cas dégradé
-
-Contrôler les journaux 4
-	Documentation	@requirements: ${exigences_cas_4} SSS_TOME8_REQ_090
-	Couper puis rétablir la liaison
+	Contrôler les journaux
+	Vérifier l'affichage de l'IHM	requirements=${exigences_cas_4}	retries=3
 
 Lancer le scénario nominal 5
-	Documentation	@requirements: ${exigences_cas_5}
-	...	@author: C. Bernard
-	...	@writingStatus: relu
-	Couper puis rétablir la liaison
-	Couper puis rétablir la liaison
-
-Lancer le scénario nominal 6
-	Documentation	@requirements: ${exigences_cas_6} SSS_TOME8_REQ_130
-	...	@author: C. Bernard
-	...	@writingStatus: relu
-	...	@comment: à rejouer après chaque livraison
 	Provoquer le cas dégradé
+	...	requirements=SSS_TOME8_REQ_064,SSS_TOME8_REQ_033
+	Couper puis rétablir la liaison
 
-Rejouer la séquence opérateur 7
-	Documentation	@author: P. Durand
-	...	@requirements: SSS_TOME8_REQ_065 SSS_TOME8_REQ_001
-	...	@writingStatus: brouillon
+Provoquer le cas dégradé 6
+	Couper puis rétablir la liaison
 	Vérifier l'affichage de l'IHM
-	Contrôler les journaux
-	Provoquer le cas dégradé
+	Vérifier l'affichage de l'IHM
+	...	requirements=${exigences_cas_6}
+
+Lancer le scénario nominal 7
+	Lancer le scénario nominal	requirements=SSS_TOME8_REQ_071, SSS_TOME8_REQ_050
 
 Vérifier l'affichage de l'IHM 8
-	Documentation	@author: J. Martin
-	...	@writingStatus: en cours
-	...	@comment: repris de la campagne V1
-	...	@requirements: SSS_TOME8_REQ_089 SSS_TOME8_REQ_090
 	Contrôler les journaux
-	Rejouer la séquence opérateur
-	Provoquer le cas dégradé	${DELAI}
+	Provoquer le cas dégradé	requirements=SSS_TOME8_REQ_111
+	Vérifier l'affichage de l'IHM
 
-Lancer le scénario nominal 9
-	Documentation	@requirements: SSS_TOME8_REQ_071
-	Rejouer la séquence opérateur
+Provoquer le cas dégradé 9
+	Provoquer le cas dégradé	${DELAI}
+	Rejouer la séquence opérateur	${DELAI}
+	Provoquer le cas dégradé	requirements=SSS_TOME8_REQ_090
 
 Contrôler les journaux 10
-	Documentation	@author: L. Petit
-	...	@requirements: ${exigences_cas_10}
-	...	@writingStatus: brouillon
+	Vérifier l'affichage de l'IHM	${DELAI}
+	...	requirements=SSS_TOME8_REQ_065
 	Provoquer le cas dégradé	${DELAI}
-	Couper puis rétablir la liaison
-	Contrôler les journaux	${DELAI}
 
-Vérifier l'affichage de l'IHM 11
-	Documentation	@author: M. Moreau
-	...	@writingStatus: validé
-	...	@requirements: ${exigences_cas_11}
-	Provoquer le cas dégradé
+Contrôler les journaux 11
+	Lancer le scénario nominal	${DELAI}	requirements=${exigences_cas_11}, SSS_TOME8_REQ_071
+	Rejouer la séquence opérateur	${DELAI}
+
+Provoquer le cas dégradé 12
+	Couper puis rétablir la liaison	requirements=${exigences_cas_12}
+
+Rejouer la séquence opérateur 13
+	Provoquer le cas dégradé	${DELAI}
+	Rejouer la séquence opérateur
+	Couper puis rétablir la liaison
+	...	requirements=SSS_TOME8_REQ_033
+
+Lancer le scénario nominal 14
+	Couper puis rétablir la liaison	${DELAI}
+	Lancer le scénario nominal	requirements=${exigences_cas_14}	timeout=30
+	Vérifier l'affichage de l'IHM
+
+Contrôler les journaux 15
+	Lancer le scénario nominal
+	Vérifier l'affichage de l'IHM
+	Couper puis rétablir la liaison
+	...	requirements=${exigences_cas_15}
+
+Contrôler les journaux 16
+	Contrôler les journaux	${DELAI}	requirements=${exigences_cas_16}	retries=3
+
+Couper puis rétablir la liaison 17
+	Provoquer le cas dégradé	${DELAI}
+	Provoquer le cas dégradé	requirements=SSS_TOME8_REQ_089,SSS_TOME8_REQ_064
+	Contrôler les journaux
 
 *** Keywords ***
 Lancer le scénario nominal

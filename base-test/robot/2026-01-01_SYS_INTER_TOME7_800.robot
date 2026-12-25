@@ -1,49 +1,40 @@
 *** Settings ***
-Documentation	Fiche Robot du test SYS_INTER_TOME7_800.
-Library	OperatingSystem
-Resource	../commun/mots_cles.resource
+Documentation    @title: Fiche Robot du test SYS_INTER_TOME7_800
+...    @author: P. Durand
+...    @writingStatus: en cours
+...    @requirements: SSS_TOME8_REQ_046, SSS_TOME8_REQ_058, ${exigences_cas_2}, SSS_TOME8_REQ_039,
+...    SSS_TOME7_REQ_073, SSS_TOME7_REQ_103
+Library    OperatingSystem
+Resource    ../commun/mots_cles.resource
 
 *** Variables ***
-${DELAI}	100 ms
-${base_cas_1}	SSS_TOME7_REQ_103
-${exigences_cas_1}	${base_cas_1}, SSS_TOME8_REQ_046
-${exigences_cas_5}	SSS_TOME8_REQ_046
+${DELAI}    500 ms
+${exigences_cas_1}    SSS_TOME8_REQ_046,SSS_TOME8_REQ_058
+${exigences_cas_2}    SSS_TOME7_REQ_073
+${exigences_cas_3}    SSS_TOME8_REQ_039
+${exigences_cas_5}    SSS_TOME8_REQ_058
 
 *** Test Cases ***
-Contrôler les journaux 1
-	Documentation	@author: C. Bernard
-	...	@writingStatus: en cours
-	...	@comment: cas limite
-	...	@requirements: ${exigences_cas_1}
-	Provoquer le cas dégradé
-	Couper puis rétablir la liaison
-	Lancer le scénario nominal
+Provoquer le cas dégradé 1
+    Vérifier l'affichage de l'IHM    ${DELAI}
+    Rejouer la séquence opérateur    ${DELAI}    requirements=${exigences_cas_1}
 
-Provoquer le cas dégradé 2
-	Documentation	@requirements: SSS_TOME8_REQ_039
-	Vérifier l'affichage de l'IHM
-	Provoquer le cas dégradé
+Lancer le scénario nominal 2
+    Lancer le scénario nominal    requirements=${exigences_cas_2}
 
-Rejouer la séquence opérateur 3
-	Documentation	@author: L. Petit
-	...	@writingStatus: en cours
-	...	@requirements: SSS_TOME7_REQ_073 SSS_TOME8_REQ_039
-	Lancer le scénario nominal
+Provoquer le cas dégradé 3
+    Lancer le scénario nominal
+    ...    requirements=${exigences_cas_3}, SSS_TOME7_REQ_073
 
-Contrôler les journaux 4
-	Documentation	@author: C. Bernard
-	...	@writingStatus: brouillon
-	...	@comment: à rejouer après chaque livraison
-	...	@requirements: SSS_TOME8_REQ_058
-	Provoquer le cas dégradé	${DELAI}
+Couper puis rétablir la liaison 4
+    Couper puis rétablir la liaison    ${DELAI}    requirements=SSS_TOME7_REQ_103
+    Contrôler les journaux    ${DELAI}
 
-Provoquer le cas dégradé 5
-	Documentation	@requirements: ${exigences_cas_5}
-	...	@author: P. Durand
-	...	@writingStatus: en cours
-	Couper puis rétablir la liaison
-	Provoquer le cas dégradé
+Rejouer la séquence opérateur 5
+    Contrôler les journaux
+    Lancer le scénario nominal    ${DELAI}
+    Contrôler les journaux    ${DELAI}    requirements=${exigences_cas_5}
 
 *** Keywords ***
 Lancer le scénario nominal
-	Log	scénario nominal
+    Log    scénario nominal

@@ -1,45 +1,39 @@
 *** Settings ***
-Documentation    Fiche Robot du test SYS_INTER_TOME9_800.
+Documentation    @title: Fiche Robot du test SYS_INTER_TOME9_800
+...    @author: M. Moreau
+...    @writingStatus: validé
+...    @requirements: SSS_TOME10_REQ_033, SSS_TOME10_REQ_056, SSS_TOME9_REQ_030, SSS_TOME10_REQ_031,
+...    ${exigences_cas_5}
 Library    OperatingSystem
 Resource    ../commun/mots_cles.resource
 
 *** Variables ***
 ${DELAI}    100 ms
 ${exigences_cas_1}    SSS_TOME10_REQ_033
-${exigences_cas_4}    SSS_TOME10_REQ_056 SSS_TOME9_REQ_030
+${exigences_cas_5}    SSS_TOME10_REQ_028
 
 *** Test Cases ***
-Vérifier l'affichage de l'IHM 1
-    Documentation    @requirements: ${exigences_cas_1}
-    Vérifier l'affichage de l'IHM
-    Vérifier l'affichage de l'IHM    ${DELAI}
+Contrôler les journaux 1
     Lancer le scénario nominal
+    Vérifier l'affichage de l'IHM    requirements=${exigences_cas_1}
 
 Vérifier l'affichage de l'IHM 2
-    Documentation    @author: P. Durand
-    ...    @requirements: SSS_TOME10_REQ_028
-    ...    @writingStatus: en cours
-    ...    @comment: à rejouer après chaque livraison
-    Provoquer le cas dégradé    ${DELAI}
-
-Provoquer le cas dégradé 3
-    Documentation    @requirements: SSS_TOME9_REQ_030
-    Lancer le scénario nominal
-    Rejouer la séquence opérateur
-
-Vérifier l'affichage de l'IHM 4
-    Documentation    @author: M. Moreau
-    ...    @writingStatus: relu
-    ...    @requirements: ${exigences_cas_4}
-    Vérifier l'affichage de l'IHM
+    Vérifier l'affichage de l'IHM    requirements=SSS_TOME10_REQ_056, SSS_TOME10_REQ_033
     Contrôler les journaux
-    Couper puis rétablir la liaison
+    Vérifier l'affichage de l'IHM
 
-Provoquer le cas dégradé 5
-    Documentation    @requirements: SSS_TOME10_REQ_031 SSS_TOME10_REQ_056
+Couper puis rétablir la liaison 3
+    Lancer le scénario nominal    requirements=SSS_TOME9_REQ_030
     Vérifier l'affichage de l'IHM
+
+Couper puis rétablir la liaison 4
+    Lancer le scénario nominal    requirements=SSS_TOME10_REQ_031    timeout=30
+    Lancer le scénario nominal    ${DELAI}
+    Couper puis rétablir la liaison    ${DELAI}
+
+Contrôler les journaux 5
     Provoquer le cas dégradé
-    Vérifier l'affichage de l'IHM
+    ...    requirements=${exigences_cas_5},SSS_TOME9_REQ_030
 
 *** Keywords ***
 Lancer le scénario nominal
