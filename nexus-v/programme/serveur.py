@@ -359,7 +359,8 @@ def base_info() -> dict:
         "folder": str(base_dir), "version": SCHEMA_VERSION, "program": SCHEMA_VERSION, "action": ouverture.OPEN,
         "reason": "", "steps": [], "backups": str(base_dir / ouverture.BACKUP_FOLDER)}
     state["name"] = Path(state["folder"]).name if state["folder"] else ""
-    # app_dir : le dossier de ce programme, par lequel l'installeur reconnaît un NEXUS-V en marche (NXV_INSTALL_REQ_004).
+    # app_dir : le dossier de ce programme, par lequel l'installeur reconnaît un NEXUS-V en marche
+    # (NXV_INSTALL_REQ_004).
     return {"state": state, "migration": migration.progress() if migration is not None else None,
             "app_dir": str(APP_DIR)}
 
@@ -466,9 +467,10 @@ def switch_base(folder) -> dict:
 def base_request(action, data) -> dict:
     """Une action du menu des bases ({"folder", "release", "project"}) : « open » (une base de la liste), « add » (une
     base existante, ajoutée puis ouverte), « create » (une base neuve, créée puis ouverte ; sans dossier, dans
-    base-<projet>-<release> à côté de la base ouverte), « remove » (retirée de la liste, ses fichiers gardés). Renvoie bases_info avec, après une ouverture, base_info dans « base ». ValueError quand
-    l'action est refusée ; rien n'est alors changé.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_JOURNAL_REQ_005."""
+    base-<projet>-<release> à côté de la base ouverte), « remove » (retirée de la liste, ses fichiers gardés). Renvoie
+    bases_info avec, après une ouverture, base_info dans « base ». ValueError quand l'action est refusée ; rien n'est
+    alors changé.
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_027, NXV_JOURNAL_REQ_005."""
     folder = str(data.get("folder") or "").strip()
     opening = action in ("open", "add", "create")
     if opening:

@@ -42,7 +42,7 @@ def same_folder(a, b) -> bool:
 def default_name(project, release) -> str:
     """Le nom proposé pour le dossier d'une nouvelle base : « base-<projet>-<release> », sans les parties vides ; les
     caractères interdits dans un nom de dossier sont remplacés par « - ».
-    Exigence : NXV_CONF_REQ_024."""
+    Exigence : NXV_CONF_REQ_027."""
     parts = ["base"] + [str(p).strip() for p in (project, release) if str(p or "").strip()]
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", "-".join(parts)).strip(" .")
 

@@ -7,9 +7,8 @@
 
 """Tests de l'installeur (installer/installeur.py), sans fenêtre : nouvelle installation avec sa première base hors
 du dossier de NEXUS-V, mise à jour limitée au programme (les bases ne sont pas touchées), sauvegarde du programme et
-retour arrière automatique en cas d'échec, retour à une sauvegarde, essai sans rien modifier, refus d'un dossier
-d'avant la 1.7, journal du programme. L'installeur lit une livraison préparée dans un dossier (comme lancé hors
-archive) ; aucun port n'est sondé.
+retour arrière automatique en cas d'échec, retour à une sauvegarde, essai sans rien modifier, journal du programme.
+L'installeur lit une livraison préparée dans un dossier (comme lancé hors archive) ; aucun port n'est sondé.
 Exigences : NXV_INSTALL_REQ_004, NXV_INSTALL_REQ_011, NXV_INSTALL_REQ_015, NXV_INSTALL_REQ_016,
 NXV_INSTALL_REQ_018, NXV_INSTALL_REQ_020, NXV_INSTALL_REQ_022, NXV_INSTALL_REQ_032.
 """
@@ -101,7 +100,7 @@ def test_a_new_installation_creates_its_first_base_outside_nexus_v(inst, tmp_pat
 def test_the_first_base_is_proposed_next_to_nexus_v(inst, tmp_path):
     """Le dossier proposé est base-<projet>-<release> à côté du dossier de NEXUS-V, sans les parties vides, le même
     nom que celui du menu des bases.
-    Exigences : NXV_CONF_REQ_024, NXV_INSTALL_REQ_016."""
+    Exigences : NXV_CONF_REQ_027, NXV_INSTALL_REQ_016."""
     target = tmp_path / "nexus-v"
     assert inst.default_base_folder(target, "Projet X", "A") == tmp_path.resolve() / "base-Projet X-A"
     assert inst.default_base_folder(target, "", "A") == tmp_path.resolve() / "base-A"
@@ -179,19 +178,6 @@ def test_a_trial_changes_nothing(inst, tmp_path):
     before = tree(target)
     done = inst.Installer(target, lambda *a: events.append(a)).run(dry=True)
     assert done["dry"] and tree(target) == before
-
-
-def test_a_folder_from_before_1_7_is_refused(inst, tmp_path):
-    """Un dossier dont la base est encore dans NEXUS-V (fichiers-references/base, avant la 1.7) ne se met pas à
-    jour : les contrôles le bloquent et l'installeur refuse sans rien changer.
-    Exigence : NXV_INSTALL_REQ_032."""
-    target = tmp_path / "nexus-v"
-    (target / "fichiers-references" / "base").mkdir(parents=True)
-    (target / "nexus-v.py").write_text("", encoding="utf-8")
-    assert blocking(inst.checks(target)) == ["Versions"]
-    with pytest.raises(RuntimeError, match="avant la 1.7.*rien n'a été changé"):
-        run(inst, target)
-    assert not (target / "programme").exists()
 
 
 def test_a_running_nexus_v_blocks_the_installation(inst, tmp_path, monkeypatch):

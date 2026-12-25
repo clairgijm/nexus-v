@@ -208,7 +208,7 @@ def test_a_new_base_is_proposed_as_base_project_release(server):
     """Sans dossier choisi, la nouvelle base est créée dans base-<projet>-<release>, à côté de la base ouverte ; les
     parties vides sont omises et les caractères interdits dans un nom de dossier remplacés. /api/base donne aussi le
     dossier du programme, par lequel l'installeur reconnaît un NEXUS-V en marche.
-    Exigences : NXV_CONF_REQ_024, NXV_INSTALL_REQ_004."""
+    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_027, NXV_INSTALL_REQ_004."""
     app_dir, bases = server
     assert default_name("Projet X", "A") == "base-Projet X-A" and default_name("", " B ") == "base-B"
     assert default_name("a/b", "1:2") == "base-a-b-1-2" and default_name(None, "") == "base"

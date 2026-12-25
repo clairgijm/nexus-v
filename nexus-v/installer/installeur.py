@@ -14,9 +14,7 @@ du programme, commit, date) et empreintes.json (empreintes des livraisons préc�
 sur le poste.
 
 L'installeur ne met à jour que le programme : il ne modifie aucune base. Chaque base est un dossier hors du dossier de
-NEXUS-V, inscrit dans bases.json ; NEXUS-V la migre quand il l'ouvre. Les versions d'avant la 1.7, dont la base était
-dans le dossier de NEXUS-V (fichiers-references/base), ne sont pas mises à jour : NEXUS-V s'installe alors dans un
-nouveau dossier.
+NEXUS-V, inscrit dans bases.json ; NEXUS-V la migre quand il l'ouvre.
 
 Lancement : double-clic sur le .pyz, ou « py installeur-nexus-v-1.7.0.pyz ». Une fenêtre (tkinter) guide
 l'installation ; sans tkinter, ou avec --console, le même déroulé se fait en mode texte. Options :
@@ -83,9 +81,6 @@ ARCHIVE = Path(__file__).resolve().parent   # le .pyz (ou le dossier de ce fichi
 PAYLOAD = "nexus-v/"                         # le programme livré, dans l'archive
 DOCS = "documentation"                       # la documentation, dans l'archive et dans le dossier de NEXUS-V
 TESTS = "base-test"                          # les fichiers d'exemple, dans l'archive et dans le dossier de NEXUS-V
-# Le dossier de la base des versions d'avant la 1.7, dans le dossier de NEXUS-V : ces versions ne se mettent pas à
-# jour (NEXUS-V s'installe alors dans un nouveau dossier).
-LEGACY_BASE = Path("fichiers-references") / "base"
 LOG_NAME = "nexus-v.log"
 BASES_LIST = "bases.json"   # la liste des bases connues, à la racine du dossier de NEXUS-V (programme/donnees/bases.py)
 BACKUPS = "sauvegardes"
@@ -190,8 +185,7 @@ def journal(target: Path, message):
 
 
 def installed(target: Path) -> dict:
-    """Ce qui est installé dans `target` : programme (version, version de base attendue, commit), base d'une version
-    d'avant la 1.7 encore dans le dossier (legacy), sauvegardes."""
+    """Ce qui est installé dans `target` : programme (version, version de base attendue, commit), sauvegardes."""
     prog = target / "programme"
     version, program, commit = None, None, None
     try:
@@ -208,8 +202,7 @@ def installed(target: Path) -> dict:
     except (OSError, IndexError):
         commit = None
     return {"exists": (target / "nexus-v.py").is_file() or prog.is_dir(), "program_version": version,
-            "programme": program, "commit": commit, "legacy": (target / LEGACY_BASE).exists(),
-            "backups": backups(target)}
+            "programme": program, "commit": commit, "backups": backups(target)}
 
 
 def backups(target: Path) -> list:
@@ -229,7 +222,7 @@ def backups(target: Path) -> list:
 def default_base_folder(target: Path, project="", release="") -> Path:
     """Le dossier proposé pour la première base : base-<projet>-<release> à côté du dossier de NEXUS-V, sans les
     parties vides ; le même nom que programme/donnees/bases.py (default_name).
-    Exigence : NXV_INSTALL_REQ_016."""
+    Exigences : NXV_CONF_REQ_027, NXV_INSTALL_REQ_016."""
     parts = ["base"] + [str(p).strip() for p in (project, release) if str(p or "").strip()]
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", "-".join(parts)).strip(" .")
     return Path(target).resolve().parent / name
@@ -249,8 +242,8 @@ def default_target() -> Path:
 # --------------------------------------------------------------------------- #
 
 def running_servers() -> list:
-    """Les NEXUS-V qui répondent sur 127.0.0.1 (ports PORTS) : [(port, dossier)]. Le dossier est celui du programme
-    pour un NEXUS-V 1.7 ou plus récent (/api/base), celui de sa base pour un plus ancien (/api/info).
+    """Les NEXUS-V qui répondent sur 127.0.0.1 (ports PORTS) : [(port, dossier de leur programme)], donné par
+    /api/base, servie même sans base ouverte.
     Exigence : NXV_INSTALL_REQ_004."""
     def read(port, route):
         try:
@@ -266,12 +259,7 @@ def running_servers() -> list:
             if s.connect_ex(("127.0.0.1", port)) != 0:
                 return None
         info = read(port, "/api/base")
-        if info and info.get("app_dir"):
-            return port, info["app_dir"]
-        info = read(port, "/api/info")
-        if info and "base" in info:
-            return port, info.get("base") or ""
-        return None
+        return (port, info["app_dir"]) if info and info.get("app_dir") else None
 
     # Les ports sont essayés en parallèle : un par un, la centaine de ports prend plusieurs secondes.
     with concurrent.futures.ThreadPoolExecutor(max_workers=32) as pool:
@@ -288,7 +276,7 @@ def inside(path, folder) -> bool:
 
 
 def mine(target: Path, servers: list) -> list:
-    """Les ports des NEXUS-V en marche lancés depuis `target` (ou ouverts sur une base qu'il contient)."""
+    """Les ports des NEXUS-V en marche lancés depuis `target`."""
     return [p for p, folder in servers if folder and inside(folder, target)]
 
 
@@ -368,11 +356,7 @@ def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pau
     # Versions : seulement celle du programme ; NEXUS-V migre chaque base à son ouverture.
     announce("versions du programme")
     state, new = installed(target), delivery()
-    if state["legacy"]:
-        out.append(("Versions", "bloquant", f"ce dossier contient une version d'avant la 1.7, dont la base est dans "
-                                            f"le dossier de NEXUS-V ({LEGACY_BASE.as_posix()}) : elle ne se met pas "
-                                            "à jour, installer NEXUS-V dans un nouveau dossier"))
-    elif not state["exists"]:
+    if not state["exists"]:
         out.append(("Versions", "ok", f"nouvelle installation, programme {program_text(new)}, base "
                                       f"{new.get('version')}"))
     else:
@@ -599,9 +583,6 @@ class Installer:
         touched = False
         step = 0
         try:
-            if self.before["legacy"]:
-                raise RuntimeError(f"ce dossier contient une version d'avant la 1.7 ({LEGACY_BASE.as_posix()}) : "
-                                   "installer NEXUS-V dans un nouveau dossier")
             if not update:
                 cause = check_base_folder(t, self.base_folder) or (
                     None if self.release else "donner la release que la première base va gérer")
@@ -945,7 +926,7 @@ def console(args) -> int:
         return 0
     state = installed(target)
     release, base_folder = args.release or "", args.base
-    if not state["exists"] and not state["legacy"]:   # nouvelle installation : la première base
+    if not state["exists"]:   # nouvelle installation : la première base
         if not release and not args.oui:
             release = ask_text("Release que la première base va gérer")
         project = args.projet or ("" if args.oui or args.base else ask_text("Projet (pour nommer le dossier de la "
@@ -1144,11 +1125,7 @@ def window(args):
                 w.destroy()
             t = Path(target.get())
             s = installed(t)
-            if s["legacy"]:
-                lines = [("Version d'avant la 1.7", f"sa base est dans le dossier de NEXUS-V "
-                                                    f"({LEGACY_BASE.as_posix()}) : elle ne se met pas à jour, "
-                                                    "choisir un nouveau dossier")]
-            elif s["exists"]:
+            if s["exists"]:
                 lines = [("Installation trouvée", f"programme : {program_text(s)} (base attendue "
                                                   f"{s['program_version'] or '?'})"),
                          ("Après la mise à jour", f"programme {program_text(new)}, base {new.get('version')} ; "
