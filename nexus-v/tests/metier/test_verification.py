@@ -215,7 +215,8 @@ def test_ended_requirement_is_not_expected(chain, validation, status):
 def add_fact(chain, number):
     """Associe un nouveau fait technique à l'exigence, directement dans la base ; renvoie son id."""
     with chain.sql.transaction() as db:
-        fact = db.execute("INSERT INTO faits_techniques (number, title) VALUES ('FT-1', 'Fait')").lastrowid
+        fact = db.execute("INSERT INTO faits_techniques (number, description, severity) "
+                          "VALUES ('FT-1', 'Fait', 'majeur')").lastrowid
         db.execute("INSERT INTO exi_ft (requirement_id, fait_id) SELECT id, ? FROM requirements WHERE req_id = ?",
                    (fact, number))
     return fact
@@ -479,7 +480,7 @@ def test_technical_facts_not_used(chain):
                 len(chain.faits.to_dict()["faits"]))
 
     chain.add_requirements(R1)
-    chain.faits.assign(R1, [chain.faits.edit("add", number="FT-1")])
+    chain.faits.assign(R1, [chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")])
     assert seen() == ("out_of_scope", True, 1)
     chain.config.set("use_faits", False)
     assert seen() == ("to_qualify", False, 1)

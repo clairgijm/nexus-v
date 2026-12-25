@@ -122,7 +122,7 @@ def test_the_plan_is_compared_to_the_stored_validation(chain):
     """Un fait technique ne change pas la validation à laquelle le plan est comparé.
     Exigence : NXV_FT_REQ_007."""
     chain.add_requirements(R1)
-    chain.faits.assign(R1, [chain.faits.edit("add", number="FT-1")])
+    chain.faits.assign(R1, [chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")])
     load(chain, plan_file(plan_row(R1, validation="à qualifier")))
     assert len(chain.plans.traces(R1)) == 1
 

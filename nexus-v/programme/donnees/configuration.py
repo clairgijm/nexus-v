@@ -147,8 +147,8 @@ Variables :
                                   Chacun est une liste ordonnée « texte d'en-tête -> champ » : le champ
                                   que NEXUS-V lit dans la colonne (HEADER_FIELDS : id, title, releases, validation,
                                   iadt, moc, delegation, is_key, is_special ; exigence, iadt, moc, delegation ;
-                                  requirements ; requirement, method, reference, conclusion, date ; number, title,
-                                  requirements) ; ces colonnes sont obligatoires, sauf celles de
+                                  requirements ; requirement, method, reference, conclusion, date ; number,
+                                  description, severity, requirements) ; ces colonnes sont obligatoires, sauf celles de
                                   OPTIONAL_HEADER_FIELDS (clé, spéciale), qui peuvent manquer dans le fichier.
                                   Les autres colonnes sont « check » (vérifiées pour valider le tableau) ou « ignore »
                                   (seulement documentées) ; elles peuvent être ajoutées ou retirées. Un en-tête est
@@ -303,7 +303,8 @@ DEFAULT_CONFIG = {
     "headers_stdhl": {"Description du test": "check", "Résultat attendu": "check", "Exigences associées": "requirements"},
     "headers_justifs": {"ID": "requirement", "Méthode": "method", "Référence": "reference",
                         "Conclusion": "conclusion", "Date": "date"},
-    "headers_faits": {"Numéro": "number", "Titre": "title", "Exigences": "requirements"},
+    "headers_faits": {"Numéro": "number", "Description": "description", "Sévérité": "severity",
+                      "Exigences": "requirements"},
 }
 
 # Champs que NEXUS-V lit dans les colonnes de chaque réglage d'en-têtes, avec le libellé montré par la page
@@ -327,7 +328,8 @@ HEADER_FIELDS = {
     "headers_justifs": {"requirement": "ID de l'exigence", "method": "Méthode (Analyse ou Inspection, ou A, I)",
                         "reference": "Référence du document", "conclusion": "Conclusion (conforme ou non conforme)",
                         "date": "Date (JJ/MM/AAAA)"},
-    "headers_faits": {"number": "Numéro du fait technique", "title": "Titre",
+    "headers_faits": {"number": "Numéro du fait technique", "description": "Description du fait technique",
+                      "severity": "Sévérité (Bloquant, Majeur ou Mineur)",
                       "requirements": "ID des exigences (séparés par une virgule, un point-virgule ou un retour à la "
                                       "ligne)"},
 }

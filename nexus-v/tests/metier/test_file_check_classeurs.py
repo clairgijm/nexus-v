@@ -92,15 +92,39 @@ def test_the_same_file_twice_and_a_new_version(chain):
 
 
 def test_a_file_of_facts(chain):
-    """Nouveaux faits, titre modifié, fait sans titre ou sans exigence, exigences qui passent hors scope.
-    Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006."""
+    """Nouveaux faits, description ou sévérité modifiées, fait sans exigence, exigences qui passent hors scope.
+    Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006, NXV_FT_REQ_009."""
     chain.add_requirements(R1, R2)
-    chain.faits.edit("add", number="FT-1", title="Ancien")
-    report = check(chain, "faits", ("f.xlsx", faits_file(fait_row("ft-1", "Nouveau", R1), fait_row("FT-2", ""))))
-    assert "Ancien" in texts(report, CHECK) and "sans titre : FT-2" in texts(report, CHECK)
+    chain.faits.edit("add", number="FT-1", description="Ancien", severity="majeur")
+    content = faits_file(fait_row("ft-1", "Nouveau", R1, "Bloquant"), fait_row("FT-2"))
+    report = check(chain, "faits", ("f.xlsx", content))
+    found = texts(report, CHECK)
+    assert "description modifiée : FT-1 (« Ancien » → « Nouveau »)" in found and "(Majeur → Bloquant)" in found
     information = texts(report, INFO)
     assert "sans exigence : FT-2" in information and "1 exigence à qualifier, hors scope" in information
     assert chain.requirements.requirements()[0]["facts"] == 0
+
+
+def test_a_file_of_facts_replaces_the_list(chain):
+    """Le classeur remplace la liste : les faits importés absents sont supprimés, ceux saisis à la main sont à régler,
+    une exigence qui n'a plus de fait redevient à qualifier ; un classeur rejeté ne compte pas.
+    Exigence : NXV_FT_REQ_008."""
+    chain.add_requirements(R1, R2)
+    content = faits_file(fait_row("FT-1", "Un", R1), fait_row("FT-2", "Deux", R2))
+    chain.faits.load_file(chain.files, chain.requirements, content, "a.xlsx", None, ["A"], chain.config)
+    chain.faits.assign(R2, [chain.faits.edit("add", number="FT-9", description="À la main", severity="mineur")]
+                       + chain.faits.to_dict()["by_requirement"][R2])
+    report = check(chain, "faits", ("f.xlsx", faits_file(fait_row("FT-1", "Un"))))
+    information = texts(report, INFO)
+    assert "absent du classeur, supprimé à l'import avec ses associations : FT-2" in information
+    assert "remplace la liste des faits techniques importée de a.xlsx" in information
+    assert "hors scope par fait technique, de nouveau à qualifier après l'import (plus aucun fait technique) : " \
+           f"{R1}" in information
+    assert "saisi à la main et absent du classeur : FT-9" in texts(report, SETTLE)
+    assert "description modifiée" not in texts(report, CHECK)
+    rejected = check(chain, "faits", ("f.xlsx", faits_file(fait_row("FT-1", severity="Grave"))))
+    assert "« Grave »" in texts(rejected, BLOCKING) and "supprimé à l'import" in texts(rejected, INFO)
+    assert "de nouveau à qualifier" not in texts(rejected, INFO)
 
 
 @pytest.mark.parametrize("mode", ["replace", "complement"])
@@ -111,7 +135,7 @@ def test_what_the_import_of_a_tome_does_to_its_links(chain, mode):
     chain.add_requirements(R1, R2, iadt="A", moc="MOC2")
     for number in (R1, R2):
         justif(chain, number)
-    chain.faits.assign(R2, [chain.faits.edit("add", number="FT-1")])
+    chain.faits.assign(R2, [chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")])
     content = requirements_file(requirement_row(R1, "Autre titre", iadt="A", moc="MOC2"))
     result = chain.file_check.check_requirements([("f.xlsx", content, "", "tome1")])
     html = result["html"]

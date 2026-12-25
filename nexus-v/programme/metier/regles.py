@@ -816,24 +816,34 @@ def justifs_rules_html(config) -> str:
 def faits_rules_html(config) -> str:
     """La page des règles et des vérifications d'un fichier de faits techniques, d'après la configuration `config`. Elle
     décrit ce que font faits_db.py (lecture, import) et file_check.check_faits (vérification avant import).
-    Exigences : NXV_VERIF_REQ_010, NXV_FT_REQ_001."""
+    Exigences : NXV_VERIF_REQ_010, NXV_FT_REQ_001, NXV_FT_REQ_008, NXV_FT_REQ_009."""
     return workbook_rules_html(config, "Faits techniques", [
-        "Un fait technique a un <strong>numéro</strong>, unique sans tenir compte des majuscules ni des accents, et un "
-        "titre ; il peut concerner plusieurs exigences.",
+        "Un fait technique a un <strong>numéro</strong>, unique sans tenir compte des majuscules ni des accents, une "
+        "<strong>description</strong> et une <strong>sévérité</strong> : Bloquant, Majeur ou Mineur (majuscules et "
+        "accents ignorés) ; il peut concerner plusieurs exigences.",
         WORKBOOK_RULE, columns_rule(config, "headers_faits"),
         "Une ligne par fait technique ; ses exigences sont dans une seule cellule, séparées par une virgule, un "
         "point-virgule ou un retour à la ligne. La cellule peut être vide."], [
         KNOWN_RULE,
-        "Un fait technique déjà dans la base prend le titre du fichier, et ses exigences s'ajoutent à celles qu'il a ; "
-        "un fichier de même nom est remplacé.",
-        "Une exigence à qualifier associée à un fait technique est <strong>hors scope</strong> tant qu'elle en a un.",
+        "Le classeur <strong>remplace la liste</strong> des faits techniques, quel que soit son nom : un fait déjà "
+        "dans la base prend la description, la sévérité et les exigences du fichier ; les anciens classeurs sont "
+        "retirés, et les faits qu'ils donnaient et que celui-ci ne contient plus sont supprimés avec leurs "
+        "associations. Un fait saisi à la main absent du classeur n'est supprimé que si l'import le demande et que "
+        "l'utilisateur l'accepte ; les associations faites à la main restent.",
+        "Une exigence à qualifier associée à un fait technique est <strong>hors scope</strong> tant qu'elle en a un, "
+        "quelle que soit sa sévérité.",
         "Un réimport du tome garde les faits techniques de ses exigences ; si le remplacement d'un tome laisse un fait "
         "sans exigence, l'import demande s'il faut le supprimer.", OWNED_RULE], [
         *COMMON_CHECKS,
-        ("Bloquant", "Fait technique sans numéro, ou numéro sur plusieurs lignes.", "Corriger les lignes citées."),
+        ("Bloquant", "Fait technique sans numéro, ou numéro sur plusieurs lignes ; description vide ; sévérité vide "
+                     "ou autre que Bloquant, Majeur ou Mineur.", "Corriger les lignes citées."),
+        ("À régler", "Faits techniques saisis à la main et absents du classeur.",
+         "À l'import, choisir de les supprimer ou de les garder."),
         ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
-        ("À vérifier", "Fait technique de la base dont le titre change ; fait technique sans titre.",
-         "Vérifier ou renseigner la colonne du titre."),
+        ("À vérifier", "Fait technique de la base dont la description ou la sévérité change.",
+         "Vérifier que le fichier donne la bonne valeur."),
         ("Information", "Nouveaux faits techniques ; faits techniques sans exigence.", "—"),
-        ("Information", "Exigences à qualifier qui seront hors scope après l'import.", "—"),
-        ("Information", "Un fichier de même nom est déjà importé : il sera remplacé.", "—")])
+        ("Information", "Faits techniques absents du classeur, supprimés à l'import avec leurs associations.", "—"),
+        ("Information", "Exigences à qualifier qui seront hors scope après l'import ; exigences hors scope par fait "
+                        "technique qui redeviendront à qualifier.", "—"),
+        ("Information", "La liste des faits techniques importée d'un autre classeur sera remplacée.", "—")])

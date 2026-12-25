@@ -390,7 +390,7 @@ def test_a_replacement_overwrites_the_corrections(chain):
     """Un remplacement rend les valeurs du fichier ; les faits techniques restent.
     Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
     load(chain, requirement_row(R1), requirement_row(R3))
-    fact = chain.faits.edit("add", number="FT-1")
+    fact = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])
     chain.faits.assign(R3, [fact])
     chain.requirements.edit("tome1", "update", R1, values(id=R1, title="Corrigé"), chain.config)
@@ -439,7 +439,7 @@ def test_a_deleted_requirement_keeps_its_facts(chain):
     """Une exigence supprimée garde ses faits techniques, mais ne compte plus dans les répartitions ni l'export.
     Exigence : NXV_EXIG_REQ_010."""
     load(chain, requirement_row(R1), requirement_row(R2))
-    fact = chain.faits.edit("add", number="FT-1")
+    fact = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])
     chain.requirements.edit("tome1", "delete", R1)
     assert chain.faits.to_dict()["by_requirement"] == {R1: [fact]}

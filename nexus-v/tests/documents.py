@@ -24,7 +24,7 @@ REQUIREMENT_HEADERS = ("ID", "Titre", "Specification releases", "Validation rele
                        "Clé", "Spéciale")
 PLAN_HEADERS = ("Exigence", "Méthode", "IADT", "MOC", "Délégation", "Validation")
 JUSTIF_HEADERS = ("ID", "Méthode", "Référence", "Conclusion", "Date")
-FAIT_HEADERS = ("Numéro", "Titre", "Exigences")
+FAIT_HEADERS = ("Numéro", "Description", "Sévérité", "Exigences")
 STDHL_HEADERS = ("Description du test", "Résultat attendu", "Exigences associées")
 
 
@@ -62,9 +62,9 @@ def justifs_file(*rows):
     return workbook(("Justificatifs", [JUSTIF_HEADERS, *rows]))
 
 
-def fait_row(number, title="Panne", requirements=""):
+def fait_row(number, description="Panne", requirements="", severity="Majeur"):
     """Une ligne du classeur de faits techniques, dans l'ordre de FAIT_HEADERS."""
-    return number, title, requirements
+    return number, description, severity, requirements
 
 
 def faits_file(*rows):

@@ -55,7 +55,7 @@ try:
     from donnees.configuration import (COMPUTED_VALUES, DEFAULT_CONFIG, FOLDER_VARIABLES, TAG_VARIABLES, Configuration,
                                        fold, plural, storage_path)
     from metier.couleurs import close_states, css
-    from donnees.faits_db import FaitsTechniquesDatabase
+    from donnees.faits_db import SEVERITIES, FaitsTechniquesDatabase
     from donnees.fiches_db import FichesDatabase
     from metier.file_check import FileCheck
     from donnees.file_database import FileDatabase
@@ -981,7 +981,8 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_text_error(HTTPStatus.NOT_FOUND, error_text(e))
                 return
             known = faits.to_dict()
-            result["faits"] = [{"number": f["number"], "title": f["title"]} for f in known["faits"]
+            result["faits"] = [{"number": f["number"], "description": f["description"], "severity": f["severity"]}
+                               for f in known["faits"]
                                if configuration.get("use_faits") and f["id"] in known["by_requirement"].get(req_id, [])]
             self.send_json(result)
             return
@@ -1335,25 +1336,32 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
         if url.path in ("/api/faits/edit", "/api/faits/assign", "/api/faits/link"):
-            # Faits techniques : {action: add|update|delete, id, number, title} ; les faits d'une exigence :
+            # Faits techniques : {action: add|update|delete, id, number, description, severity} ; les faits d'une
+            # exigence :
             # {req_id, faits: [id]} ; un fait associé à une exigence ou retiré : {req_id, number, action: add|remove}.
             try:
                 data = json.loads(self.read_body() or b"{}")
                 known = {f["id"]: f for f in faits.to_dict()["faits"]}
                 if url.path == "/api/faits/edit":
                     old = known.get(data.get("id")) or {}
-                    result = {"id": faits.edit(data.get("action"), data.get("id"), data.get("number"), data.get("title"))}
+                    result = {"id": faits.edit(data.get("action"), data.get("id"), data.get("number"),
+                                               data.get("description"), data.get("severity"))}
                     action = data.get("action")
+                    new = {f["id"]: f for f in faits.to_dict()["faits"]}.get(result["id"]) or {}
+                    label = lambda fact: SEVERITIES.get(fact.get("severity"), "")
                     if action == "add":
-                        journal.info("FAIT", f"fait technique créé : {data.get('number')} — {data.get('title') or ''}")
+                        journal.info("FAIT", f"fait technique créé : {new.get('number')} ({label(new)}) — "
+                                             f"{new.get('description')}")
                     elif action == "delete":
-                        journal.info("FAIT", f"fait technique supprimé : {old.get('number')} — {old.get('title', '')}"
+                        journal.info("FAIT", f"fait technique supprimé : {old.get('number')} ({label(old)}) — "
+                                             f"{old.get('description', '')}"
                                              + (f" (associé à {', '.join(old['requirements'])})"
                                                 if old.get("requirements") else ""))
                     else:
-                        lines = journal.changes({"numéro": old.get("number"), "titre": old.get("title")},
-                                                {"numéro": (data.get("number") or "").strip(),
-                                                 "titre": (data.get("title") or "").strip()})
+                        lines = journal.changes({"numéro": old.get("number"), "description": old.get("description"),
+                                                 "sévérité": label(old)},
+                                                {"numéro": new.get("number"), "description": new.get("description"),
+                                                 "sévérité": label(new)})
                         journal.info("FAIT", f"fait technique {old.get('number')} modifié"
                                              + ("\n" + "\n".join(lines) if lines else " (aucun changement)"))
                 elif url.path == "/api/faits/link":
@@ -1528,8 +1536,11 @@ class Handler(SimpleHTTPRequestHandler):
                         self.send_json(fiches.analyse(content, configuration, [configuration.get("release")],
                                                       (query.get("tome") or "").strip()))
                         return
-                    if base in (justifs, faits):   # rien à décider : l'import accepte le fichier, ou le rejette
+                    if base is justifs:   # rien à décider : l'import accepte le fichier, ou le rejette
                         self.send_json({"rows": len(base.read(content, configuration)["rows"])})
+                        return
+                    if base is faits:   # les faits saisis à la main que l'import supprimerait (NXV_FT_REQ_008)
+                        self.send_json(faits.analyse(content, configuration))
                         return
                     if base is robot:   # le test (nom du fichier), ses test cases et ses exigences
                         self.send_json(robot.analyse(requirements, content, query["name"], configuration))
@@ -1546,6 +1557,8 @@ class Handler(SimpleHTTPRequestHandler):
                     extra = {**extra, "decisions": decisions}
                 if base is fiches:   # la plateforme d'où vient le fichier de fiches
                     extra["platform"] = (query.get("platform") or "").strip()
+                if base is faits:   # les faits saisis à la main absents du classeur : « delete » ou « keep »
+                    extra["manual_facts"] = query.get("manual_facts") or None
                 # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
                 report = self.import_report(m[1], query["name"], content, str(extra.get("platform") or ""))
                 # Le fichier, son contenu et ceux qu'il remplace : tout, ou rien (NXV_IMPORT_REQ_011).
@@ -1872,6 +1885,8 @@ class Handler(SimpleHTTPRequestHandler):
             parts.append(plural(len(extra["decisions"]), "décision", "décisions") + " sur les lignes à régler")
         if result.get("replaced"):
             parts.append("remplace " + journal.text_of(result["replaced"]))
+        if result.get("removed_facts"):
+            parts.append("faits techniques supprimés : " + journal.text_of(result["removed_facts"]))
         journal.info("IMPORT", f"{label} {name} importé" + (" : " + ", ".join(parts) if parts else ""))
 
     # noinspection PyPep8Naming

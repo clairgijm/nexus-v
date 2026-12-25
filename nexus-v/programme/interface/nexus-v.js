@@ -709,7 +709,7 @@ function showRequirements(title, summary, rows, platform) {
     <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}${withJustifs ? "<th>Justificatifs</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${platform ? `Résultat des tests (${escapeHtml(platform)})` : "Résultat des tests"}</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
-      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}${withJustifs ? `<td class="wrap">${justifsOf(r).map(j => `<div>${escapeHtml(j.reference)} <span class="hint">${conclusionOf(j)}${j.review.length ? ", à revoir" : ""}</span></div>`).join("")}</td>` : ""}
+      <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}</span>`).join("")}</td>` : ""}${withJustifs ? `<td class="wrap">${justifsOf(r).map(j => `<div>${escapeHtml(j.reference)} <span class="hint">${conclusionOf(j)}${j.review.length ? ", à revoir" : ""}</span></div>`).join("")}</td>` : ""}
       <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
       ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
       <td class="c">${resultTag(r, platform)}</td></tr>`).join("")}</tbody></table></div>`;
@@ -1233,7 +1233,7 @@ async function confirmNewPlatforms(fileName, found) {
     return accepted;
 }
 
-// Faits techniques que le remplacement d'un tome laisse sans plus aucune exigence ([{id, number, title}]) : l'utilisateur
+// Faits techniques que le remplacement d'un tome laisse sans plus aucune exigence ([{id, number, description}]) : l'utilisateur
 // choisit de les supprimer de la base ou de les garder. Résout en « delete » ou « keep », "" quand il n'y en a pas, ou
 // null en cas d'annulation.
 // Exigence : NXV_EXIG_REQ_008.
@@ -1244,9 +1244,32 @@ async function confirmOrphanFacts(fileName, facts) {
     const done = await askSetting({
         title: `${plural(facts.length, "fait technique", "faits techniques")} sans exigence après l'import de ${fileName}`,
         hint: `Le fichier ne contient plus aucune des exigences de ${several ? "ces faits techniques" : "ce fait technique"} : ` +
-            facts.map(f => f.number + (f.title ? ` (${f.title})` : "")).join(", ") + ".",
+            facts.map(f => f.number + (f.description ? ` (${f.description})` : "")).join(", ") + ".",
         body: [["delete", several ? "Les supprimer de la base" : "Le supprimer de la base"],
             ["keep", several ? "Les garder, sans exigence" : "Le garder, sans exigence"]]
+            .map(([value, label]) => `<label class="release-row"><input type="radio" name="setting-facts" value="${value}"><strong>${label}</strong></label>`).join(""),
+        ok: "Continuer",
+        cancel: "Annuler l'import",
+        read: fail => document.querySelector("[name=setting-facts]:checked")?.value ?? fail("Choisir ce que deviennent ces faits techniques."),
+        save: value => { fate = value; }
+    });
+    return done ? fate : null;
+}
+
+// Faits techniques saisis à la main et absents du classeur de faits techniques importé ([{id, number, description}]) :
+// le classeur remplace la liste, l'utilisateur choisit de les supprimer ou de les garder. Résout en « delete » ou
+// « keep », "" quand il n'y en a pas, ou null en cas d'annulation.
+// Exigence : NXV_FT_REQ_008.
+async function confirmManualFacts(fileName, facts) {
+    if (!facts?.length) return "";
+    let fate = null;
+    const several = facts.length > 1;
+    const done = await askSetting({
+        title: `${plural(facts.length, "fait technique saisi", "faits techniques saisis")} à la main, absent${several ? "s" : ""} de ${fileName}`,
+        hint: `Le classeur remplace la liste des faits techniques ; ${several ? "ces faits, saisis" : "ce fait, saisi"} à la main, n'y ${several ? "sont" : "est"} pas : ` +
+            facts.map(f => f.number + (f.description ? ` (${f.description})` : "")).join(", ") + ".",
+        body: [["delete", several ? "Les supprimer, avec leurs associations" : "Le supprimer, avec ses associations"],
+            ["keep", several ? "Les garder" : "Le garder"]]
             .map(([value, label]) => `<label class="release-row"><input type="radio" name="setting-facts" value="${value}"><strong>${label}</strong></label>`).join(""),
         ok: "Continuer",
         cancel: "Annuler l'import",
@@ -1728,7 +1751,7 @@ function renderTomes() {
       <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
       <td><input type="text" data-field="title" value="${escapeHtml(r.title ?? "")}" placeholder="Titre"></td>
 ${referenceCells(r)}
-      <td class="col-faits ft-list">${factsOf(r).map(f => `<span title="${escapeHtml(f.title)}">${escapeHtml(f.number)}</span>`).join(", ")}</td>
+      <td class="col-faits ft-list">${factsOf(r).map(f => `<span title="${escapeHtml(f.description)}">${escapeHtml(f.number)}</span>`).join(", ")}</td>
       <td class="col-result">${resultTag(testResultOf(r))}</td>
       <td class="actions"><button class="small icon ok" data-req-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-req-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
@@ -1747,12 +1770,12 @@ ${referenceCells(r)}
       <td class="col-iadt">${escapeHtml(r.iadt ?? "")}</td><td class="col-moc moc-col">${escapeHtml(r.moc ?? "")}</td><td>${escapeHtml(r.delegation ?? "")}</td>
       <td${byFact(r) ? ` title="À qualifier dans le fichier ; hors scope tant qu'un fait technique lui est associé"` : ""}>${escapeHtml(shownLabel(r))}</td>
       <td class="col-is_key">${yes(r.is_key)}</td><td class="col-is_special">${yes(r.is_special)}</td>
-      <td class="col-faits ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.title)}">${escapeHtml(f.number)}<button
+      <td class="col-faits ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}<button
         type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
         aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id ? `<span class="ft-entry">${(() => {
             // Les faits techniques pas encore associés à l'exigence : le choix d'un fait l'associe aussitôt.
             const free = facts.filter(f => !factsOf(r).includes(f)).sort((a, b) => byName(a.number, b.number));
-            return free.length ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)}${f.title ? " — " + escapeHtml(f.title) : ""}</option>`).join("")}</select>` : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
+            return free.length ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)}${f.description ? " — " + escapeHtml(f.description) : ""}</option>`).join("")}</select>` : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
         })()}<button class="small icon ko" data-ft-cancel title="Fermer" aria-label="Fermer">✕</button></span>` : `<button type="button" class="ft-add" data-ft-add title="Associer un fait technique" aria-label="Associer un fait technique">+</button>`}</td>
       <td class="col-result">${resultTag(testResultOf(r))}</td>
       <td class="actions">${actions}</td></tr>`;
@@ -1783,14 +1806,18 @@ let faitConfirm = null;   // id du fait dont la suppression attend une confirmat
 // ==================================================================================================================
 // 10. PAGE FAITS TECHNIQUES : liste, ajout, modification
 // ==================================================================================================================
-// Exigence : NXV_FT_REQ_003.
+// Sévérités d'un fait technique : valeur enregistrée → nom montré (faits_db.SEVERITIES).
+// Exigences : NXV_FT_REQ_009, NXV_FT_REQ_010.
+const FACT_SEVERITIES = {bloquant: "Bloquant", majeur: "Majeur", mineur: "Mineur"};
+
+// Exigences : NXV_FT_REQ_003, NXV_FT_REQ_010.
 function renderFaits() {
     const facts = state.faitsDb?.faits ?? [];
     // Pastille du menu : le nombre de fichiers de faits techniques importés (NXV_GEN_REQ_007).
     $("#faits-count").textContent = state.records.filter(r => r.slot === "ft").length || "";
     document.querySelector('.nav-item[data-tab="faits"]').title = "Faits techniques" + (facts.length ? ` : ${plural(facts.length, "fait technique", "faits techniques")}` : "");
     const words = fold($("#faits-search").value).split(" ").filter(Boolean);
-    const text = f => fold([f.number, f.title, f.file, ...f.requirements].join(" "));
+    const text = f => fold([f.number, f.description, FACT_SEVERITIES[f.severity] ?? "", f.file, ...f.requirements].join(" "));
     const shown = facts.filter(f => words.every(w => text(f).includes(w)) || faitEdit === f.id);
     $("#faits-filter-count").textContent = words.length ? `${shown.length} sur ${facts.length}` : "";
     // Les exigences de la base, lues dans state.reqDb : refresh dessine cette page avant de calculer state.requirements.
@@ -1799,17 +1826,18 @@ function renderFaits() {
     const requirementsOf = f => f.requirements.map(i => traceLink(i, "", inBase.has(i))).join(", ") || `<span class="hint">aucune</span>`;
     const editRow = f => `<tr data-fait="${f.id ?? "new"}">
       <td><input type="text" class="mono" data-field="number" value="${escapeHtml(f.number ?? "")}" placeholder="Numéro"></td>
-      <td><input type="text" data-field="title" value="${escapeHtml(f.title ?? "")}" placeholder="Titre"></td>
+      <td><input type="text" data-field="description" value="${escapeHtml(f.description ?? "")}" placeholder="Description"></td>
+      <td><select data-field="severity" aria-label="Sévérité"><option value="">Sévérité…</option>${Object.entries(FACT_SEVERITIES).map(([value, label]) => `<option value="${value}"${f.severity === value ? " selected" : ""}>${label}</option>`).join("")}</select></td>
       <td class="ft-list">${f.id ? requirementsOf(f) : ""}</td><td>${escapeHtml(f.file ?? "")}</td>
       <td class="actions"><button class="small icon ok" data-fait-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
     const viewRow = f => `<tr data-fait="${f.id}"><td class="id">${escapeHtml(f.number)}</td>
-      <td class="wrap">${escapeHtml(f.title)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
+      <td class="wrap">${escapeHtml(f.description)}</td><td>${escapeHtml(FACT_SEVERITIES[f.severity] ?? "")}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
       <td class="wrap">${f.file ? escapeHtml(f.file) : `<span class="hint">saisi à la main</span>`}</td>
       <td class="actions">${faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
            <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
            <button class="small" data-fait-delete title="Supprimer (ses associations aux exigences aussi)">✕</button>`}</td></tr>`;
-    $("#faits-table").innerHTML = facts.length || faitEdit === "new" ? `<thead><tr><th>Numéro</th><th>Titre</th><th>Exigences</th><th>Fichier</th><th></th></tr></thead><tbody>` + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("") + "</tbody>" : `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
+    $("#faits-table").innerHTML = facts.length || faitEdit === "new" ? `<thead><tr><th>Numéro</th><th>Description</th><th>Sévérité</th><th>Exigences</th><th>Fichier</th><th></th></tr></thead><tbody>` + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("") + "</tbody>" : `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
 }
 
 // Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
@@ -1856,12 +1884,12 @@ $("#faits-table").addEventListener("click", e => {
         id
     }); else if (e.target.matches("[data-fait-save]")) {
         const value = f => row.querySelector(`[data-field=${f}]`).value;
-        void saveFait({action: id === null ? "add" : "update", id, number: value("number"), title: value("title")});
+        void saveFait({action: id === null ? "add" : "update", id, number: value("number"), description: value("description"), severity: value("severity")});
     }
 });
 // Entrée enregistre, Échap annule, dans la ligne en cours de modification.
 $("#faits-table").addEventListener("keydown", e => {
-    if (!e.target.matches("input[data-field]")) return;
+    if (!e.target.matches("input[data-field], select[data-field]")) return;
     if (e.key === "Enter") e.target.closest("tr").querySelector("[data-fait-save]").click();
     if (e.key === "Escape") e.target.closest("tr").querySelector("[data-fait-cancel]").click();
 });
@@ -3157,11 +3185,18 @@ async function importFiles(slot, files) {
             const settle = slot === "plan" || fichesFile ? (await store.analyseFile(slot, file, buffer, {releases: release})).to_confirm ?? [] : [];
             const decisions = settle.length ? await confirmPlanRows(file.name, settle, slot) : null;
             if (settle.length && !decisions) continue;   // annulé
+            // Classeur de faits techniques : les faits saisis à la main qu'il ne contient pas, supprimés ou gardés.
+            const manualFacts = slot === "ft" ? await confirmManualFacts(file.name, analysis.manual_absent) : "";
+            if (manualFacts === null) {
+                errors.push(`${file.name} — import annulé`);
+                continue;
+            }
             // Importé avec les décisions (et la plateforme des fiches) ; un message par fichier dit ce qui a été enregistré,
             // ignoré ou mérite une vérification.
             const result = await store.loadFile(slot, file, buffer, {
                 releases: release,
-                platform: fichesFile ? platformChoice : "", ...(decisions ? {decisions: JSON.stringify(decisions)} : {})
+                platform: fichesFile ? platformChoice : "", ...(decisions ? {decisions: JSON.stringify(decisions)} : {}),
+                ...(manualFacts ? {manual_facts: manualFacts} : {})
             });
             setLastLoad(slot, `${slot === "plan" ? "vérifié" : "import"} ${slot === "robot" ? result.test : result.tome || "tous les tomes"}`, result.report ? `api/files/${result.file_id}/rapport` : null, false, file.name);
             imported++;
@@ -4693,9 +4728,9 @@ async function openTrace(reqId) {
       ${p.stale ? `<div class="hint">plan à réimporter</div>` : ""}</div>`;
     // Un fait technique tient lieu de test : une exigence à qualifier qui en a un est hors scope (qualifiée, elle le
     // reste). Ses boîtes vont dans la colonne des tests, reliées à l'exigence à laquelle il est associé.
-    const ftBox = (f, k) => `<div class="tr-node ft" data-node="ft${k}" title="${escapeHtml(f.title)}">
+    const ftBox = (f, k) => `<div class="tr-node ft" data-node="ft${k}" title="${escapeHtml(f.description)}">
       <div class="mono">${escapeHtml(f.number)} <span class="tag ft-tag">FT</span></div>
-      <div>${escapeHtml(f.title)}</div></div>`;
+      <div>${escapeHtml(f.description)}</div></div>`;
     const links = [...t.links, ...t.faits.map((f, k) => ["req", `ft${k}`])];
     const column = (title, boxes, empty) => `<div class="tr-col"><h3>${title}</h3>${boxes || `<div class="tr-empty">${empty}</div>`}</div>`;
     const columns = [column("Exigence", reqBox)];

@@ -126,7 +126,8 @@
     "folder": "faits-techniques",
     "headers_faits": {
       "Numéro": "number",
-      "Titre": "title",
+      "Description": "description",
+      "Sévérité": "severity",
       "Exigences": "requirements"
     }
   },

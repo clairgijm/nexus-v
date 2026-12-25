@@ -29,7 +29,7 @@ from pathlib import Path
 from donnees.classeur import at_lines
 from donnees.configuration import fold, plural, uses_moc
 from metier.couleurs import report_css
-from donnees.faits_db import FaitsTechniquesDatabase
+from donnees.faits_db import SEVERITIES as FACT_SEVERITIES, FaitsTechniquesDatabase
 from donnees.file_database import FileDatabase
 from donnees.justifs_db import METHODS, JustificatifsDatabase, key_of
 from donnees.nexus_db import error_text, natural_key
@@ -1421,16 +1421,21 @@ class FileCheck:
     @in_name_order
     def check_faits(self, files):
         """Vérifie des fichiers de faits techniques [(nom, octets)] comme à leur import (FaitsTechniquesDatabase.read).
-        Une exigence à qualifier associée à un fait technique devient hors scope : la couverture après import en tient
-        compte.
-        Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006, NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
+        Chaque classeur remplace la liste précédente : les faits qu'il ne contient plus sont supprimés, ceux saisis à
+        la main seulement avec l'accord de l'utilisateur (À régler ; la vérification les compte comme gardés). Une
+        exigence à qualifier associée à un fait technique devient hors scope, et redevient à qualifier quand elle n'en
+        a plus : la couverture après import en tient compte.
+        Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006, NXV_FT_REQ_008, NXV_FT_REQ_009, NXV_VERIF_REQ_001,
+        NXV_VERIF_REQ_011."""
         facts = {fold(f["number"]): dict(f) for f in (self.faits.to_dict()["faits"] if self.faits else [])}
+        links = self.faits.links() if self.faits else []
         tomes: dict[str, list[dict[str, Any]]] = {}
         base = {}
         for r in self.requirements.requirements():
             copy = dict(r)
             tomes.setdefault(r["tome"], []).append(copy)
             base[r["id"]] = copy
+        label = lambda key: FACT_SEVERITIES.get(key, key or "")
         results = []
         for name, content in files:
             found, rows = self._read_workbook(FaitsTechniquesDatabase.read, name, content,
@@ -1438,18 +1443,22 @@ class FileCheck:
             results.append(found)
             p = found["problems"]
             rows = [row for row in rows if row["number"]]
-            renamed = [f"{facts[fold(row['number'])]['number']} (« {facts[fold(row['number'])]['title']} » → "
-                       f"« {row['title']} »)" for row in rows
-                       if fold(row["number"]) in facts and facts[fold(row["number"])]["title"] != row["title"]]
-            if renamed:
-                p.append(problem(CHECK, f"{plural(len(renamed), 'fait technique', 'faits techniques')} de la base au "
-                                        "titre "
-                                        "modifié : " + listed(renamed), "vérifier que ce fichier donne le bon titre"))
-            untitled = [row for row in rows if not row["title"]]
-            if untitled:
-                p.append(problem(CHECK, f"{plural(len(untitled), 'fait technique', 'faits techniques')} sans titre : "
-                                        + listed(row["number"] for row in untitled), "renseigner la colonne Titre",
-                                 at_lines(row["row"] for row in untitled)))
+            listed_ = {fold(row["number"]) for row in rows}
+            described = [f"{facts[fold(row['number'])]['number']} (« {facts[fold(row['number'])]['description']} » → "
+                         f"« {row['description']} »)" for row in rows if row["description"]
+                         and fold(row["number"]) in facts
+                         and facts[fold(row["number"])]["description"] != row["description"]]
+            if described:
+                p.append(problem(CHECK, f"{plural(len(described), 'fait technique', 'faits techniques')} de la base à "
+                                        "la description modifiée : " + listed(described),
+                                 "vérifier que ce fichier donne la bonne description"))
+            graded = [f"{facts[fold(row['number'])]['number']} ({label(facts[fold(row['number'])]['severity'])} → "
+                      f"{label(row['severity'])})" for row in rows if row["severity"]
+                      and fold(row["number"]) in facts and facts[fold(row["number"])]["severity"] != row["severity"]]
+            if graded:
+                p.append(problem(CHECK, f"{plural(len(graded), 'fait technique', 'faits techniques')} de la base à la "
+                                        "sévérité modifiée : " + listed(graded),
+                                 "vérifier que ce fichier donne la bonne sévérité"))
             alone = [row["number"] for row in rows if not row["requirements"]]
             if alone:
                 p.append(problem(INFO, f"{plural(len(alone), 'fait technique', 'faits techniques')} sans exigence : "
@@ -1458,26 +1467,66 @@ class FileCheck:
             if new:
                 p.append(problem(INFO, plural(len(new), "nouveau fait technique", "nouveaux faits techniques") + " : "
                                        + listed(new)))
-            scope = [i for i in unique(i for row in rows for i in row["requirements"])
-                     if i in base and effective_validation(base[i]) == "to_qualify"]
+            # La liste précédente est remplacée : les faits absents du classeur partent avec les anciens classeurs ;
+            # ceux saisis à la main, seulement si l'utilisateur le choisit à l'import.
+            absent = [f for key, f in facts.items() if key not in listed_]
+            gone = [f["number"] for f in absent if f["file_id"] is not None]
+            manual = [f["number"] for f in absent if f["file_id"] is None]
+            if gone:
+                p.append(problem(INFO, f"{plural(len(gone), 'fait technique', 'faits techniques')} absent"
+                                       f"{'s' if len(gone) > 1 else ''} du classeur, supprimé"
+                                       f"{'s' if len(gone) > 1 else ''} à l'import avec "
+                                       f"{'leurs' if len(gone) > 1 else 'ses'} associations : " + listed(gone)))
+            if manual:
+                several = len(manual) > 1
+                p.append(problem(SETTLE, f"{plural(len(manual), 'fait technique saisi', 'faits techniques saisis')} à "
+                                         f"la main et absent{'s' if several else ''} du classeur : " + listed(manual),
+                                 f"à l'import, choisir de le{'s' if several else ''} supprimer ou de "
+                                 f"le{'s' if several else ''} garder"))
+            older = [r["name"] for r in self.files.list(slot="ft")] if self.files else []
+            if older:
+                p.append(problem(INFO, "remplace la liste des faits techniques importée de " + listed(older)))
+            if self._refused(p):
+                continue
+            # Ce qui restera après l'import : les faits du classeur et leurs exigences, les faits saisis à la main
+            # absents du classeur (gardés), et les associations faites à la main des faits du classeur.
+            by_row = {fold(row["number"]): row for row in rows}
+            count = {}
+            for link in links:
+                key = fold(link["number"])
+                if (key not in listed_ and link["fact_file"] is None) or (key in listed_ and link["link_file"] is None):
+                    count.setdefault(link["req_id"], set()).add(key)
+            for key, row in by_row.items():
+                for i in row["requirements"]:
+                    count.setdefault(i, set()).add(key)
+            before = {i: effective_validation(r) for i, r in base.items()}
+            for i, r in base.items():
+                r["facts"] = len(count.get(i, ()))
+            scope = [i for i in sorted(base, key=natural_key)
+                     if before[i] == "to_qualify" and effective_validation(base[i]) == "out_of_scope"]
             if scope:
                 p.append(problem(INFO, f"{plural(len(scope), 'exigence')} à qualifier, hors scope après l'import "
-                                       "(associée"
-                                       f"{'s' if len(scope) > 1 else ''} à un fait technique) : " + listed(scope)))
-            p.extend(self._replaces("ft", name))
+                                       f"(associée{'s' if len(scope) > 1 else ''} à un fait technique) : "
+                                       + listed(scope)))
+            back = [i for i in sorted(base, key=natural_key)
+                    if before[i] == "out_of_scope" and effective_validation(base[i]) == "to_qualify"]
+            if back:
+                p.append(problem(INFO, f"{plural(len(back), 'exigence')} hors scope par fait technique, de nouveau à "
+                                       f"qualifier après l'import (plus aucun fait technique) : " + listed(back)))
             if rows:
                 found["facts"].append(f"{plural(len(rows), 'fait technique', 'faits techniques')}, "
                                       + plural(len({i for row in rows for i in row["requirements"]}), "exigence"))
-            if self._refused(p):
-                continue
-            for row in rows:
-                facts[fold(row["number"])] = {"number": row["number"], "title": row["title"]}
-                for i in row["requirements"]:
-                    base[i]["facts"] = (base[i].get("facts") or 0) + 1
+            # Le fichier suivant de la sélection remplace celui-ci : la base de comparaison devient ce classeur.
+            facts = {key: {"number": row["number"], "description": row["description"], "severity": row["severity"],
+                           "file_id": -1} for key, row in by_row.items()}
+            facts.update({fold(f["number"]): f for f in absent if f["file_id"] is None})
+            links = [link for link in links if fold(link["number"]) not in listed_ and link["fact_file"] is None]
+            links += [{"req_id": i, "number": row["number"], "fact_file": -1, "link_file": -1}
+                      for row in rows for i in row["requirements"]]
         return self._result("faits", results, self._twice(files), RequirementsInMemory(self.requirements, tomes),
-                            self.plans, "chaque ligne est un fait technique, avec ses exigences ; un fait déjà dans la "
-                                        "base "
-                                        "prend le titre du fichier ; un fichier rejeté laisse la base telle quelle")
+                            self.plans, "chaque ligne est un fait technique, avec sa description, sa sévérité et ses "
+                                        "exigences ; le classeur remplace la liste précédente des faits techniques ; "
+                                        "un fichier rejeté laisse la base telle quelle")
 
     # ------------------------------------------------------------------ #
     # Résultat et rapport

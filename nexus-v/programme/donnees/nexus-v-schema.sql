@@ -80,11 +80,13 @@ CREATE TABLE IF NOT EXISTS requirements (
 );
 CREATE INDEX IF NOT EXISTS requirements_file ON requirements (file_id);
 
--- Faits techniques : un numéro et un titre, importés d'un fichier ou saisis à la main
+-- Faits techniques : un numéro, une description et une sévérité, importés d'un fichier ou saisis à la main
+-- (NXV_FT_REQ_001, NXV_FT_REQ_002, NXV_FT_REQ_009)
 CREATE TABLE IF NOT EXISTS faits_techniques (
     id INTEGER PRIMARY KEY,
     number TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- Numéro du fait technique
-    title TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL CHECK (description <> ''),
+    severity TEXT NOT NULL CHECK (severity IN ('bloquant', 'majeur', 'mineur')),
     file_id INTEGER REFERENCES files (id) ON DELETE CASCADE   -- Fichier d'où il vient ; vide : saisi à la main
 );
 

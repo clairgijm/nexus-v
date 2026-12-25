@@ -12,6 +12,7 @@ Exigence : NXV_CONC_REQ_033.
 import pytest
 
 from documents import fait_row, faits_file, requirement_row, requirements_file
+from donnees.faits_db import severity_of
 
 R1, R2 = "SSS_COM_REQ_1", "SSS_COM_REQ_2"
 
@@ -20,12 +21,13 @@ def test_facts_are_listed_with_their_requirements(chain):
     """Les faits viennent par numéro, avec leurs exigences ; plusieurs faits par exigence et l'inverse.
     Exigences : NXV_FT_REQ_003, NXV_FT_REQ_004."""
     chain.add_requirements(R1, R2)
-    second, first = chain.faits.edit("add", number="FT-2"), chain.faits.edit("add", number="FT-1", title="Panne")
+    second = chain.faits.edit("add", number="FT-2", description="Arrêt", severity="mineur")
+    first = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [first, second, first])
     chain.faits.assign(R2, [first])
     found = chain.faits.to_dict()
-    assert [(f["number"], f["title"], f["requirements"]) for f in found["faits"]] == \
-        [("FT-1", "Panne", [R1, R2]), ("FT-2", "", [R1])]
+    assert [(f["number"], f["description"], f["severity"], f["requirements"]) for f in found["faits"]] == \
+        [("FT-1", "Panne", "majeur", [R1, R2]), ("FT-2", "Arrêt", "mineur", [R1])]
     assert sorted(found["by_requirement"][R1]) == sorted([first, second])
 
 
@@ -33,24 +35,48 @@ def test_facts_are_listed_with_their_requirements(chain):
 def test_a_number_is_mandatory_and_unique(chain, number, message):
     """Le numéro est obligatoire et unique, casse et accents ignorés, à l'ajout comme à la modification.
     Exigence : NXV_FT_REQ_002."""
-    chain.faits.edit("add", number="ÉTÉ-1")
-    other = chain.faits.edit("add", number="FT-2")
+    chain.faits.edit("add", number="ÉTÉ-1", description="Panne", severity="majeur")
+    other = chain.faits.edit("add", number="FT-2", description="Panne", severity="majeur")
     with pytest.raises(ValueError, match=message):
-        chain.faits.edit("add", number=number)
+        chain.faits.edit("add", number=number, description="Panne", severity="majeur")
     with pytest.raises(ValueError, match=message):
-        chain.faits.edit("update", other, number)
+        chain.faits.edit("update", other, number, "Panne", "majeur")
     assert len(chain.faits.to_dict()["faits"]) == 2
+
+
+@pytest.mark.parametrize("description, severity, message", [
+    ("", "majeur", "description.*obligatoire"), (" ", "Mineur", "description.*obligatoire"),
+    ("Panne", "", "sévérité.*non reconnue"), ("Panne", "grave", "« grave »")])
+def test_a_description_and_a_severity_are_mandatory(chain, description, severity, message):
+    """La description et la sévérité (Bloquant, Majeur ou Mineur) sont obligatoires, à l'ajout comme à la
+    modification.
+    Exigences : NXV_FT_REQ_002, NXV_FT_REQ_009."""
+    fact = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
+    with pytest.raises(ValueError, match=message):
+        chain.faits.edit("add", number="FT-2", description=description, severity=severity)
+    with pytest.raises(ValueError, match=message):
+        chain.faits.edit("update", fact, "FT-1", description, severity)
+    assert [(f["description"], f["severity"]) for f in chain.faits.to_dict()["faits"]] == [("Panne", "majeur")]
+
+
+@pytest.mark.parametrize("text, key", [("Bloquant", "bloquant"), ("MAJEUR", "majeur"), (" mineur ", "mineur"),
+                                       ("Mineür", "mineur"), ("", None), ("Grave", None), (None, None)])
+def test_the_severity_ignores_case_and_accents(text, key):
+    """La sévérité se reconnaît sans tenir compte des majuscules ni des accents.
+    Exigence : NXV_FT_REQ_009."""
+    assert severity_of(text) == key
 
 
 def test_a_fact_can_be_changed_and_removed(chain):
     """Modifier garde les associations, supprimer les retire.
     Exigence : NXV_FT_REQ_003."""
     chain.add_requirements(R1)
-    fact = chain.faits.edit("add", number="ft-1")
+    fact = chain.faits.edit("add", number="ft-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])
-    chain.faits.edit("update", fact, "FT-1", "Corrigé")
-    assert chain.faits.to_dict()["faits"] == \
-        [{"id": fact, "number": "FT-1", "title": "Corrigé", "file_id": None, "file": "", "requirements": [R1]}]
+    chain.faits.edit("update", fact, "FT-1", "Corrigé", "Bloquant")
+    assert chain.faits.to_dict()["faits"] == [{"id": fact, "number": "FT-1", "description": "Corrigé",
+                                              "severity": "bloquant", "file_id": None, "file": "",
+                                              "requirements": [R1]}]
     chain.faits.edit("delete", fact)
     assert chain.faits.to_dict() == {"faits": [], "by_requirement": {}}
     assert chain.requirements.requirements()[0]["facts"] == 0
@@ -62,7 +88,7 @@ def test_a_fact_is_linked_by_its_number(chain):
     """Un fait s'associe et se retire par son numéro, casse ignorée ; l'associer deux fois ne change rien.
     Exigence : NXV_FT_REQ_004."""
     chain.add_requirements(R1)
-    chain.faits.edit("add", number="FT-1")
+    chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     for _ in range(2):
         chain.faits.link(R1, "ft-1", "add")
     assert chain.requirements.requirements()[0]["facts"] == 1
@@ -74,7 +100,7 @@ def test_an_unknown_fact_or_requirement_is_refused(chain):
     """Une association vers un fait ou une exigence inconnus est refusée, les associations restent.
     Exigences : NXV_FT_REQ_004, NXV_CONC_REQ_017."""
     chain.add_requirements(R1)
-    fact = chain.faits.edit("add", number="FT-1")
+    fact = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])
     for number, facts, message in ((R2, [fact], "exigence inconnue"), (R1, [999], "inconnu : 999"),
                                    (R1, ["x"], "liste d'id")):
@@ -89,7 +115,7 @@ def test_removing_the_last_fact_gives_back_the_validation(chain):
     """La validation enregistrée ne change pas avec un fait technique.
     Exigence : NXV_FT_REQ_006."""
     chain.add_requirements(R1)
-    fact = chain.faits.edit("add", number="FT-1")
+    fact = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])
     assert (chain.requirements.requirements()[0]["validation"], chain.row(R1)["validation"]) == \
         ("to_qualify", "out_of_scope")
@@ -101,20 +127,21 @@ def test_a_requirement_that_leaves_loses_its_facts(chain):
     """Une exigence qui quitte la base perd ses faits techniques, même si elle revient.
     Exigence : NXV_FT_REQ_005."""
     chain.add_requirements(R1)
-    chain.faits.assign(R1, [chain.faits.edit("add", number="FT-1")])
+    chain.faits.assign(R1, [chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")])
     chain.requirements.remove_tome("tome1")
     chain.add_requirements(R1)
     assert chain.faits.to_dict()["by_requirement"] == {}
 
 
-def load(chain, *rows, name="faits.xlsx"):
+def load(chain, *rows, name="faits.xlsx", manual_facts=None):
     """Importe un fichier de faits techniques."""
-    return chain.faits.load_file(chain.files, chain.requirements, faits_file(*rows), name, None, ["A"], chain.config)
+    return chain.faits.load_file(chain.files, chain.requirements, faits_file(*rows), name, None, ["A"], chain.config,
+                                 manual_facts)
 
 
 def content_of(chain):
-    """Les faits techniques de la base : [(numéro, titre, exigences)]."""
-    return [(f["number"], f["title"], f["requirements"]) for f in chain.faits.to_dict()["faits"]]
+    """Les faits techniques de la base : [(numéro, description, exigences)]."""
+    return [(f["number"], f["description"], f["requirements"]) for f in chain.faits.to_dict()["faits"]]
 
 
 def test_facts_are_imported(chain):
@@ -122,18 +149,24 @@ def test_facts_are_imported(chain):
     exigence à qualifier citée compte comme hors scope.
     Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006."""
     chain.add_requirements(R1, R2)
-    result = load(chain, fait_row("FT-1", "Panne", f"{R1} ; {R2},\n{R1}"), fait_row(2, "", None))
+    result = load(chain, fait_row("FT-1", "Panne", f"{R1} ; {R2},\n{R1}", "BLOQUANT"),
+                  fait_row(2, "Arrêt  du\nbanc", None, "Mineür"))
     assert (result["rows"], result["ids"]) == (2, 2)
-    assert content_of(chain) == [("2", "", []), ("FT-1", "Panne", [R1, R2])]
+    assert content_of(chain) == [("2", "Arrêt du banc", []), ("FT-1", "Panne", [R1, R2])]
+    assert [f["severity"] for f in chain.faits.to_dict()["faits"]] == ["mineur", "bloquant"]
     assert [r["facts"] for r in chain.requirements.requirements()] == [1, 1]
 
 
 @pytest.mark.parametrize("rows, message", [
     ([fait_row("")], "Numéro.*vide.*ligne 2"), ([fait_row("Été"), fait_row("ETE")], "lignes 2, 3"),
-    ([fait_row("FT-1", "x", "SSS_COM_REQ_9")], "SSS_COM_REQ_9")])
+    ([fait_row("FT-1", "x", "SSS_COM_REQ_9")], "SSS_COM_REQ_9"),
+    ([fait_row("FT-1"), fait_row("FT-2", " ")], "Description.*vide.*ligne 3"),
+    ([fait_row("FT-1", severity="")], "Sévérité.*vide.*ligne 2"),
+    ([fait_row("FT-1", severity="Grave"), fait_row("FT-2", severity="grave")], "« Grave ».*lignes 2, 3")])
 def test_a_wrong_file_of_facts_is_rejected(chain, rows, message):
-    """Numéro absent ou en double, exigence inconnue : rien n'est enregistré.
-    Exigences : NXV_FT_REQ_001, NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_011."""
+    """Numéro absent ou en double, description ou sévérité vide, sévérité inconnue, exigence inconnue : rien n'est
+    enregistré.
+    Exigences : NXV_FT_REQ_001, NXV_FT_REQ_009, NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_011."""
     chain.add_requirements(R1)
     with pytest.raises(ValueError, match=message):
         load(chain, *rows)
@@ -141,39 +174,64 @@ def test_a_wrong_file_of_facts_is_rejected(chain, rows, message):
 
 
 def test_an_import_keeps_what_was_entered_by_hand(chain):
-    """Un fait saisi à la main prend le titre du fichier et lui survit ; ses associations à la main aussi.
+    """Un fait saisi à la main prend la description et la sévérité du fichier et lui survit ; ses associations à la
+    main aussi.
     Exigences : NXV_FT_REQ_001, NXV_IMPORT_REQ_053."""
     chain.add_requirements(R1, R2)
-    chain.faits.assign(R1, [chain.faits.edit("add", number="ft-1", title="Ancien")])
-    file_id = load(chain, fait_row("FT-1", "Nouveau", f"{R1}, {R2}"), fait_row("FT-2", "Autre", R2))["file_id"]
+    chain.faits.assign(R1, [chain.faits.edit("add", number="ft-1", description="Ancien", severity="majeur")])
+    rows = fait_row("FT-1", "Nouveau", f"{R1}, {R2}", "Mineur"), fait_row("FT-2", "Autre", R2)
+    file_id = load(chain, *rows)["file_id"]
     assert content_of(chain) == [("ft-1", "Nouveau", [R1, R2]), ("FT-2", "Autre", [R2])]
+    assert chain.faits.to_dict()["faits"][0]["severity"] == "mineur"
     chain.files.remove(file_id)
     assert content_of(chain) == [("ft-1", "Nouveau", [R1])]
 
 
-def test_a_new_version_of_the_file_replaces_it(chain):
-    """Un fichier de même nom remplace le précédent : ses faits et ses associations suivent, une association à la main
-    reste.
-    Exigence : NXV_IMPORT_REQ_007."""
+@pytest.mark.parametrize("name", ["faits.xlsx", "autre.xlsx"])
+def test_a_new_file_replaces_the_list(chain, name):
+    """Un classeur importé remplace la liste, quel que soit son nom : ses faits et leurs associations suivent, un fait
+    absent est supprimé avec ses associations, une association à la main reste.
+    Exigences : NXV_FT_REQ_008, NXV_IMPORT_REQ_007."""
     chain.add_requirements(R1, R2)
-    load(chain, fait_row("FT-1", "Un", R1), fait_row("FT-2", "Deux", R1))
+    first = load(chain, fait_row("FT-1", "Un", R1), fait_row("FT-2", "Deux", R1))["file_id"]
     chain.faits.link(R2, "FT-1", "add")
-    assert len(load(chain, fait_row("FT-1", "Un bis"))["replaced"]) == 1
+    result = load(chain, fait_row("FT-1", "Un bis"), name=name)
+    assert (result["replaced"], result["removed_facts"]) == ([first], ["FT-2"])
     assert content_of(chain) == [("FT-1", "Un bis", [R2])]
+    assert [r["name"] for r in chain.files.list(slot="ft")] == [name]
 
 
-def test_a_fact_given_by_two_files_stays(chain):
-    """Un fait donné par deux fichiers reste, avec ses exigences, quand le dernier importé est supprimé.
-    Exigence : NXV_CONC_REQ_019."""
+@pytest.mark.parametrize("choice, left", [("delete", ["FT-1"]), ("keep", ["FT-1", "ft-9"])])
+def test_a_fact_entered_by_hand_and_absent_from_the_file(chain, choice, left):
+    """Un fait saisi à la main absent du classeur n'est supprimé, avec ses associations, qu'avec l'accord de
+    l'utilisateur ; sans réponse, l'import est refusé et rien n'est enregistré.
+    Exigence : NXV_FT_REQ_008."""
+    chain.add_requirements(R1)
+    chain.faits.assign(R1, [chain.faits.edit("add", number="ft-9", description="À la main", severity="mineur")])
+    content = faits_file(fait_row("FT-1", "Un", R1))
+    assert [f["number"] for f in chain.faits.analyse(content, chain.config)["manual_absent"]] == ["ft-9"]
+    assert chain.faits.analyse(faits_file(fait_row("FT-9")), chain.config)["manual_absent"] == []
+    assert chain.faits.analyse(faits_file(fait_row("")), chain.config) == {"rows": 1, "manual_absent": []}
+    with pytest.raises(ValueError, match="ft-9.*supprimer ou de les garder"):
+        load(chain, fait_row("FT-1", "Un", R1))
+    assert chain.files.list() == [] and content_of(chain) == [("ft-9", "À la main", [R1])]
+    result = load(chain, fait_row("FT-1", "Un", R1), manual_facts=choice)
+    assert result["removed_facts"] == ([] if choice == "keep" else ["ft-9"])
+    assert [f["number"] for f in chain.faits.to_dict()["faits"]] == left
+    assert chain.requirements.requirements()[0]["facts"] == len(left)
+
+
+def test_the_facts_of_a_removed_file_go_with_it(chain):
+    """Le classeur supprimé emporte ses faits et ses associations ; il n'y a plus d'autre classeur où les relire.
+    Exigences : NXV_FT_REQ_008, NXV_CONC_REQ_019."""
     chain.add_requirements(R1, R2)
     load(chain, fait_row("FT-1", "Un", R1), fait_row("FT-3", "Trois", R1), name="a.xlsx")
     last = load(chain, fait_row("FT-1", "Un", f"{R1}, {R2}"), fait_row("FT-2", "Deux"), name="b.xlsx")["file_id"]
+    assert content_of(chain) == [("FT-1", "Un", [R1, R2]), ("FT-2", "Deux", [])]
     lost = chain.faits.owned(last)
     chain.files.remove(last)
-    assert content_of(chain) == [("FT-3", "Trois", [R1])]
-    assert chain.faits.restore(chain.files, chain.config, lost) == 2
-    assert chain.faits.restore(chain.files, chain.config) == 0
-    assert content_of(chain) == [("FT-1", "Un", [R1]), ("FT-3", "Trois", [R1])]
+    assert content_of(chain) == []
+    assert chain.faits.restore(chain.files, chain.config, lost) == 0
 
 
 def test_a_requirement_back_in_the_base_gets_its_facts(chain):
@@ -195,8 +253,8 @@ def test_a_fact_left_without_requirement_by_an_import(chain, choices, left):
     sans réponse la page ne peut pas importer. Un fait d'une autre exigence, ou qui n'en avait pas, n'est pas concerné.
     Exigence : NXV_EXIG_REQ_008."""
     chain.add_requirements(R1, R2)
-    chain.faits.assign(R2, [chain.faits.edit("add", number="FT-1")])
-    chain.faits.edit("add", number="FT-2")
+    chain.faits.assign(R2, [chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")])
+    chain.faits.edit("add", number="FT-2", description="Panne", severity="majeur")
     content = requirements_file(requirement_row(R1))
     args = (chain.files, content, "e.xlsx", "tome1", "replace", None, chain.config, ["A"])
     analysis = chain.requirements.analyse(content, None, "tome1", "replace", chain.config, ["A"])
