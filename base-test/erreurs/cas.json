@@ -665,7 +665,7 @@
  {
   "type": "faits-techniques",
   "file": "faits-techniques/2026-03-01-erreur-entetes.xlsx",
-  "what": "colonne « Titre » absente",
+  "what": "colonnes « Description » et « Sévérité » absentes",
   "severity": "Bloquant",
   "expected": [
    [
@@ -707,17 +707,30 @@
  },
  {
   "type": "faits-techniques",
-  "file": "faits-techniques/2026-03-01-erreur-sans-titre.xlsx",
-  "what": "un fait technique sans titre (importé)",
-  "severity": "À vérifier",
+  "file": "faits-techniques/2026-03-01-erreur-sans-description.xlsx",
+  "what": "un fait technique sans description",
+  "severity": "Bloquant",
   "expected": [
    [
-    "sans titre",
-    "À vérifier"
+    "colonne « Description » vide",
+    "Bloquant"
+   ]
+  ],
+  "platform": ""
+ },
+ {
+  "type": "faits-techniques",
+  "file": "faits-techniques/2026-03-01-erreur-severite.xlsx",
+  "what": "une sévérité vide, une autre ni Bloquant, ni Majeur, ni Mineur (MINEUR est reconnu)",
+  "severity": "Bloquant",
+  "expected": [
+   [
+    "colonne « Sévérité » vide",
+    "Bloquant"
    ],
    [
-    "hors scope après l'import",
-    "Information"
+    "colonne « Sévérité », valeur non reconnue : « Grave »",
+    "Bloquant"
    ]
   ],
   "platform": ""

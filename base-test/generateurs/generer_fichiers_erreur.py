@@ -443,7 +443,8 @@ if UNCITED_TOP1:
          "aucun STDHL", "Information", ["par aucun STDHL"], SYSTEM)
 
 # ---------------- justificatifs et faits techniques (classeurs)
-HEADER_JUSTIF, HEADER_FACTS = ["ID", "Méthode", "Référence", "Conclusion", "Date"], ["Numéro", "Titre", "Exigences"]
+HEADER_JUSTIF = ["ID", "Méthode", "Référence", "Conclusion", "Date"]
+HEADER_FACTS = ["Numéro", "Description", "Sévérité", "Exigences"]
 BY_ANALYSIS = [r["id"] for r in REQS1 if r["iadt"] == "A" and r["state"] == "to_qualify"]
 BY_TEST = [r["id"] for r in REQS1 if r["iadt"] == "T" and r["state"] == "to_qualify"]
 
@@ -474,16 +475,24 @@ workbook_case("justificatifs", "2026-03-01-erreur-methode.xlsx",
               [[BY_ANALYSIS[0], "Inspection", *good[2:]], [BY_TEST[0], *good[1:]]],
               "un justificatif par Inspection pour une exigence par Analyse, un autre pour une exigence par Test "
               "(importés)", "À vérifier", ["n'a pas la méthode de son code IADT", "par Test ou Démonstration"])
-workbook_case("faits-techniques", "2026-03-01-erreur-entetes.xlsx", [["FT-900", BY_TEST[0]]], "colonne « Titre » absente",
-              "Bloquant", ["en-tête non conforme"], ["Numéro", "Exigences"])
+workbook_case("faits-techniques", "2026-03-01-erreur-entetes.xlsx", [["FT-900", BY_TEST[0]]],
+              "colonnes « Description » et « Sévérité » absentes", "Bloquant", ["en-tête non conforme"],
+              ["Numéro", "Exigences"])
 workbook_case("faits-techniques", "2026-03-01-erreur-numeros.xlsx",
-              [["FT-900", "Panne", None], ["ft-900", "La même", None], [None, "Sans numéro", BY_TEST[0]]],
+              [["FT-900", "Panne", "Majeur", None], ["ft-900", "La même", "Majeur", None],
+               [None, "Sans numéro", "Mineur", BY_TEST[0]]],
               "un numéro sur deux lignes, un autre vide", "Bloquant", ["colonne « Numéro » vide", "ft-900"])
-workbook_case("faits-techniques", "2026-03-01-erreur-inconnue.xlsx", [["FT-900", "Panne", "SSS_TOME1_REQ_990"]],
+workbook_case("faits-techniques", "2026-03-01-erreur-inconnue.xlsx",
+              [["FT-900", "Panne", "Majeur", "SSS_TOME1_REQ_990"]],
               "SSS_TOME1_REQ_990, absente de la base", "Bloquant", ["absent de la base des exigences"])
-workbook_case("faits-techniques", "2026-03-01-erreur-sans-titre.xlsx", [["FT-900", None, BY_TEST[0]]],
-              "un fait technique sans titre (importé)", "À vérifier", ["sans titre", ("hors scope après l'import",
-                                                                                    "Information")])
+workbook_case("faits-techniques", "2026-03-01-erreur-sans-description.xlsx",
+              [["FT-900", "Panne", "Majeur", BY_TEST[0]], ["FT-901", None, "Mineur", BY_TEST[1]]],
+              "un fait technique sans description", "Bloquant", ["colonne « Description » vide"])
+workbook_case("faits-techniques", "2026-03-01-erreur-severite.xlsx",
+              [["FT-900", "Panne", None, BY_TEST[0]], ["FT-901", "Arrêt", "Grave", BY_TEST[1]],
+               ["FT-902", "Libellé", "MINEUR", BY_TEST[2]]],
+              "une sévérité vide, une autre ni Bloquant, ni Majeur, ni Mineur (MINEUR est reconnu)", "Bloquant",
+              ["colonne « Sévérité » vide", "colonne « Sévérité », valeur non reconnue : « Grave »"])
 
 # ====================================================================== LISEZMOI et cas.json
 produced.add(OUT / "cas.json").write_text(json.dumps(CASES, ensure_ascii=False, indent=1), encoding="utf-8")

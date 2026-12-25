@@ -41,8 +41,11 @@
   part) ;
 - justificatifs/2026-01-01-justificatifs.xlsx : les justificatifs des exigences de TOP à qualifier par Analyse ou
   Inspection que la couverture partielle ne couvre pas, sauf trois laissées À JUSTIFIER ; deux sont non conformes ;
-- faits-techniques/2026-01-01-faits-techniques.xlsx : des faits techniques, sur des exigences à qualifier d'autres
-  plateformes que TOP (elles deviennent hors scope), et un sans exigence ;
+- faits-techniques/2026-01-01-faits-techniques.xlsx : des faits techniques, chacun avec sa description et sa sévérité
+  (Bloquant, Majeur ou Mineur), sur des exigences à qualifier d'autres plateformes que TOP (elles deviennent hors
+  scope), et un sans exigence ;
+- faits-techniques/remplacement/2026-02-01-faits-techniques-revue.xlsx : la liste revue, sous un autre nom, qui
+  remplace la première : une sévérité et une description changées, un fait retiré, un nouveau ;
 - generateurs/LISEZMOI.html : les scénarios d'import et les chiffres attendus.
 
 Règle des tests (STDHL et fiches), sur les exigences citées de chaque tome : 15 % sont dans deux tests. Nombre de test
@@ -876,10 +879,20 @@ produced.add(BASE / "robot" / "versions" / "retour-arriere" / f"2025-12-01_{robo
 # ====================================================================== justificatifs et faits techniques
 # Tirage à part, pour ne changer aucun autre fichier du jeu de test.
 JUSTIF_LEFT, JUSTIF_FAILED = 3, 2   # exigences laissées À JUSTIFIER ; justificatifs non conformes
-FACTS = (("FT-2026-001", "Perte de la liaison après deux heures d'essai", 2),
-         ("FT-2026-002", "Affichage figé après un changement de session", 1),
-         ("FT-2026-003", "Horodatage décalé d'une seconde", 1), ("FT-2026-004", "Documentation à corriger", 0))
+# Faits techniques : numéro, description, sévérité (écrite en minuscules une fois : la casse ne compte pas), nombre
+# d'exigences.
+FACTS = (("FT-2026-001", "Perte de la liaison après deux heures d'essai", "Bloquant", 2),
+         ("FT-2026-002", "Affichage figé après un changement de session", "Majeur", 1),
+         ("FT-2026-003", "Horodatage décalé d'une seconde", "mineur", 1),
+         ("FT-2026-004", "Documentation à corriger", "Mineur", 0))
+# La liste revue, qui remplace la première : FT-2026-001 passe Majeur, FT-2026-002 change de description, FT-2026-003
+# est retiré, FT-2026-005 est nouveau (une exigence, tirage à part).
+REVIEWED = {"FT-2026-001": (None, "Majeur"), "FT-2026-002": ("Affichage figé après deux changements de session", None),
+            "FT-2026-003": "retiré"}
+NEW_FACT = ("FT-2026-005", "Perte de trame au démarrage", "Bloquant")
+FACT_HEADERS = ["Numéro", "Description", "Sévérité", "Exigences"]
 paper_draw = random.Random(20261220)
+review_draw = random.Random(20261225)
 
 
 def write_table(path, title, rows, widths):
@@ -905,11 +918,22 @@ write_table(BASE / "justificatifs" / "2026-01-01-justificatifs.xlsx", "Justifica
                 "non conforme" if i in justif_failed else "conforme", f"{paper_draw.randint(1, 28):02d}/09/2026"]
                for n, i in enumerate(justified, 1)], (22, 12, 16, 15, 12))
 fact_pool = sorted(r["id"] for pl, reqs in expected.items() if pl != SYSTEM for r in reqs)
-facts = [(number, title, sorted(paper_draw.sample(fact_pool, n))) for number, title, n in FACTS]
+facts = [(number, text, severity, sorted(paper_draw.sample(fact_pool, n))) for number, text, severity, n in FACTS]
 write_table(BASE / "faits-techniques" / "2026-01-01-faits-techniques.xlsx", "Faits techniques",
-            [["Numéro", "Titre", "Exigences"]] + [[number, title, ", ".join(ids) or None] for number, title, ids in facts],
-            (16, 50, 45))
-fact_ids = sorted({i for _, _, ids in facts for i in ids})
+            [FACT_HEADERS] + [[number, text, severity, ", ".join(ids) or None]
+                              for number, text, severity, ids in facts],
+            (16, 50, 12, 45))
+fact_ids = sorted({i for *_, ids in facts for i in ids})
+reviewed = [(number, (REVIEWED.get(number) or (None, None))[0] or text,
+             (REVIEWED.get(number) or (None, None))[1] or severity, ids)
+            for number, text, severity, ids in facts if REVIEWED.get(number) != "retiré"]
+reviewed.append((*NEW_FACT, sorted(review_draw.sample([i for i in fact_pool if i not in fact_ids], 1))))
+write_table(BASE / "faits-techniques" / "remplacement" / "2026-02-01-faits-techniques-revue.xlsx", "Faits techniques",
+            [FACT_HEADERS] + [[number, text, severity, ", ".join(ids) or None]
+                              for number, text, severity, ids in reviewed], (16, 50, 12, 45))
+reviewed_ids = sorted({i for *_, ids in reviewed for i in ids})
+back_to_qualify = [i for i in fact_ids if i not in reviewed_ids]     # plus aucun fait technique
+newly_out = [i for i in reviewed_ids if i not in fact_ids]           # hors scope par le nouveau fait
 
 # ====================================================================== LISEZMOI
 n_imported = sum(len(v) for v in imported.values())
@@ -960,9 +984,15 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "Analyse ou Inspection que la couverture partielle ne couvre pas, sauf "
          f"{len(justif_left)} laissées À JUSTIFIER : {', '.join(justif_left)}. Non conformes (résultat FAILED) : "
          f"{', '.join(justif_failed)}.",
-         f"- `faits-techniques/` : un classeur de {len(facts)} faits techniques ; les exigences à qualifier qu'il cite "
-         f"deviennent hors scope : {', '.join(fact_ids)}. Un fait n'a pas d'exigence : "
-         f"{', '.join(number for number, _, ids in facts if not ids)}.",
+         f"- `faits-techniques/` : un classeur de {len(facts)} faits techniques, chacun avec sa description et sa "
+         "sévérité ("
+         + ", ".join(f"{number} {severity}" for number, _, severity, _ in facts) + " ; une sévérité est écrite en "
+         "minuscules, la casse ne compte pas) ; les exigences à qualifier qu'il cite deviennent hors scope : "
+         f"{', '.join(fact_ids)}. Un fait n'a pas d'exigence : "
+         f"{', '.join(number for number, *_, ids in facts if not ids)}.",
+         "- `faits-techniques/remplacement/2026-02-01-faits-techniques-revue.xlsx` : la liste revue, sous un autre "
+         "nom ; importée après la première, elle la remplace : FT-2026-001 passe Majeur, FT-2026-002 change de "
+         f"description, FT-2026-003 est retiré, {NEW_FACT[0]} ({NEW_FACT[2]}) est nouveau.",
          f"- Fiches de TOP : {round(UNASKED * 100)} % de test cases et {round(UNASKED * 100)} % de tests en plus, que "
          "le STDHL ne demande pas, sur des exigences qu'elles couvrent déjà ; ils sont importés et signalés en "
          "Information (« qu'aucun STDHL ne demande, importés », « absents du STDHL de leur test, importés »). Un test "
@@ -1019,7 +1049,14 @@ lines = ["# Jeu de test de NEXUS-V", "",
          "5. **Justificatifs et faits techniques**, après le scénario 1 : importer les classeurs de `justificatifs/` et de "
          f"`faits-techniques/`. Avant, l'accueil donne {len(to_justify)} exigences à justifier ; après, "
          f"{len(justified)} justifiées, dont {len(justif_failed)} FAILED, et {len(justif_left)} à justifier. "
-         f"{len(fact_ids)} exigences de plus sont hors scope.", "",
+         f"{len(fact_ids)} exigences de plus sont hors scope. Puis vérifier et importer "
+         "`faits-techniques/remplacement/2026-02-01-faits-techniques-revue.xlsx` : la vérification donne À vérifier "
+         "(sévérité de FT-2026-001 : Bloquant → Majeur ; description de FT-2026-002) et Information (FT-2026-003 "
+         f"supprimé avec ses associations ; nouveau fait {NEW_FACT[0]} ; liste importée de "
+         "2026-01-01-faits-techniques.xlsx remplacée ; de nouveau à qualifier : "
+         f"{', '.join(back_to_qualify) or 'aucune'} ; hors scope après l'import : {', '.join(newly_out)}). "
+         f"Après l'import, la page Faits techniques montre {len(reviewed)} faits, tous venus de ce classeur, et "
+         f"{len(reviewed_ids)} exigences sont hors scope par fait technique.", "",
          "## Règle des tests", "", "| Ensemble | Exigences | Tests | Test cases | Dans deux tests | Dans plusieurs test cases |",
          "| --- | --- | --- | --- | --- | --- |"]
 lines += [f"| {key} | {s['requirements']} | {s['tests']} | {s['cases']} | {s['two_tests']} | {s['multi_cases']} |"
@@ -1054,6 +1091,7 @@ print("test cases par test : " + ", ".join(f"{a}-{b} : {n} ({round(100 * n / len
 print(f"fiches partielles : {len(partial_rows)}, complètes : {len(complete_rows)}, PARTIEL : {len(missing_tests)}, PARTIEL (complet) : {len(complete_missing)}")
 print(f"fiches Robot : {len(ROBOT_ROWS)} ; étape Robot : {len(robot_ok)} OK, {len(robot_test_missing)} PARTIEL, "
       f"{len(robot_ko)} MANQUANT sur {len(top_all)}")
-print(f"à justifier : {len(to_justify)}, justificatifs : {len(justified)}, faits techniques : {len(facts)}")
+print(f"à justifier : {len(to_justify)}, justificatifs : {len(justified)}, faits techniques : {len(facts)} "
+      f"(revue : {len(reviewed)}, de nouveau à qualifier {back_to_qualify}, hors scope {newly_out})")
 for folder, changed, (ok, test, ko) in ROBOT_VERSIONS:
     print(f"  version {folder} : {len(changed)} fichiers ; {len(ok)} OK, {len(test)} PARTIEL, {len(ko)} MANQUANT")
