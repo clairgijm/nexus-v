@@ -157,8 +157,9 @@ def content_of(chain):
 
 def test_facts_are_imported(chain):
     """Une ligne par fait, ses exigences séparées par une virgule, un point-virgule ou un retour à la ligne ; une
-    exigence à qualifier citée compte comme hors scope.
-    Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006."""
+    exigence à qualifier citée compte comme hors scope ; la sévérité est lue sans tenir compte des majuscules ni des
+    accents.
+    Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006, NXV_FT_REQ_009."""
     chain.add_requirements(R1, R2)
     result = load(chain, fait_row("FT-1", "Panne", f"{R1} ; {R2},\n{R1}", "BLOQUANT"),
                   fait_row(2, "Arrêt  du\nbanc", None, "Mineür"))
