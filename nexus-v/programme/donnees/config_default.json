@@ -97,6 +97,7 @@
     "variables_section": "*** Variables ***",
     "documentation_keyword": "Documentation",
     "requirements_tag": "@requirements:",
+    "requirements_param": "requirements",
     "robot_skip_unknown": true,
     "robot_skip_other_platform": true
   },

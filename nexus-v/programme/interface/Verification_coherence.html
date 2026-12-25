@@ -1027,11 +1027,11 @@
                         <input type="text" data-var="robot_folder" spellcheck="false"></label>
                 </div>
                 <h3>Lecture d'une fiche Robot (.robot)</h3>
-                <p class="hint">Le test est le nom du fichier. Les test cases sont dans leur section : une ligne au
-                    début de la ligne ouvre un test case, les lignes décalées sont son code. Les exigences sont listées
-                    dans la documentation de chaque test case, après leur balise, en clair ou par des variables
-                    ${nom} de la section des variables du fichier. Les en-têtes de section ignorent la casse et les
-                    espaces.</p>
+                <p class="hint">Le test est le nom du fichier. Les exigences de la fiche sont listées dans la
+                    documentation de la section *** Settings ***, après leur balise ; les test cases les codent par le
+                    paramètre des exigences de leurs mots clés. Elles s'écrivent en clair ou par des variables ${nom}
+                    de la section des variables du fichier. La syntaxe est celle de Robot Framework. Les en-têtes de
+                    section ignorent la casse et les espaces.</p>
                 <div class="params">
                     <label class="wide">Nom du test d'après le nom du fichier, sans .robot (groupe 1 = nom du test)
                         <input type="text" class="mono" data-var="robot_test_name_regex" spellcheck="false"></label>
@@ -1039,11 +1039,13 @@
                         <input type="text" class="mono" data-var="robot_test_cases_section" spellcheck="false"></label>
                     <label class="wide">En-tête de la section des variables
                         <input type="text" class="mono" data-var="robot_variables_section" spellcheck="false"></label>
-                    <label class="wide">Mot de la documentation d'un test case (sans crochets)
+                    <label class="wide">Mot de la documentation de la section *** Settings ***
                         <input type="text" class="mono" data-var="robot_documentation_keyword"
                                spellcheck="false"></label>
                     <label class="wide">Balise des exigences dans la documentation
                         <input type="text" class="mono" data-var="robot_requirements_tag" spellcheck="false"></label>
+                    <label class="wide">Paramètre des exigences des mots clés (sans le signe =)
+                        <input type="text" class="mono" data-var="robot_requirements_param" spellcheck="false"></label>
                 </div>
                 <h3>Exigences citées</h3>
                 <div class="params">

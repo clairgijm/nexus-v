@@ -46,25 +46,65 @@ def test_a_file_without_name_is_refused():
         RobotDatabase.test_name(".robot")
 
 
-def test_requirements_are_read_after_the_tag():
-    """Les exigences sont lues en clair après la balise, jusqu'à la balise suivante.
-    Exigence : NXV_IMPORT_REQ_044."""
-    content = robot_file({"Cas 1": f"{R1}, {R2}", "Cas 2": f"{R2} @auteur: {R3}"})
-    assert cited(content) == {"Cas 1": [R1, R2], "Cas 2": [R2]}
+def read(text, config=None):
+    """Lit une fiche Robot écrite en texte."""
+    return RobotDatabase.read(text.encode(), f"{T1}.robot", config)
+
+
+def test_declared_requirements_are_read_in_the_settings_documentation():
+    """Les exigences de la fiche sont celles de la balise de la documentation de *** Settings ***, sur ses lignes de
+    suite, jusqu'à la balise suivante ; la documentation d'un test case n'est pas lue.
+    Exigence : NXV_IMPORT_REQ_066."""
+    text = (f"*** Settings ***\nDocumentation    @title: essai\n...    @requirements: {R1},\n...    {R2}\n"
+            f"...    @author: {R3}\nLibrary    OperatingSystem\n*** Test Cases ***\nCas 1\n"
+            f"    [Documentation]    @requirements: {R3}\n    Log    essai    requirements={R1},{R2}\n")
+    data = read(text)
+    assert data["declared"] == [R1, R2] and [r["requirements"] for r in data["rows"]] == [[R1], [R2]]
+
+
+def test_coded_requirements_are_the_requirements_parameter():
+    """Les exigences codées d'un test case sont celles de l'argument requirements= de ses appels, sur la ligne de
+    l'appel ou une ligne de suite, séparées par des virgules, suivies d'autres arguments ; le test case d'une
+    exigence est celui qui la code.
+    Exigence : NXV_IMPORT_REQ_067."""
+    text = (f"*** Settings ***\nDocumentation    @requirements: {R1} {R2} {R3}\n*** Test Cases ***\n"
+            f"Cas 1\n    Activer    ${{forme}}    requirements={R1}, {R2}    timeout=30\n"
+            f"Cas 2\n    Vérifier    ${{voie}}\n    ...    requirements={R3}    retries=3\n")
+    data = read(text)
+    assert {c["name"]: c["requirements"] for c in data["cases"]} == {"Cas 1": [R1, R2], "Cas 2": [R3]}
+    assert [r["test_cases"] for r in data["rows"]] == ["1 (Cas 1)", "1 (Cas 1)", "2 (Cas 2)"]
+
+
+@pytest.mark.parametrize("line", [f"    Log    essai    requirements = {R1}",
+                                  f"    Log    essai requirements={R1}",
+                                  f"    [Documentation]    requirements={R1}",
+                                  f"    Log    essai\n... requirements={R1}"],
+                         ids=["espaces autour de =", "un seul espace", "réglage", "suite sans séparateur"])
+def test_only_the_robot_syntax_codes_a_requirement(line):
+    """Comme pour Robot Framework : pas d'espace avant le signe =, deux espaces ou plus entre les arguments, un
+    réglage [Nom] n'est pas un appel, « ... » est suivi d'un séparateur.
+    Exigence : NXV_IMPORT_REQ_067."""
+    text = f"*** Settings ***\nDocumentation    @requirements: {R1}\n*** Test Cases ***\nCas 1\n{line}\n"
+    assert read(text)["cases"][0]["requirements"] == []
 
 
 def test_variables_can_hold_other_variables():
-    """Une variable est remplacée par son contenu, de proche en proche, sans casse ni espaces.
-    Exigence : NXV_IMPORT_REQ_044."""
+    """Une variable est remplacée par son contenu, de proche en proche, sans casse ni espaces, dans la documentation
+    comme dans le paramètre des exigences.
+    Exigence : NXV_IMPORT_REQ_068."""
     content = robot_file({"Cas 1": "${toutes}"}, {"TOUTES": f"${{Une Seule}}  {R2}", "une_seule": R1})
-    assert cited(content) == {"Cas 1": [R1, R2]}
+    data = RobotDatabase.read(content, f"{T1}.robot")
+    assert data["declared"] == [R1, R2] and cited(content) == {"Cas 1": [R1, R2]}
 
 
-def test_documentation_can_continue_on_the_next_line():
-    """La liste des exigences continue sur une ligne « ... ».
-    Exigence : NXV_IMPORT_REQ_044."""
-    text = f"*** Test Cases ***\nCas 1\n    [Documentation]  Essai\n    ...    @requirements: {R1}\n"
-    assert cited(text.encode()) == {"Cas 1": [R1]}
+def test_declared_and_coded_requirements_are_compared():
+    """Une exigence déclarée qu'aucun test case ne code, ou codée sans être déclarée, est un écart.
+    Exigence : NXV_IMPORT_REQ_069."""
+    data = RobotDatabase.read(robot_file({"Cas 1": f"{R1} {R3}"}, declared=f"{R1} {R2}"), f"{T1}.robot")
+    assert data["gaps"] == {"not_coded": [R2], "not_declared": [R3]}
+    issues = RobotDatabase.gap_issues(data)
+    assert R2 in issues[0] and "codée par aucun test case" in issues[0] and R3 in issues[1]
+    assert [r["requirements"] for r in data["rows"]] == [[R1], [R2]]
 
 
 @pytest.mark.parametrize("cited_text, variables, issue", [
@@ -80,11 +120,11 @@ def test_a_wrong_list_is_reported(cited_text, variables, issue):
     assert any(issue in i for i in data["issues"])
 
 
-def test_a_case_without_tag_is_reported():
-    """Un test case sans balise d'exigences est signalé.
+def test_a_sheet_without_tag_is_reported():
+    """Une fiche sans balise des exigences dans la documentation de *** Settings *** est signalée.
     Exigence : NXV_ROBOT_REQ_004."""
     data = RobotDatabase.read(b"*** Test Cases ***\nCas 1\n    Log    essai\n", f"{T1}.robot")
-    assert any("pas de balise" in i and "Cas 1" in i for i in data["issues"])
+    assert any("pas de balise" in i and "Settings" in i for i in data["issues"])
 
 
 @pytest.mark.parametrize("content, message", [(b"", "vide"), (b"texte", "introuvable"),
@@ -97,11 +137,15 @@ def test_an_unusable_file_is_refused(content, message):
 
 
 def test_the_format_comes_from_the_configuration(chain):
-    """La balise et la section cherchées sont celles de la configuration.
-    Exigence : NXV_CONF_REQ_011."""
-    chain.config.update({"robot_requirements_tag": "@exigences:", "robot_test_cases_section": "*** Essais ***"})
-    text = f"*** Essais ***\nCas 1\n    [Documentation]    @exigences: {R1}\n"
-    assert RobotDatabase.read(text.encode(), "a.robot", chain.config)["rows"][0]["requirements"] == [R1]
+    """La balise, le paramètre des exigences et la section cherchés sont ceux de la configuration.
+    Exigences : NXV_CONF_REQ_011, NXV_IMPORT_REQ_066, NXV_IMPORT_REQ_067."""
+    chain.config.update({"robot_requirements_tag": "@exigences:", "robot_test_cases_section": "*** Essais ***",
+                         "robot_requirements_param": "exigences"})
+    text = (f"*** Settings ***\nDocumentation    @exigences: {R1}\n*** Essais ***\nCas 1\n"
+            f"    Log    essai    exigences={R1}    requirements={R2}\n")
+    data = RobotDatabase.read(text.encode(), "a.robot", chain.config)
+    assert data["rows"] == [{"requirements": [R1], "test_cases": "1 (Cas 1)"}]
+    assert data["cases"][0]["requirements"] == [R1]
 
 
 # ----------------------------------------------------------------------------------------------------------- import

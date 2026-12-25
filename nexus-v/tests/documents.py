@@ -126,12 +126,17 @@ def single_stdhl_file(tests):
     return word(*blocks)
 
 
-def robot_file(cases, variables=None):
-    """Une fiche Robot : {test case: texte après la balise des exigences} et ses variables {nom: valeur}."""
-    lines = ["*** Variables ***", *(f"${{{name}}}    {value}" for name, value in (variables or {}).items()),
+def robot_file(cases, variables=None, declared=None):
+    """Une fiche Robot : {test case: exigences qu'il code (paramètre requirements=)} et ses variables {nom: valeur}.
+    Les exigences déclarées dans la documentation de *** Settings *** sont `declared`, et par défaut toutes celles
+    des test cases."""
+    if declared is None:
+        declared = ", ".join(c for c in cases.values() if c.strip())
+    lines = ["*** Settings ***", f"Documentation    @title: essai", f"...    @requirements: {declared}",
+             "*** Variables ***", *(f"${{{name}}}    {value}" for name, value in (variables or {}).items()),
              "*** Test Cases ***"]
-    for name, cited in cases.items():
-        lines += [name, f"    [Documentation]    @requirements: {cited}", "    Log    essai"]
+    for name, coded in cases.items():
+        lines += [name, f"    Log    essai    requirements={coded}" if coded.strip() else "    Log    essai"]
     return "\n".join(lines).encode("utf-8")
 
 

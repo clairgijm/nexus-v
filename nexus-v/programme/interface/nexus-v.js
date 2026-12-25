@@ -3527,6 +3527,7 @@ const SCALAR_VARS = {
     robot_variables_section: "str",
     robot_documentation_keyword: "str",
     robot_requirements_tag: "str",
+    robot_requirements_param: "str",
     fiches_folder: "str",
     justifs_folder: "str",
     faits_folder: "str",

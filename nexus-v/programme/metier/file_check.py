@@ -979,7 +979,7 @@ class FileCheck:
         remplacée (le test est le nom du fichier sans la date). Ses exigences sont comparées à celles que le STDHL demande pour son test (avec le STDHL dans le
         processus). Le point important : après l'import, chaque exigence à qualifier de la plateforme de niveau
         système devrait être citée par une fiche Robot.
-        Exigences : NXV_IMPORT_REQ_045, NXV_IMPORT_REQ_046, NXV_CONF_REQ_018."""
+        Exigences : NXV_IMPORT_REQ_045, NXV_IMPORT_REQ_046, NXV_IMPORT_REQ_069, NXV_CONF_REQ_018."""
         release = self.config.get("release")
         default = self.config.get("system_platform")
         skip_unknown = bool(self.config.get("robot_skip_unknown"))
@@ -1019,11 +1019,15 @@ class FileCheck:
             contents.append((name, test))
             for issue in data["issues"]:
                 p.append(problem(CHECK, issue, "corriger la fiche Robot"))
-            cited = unique(i for c in data["cases"] for i in c["requirements"])
+            # Écart entre exigences déclarées et codées (NXV_IMPORT_REQ_069).
+            for issue in RobotDatabase.gap_issues(data, self.config):
+                p.append(problem(CHECK, issue, "déclarer dans la documentation de *** Settings *** les exigences "
+                                               "codées, et coder les exigences déclarées"))
+            cited = RobotDatabase.cited(data)
             twice = RobotDatabase.duplicates(data["cases"])
             found["facts"].append(f"test {test} : {plural(len(data['cases']), 'test case')}, "
-                                  f"{plural(len(cited), 'exigence')}"
-                                  + (f", dont {len(twice)} citée{'s' if len(twice) > 1 else ''} par plusieurs test "
+                                  f"{plural(len(data['declared']), 'exigence')}"
+                                  + (f", dont {len(twice)} codée{'s' if len(twice) > 1 else ''} par plusieurs test "
                                      f"cases" if twice else ""))
             # Exigence inconnue ou d'une autre plateforme : refus, ou Dérogation avec l'option (NXV_IMPORT_REQ_046,
             # NXV_CONF_REQ_012).

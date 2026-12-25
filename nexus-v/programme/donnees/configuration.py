@@ -89,9 +89,11 @@ Variables :
                                   est laissée de côté)
     robot_test_cases_section      en-tête de la section des test cases (casse et espaces ignorés)
     robot_variables_section       en-tête de la section des variables ${nom}
-    robot_documentation_keyword   mot de la documentation d'un test case (sans crochets) ; ses lignes « ... »
+    robot_documentation_keyword   mot de la documentation de la section *** Settings *** ; ses lignes « ... »
                                   la continuent
-    robot_requirements_tag        balise de la documentation qui liste les exigences couvertes par le test case
+    robot_requirements_tag        balise de cette documentation qui liste les exigences de la fiche (déclarées)
+    robot_requirements_param      paramètre des mots clés des test cases qui donne les exigences codées
+                                  (requirements=…)
     robot_skip_unknown            exigence citée qui n'est pas dans la base : oui, elle est signalée (Dérogation) et
                                   non importée ; non, le fichier est refusé
     robot_skip_other_platform     exigence citée déléguée à une autre plateforme que celle de niveau système : oui,
@@ -231,13 +233,15 @@ DEFAULT_CONFIG = {
     # refuse plus le fichier ; elle est signalée (Dérogation) et n'est pas importée.
     "stdhl_skip_other_platform": True,
     # Fiches Robot : le nom du test est celui du fichier (une date en tête laissée de côté) ; les exigences sont
-    # listées par la balise @requirements: de la documentation de chaque test case, en clair ou par des variables
-    # ${nom} de la section des variables. Une exigence inconnue ou d'une autre plateforme est signalée et ignorée.
+    # listées par la balise @requirements: de la documentation de *** Settings ***, et codées par le paramètre
+    # requirements= des mots clés des test cases, en clair ou par des variables ${nom} de la section des variables.
+    # Une exigence inconnue ou d'une autre plateforme est signalée et ignorée.
     "robot_test_name_regex": r"^(?:\d{4}-\d{2}-\d{2}[_-])?(.+)$",
     "robot_test_cases_section": "*** Test Cases ***",
     "robot_variables_section": "*** Variables ***",
     "robot_documentation_keyword": "Documentation",
     "robot_requirements_tag": "@requirements:",
+    "robot_requirements_param": "requirements",
     "robot_skip_unknown": True,
     "robot_skip_other_platform": True,
     # Dossier des fichiers importés (relatif au dossier de NEXUS-V) et son sous-dossier pour chaque type de fichier.
@@ -357,7 +361,7 @@ SECTIONS = {
                                 "stdhl_skip_other_platform")}},
     "robot": {"folder": "robot_folder",
               **{n: f"robot_{n}" for n in ("test_name_regex", "test_cases_section", "variables_section",
-                                           "documentation_keyword", "requirements_tag")},
+                                           "documentation_keyword", "requirements_tag", "requirements_param")},
               **{n: n for n in ("robot_skip_unknown", "robot_skip_other_platform")}},
     "fiches": {"folder": "fiches_folder", **{n: n for n in ("test_tag", "test_case_tag", "step_tag",
                                                             "title_property", "requirement_property",

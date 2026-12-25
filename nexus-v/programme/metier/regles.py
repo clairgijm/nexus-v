@@ -486,10 +486,13 @@ def robot_rules_html(config) -> str:
     ticked = lambda on: "coché" if on else "décoché"
     tag = get("robot_requirements_tag")
     keyword = get("robot_documentation_keyword")
-    example = (f"*** Variables ***\n${{liste_1}}    SSS_FCT1_REQ_004, SSS_FCT1_REQ_012\n\n"
+    param = (get("robot_requirements_param") or "") + "="
+    example = (f"*** Settings ***\n{keyword}    @title: Synchronisation au démarrage\n"
+               f"...    {tag} ${{liste_1}},\n...    SSS_TOME1_REQ_015\n\n"
+               f"{get('robot_variables_section')}\n${{liste_1}}    SSS_TOME1_REQ_004, SSS_TOME1_REQ_012\n\n"
                f"{get('robot_test_cases_section')}\nSynchronisation au démarrage\n"
-               f"    {keyword}    @author: J. Martin\n    ...              {tag} ${{liste_1}} SSS_FCT1_REQ_015\n"
-               f"    Démarrer Le Système")
+               f"    Démarrer le système    {param}${{liste_1}}    timeout=30\n"
+               f"    Vérifier l'horloge\n    ...    {param}SSS_TOME1_REQ_015")
 
     out = [f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Fiches Robot : règles et vérifications</title>
@@ -511,16 +514,21 @@ def robot_rules_html(config) -> str:
 
 <h2>Lecture</h2>
 <ul>
+<li><strong>La syntaxe</strong> est celle de Robot Framework : les mots d'une ligne sont séparés par deux espaces ou
+  plus, ou par une tabulation ; une ligne de suite commence par {code("...")} suivi d'un séparateur.</li>
+<li><strong>Les exigences de la fiche</strong> (déclarées) sont dans la documentation de la section
+  {code("*** Settings ***")} : le réglage {code(keyword)} et ses lignes de suite. Elle porte des balises
+  {code("@nom:")} ; seule {code(tag)} est lue : ses exigences sont les mots qui la suivent, jusqu'à la balise suivante.
+  La documentation d'un test case n'est pas lue. C'est la liste que la traçabilité retient.</li>
 <li><strong>Les test cases</strong> sont dans la section {code(get("robot_test_cases_section"))}, jusqu'à la section
-  suivante : une ligne qui commence au début de la ligne ouvre un test case, les lignes décalées (tabulation ou
-  espaces) sont son code.</li>
-<li><strong>La documentation</strong> d'un test case est la ligne décalée qui commence par {code(keyword)} (sans
-  crochets), et ses lignes de suite {code("...")}. Elle porte des balises {code("@nom:")} ; seule {code(tag)} est lue :
-  ses exigences sont les mots qui la suivent, jusqu'à la balise suivante ou la fin de la ligne.</li>
+  suivante : une ligne qui commence au début de la ligne ouvre un test case, les lignes décalées sont son code.</li>
+<li><strong>Les exigences codées</strong> d'un test case sont celles de l'argument {code(param + "…")} de ses appels
+  de mots clés, sur la ligne de l'appel ou une de ses lignes de suite ; sans espace avant le signe =, comme le veut
+  Robot Framework. Les test cases d'une exigence sont ceux qui la codent.</li>
 <li><strong>Les exigences</strong> sont écrites en clair, ou par des variables {code("${nom}")} de la section
   {code(get("robot_variables_section"))} du même fichier. Une variable contient des exigences et d'autres variables,
   séparées par des virgules ou des espaces ; ses noms ignorent la casse, les espaces et les « _ ».</li>
-<li>Une exigence citée par plusieurs test cases du fichier est comptée une fois.</li>
+<li>Une exigence codée par plusieurs test cases du fichier est comptée une fois.</li>
 </ul>
 <pre>{e(example)}</pre>
 
@@ -558,11 +566,14 @@ pour cette règle ;
          + (", non importées." if skip_other else "."),
          "Les retirer de la fiche Robot, ou corriger la délégation dans le fichier d'exigences."),
         ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
-        ("À vérifier", f"Anomalies du document : test case sans balise {tag}, test case sans exigence, variable non "
-                       "définie, variables qui se citent l'une l'autre, mot qui n'est ni une exigence ni une variable, "
-                       "aucune exigence dans le fichier.", "Corriger la fiche Robot."),
+        ("À vérifier", f"Anomalies du document : pas de balise {tag} dans la documentation de *** Settings ***, "
+                       "aucune exigence déclarée, variable non définie, variables qui se citent l'une l'autre, mot qui "
+                       "n'est ni une exigence ni une variable.", "Corriger la fiche Robot."),
+        ("À vérifier", f"Écart entre exigences déclarées et codées : exigence de la documentation codée par aucun "
+                       f"test case, ou codée ({param}) sans être dans la documentation.",
+         "Déclarer les exigences codées, et coder les exigences déclarées."),
         ("À vérifier", "Avec le STDHL : exigences demandées par le STDHL pour ce test et citées par aucun test case.",
-         "Les ajouter à la balise des exigences d'un test case."),
+         "Les déclarer dans la documentation et les coder dans un test case."),
         ("À vérifier", "Exigences à qualifier de la plateforme de niveau système citées par aucune fiche Robot après "
                        "l'import, ou qui ne le seraient plus.", "Les ajouter à une fiche Robot."),
         ("À vérifier", "Le même test donné par plusieurs fichiers sélectionnés.", "N'en garder qu'un."),

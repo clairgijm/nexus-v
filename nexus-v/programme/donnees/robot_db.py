@@ -11,28 +11,37 @@ Une fiche Robot est un fichier .robot (Robot Framework) : le code qui produit le
 l'étape Robot du processus, entre le STDHL et les fichiers de résultats, facultative (process_robot). Une fiche Robot
 est un test de la plateforme de niveau système ; elle est enregistrée avec cette plateforme (files.platform_id).
 
-Lecture d'un fichier (réglages de la partie « robot » de la configuration) :
+Lecture d'un fichier (réglages de la partie « robot » de la configuration), selon la syntaxe de Robot Framework : les
+mots d'une ligne sont séparés par deux espaces ou plus, ou par une tabulation ; une ligne de suite commence par « ... »
+suivi d'un séparateur :
 
-  - le nom du test est celui du fichier, sans .robot (robot_test_name_regex, groupe 1 : une date en tête est laissée
-    de côté) ;
+  - le nom du test est celui du fichier, sans .robot ni la date facultative en tête (robot_test_name_regex,
+    groupe 1) : c'est sous ce nom que le STDHL demande le test ;
+  - les exigences de la fiche (déclarées) sont celles de la balise robot_requirements_tag (« @requirements: ») de la
+    documentation (robot_documentation_keyword, « Documentation ») de la section *** Settings *** et de ses lignes
+    de suite, jusqu'à la balise suivante ; la documentation d'un test case n'est pas lue ;
   - les test cases sont dans la section robot_test_cases_section (« *** Test Cases *** »), jusqu'à la section
     suivante ; une ligne qui commence au début de la ligne ouvre un test case (son libellé), les lignes décalées
-    (tabulation ou espaces) sont son code ;
-  - la documentation d'un test case est la ligne décalée qui commence par robot_documentation_keyword
-    (« Documentation », sans crochets ; « [Documentation] » est aussi admis), et ses lignes de suite « ... » ; elle
-    porte des balises @nom: ; seule robot_requirements_tag (« @requirements: ») est lue : les exigences sont les
-    mots qui la suivent, jusqu'à la balise suivante ou la fin de la ligne ;
+    sont son code ;
+  - les exigences codées d'un test case sont celles du paramètre robot_requirements_param (« requirements ») des
+    appels de mots clés : l'argument nommé requirements=… (sans espace avant le signe =, comme Robot Framework),
+    sur la ligne de l'appel ou une de ses lignes de suite ; les réglages entre crochets ([Documentation], [Tags]…)
+    ne sont pas des appels ;
   - une exigence est écrite en clair ou par une variable ${nom} de la section robot_variables_section
     (« *** Variables *** ») du même fichier ; une variable contient des exigences et d'autres variables, séparées par
     des virgules ou des espaces ; les noms de variable ignorent la casse, les espaces et les « _ », comme Robot
     Framework.
 
+La traçabilité retient les exigences déclarées ; les test cases d'une exigence sont ceux qui la codent. Une exigence
+déclarée qu'aucun test case ne code, ou codée sans être déclarée, est un écart (gaps), signalé dans les anomalies.
+
 Refusent le fichier : aucune section des test cases, aucun test case, un nom de fichier dont le test ne se déduit
-pas. Sont des anomalies du document, gardées avec lui (files.issues) et montrées dans la page Robot : un test case
-sans balise des exigences, une variable non définie, des variables qui se citent l'une l'autre, un mot qui n'est ni
-une exigence ni une variable, aucune exigence dans tout le fichier. Une exigence inconnue de la base, ou déléguée à
-une autre plateforme que celle de niveau système, est signalée et non importée (robot_skip_unknown,
-robot_skip_other_platform), ou refuse le fichier quand le réglage est décoché.
+pas. Sont des anomalies du document, gardées avec lui (files.issues) et montrées dans la page Robot : pas de balise
+des exigences dans la documentation de *** Settings ***, une variable non définie, des variables qui se citent l'une
+l'autre, un mot qui n'est ni une exigence ni une variable, aucune exigence déclarée, un écart entre exigences
+déclarées et codées. Une exigence inconnue de la base, ou déléguée à une autre plateforme que celle de niveau
+système, est signalée et non importée (robot_skip_unknown, robot_skip_other_platform), ou refuse le fichier quand le
+réglage est décoché.
 
 Pour la page (to_dict) :
 
@@ -53,6 +62,10 @@ from donnees.file_database import FileDatabase
 WORD = re.compile(r"\$\{[^}]*}|[^\s,]+")
 # Une balise de la documentation : @nom: (la suivante termine la liste des exigences).
 TAG = re.compile(r"@[A-Za-z][\w-]*\s*:")
+# Le séparateur des mots d'une ligne Robot Framework : deux espaces ou plus, ou une tabulation.
+SEPARATOR = re.compile(r"[^\S\n]*\t[^\S\n]*|[^\S\t\n]{2,}")
+# Clé de la section des réglages (*** Settings ***), comme section_key.
+SETTINGS_KEY = "setting"
 
 
 def unique(values):
@@ -70,6 +83,13 @@ def section_key(text):
 def variable_key(name):
     """Forme comparable d'un nom de variable, comme Robot Framework : casse, espaces et « _ » ignorés."""
     return re.sub(r"[\s_]+", "", name).casefold()
+
+
+def cells(line):
+    """Les mots d'une ligne Robot Framework, sans le décalage du début : séparés par deux espaces ou plus, ou par une
+    tabulation (un espace seul fait partie du mot).
+    Exigences : NXV_IMPORT_REQ_066, NXV_IMPORT_REQ_067."""
+    return [c for c in SEPARATOR.split(line.strip()) if c]
 
 
 def decode(content):
@@ -110,11 +130,13 @@ class RobotDatabase:
 
     @classmethod
     def read(cls, content, file_name, config=None) -> dict[str, Any]:
-        """Lit une fiche Robot (octets). Renvoie {"test": nom du test, "cases": [{number, name, requirements: [ID],
-        tagged: la balise des exigences est présente}], "rows": [{"requirements": [ID], "test_cases": texte}] (une
-        ligne par exigence), "issues": anomalies du document}. ValueError quand le fichier n'est pas une fiche Robot
-        utilisable (voir le module).
-        Exigences : NXV_IMPORT_REQ_043, NXV_IMPORT_REQ_044."""
+        """Lit une fiche Robot (octets). Renvoie {"test": nom du test, "declared": [ID] (exigences de la
+        documentation), "cases": [{number, name, requirements: [ID] codées}], "rows": [{"requirements": [ID],
+        "test_cases": texte}] (une ligne par exigence déclarée), "gaps": {"not_coded": [ID], "not_declared": [ID]},
+        "issues": anomalies du document}. ValueError quand le fichier n'est pas une fiche Robot utilisable (voir le
+        module).
+        Exigences : NXV_IMPORT_REQ_043, NXV_IMPORT_REQ_066, NXV_IMPORT_REQ_067, NXV_IMPORT_REQ_068,
+        NXV_IMPORT_REQ_069."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         test = cls.test_name(file_name, config)
         regex = re.compile(get("requirement_regex"))
@@ -122,27 +144,42 @@ class RobotDatabase:
         variables_key = section_key(get("robot_variables_section"))
         keyword = fold(get("robot_documentation_keyword"))
         tag = fold(get("robot_requirements_tag")).rstrip(":").strip()
+        param = (get("robot_requirements_param") or "").strip() + "="
         text = decode(content)
         if not text.strip():
             raise empty_file()   # NXV_IMPORT_REQ_059
 
-        # Premier passage : les sections, les variables et les lignes des test cases.
-        section, variables, case_lines, found_cases_section = None, {}, [], False
-        last_variable = None
+        # Premier passage : les sections, la documentation de *** Settings ***, les variables et les lignes des test
+        # cases.
+        section, variables, case_lines, documentation, found_cases_section = None, {}, [], [], False
+        last_variable, in_documentation = None, False
         for number, line in enumerate(text.splitlines(), 1):
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
             if line.startswith("*"):
                 key = section_key(line)
-                section = "cases" if key == cases_key else "variables" if key == variables_key else "other"
+                section = "cases" if key == cases_key else "variables" if key == variables_key else \
+                    "settings" if key == SETTINGS_KEY else "other"
                 found_cases_section = found_cases_section or section == "cases"
                 continue
-            if section == "variables":
-                if line[0] not in " \t" and (m := re.match(r"\$\{([^}]*)}\s*=?(.*)", line)):
+            words = cells(line)
+            if section == "settings":
+                # La documentation de la fiche et ses lignes de suite (NXV_IMPORT_REQ_066).
+                if line[0] not in " \t" and fold(words[0]) == keyword:
+                    in_documentation = True
+                    documentation += words[1:]
+                elif words[0] == "..." and in_documentation:
+                    documentation += words[1:]
+                else:
+                    in_documentation = False
+            elif section == "variables":
+                if line[0] not in " \t" and (m := re.fullmatch(r"\$\{([^}]*)}\s*=?", words[0])):
                     last_variable = variable_key(m[1])
-                    variables[last_variable] = m[2].strip()
-                elif line.strip().startswith("...") and last_variable is not None:   # suite de la valeur
-                    variables[last_variable] += " " + line.strip()[3:].strip()
+                    variables[last_variable] = " ".join(words[1:])
+                elif words[0] == "..." and last_variable is not None:   # suite de la valeur
+                    variables[last_variable] += " " + " ".join(words[1:])
+                else:
+                    last_variable = None
             elif section == "cases":
                 case_lines.append((number, line))
         if not found_cases_section:
@@ -150,34 +187,26 @@ class RobotDatabase:
             raise ValueError(f"section « {get('robot_test_cases_section')} » introuvable : le fichier n'est pas une "
                              "fiche Robot ; fichier non importé")
 
-        # Second passage : les test cases et leur documentation.
+        # Second passage : les test cases et leurs appels de mots clés (une ligne et ses lignes de suite).
         cases = []
-        in_documentation = False
         for number, line in case_lines:
-            if line[0] not in " \t":   # au début de la ligne : un nouveau test case
-                cases.append({"number": len(cases) + 1, "name": line.strip(), "line": number, "doc": []})
-                in_documentation = False
-                continue
-            if not cases:
-                continue
-            # Le premier mot de la ligne, puis le reste (séparés par une tabulation ou des espaces).
-            first, _, rest = line.strip().partition(" ") if "\t" not in line.strip() else \
-                line.strip().partition("\t")
-            first = fold(first)
-            if first.strip("[]") == keyword:
-                in_documentation = True
-                cases[-1]["doc"].append(rest)
-            elif first == "..." and in_documentation:
-                cases[-1]["doc"].append(rest)
-            else:
-                in_documentation = False
+            words = cells(line)
+            if line[0] not in " \t":   # au début de la ligne : un nouveau test case, et peut-être un appel
+                cases.append({"number": len(cases) + 1, "name": words[0], "line": number, "calls": []})
+                if words[1:]:
+                    cases[-1]["calls"].append(words[1:])
+            elif cases and words[0] == "..." and cases[-1]["calls"]:
+                cases[-1]["calls"][-1] += words[1:]
+            elif cases:
+                cases[-1]["calls"].append(words)
         if not cases:
             raise ValueError("aucun test case dans la section des test cases : fichier non importé")
 
-        issues, undefined, cycles, strange = [], [], [], []
+        undefined, cycles, strange = [], [], []
 
         def resolve(word, seen):
-            """Les exigences d'un mot : une exigence, ou celles de la variable ${…} (de proche en proche)."""
+            """Les exigences d'un mot : une exigence, ou celles de la variable ${…} (de proche en proche).
+            Exigence : NXV_IMPORT_REQ_068."""
             if word.startswith("${") and word.endswith("}"):
                 name = variable_key(word[2:-1])
                 if name not in variables:
@@ -192,25 +221,32 @@ class RobotDatabase:
             strange.append(word)
             return []
 
+        # Exigences déclarées : la balise des exigences, n'importe où dans la documentation ; sa liste va jusqu'à la
+        # balise suivante (NXV_IMPORT_REQ_066).
+        doc_text, tagged, words = " ".join(documentation), False, []
+        for m in TAG.finditer(doc_text):
+            if fold(m.group(0)).rstrip(":").strip() == "@" + tag.lstrip("@"):
+                tagged = True
+                rest = doc_text[m.end():]
+                stop = TAG.search(rest)
+                words += WORD.findall(rest[:stop.start()] if stop is not None else rest)
+        declared = unique(i for w in words for i in resolve(w, frozenset()))
+        # Exigences codées : l'argument requirements=… des appels ; un réglage [Nom] n'est pas un appel
+        # (NXV_IMPORT_REQ_067).
         for case in cases:
-            words, tagged = [], False
-            for doc_line in case["doc"]:
-                # La balise des exigences, n'importe où dans la ligne ; sa liste va jusqu'à la balise suivante.
-                for m in TAG.finditer(doc_line):
-                    if fold(m.group(0)).rstrip(":").strip() == "@" + tag.lstrip("@"):
-                        tagged = True
-                        rest = doc_line[m.end():]
-                        stop = TAG.search(rest)
-                        if stop is not None:
-                            rest = rest[:stop.start()]
-                        words += WORD.findall(rest)
-            case["tagged"] = tagged
-            case["requirements"] = unique(i for w in words for i in resolve(w, frozenset()))
-            if not tagged:
-                issues.append(f"test case {case['number']} ({case['name']}, ligne {case['line']}) : pas de balise "
-                              f"{get('robot_requirements_tag')}")
-            elif not case["requirements"]:
-                issues.append(f"test case {case['number']} ({case['name']}, ligne {case['line']}) : aucune exigence")
+            coded = []
+            for call in case["calls"]:
+                if call[0].startswith("["):
+                    continue
+                for argument in call[1:]:
+                    if len(param) > 1 and argument.startswith(param):
+                        coded += [i for w in WORD.findall(argument[len(param):]) for i in resolve(w, frozenset())]
+            case["requirements"] = unique(coded)
+
+        issues = []
+        if not tagged:
+            issues.append(f"pas de balise {get('robot_requirements_tag')} dans la documentation de la section "
+                          "*** Settings ***")
         if undefined:
             names = unique(undefined)
             issues.append(f"{plural(len(names), 'variable non définie', 'variables non définies')} : "
@@ -220,28 +256,56 @@ class RobotDatabase:
             issues.append(f"{plural(len(names), 'variable qui se cite', 'variables qui se citent')} elle-même "
                           f"(directement ou par une autre) : " + ", ".join(names))
         if strange:
-            words = unique(strange)
-            issues.append(f"{plural(len(words), 'mot', 'mots')} ni exigence ni variable après "
-                          f"{get('robot_requirements_tag')} : " + ", ".join(words))
-        rows = cls._rows(cases)
-        if not rows:
-            issues.append("aucune exigence dans le fichier")
-        return {"test": test, "cases": [{k: c[k] for k in ("number", "name", "requirements", "tagged")} for c in cases],
-                "rows": rows, "issues": issues}
+            found = unique(strange)
+            issues.append(f"{plural(len(found), 'mot', 'mots')} ni exigence ni variable après "
+                          f"{get('robot_requirements_tag')} ou {param} : " + ", ".join(found))
+        if not declared:
+            issues.append("aucune exigence déclarée dans la documentation de la section *** Settings ***")
+        cases = [{k: c[k] for k in ("number", "name", "requirements")} for c in cases]
+        return cls._finish({"test": test, "declared": declared, "cases": cases, "issues": issues})
 
     @staticmethod
-    def _rows(cases):
-        """Une ligne par exigence citée par les test cases, avec les test cases qui la citent (« 1 (libellé), 3
-        (libellé) »)."""
-        by_requirement = {}
-        for case in cases:
-            for i in case["requirements"]:
-                by_requirement.setdefault(i, []).append(f"{case['number']} ({case['name']})")
-        return [{"requirements": [i], "test_cases": ", ".join(labels)} for i, labels in by_requirement.items()]
+    def cited(data):
+        """Toutes les exigences d'une fiche lue : déclarées, puis codées."""
+        return unique([*data["declared"], *(i for c in data["cases"] for i in c["requirements"])])
+
+    @classmethod
+    def _finish(cls, data):
+        """Complète une fiche lue : ses lignes (une par exigence déclarée, avec les test cases qui la codent) et ses
+        écarts entre exigences déclarées et codées.
+        Exigences : NXV_IMPORT_REQ_067, NXV_IMPORT_REQ_069."""
+        coded = unique(i for c in data["cases"] for i in c["requirements"])
+        return {**data, "rows": cls._rows(data["declared"], data["cases"]),
+                "gaps": {"not_coded": [i for i in data["declared"] if i not in coded],
+                         "not_declared": [i for i in coded if i not in data["declared"]]}}
+
+    @staticmethod
+    def gap_issues(data, config=None):
+        """Les anomalies des écarts entre exigences déclarées et codées.
+        Exigence : NXV_IMPORT_REQ_069."""
+        get = config.get if config is not None else DEFAULT_CONFIG.get
+        param = (get("robot_requirements_param") or "").strip() + "="
+        out = []
+        if ids := data["gaps"]["not_coded"]:
+            out.append(f"{plural(len(ids), 'exigence déclarée', 'exigences déclarées')} dans la documentation mais "
+                       f"codée{'s' if len(ids) > 1 else ''} par aucun test case ({param}) : " + ", ".join(ids))
+        if ids := data["gaps"]["not_declared"]:
+            out.append(f"{plural(len(ids), 'exigence codée', 'exigences codées')} ({param}) mais absente"
+                       f"{'s' if len(ids) > 1 else ''} de la documentation ({get('robot_requirements_tag')}) : "
+                       + ", ".join(ids))
+        return out
+
+    @staticmethod
+    def _rows(declared, cases):
+        """Une ligne par exigence déclarée, avec les test cases qui la codent (« 1 (libellé), 3 (libellé) »), vide
+        quand aucun ne la code.
+        Exigence : NXV_IMPORT_REQ_067."""
+        return [{"requirements": [i], "test_cases": ", ".join(f"{c['number']} ({c['name']})" for c in cases
+                                                              if i in c["requirements"])} for i in declared]
 
     @staticmethod
     def duplicates(cases):
-        """Exigences citées par plusieurs test cases du fichier (un doublon n'est pas une anomalie)."""
+        """Exigences codées par plusieurs test cases du fichier (un doublon n'est pas une anomalie)."""
         counts = {}
         for case in cases:
             for i in case["requirements"]:
@@ -250,11 +314,11 @@ class RobotDatabase:
 
     @classmethod
     def _without(cls, data, ids, issue):
-        """Le contenu `data` sans les exigences `ids`, avec l'anomalie `issue` qui les nomme."""
+        """Le contenu `data` sans les exigences `ids` (déclarées et codées), avec l'anomalie `issue` qui les nomme."""
         drop = set(ids)
         cases = [{**c, "requirements": [i for i in c["requirements"] if i not in drop]} for c in data["cases"]]
-        return {**data, "cases": cases, "rows": cls._rows(cases), "issues": data["issues"] + [issue]}
-
+        return cls._finish({**data, "declared": [i for i in data["declared"] if i not in drop], "cases": cases,
+                            "issues": data["issues"] + [issue]})
     @staticmethod
     def other_platform_issue(ids, system):
         """L'anomalie notée pour des exigences d'une autre plateforme laissées de côté (robot_skip_other_platform).
@@ -266,7 +330,7 @@ class RobotDatabase:
         """Le contenu d'une fiche Robot tel qu'il serait enregistré, avec les exigences inconnues et celles d'une
         autre plateforme (signalées et retirées, ou refus selon les réglages). Renvoie (data, inconnues, autre
         plateforme). ValueError quand le fichier est refusé.
-        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_046, NXV_CONF_REQ_012."""
+        Exigences : NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_046, NXV_IMPORT_REQ_069, NXV_CONF_REQ_012."""
         get = config.get if config is not None else DEFAULT_CONFIG.get
         system = (config.get("system_platform") if config is not None else "") or ""
         if config is not None and not system:
@@ -274,7 +338,7 @@ class RobotDatabase:
         data = self.read(content, name, config)
         reqs = [r for r in requirements.requirements() if not r["deleted"]]
         known = {r["id"] for r in reqs}
-        cited = unique(i for c in data["cases"] for i in c["requirements"])
+        cited = self.cited(data)
         unknown = [i for i in cited if i not in known]
         if unknown and get("robot_skip_unknown"):
             data = self._without(data, unknown, f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')} "
@@ -292,6 +356,7 @@ class RobotDatabase:
                 raise ValueError(f"{plural(len(elsewhere), 'exigence')} déléguée{'s' if len(elsewhere) > 1 else ''} à "
                                  f"une autre plateforme que {system} : " + ", ".join(elsewhere)
                                  + " : fichier non importé")
+        data = {**data, "issues": data["issues"] + self.gap_issues(data, config)}
         return data, unknown, elsewhere
 
     def analyse(self, requirements, content, name, config=None):
@@ -368,7 +433,7 @@ class RobotDatabase:
                 data = self.read(files.content(record["id"]) or b"", record["name"], config)
             except ValueError:
                 continue
-            cited = unique(i for c in data["cases"] for i in c["requirements"])
+            cited = self.cited(data)
             unknown = [i for i in cited if i not in delegation]
             if unknown:
                 data = self._without(data, unknown, f"{plural(len(unknown), 'exigence inconnue', 'exigences inconnues')}"
@@ -377,6 +442,7 @@ class RobotDatabase:
             elsewhere = [i for i in cited if i in delegation and system and fold(delegation[i]) != fold(system)]
             if elsewhere:
                 data = self._without(data, elsewhere, self.other_platform_issue(elsewhere, system))
+            data = {**data, "issues": data["issues"] + self.gap_issues(data, config)}
             with self.sql.transaction() as db:
                 self._write(db, record["id"], data, system)
             done.append(record["name"])

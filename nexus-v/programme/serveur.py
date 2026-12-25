@@ -1899,6 +1899,7 @@ class Handler(SimpleHTTPRequestHandler):
             # Le contenu des fiches Robot dépend de ces réglages, et de la plateforme de niveau système.
             robot_settings = ("requirement_regex", "robot_test_name_regex", "robot_test_cases_section",
                               "robot_variables_section", "robot_documentation_keyword", "robot_requirements_tag",
+                              "robot_requirements_param",
                               "robot_skip_unknown", "robot_skip_other_platform", "system_platform")
             tags = ("requirement_regex",) + TAG_VARIABLES
             # Le STDHL dans le processus ou non, et la plateforme de niveau système : les règles du STDHL appliquées
