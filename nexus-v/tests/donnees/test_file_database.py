@@ -5,11 +5,14 @@
 # (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
 # (__d_b__)   (___d_b___)  All rights reserved.
 
-"""Tests unitaires de file_database.py : la lecture d'un document Word, les copies des fichiers importés, leurs rapports
-et leur suppression.
+"""Tests unitaires de file_database.py : la lecture d'un document Word, les copies des fichiers importés, leurs rapports,
+leur suppression et leur fichier d'origine (MD5 et chemin).
 
-Exigence : NXV_CONC_REQ_033.
+Exigences : NXV_CONC_REQ_033, NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_072.
 """
+import hashlib
+import os
+
 import pytest
 
 from chain import OTHER_PLATFORMS, SYSTEM
@@ -211,3 +214,76 @@ def test_unknown_numbers_are_tolerated_on_other_platforms_only(chain):
     Exigences : NXV_IMPORT_REQ_005, NXV_CONF_REQ_018."""
     assert FileDatabase.skip_unknown(chain.config, OTHER_PLATFORMS[0]) is True
     assert FileDatabase.skip_unknown(chain.config, SYSTEM.lower()) is False
+
+
+# ---------------------------------------------------------------------------------------- fichier d'origine (MD5)
+
+def imported_from(chain, folder, name, content):
+    """Écrit un fichier d'origine dans `folder`, puis l'importe depuis son chemin. Renvoie (enregistrement, chemin)."""
+    path = folder / name
+    path.write_bytes(content)
+    with chain.files.importing_from(path):
+        record = chain.files.add("plan", name, content)
+    return record, path
+
+
+def test_the_md5_and_the_path_are_recorded_at_import(chain, tmp_path):
+    """À l'import, le MD5 du fichier est enregistré avec le chemin complet de son fichier d'origine ; un fichier dont le
+    chemin n'est pas connu est enregistré sans chemin.
+    Exigence : NXV_IMPORT_REQ_070."""
+    record, path = imported_from(chain, tmp_path, "plan.docx", b"contenu")
+    assert record["md5"] == hashlib.md5(b"contenu").hexdigest()
+    assert record["source_path"] == str(path) and record["source_state"] == "ok"
+    other = chain.files.add("plan", "autre.docx", b"x")
+    assert other["md5"] == hashlib.md5(b"x").hexdigest()
+    assert other["source_path"] == "" and other["source_state"] == "nopath"
+    assert chain.files.pending_source == ""   # le chemin ne vaut que pour l'import en cours
+
+
+def test_every_imported_file_is_checked_at_its_path(chain, tmp_path):
+    """Tous les fichiers importés sont contrôlés : MD5 recalculé à leur chemin, comparé à celui de l'import ; un fichier
+    changé est « modifié depuis son import », un fichier absent « introuvable ».
+    Exigence : NXV_IMPORT_REQ_072."""
+    same, _ = imported_from(chain, tmp_path, "a.docx", b"a")
+    changed, changed_path = imported_from(chain, tmp_path, "b.docx", b"b")
+    gone, gone_path = imported_from(chain, tmp_path, "c.docx", b"c")
+    changed_path.write_bytes(b"b modifie")
+    gone_path.unlink()
+    assert chain.files.check_sources() == {"modified": [changed["id"]], "missing": [gone["id"]]}
+    assert {r["id"]: r["source_state"] for r in chain.files.list()} == {
+        same["id"]: "ok", changed["id"]: "modified", gone["id"]: "missing"}
+    # Réimporté depuis son chemin, le fichier modifié redevient à jour.
+    changed_path.write_bytes(b"b modifie")
+    record, _ = imported_from(chain, tmp_path, "b.docx", b"b modifie")
+    assert record["source_state"] == "ok"
+
+
+def test_the_date_of_the_file_is_not_a_criterion(chain, tmp_path):
+    """Un fichier d'origine dont seule la date a changé reste à jour.
+    Exigence : NXV_IMPORT_REQ_072."""
+    record, path = imported_from(chain, tmp_path, "plan.docx", b"contenu")
+    os.utime(path, (1_000_000_000, 1_000_000_000))
+    assert chain.files.check_sources() == {"modified": [], "missing": []}
+    assert chain.files.get(record["id"])["source_state"] == "ok"
+
+
+def test_a_forgotten_path_is_no_longer_checked(chain, tmp_path):
+    """Un fichier introuvable dont on oublie le chemin garde ses données, n'est plus contrôlé et passe « sans chemin ».
+    Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075."""
+    record, path = imported_from(chain, tmp_path, "plan.docx", b"contenu")
+    path.unlink()
+    assert chain.files.check_sources()["missing"] == [record["id"]]
+    assert chain.files.forget_source(record["id"])
+    assert chain.files.get(record["id"])["source_state"] == "nopath"
+    assert chain.files.check_sources() == {"modified": [], "missing": []}
+    assert chain.files.content(record["id"]) == b"contenu"   # la copie et le fichier restent
+    assert not chain.files.forget_source(9999)
+
+
+def test_only_the_paths_of_imported_files_are_known(chain, tmp_path):
+    """Seul le chemin du fichier d'origine d'un fichier importé est connu, pour le réimporter depuis son chemin.
+    Exigence : NXV_IMPORT_REQ_074."""
+    _, path = imported_from(chain, tmp_path, "plan.docx", b"contenu")
+    assert chain.files.known_source(path)
+    assert not chain.files.known_source(tmp_path / "autre.docx")
+    assert not chain.files.known_source("")

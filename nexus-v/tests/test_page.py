@@ -42,3 +42,14 @@ def test_the_page_says_import():
     Exigences : NXV_GEN_REQ_005, NXV_PROCESS_REQ_001."""
     visible = re.sub(r"<!--.*?-->", "", PAGE, flags=re.S)
     assert re.findall(r"\b[Cc]harg(?:er|é|ée|és|ées)\b|[Ff]iches\s+d'[Ee]ssai", visible) == []
+
+
+def test_the_import_boxes_open_the_system_chooser_without_drag_and_drop():
+    """Les boîtes d'import n'ont plus de sélecteur du navigateur ni de glisser-déposer, qui ne donnent pas le chemin du
+    fichier : un clic passe par la fenêtre de choix des fichiers du système (api/files/choose).
+    Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_071."""
+    script = (INTERFACE / "nexus-v.js").read_text(encoding="utf-8")
+    boxes = re.findall(r'<div class="drop.*?</div>', PAGE, re.S)
+    assert boxes and not any('type="file"' in box for box in boxes)
+    assert not re.search(r'addEventListener\("(?:dragover|dragleave|drop)"', script)
+    assert "api/files/choose" in script

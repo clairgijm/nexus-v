@@ -57,7 +57,11 @@ CREATE TABLE IF NOT EXISTS files (
     issues TEXT NOT NULL DEFAULT '',                                                                 -- STDHL : anomalies du document, une par ligne
     platform_id INTEGER REFERENCES list_plateformes (id),                                            -- Fiches d'essai, Robot : plateforme d'où vient le fichier
     format TEXT NOT NULL DEFAULT '',                                                                 -- Format reconnu à l'import (STDHL : par tome, unique)
-    stale INTEGER NOT NULL DEFAULT 0                                                                 -- Plan : les exigences du tome ont changé depuis, à recharger
+    stale INTEGER NOT NULL DEFAULT 0,                                                                -- Plan : les exigences du tome ont changé depuis, à recharger
+    -- MD5 du fichier importé et chemin complet de son fichier d'origine, vide s'il n'est pas connu ou a été oublié
+    -- (NXV_IMPORT_REQ_070)
+    md5 TEXT NOT NULL DEFAULT '',
+    source_path TEXT NOT NULL DEFAULT ''
 );
 
 -- Exigences

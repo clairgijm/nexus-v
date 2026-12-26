@@ -220,6 +220,11 @@
     <div data-panel="check">
         <section>
             <h2>1. Fichiers</h2>
+            <!-- Fichiers modifiés depuis leur import ou introuvables (NXV_IMPORT_REQ_074). -->
+            <div class="sources-banner" id="sources-banner" role="status" hidden>
+                <span id="sources-text"></span>
+                <button type="button" class="small primary" id="sources-update">Mettre à jour</button>
+            </div>
             <div class="chain">
                 <div class="drop has-check" data-slot="requirements" data-check="requirements"><span
                         class="drop-head"><span class="kind">Exigences<button type="button" class="kind-info"
@@ -231,7 +236,7 @@
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
-                    <span class="name"></span><input type="file" accept=".xlsx,.xlsm,.xls" multiple></div>
+                    <span class="name"></span></div>
                 <div class="drop has-check" data-slot="plan" data-check="plans"><span class="drop-head"><span
                         class="kind">Plan d'acceptation<button type="button" class="kind-info"
                                                                data-open="api/rules/plans"
@@ -243,7 +248,7 @@
                                                                                                          y2="12"/><line
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button><small
                         class="only-check">vérification seule</small></span><span class="step"></span></span>
-                    <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
+                    <span class="name"></span></div>
                 <div class="drop has-check" data-slot="stdhl" data-check="stdhl"><span class="drop-head"><span
                         class="kind">STDHL<button type="button" class="kind-info" data-open="api/rules/stdhl"
                                                   title="Règles d'un STDHL et vérifications faites"
@@ -253,7 +258,7 @@
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
-                    <span class="name"></span><input type="file" accept=".docx,.docm" multiple></div>
+                    <span class="name"></span></div>
                 <div class="drop has-check" data-slot="robot" data-check="robot"><span class="drop-head"><span
                         class="kind">Robot<button type="button" class="kind-info" data-open="api/rules/robot"
                                                   title="Règles d'une fiche Robot et vérifications faites"
@@ -263,7 +268,7 @@
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
-                    <span class="name"></span><input type="file" accept=".robot" multiple></div>
+                    <span class="name"></span></div>
                 <div class="drop has-check" data-slot="xml" data-check="fiches"><span class="drop-head"><span
                         class="kind">Résultats<button type="button" class="kind-info" data-open="api/rules/fiches"
                                                            title="Règles d'un fichier de résultats et vérifications faites"
@@ -273,7 +278,7 @@
                                                                                                          x2="12"
                                                                                                          y2="12"/><line
                         x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
-                    <span class="name"></span><input type="file" accept=".xml" multiple></div>
+                    <span class="name"></span></div>
             </div>
             <!-- Les fichiers qui ne sont pas une étape, chacun dans une boîte collée sous une étape : les faits
                  techniques, liés aux exigences, sous Exigences ; les justificatifs, liés aux résultats, sous Résultats.
@@ -286,7 +291,7 @@
                                  aria-label="Règles d'un fichier de faits techniques et vérifications faites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                                  stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12"
                                  y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
-                        <span class="name"></span><input type="file" accept=".xlsx,.xlsm" multiple></div>
+                        <span class="name"></span></div>
                 </div>
                 <div class="below justifs-part">
                     <div class="drop side has-check" data-slot="justif" data-check="justifs">
@@ -295,7 +300,7 @@
                                  aria-label="Règles d'un fichier de justificatifs et vérifications faites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                                  stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12"
                                  y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button></span><span class="step"></span></span>
-                        <span class="name"></span><input type="file" accept=".xlsx,.xlsm" multiple></div>
+                        <span class="name"></span></div>
                 </div>
             </div>
             <div class="tome-states" id="tome-states" aria-label="Avancement des tomes"></div>
@@ -731,6 +736,13 @@
                 <div class="subtabs" id="files-tabs" role="tablist"></div>
             </div>
             <p class="hint" id="files-tab-hint"></p>
+            <!-- État des fichiers comparés à leur fichier d'origine (NXV_IMPORT_REQ_075). -->
+            <div class="toolbar">
+                <button type="button" class="small" id="files-check"
+                        title="Comparer chaque fichier importé à son fichier d'origine (MD5)">Contrôler
+                    maintenant</button>
+                <span class="hint" id="files-check-status"></span>
+            </div>
             <div class="tome-toolbar" id="files-toolbar" hidden>
                 <span id="files-selection"></span>
                 <button class="small danger" id="files-delete">Supprimer la sélection</button>
@@ -1463,6 +1475,19 @@
         <button class="primary" id="setting-ok"></button>
         <button id="setting-cancel"></button>
         <span class="cfg-status ko" id="setting-status"></span>
+    </div>
+</dialog>
+
+<!-- ==============================================================================================================
+     24 bis. FENÊTRE : MISE À JOUR DES FICHIERS MODIFIÉS OU INTROUVABLES
+     Exigence : NXV_IMPORT_REQ_074.
+     ============================================================================================================== -->
+<dialog id="sources-dialog" aria-labelledby="sources-title">
+    <h2 id="sources-title">Fichiers à mettre à jour</h2>
+    <div id="sources-body"></div>
+    <div class="toolbar dialog-actions">
+        <button class="primary" id="sources-reimport">Réimporter</button>
+        <button id="sources-close">Fermer</button>
     </div>
 </dialog>
 

@@ -272,6 +272,10 @@ async function request(url, options) {
     return response;
 }
 
+// Chemin du fichier d'origine d'un fichier choisi dans la fenêtre de choix des fichiers, envoyé à l'import.
+// Exigence : NXV_IMPORT_REQ_070.
+const sourceParam = file => file.sourcePath ? {path: file.sourcePath} : {};
+
 const jsonOptions = (method, data) => ({
     method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
 });
@@ -298,7 +302,7 @@ const serverStore = {
         method: "POST",
         body: buffer
     }).then(r => r.json()),
-    loadFile: (slot, file, buffer, params) => request(`api/${ATTACHED_API[slot]}/load?${new URLSearchParams({name: file.name, ...params})}`, {
+    loadFile: (slot, file, buffer, params) => request(`api/${ATTACHED_API[slot]}/load?${new URLSearchParams({name: file.name, ...sourceParam(file), ...params})}`, {
         method: "POST",
         body: buffer
     }).then(r => r.json()),
@@ -330,9 +334,17 @@ const serverStore = {
     importRequirementsFile: (file, buffer, params, choices) => {
         const {body, size} = withChoices(buffer, choices);
         return request(`api/requirements/import?${new URLSearchParams({
-            name: file.name, ...params, choices_size: size
+            name: file.name, ...sourceParam(file), ...params, choices_size: size
         })}`, {method: "POST", body}).then(r => r.json());
     },
+    // Fenêtre de choix des fichiers ouverte par le serveur, octets d'un fichier choisi ou d'origine, contrôle des
+    // fichiers d'origine, chemin oublié (NXV_IMPORT_REQ_071 à NXV_IMPORT_REQ_075).
+    chooseFiles: (slot, multiple) => request(
+        `api/files/choose?${new URLSearchParams({slot, multiple: multiple ? "1" : "0"})}`, {method: "POST"}
+    ).then(r => r.json()),
+    sourceBytes: path => request(`api/files/source?${new URLSearchParams({path})}`).then(r => r.blob()),
+    checkSources: () => request("api/files/check", {method: "POST"}).then(r => r.json()),
+    forgetSource: id => request(`api/files/${id}/forget`, {method: "POST"}).then(r => r.json()),
     editRequirement: body => request("api/requirements/edit", jsonOptions("POST", body)).then(r => r.json()),
     // Faits techniques : la liste (avec leurs exigences), et une saisie (ajout, modification, suppression).
     getFaits: () => request("api/faits").then(r => r.json()),
@@ -2697,6 +2709,141 @@ if (!(filesTab in SLOT_NAMES)) filesTab = "requirements";
 // ==================================================================================================================
 // Dessine la page Gestion des fichiers pour le type de fichier en cours.
 // Exigences : NXV_IMPORT_REQ_052, NXV_IMPORT_REQ_055.
+// États d'un fichier comparé à son fichier d'origine (file_database.SOURCE_STATES), et pastille du menu de chaque type
+// de fichier (les plans sont avec les exigences, les justificatifs avec les résultats).
+// Exigences : NXV_IMPORT_REQ_072, NXV_IMPORT_REQ_073, NXV_IMPORT_REQ_075.
+const SOURCE_LABELS = {
+    ok: "à jour", modified: "modifié depuis son import", missing: "introuvable", nopath: "sans chemin"
+};
+const BADGE_SLOTS = {"requirements-count": ["requirements", "plan"], "stdhl-count": ["stdhl"], "robot-count": ["robot"],
+    "fiches-count": ["xml", "justif"], "faits-count": ["ft"]};
+
+// Pastilles du menu en orange (un fichier modifié depuis son import) ou en rouge (un fichier introuvable), avec les
+// nombres dans l'infobulle ; bandeau de l'accueil qui compte les fichiers à mettre à jour.
+// Exigences : NXV_IMPORT_REQ_073, NXV_IMPORT_REQ_074, NXV_GEN_REQ_018.
+function renderSources() {
+    const records = state.records ?? [];
+    const count = (list, s) => list.filter(r => r.source_state === s).length;
+    for (const [id, slots] of Object.entries(BADGE_SLOTS)) {
+        const badge = $(`#${id}`);
+        const mine = records.filter(r => slots.includes(r.slot));
+        const modified = count(mine, "modified"), missing = count(mine, "missing");
+        badge.classList.toggle("missing", missing > 0);
+        badge.classList.toggle("modified", modified > 0 && !missing);
+        const parts = [modified && plural(modified, "modifié depuis son import", "modifiés depuis leur import"),
+            missing && plural(missing, "introuvable", "introuvables")].filter(Boolean);
+        badge.title = parts.length ? `${plural(mine.length, "fichier")}, dont ${parts.join(" et ")}` : "";
+    }
+    const modified = count(records, "modified"), missing = count(records, "missing");
+    const banner = $("#sources-banner");
+    banner.hidden = !modified && !missing;
+    banner.classList.toggle("missing", missing > 0);
+    $("#sources-text").textContent = [
+        modified && `${plural(modified, "fichier modifié", "fichiers modifiés")} depuis leur import`,
+        missing && plural(missing, "fichier introuvable", "fichiers introuvables")].filter(Boolean).join(", ");
+}
+
+// Réimporte des fichiers depuis le chemin de leur fichier d'origine, type par type, par le même import qu'un choix dans
+// la fenêtre de choix des fichiers (vérification et décisions comprises).
+// Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075.
+async function reimport(records) {
+    const slots = [...new Set(records.map(r => r.slot))];
+    for (const slot of slots) {
+        const files = await Promise.all(records.filter(r => r.slot === slot)
+            .map(r => sourceFile(r.name, r.source_path)));
+        await loadFiles(slot, files);
+    }
+}
+
+// Introuvable : le chercher par la fenêtre de choix des fichiers et le réimporter, oublier son chemin, ou supprimer ses
+// données de la base (après confirmation).
+// Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075.
+async function settleMissing(action, id) {
+    const record = state.records.find(r => r.id === id);
+    if (!record) return;
+    if (action === "find") {
+        const files = await pickFiles(record.slot, false);
+        if (files.length) await loadFiles(record.slot, files);
+    } else if (action === "forget") {
+        await store.forgetSource(id);
+        await refresh();
+    } else if (action === "delete") {
+        await deleteFile(id);
+    }
+}
+
+// Fenêtre de mise à jour : les fichiers modifiés, cochés par défaut, à réimporter depuis leur chemin ; pour chaque
+// fichier introuvable, ses trois décisions.
+// Exigence : NXV_IMPORT_REQ_074.
+function openSourcesDialog() {
+    const dialog = $("#sources-dialog");
+    const row = (r, tail) => `<div class="source-row">${tail}<div><strong>${escapeHtml(r.name)}</strong>
+        <div class="hint">${escapeHtml(SLOT_NAMES[r.slot] ?? r.slot)} — ${escapeHtml(r.source_path)}</div></div></div>`;
+    const draw = () => {
+        const modified = state.records.filter(r => r.source_state === "modified");
+        const missing = state.records.filter(r => r.source_state === "missing");
+        if (!modified.length && !missing.length) {
+            dialog.close();
+            return false;
+        }
+        $("#sources-body").innerHTML = (modified.length ? `<h3>Modifiés depuis leur import</h3>` + modified.map(r =>
+                row(r, `<input type="checkbox" data-source-pick="${r.id}" checked
+                               aria-label="Réimporter ${escapeHtml(r.name)}">`)).join("") : "")
+            + (missing.length ? `<h3>Introuvables</h3>` + missing.map(r => row(r, "")
+                + `<div class="toolbar"><button class="small" data-missing="find" data-id="${r.id}">Chercher…</button>
+                   <button class="small" data-missing="forget" data-id="${r.id}">Oublier le chemin</button>
+                   <button class="small danger" data-missing="delete" data-id="${r.id}">Supprimer de la base</button>
+                   </div>`).join("") : "");
+        $("#sources-reimport").hidden = !modified.length;
+        return true;
+    };
+    $("#sources-body").onclick = async e => {
+        const button = e.target.closest("[data-missing]");
+        if (!button) return;
+        try {
+            if (button.dataset.missing !== "forget") dialog.close();
+            await settleMissing(button.dataset.missing, Number(button.dataset.id));
+            if (dialog.open) draw();
+        } catch (err) {
+            showMessage(err.message || String(err));
+        }
+    };
+    $("#sources-reimport").onclick = async () => {
+        const ids = new Set([...document.querySelectorAll("[data-source-pick]:checked")]
+            .map(c => Number(c.dataset.sourcePick)));
+        if (!ids.size) return;
+        dialog.close();
+        try {
+            await reimport(state.records.filter(r => ids.has(r.id)));
+        } catch (err) {
+            showMessage(err.message || String(err));
+        }
+    };
+    $("#sources-close").onclick = () => dialog.close();
+    if (draw() && !dialog.open) dialog.showModal();
+}
+
+$("#sources-update").addEventListener("click", openSourcesDialog);
+
+// Contrôle des fichiers d'origine à la demande (page Fichiers).
+// Exigences : NXV_IMPORT_REQ_072, NXV_IMPORT_REQ_075.
+$("#files-check").addEventListener("click", async () => {
+    $("#files-check-status").textContent = "Contrôle…";
+    try {
+        await store.checkSources();
+        await refresh();
+        const records = state.records;
+        const n = s => records.filter(r => r.source_state === s).length;
+        $("#files-check-status").textContent = "Contrôle fait : "
+            + `${plural(n("modified"), "fichier modifié", "fichiers modifiés")}, `
+            + `${plural(n("missing"), "fichier introuvable", "fichiers introuvables")}.`;
+    } catch (err) {
+        $("#files-check-status").textContent = "";
+        showMessage(err.message || String(err));
+    }
+});
+
+// Exigence : NXV_IMPORT_REQ_075.
 function renderFiles() {
     $("#files-tabs").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) => `<button class="subtab ${slot === filesTab ? "active" : ""}" role="tab" aria-selected="${slot === filesTab}" data-files-tab="${slot}">` + `${escapeHtml(name)}<span class="n">(${state.records.filter(r => r.slot === slot).length})</span></button>`).join("");
     const all = state.records.filter(r => r.slot === filesTab);
@@ -2704,15 +2851,22 @@ function renderFiles() {
     const records = all.filter(r => !ATTACHED.has(r.slot) || inSelection(r.releases)).sort((a, b) => b.id - a.id);
     filesSelected = new Set(records.map(r => r.id).filter(id => filesSelected.has(id)));   // seulement ce qui est montré
     filesShown = records.map(r => r.id);
-    $("#files-table").innerHTML = `<thead><tr><th><input type="checkbox" id="files-all" title="Tout sélectionner" aria-label="Tout sélectionner"></th><th>N°</th><th>Fichier</th><th>Tome</th>` + `${filesTab === "stdhl" || filesTab === "xml" ? "<th>Format</th>" : filesTab === "robot" ? "<th>Test cases</th>" : ""}<th>Rapport</th><th></th></tr></thead>` + `<tbody>${records.map(r => `<tr>
+    $("#files-table").innerHTML = `<thead><tr><th><input type="checkbox" id="files-all" title="Tout sélectionner" aria-label="Tout sélectionner"></th><th>N°</th><th>Fichier</th><th>Tome</th>` + `${filesTab === "stdhl" || filesTab === "xml" ? "<th>Format</th>" : filesTab === "robot" ? "<th>Test cases</th>" : ""}<th>État</th><th>Rapport</th><th></th></tr></thead>` + `<tbody>${records.map(r => `<tr>
         <td><input type="checkbox" data-file-select="${r.id}" ${filesSelected.has(r.id) ? "checked" : ""}
                    aria-label="Sélectionner ${escapeHtml(r.name)}"></td>
         <td>${r.id}</td>
         <td>${escapeHtml(r.name)}<div class="hint">${escapeHtml(r.stored_name)}</div></td>
         <td>${escapeHtml(r.tome ?? (["stdhl", "robot", "xml"].includes(filesTab) ? "tous" : ""))}</td>
         ${filesTab === "stdhl" || filesTab === "xml" || filesTab === "robot" ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
+        <td><span class="source-state ${r.source_state}"
+                  title="${escapeHtml(r.source_path || "chemin du fichier d'origine inconnu")}">${
+                      SOURCE_LABELS[r.source_state] ?? ""}</span>
+            ${r.source_state === "modified" ? `<button class="small" data-reimport="${r.id}">Réimporter</button>` : ""}
+            ${r.source_state === "missing" ? `
+              <button class="small" data-missing="find" data-id="${r.id}">Chercher…</button>
+              <button class="small" data-missing="forget" data-id="${r.id}">Oublier le chemin</button>` : ""}</td>
         <td>${r.report ? `<button class="small" data-report="${r.id}">Ouvrir</button>` : "—"}</td>
-        <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty">Aucun fichier de ce type importé.</td></tr>`}</tbody>`;
+        <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun fichier de ce type importé.</td></tr>`}</tbody>`;
     drawFilesSelection();
 }
 
@@ -3009,6 +3163,7 @@ async function refresh() {
     renderCards();
     renderReportList();
     renderFiles();
+    renderSources();
     await check();
 }
 
@@ -3517,38 +3672,52 @@ async function deleteFile(id) {
     await refresh();
 }
 
-// Exigence : NXV_IMPORT_REQ_001.
+// Fichiers choisis dans la fenêtre de choix des fichiers du système, ouverte par le serveur : chacun devient un File
+// qui garde son chemin (sourcePath), envoyé à l'import. [] si l'utilisateur annule.
+// Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_071.
+async function pickFiles(slot, multiple = MULTI_SLOTS.has(slot)) {
+    const {files} = await store.chooseFiles(slot, multiple);
+    return Promise.all(files.map(f => sourceFile(f.name, f.path)));
+}
+
+// Le fichier d'un chemin (choisi, ou d'origine d'un fichier importé), lu par le serveur, avec son chemin.
+// Exigences : NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_074.
+async function sourceFile(name, path) {
+    const file = new File([await store.sourceBytes(path)], name);
+    file.sourcePath = path;
+    return file;
+}
+
+// Un clic sur une boîte ouvre la fenêtre de choix des fichiers du système, sauf sur ses règles et sa liste de rapports.
+// Le glisser-déposer n'est pas proposé : il ne donne pas le chemin du fichier.
+// Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_071.
 for (const card of document.querySelectorAll(".drop")) {
     const slot = card.dataset.slot;
-    const input = card.querySelector("input");
     // L'icône de l'étape, sous le type de fichier, et la place de la liste de ses rapports.
     card.querySelector(".step").insertAdjacentHTML("beforeend", stepIcon(SLOT_STEP[slot]));
-    input.insertAdjacentHTML("beforebegin", '<span class="reports"></span>');
-    const take = files => [...files].slice(0, MULTI_SLOTS.has(slot) ? undefined : 1);
-    // Un clic sur la boîte choisit des fichiers, sauf sur ses règles et sa liste de rapports.
-    card.addEventListener("click", e => {
-        if (!e.target.closest("[data-open], .reports")) input.click();
-    });
-    const load = files => loadFiles(slot, files);
-    input.addEventListener("change", () => {
-        if (input.files.length) void load(take(input.files));
-        input.value = "";
-    });
-    card.addEventListener("dragover", e => {
-        e.preventDefault();
-        card.classList.add("over");
-    });
-    card.addEventListener("dragleave", () => card.classList.remove("over"));
-    card.addEventListener("drop", e => {
-        e.preventDefault();
-        card.classList.remove("over");
-        if (e.dataTransfer.files.length) void load(take(e.dataTransfer.files));
+    card.querySelector(".name").insertAdjacentHTML("afterend", '<span class="reports"></span>');
+    card.addEventListener("click", async e => {
+        if (e.target.closest("[data-open], .reports")) return;
+        try {
+            const files = await pickFiles(slot);
+            if (files.length) await loadFiles(slot, files);
+        } catch (err) {
+            showMessage(err.message || String(err));
+        }
     });
 }
 
 $("#files-table").addEventListener("click", e => {
     if (e.target.dataset.delete) deleteFile(Number(e.target.dataset.delete)).catch(err => showMessage(err.message));
     if (e.target.dataset.report) openReport(e.target.dataset.report);
+    // Exigence : NXV_IMPORT_REQ_075.
+    if (e.target.dataset.reimport) {
+        reimport(state.records.filter(r => r.id === Number(e.target.dataset.reimport)))
+            .catch(err => showMessage(err.message));
+    }
+    if (e.target.dataset.missing) {
+        settleMissing(e.target.dataset.missing, Number(e.target.dataset.id)).catch(err => showMessage(err.message));
+    }
 });
 
 // ==================================================================================================================

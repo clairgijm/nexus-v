@@ -58,7 +58,7 @@ try:
     from donnees.faits_db import SEVERITIES, FaitsTechniquesDatabase
     from donnees.fiches_db import FichesDatabase
     from metier.file_check import FileCheck
-    from donnees.file_database import FileDatabase
+    from donnees.file_database import EXPECTED_TYPES, SOURCE_STATES, FileDatabase
     from donnees import journal
     from donnees.justifs_db import CONCLUSIONS, METHODS, JustificatifsDatabase
     from donnees.bases import BaseList, default_name, is_base, same_folder
@@ -207,6 +207,19 @@ def open_storage(base):
     for tome, n in requirements.prune_files(lambda f: f in known).items():
         print(f"Base des exigences : {n} {'exigences' if n > 1 else 'exigence'} du tome « {tome} » sans fichier d'origine "
               f"{'supprimées' if n > 1 else 'supprimée'}")
+    check_sources()
+
+
+def check_sources():
+    """Compare chaque fichier importé à son fichier d'origine (MD5) et note dans le journal ceux qui sont modifiés
+    depuis leur import ou introuvables. Renvoie {"modified": [n°], "missing": [n°]}.
+    Exigence : NXV_IMPORT_REQ_072."""
+    found = database.check_sources()
+    if found["modified"] or found["missing"]:
+        modified = plural(len(found["modified"]), "fichier modifié", "fichiers modifiés")
+        missing = plural(len(found["missing"]), "fichier introuvable", "fichiers introuvables")
+        journal.info("FICHIER", f"contrôle des fichiers d'origine : {modified} depuis leur import, {missing}")
+    return found
 
 
 def storage_info():
@@ -802,6 +815,44 @@ def choose_directory(initial, title="NEXUS-V — dossier de stockage des donnée
     return str(Path(chosen)) if chosen else ""
 
 
+# Chemins choisis dans la fenêtre de choix des fichiers depuis le lancement : seuls ceux-là, et les chemins des fichiers
+# d'origine des fichiers importés, peuvent être lus par la page (GET /api/files/source).
+# Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074.
+CHOSEN_SOURCES: set = set()
+# Boîte de l'accueil -> type de fichier attendu (EXPECTED_TYPES de file_database).
+SLOT_KINDS = {"requirements": "requirements", "plan": "plans", "stdhl": "stdhl", "robot": "robot", "xml": "fiches",
+              "justif": "justifs", "ft": "faits"}
+
+
+def choose_files(slot, multiple=True):
+    """Ouvre la fenêtre native de choix des fichiers d'une boîte d'import sur ce PC. Renvoie les fichiers choisis
+    [{name, path, size}] (aucun en cas d'annulation) ; leurs chemins peuvent ensuite être lus par la page.
+    Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_071."""
+    import tkinter
+    from tkinter import filedialog
+    box, what, extensions = EXPECTED_TYPES[SLOT_KINDS[slot]]
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)   # sinon la fenêtre peut s'ouvrir derrière le navigateur
+    try:
+        kinds = [(what[0].upper() + what[1:], " ".join(f"*{e}" for e in extensions))]
+        title = f"NEXUS-V — {box} : fichiers à importer"
+        chosen = (filedialog.askopenfilenames(parent=root, title=title, filetypes=kinds) if multiple
+                  else filedialog.askopenfilename(parent=root, title=title, filetypes=kinds))
+    finally:
+        root.destroy()
+    paths = [str(Path(c)) for c in ((chosen or ()) if multiple else ([chosen] if chosen else []))]
+    CHOSEN_SOURCES.update(paths)
+    return [{"name": Path(c).name, "path": c, "size": Path(c).stat().st_size} for c in paths]
+
+
+def readable_source(path) -> bool:
+    """Vrai quand la page peut lire ce chemin : choisi dans la fenêtre de choix des fichiers, ou fichier d'origine
+    d'un fichier importé.
+    Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074."""
+    return bool(path) and (str(path) in CHOSEN_SOURCES or database.known_source(path))
+
+
 # --------------------------------------------------------------------------- #
 # HTTP
 # --------------------------------------------------------------------------- #
@@ -922,6 +973,14 @@ class Handler(SimpleHTTPRequestHandler):
                              + (pending["reason"] or "elle doit d'abord être migrée"))
         return True
 
+    @staticmethod
+    def source_of(query):
+        """Chemin du fichier d'origine d'un import (paramètre path), gardé seulement s'il a été choisi dans la fenêtre
+        de choix des fichiers ou s'il est celui d'un fichier importé ; sinon "" (chemin inconnu).
+        Exigence : NXV_IMPORT_REQ_070."""
+        path = query.get("path") or ""
+        return path if readable_source(path) else ""
+
     def file_id(self, suffix=""):
         """Numéro de fichier d'une adresse /api/files/<n°><suffixe>, ou None."""
         m = re.fullmatch(rf"/api/files/(\d+){suffix}", urlparse(self.path).path)
@@ -949,6 +1008,21 @@ class Handler(SimpleHTTPRequestHandler):
             return
         elif path == "/api/files":
             self.send_json(database.list())
+            return
+        elif path == "/api/files/source":
+            # Octets d'un fichier choisi dans la fenêtre de choix des fichiers, ou du fichier d'origine d'un fichier
+            # importé (réimport depuis son chemin) ; tout autre chemin est refusé.
+            # Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074.
+            source = parse_qs(urlparse(self.path).query).get("path", [""])[0]
+            if not readable_source(source):
+                self.send_text_error(HTTPStatus.FORBIDDEN, "chemin non choisi dans la fenêtre de choix des fichiers")
+                return
+            try:
+                content = Path(source).read_bytes()
+            except OSError:
+                self.send_text_error(HTTPStatus.NOT_FOUND, f"fichier introuvable : {source}")
+                return
+            self.send_body(content, "application/octet-stream")
             return
         elif path == "/api/config":
             self.send_json(configuration.to_dict())
@@ -1273,6 +1347,36 @@ class Handler(SimpleHTTPRequestHandler):
                                          + (" (relevé du jour remplacé)" if replaced else ""))
             self.send_json({"releve": saved, "replaced": replaced})
             return
+        if url.path == "/api/files/choose":
+            # Fenêtre de choix des fichiers d'une boîte d'import, ouverte sur ce PC : la page reçoit leurs chemins.
+            # Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_071.
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            try:
+                if query.get("slot") not in SLOT_KINDS:
+                    raise ValueError(f"boîte d'import inconnue : {query.get('slot')}")
+                self.send_json({"files": choose_files(query["slot"], query.get("multiple", "1") != "0")})
+            except ValueError as e:
+                self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
+            except ImportError:
+                self.send_text_error(HTTPStatus.NOT_IMPLEMENTED,
+                                     "fenêtre de choix des fichiers indisponible (tkinter absent)")
+            return
+        if url.path == "/api/files/check":
+            # Contrôle des fichiers d'origine à la demande, puis la liste des fichiers avec leur état.
+            # Exigences : NXV_IMPORT_REQ_072, NXV_IMPORT_REQ_075.
+            check_sources()
+            self.send_json(database.list())
+            return
+        if (file_id := self.file_id("/forget")) is not None:
+            # Chemin du fichier d'origine oublié : le fichier reste, il n'est plus contrôlé.
+            # Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075.
+            record = database.get(file_id)
+            if record is None or not database.forget_source(file_id):
+                self.send_text_error(HTTPStatus.NOT_FOUND, "fichier inconnu")
+                return
+            journal.info("FICHIER", f"chemin d'origine oublié : {record['name']} ({record['source_path']})")
+            self.send_json(database.get(file_id))
+            return
         # Exigence : NXV_IMPORT_REQ_055.
         if url.path == "/api/files/delete":
             # Plusieurs fichiers à la fois : {ids: [numéros de fichier]} ; les numéros déjà partis sont laissés de côté.
@@ -1458,7 +1562,7 @@ class Handler(SimpleHTTPRequestHandler):
                                             tome=query["tome"].strip())
                 # L'import et la relecture des documents : tout est enregistré, ou rien ne l'est
                 # (NXV_IMPORT_REQ_011, NXV_CONC_REQ_013).
-                with sql.transaction():
+                with sql.transaction(), database.importing_from(self.source_of(query)):
                     # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
                     # De même pour les résultats des fiches (NXV_RESULT_REQ_005).
                     stdhl_marks, result_marks = stdhl.marks(), fiches.marks()
@@ -1562,7 +1666,7 @@ class Handler(SimpleHTTPRequestHandler):
                 # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
                 report = self.import_report(m[1], query["name"], content, str(extra.get("platform") or ""))
                 # Le fichier, son contenu et ceux qu'il remplace : tout, ou rien (NXV_IMPORT_REQ_011).
-                with sql.transaction():
+                with sql.transaction(), database.importing_from(self.source_of(query)):
                     result = base.load_file(database, requirements, content, query["name"],
                                             (query.get("tome") or "").strip(), [configuration.get("release")],
                                             configuration, **extra)

@@ -10,7 +10,12 @@
 Chaque fichier importé est copié dans le dossier des fichiers sous le nom « <n°>_<nom du fichier> », le numéro
 croissant à chaque import (jamais réutilisé, même après un retrait). Un enregistrement (dict) a les champs :
 
-    id, slot, name, stored_name, tome, releases
+    id, slot, name, stored_name, tome, releases, md5, source_path, source_state
+
+md5 est l'empreinte MD5 du fichier importé et source_path le chemin complet du fichier d'origine, choisi dans la fenêtre
+de choix des fichiers du système (vide s'il n'est pas connu ou a été oublié). Au lancement et à la demande, chaque
+fichier qui a un chemin est comparé à son fichier d'origine : source_state vaut alors « ok » (à jour), « modified »
+(modifié depuis son import), « missing » (introuvable) ou « nopath » (sans chemin).
 
 Le rapport de l'import d'un fichier (le même que la vérification avant import) est gardé dans le sous-dossier
 « rapport » du dossier des fichiers, sous le nom « <n°>_rapport.html » ; il est supprimé avec le fichier. Un fichier
@@ -22,8 +27,10 @@ Le tome est celui d'un fichier d'exigences ou d'un plan, et pour un fichier STDH
 import (None : tous les tomes). Le module lit aussi les documents Word (WordDocument), avec la seule bibliothèque
 standard.
 """
+import hashlib
 import io
 import re
+from contextlib import contextmanager
 from xml.etree import ElementTree
 import zipfile
 import zlib
@@ -41,6 +48,11 @@ FOLDER_SETTINGS = {"requirements": "requirements_folder", "plan": "plan_folder",
                    "ft": "faits_folder"}
 
 COLUMNS = "id, source, name, stored_name"
+
+# États d'un fichier comparé à son fichier d'origine, et leur libellé dans la page.
+# Exigences : NXV_IMPORT_REQ_072, NXV_IMPORT_REQ_075.
+SOURCE_STATES = {"ok": "à jour", "modified": "modifié depuis son import", "missing": "introuvable",
+                 "nopath": "sans chemin"}
 
 # Le type attendu dans chaque boîte de l'accueil : (libellé de la boîte, ce qu'elle attend, extensions), dit dans le
 # refus d'un fichier d'un autre type. Les extensions sont celles que la page propose (CHECKS dans nexus-v.js).
@@ -183,8 +195,9 @@ class FileDatabase:
     """Fichiers importés : enregistrements dans la base SQL, copies dans le dossier des fichiers.
 
     Un enregistrement est un dict : id (int), slot (str), name (str), stored_name (str), tome (str, ou None pour un
-    fichier STDHL ou de fiches qui s'applique à tous les tomes), releases (liste : la release de la base).
-    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014, NXV_IMPORT_REQ_007.
+    fichier STDHL ou de fiches qui s'applique à tous les tomes), releases (liste : la release de la base), md5,
+    source_path et source_state (fichier d'origine, voir la documentation du module).
+    Exigences : NXV_CONC_REQ_011, NXV_CONC_REQ_014, NXV_IMPORT_REQ_007, NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_072.
     """
 
     EDITABLE = ("slot", "name")
@@ -196,6 +209,10 @@ class FileDatabase:
         self.sql = sql
         self.path = sql.path
         self.config = config
+        # Chemin du fichier d'origine pour l'import en cours (importing_from), et état de chaque fichier comparé à son
+        # fichier d'origine au dernier contrôle (check_sources).
+        self.pending_source = ""
+        self.source_states = {}
 
     def folder(self, slot):
         """Sous-dossier du dossier des fichiers pour un type de fichier."""
@@ -205,9 +222,10 @@ class FileDatabase:
     @staticmethod
     def _insert(db, r):
         """Ajoute un enregistrement de fichier et ses releases (dans une transaction) ; r["tome"] est un nom de tome."""
-        db.execute(f"INSERT INTO files ({COLUMNS}, tome_id) "
-                   "VALUES (?, ?, ?, ?, (SELECT id FROM list_tomes WHERE name = ?))",
-                   (r["id"], r["slot"], r["name"], r["stored_name"], r["tome"]))
+        db.execute(f"INSERT INTO files ({COLUMNS}, tome_id, md5, source_path) "
+                   "VALUES (?, ?, ?, ?, (SELECT id FROM list_tomes WHERE name = ?), ?, ?)",
+                   (r["id"], r["slot"], r["name"], r["stored_name"], r["tome"], r.get("md5", ""),
+                    r.get("source_path", "")))
         # Aucune release enregistrée : chaque fichier appartient à la release de la base.
 
     # ------------------------------------------------------------------ #
@@ -217,12 +235,68 @@ class FileDatabase:
     def _records(self, where="", params=()):
         """Enregistrements qui répondent à une condition SQL, chacun avec son nom de tome et ses releases."""
         # La colonne source de la table est le slot de l'enregistrement ; le tome est donné par son nom.
-        rows = self.sql.query(f"SELECT {COLUMNS}, format, source AS slot, (SELECT t.name FROM list_tomes t WHERE t.id = tome_id) AS tome "
+        rows = self.sql.query(f"SELECT {COLUMNS}, format, md5, source_path, source AS slot, "
+                              "(SELECT t.name FROM list_tomes t WHERE t.id = tome_id) AS tome "
                               f"FROM files {where} ORDER BY id", params)
         releases = self.sql.file_releases()
         # « report » : le rapport de l'import du fichier existe.
-        return [{**r, "releases": releases.get(r["id"], []), "report": self.report_path(r["id"]).is_file()}
-                for r in rows]
+        return [{**r, "releases": releases.get(r["id"], []), "report": self.report_path(r["id"]).is_file(),
+                 "source_state": self.source_state(r)} for r in rows]
+
+    # ------------------------------------------------------------------ #
+    # Fichier d'origine : chemin, MD5 et contrôle
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def md5_of(content) -> str:
+        """Empreinte MD5 (hexadécimale) d'un contenu.
+        Exigence : NXV_IMPORT_REQ_070."""
+        return hashlib.md5(content).hexdigest()
+
+    @contextmanager
+    def importing_from(self, path):
+        """Le temps d'un import, le fichier importé vient de ce chemin (vide : chemin inconnu) ; add l'enregistre.
+        Exigence : NXV_IMPORT_REQ_070."""
+        self.pending_source = str(path or "")
+        try:
+            yield
+        finally:
+            self.pending_source = ""
+
+    def source_state(self, record) -> str:
+        """État d'un fichier comparé à son fichier d'origine, au dernier contrôle (« ok » tant qu'il n'est pas refait).
+        Exigences : NXV_IMPORT_REQ_072, NXV_IMPORT_REQ_075."""
+        if not record.get("source_path"):
+            return "nopath"
+        return self.source_states.get(record["id"], "ok")
+
+    def check_sources(self) -> dict:
+        """Compare chaque fichier importé qui a un chemin à son fichier d'origine : MD5 recalculé (la date du fichier
+        n'est pas un critère). Renvoie {"modified": [n°], "missing": [n°]}.
+        Exigence : NXV_IMPORT_REQ_072."""
+        states = {}
+        for r in self.sql.query("SELECT id, md5, source_path FROM files WHERE source_path <> '' ORDER BY id"):
+            path = Path(r["source_path"])
+            try:
+                states[r["id"]] = "ok" if self.md5_of(path.read_bytes()) == r["md5"] else "modified"
+            except OSError:   # absent, ou illisible (dossier déplacé, disque débranché)
+                states[r["id"]] = "missing"
+        self.source_states = states
+        return {state: [i for i, s in states.items() if s == state] for state in ("modified", "missing")}
+
+    def forget_source(self, file_id) -> bool:
+        """Oublie le chemin du fichier d'origine : le fichier et ses données restent, il n'est plus contrôlé. False
+        quand le fichier est inconnu.
+        Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075."""
+        with self.sql.transaction() as db:
+            done = db.execute("UPDATE files SET source_path = '' WHERE id = ?", (file_id,)).rowcount > 0
+        self.source_states.pop(file_id, None)
+        return done
+
+    def known_source(self, path) -> bool:
+        """Vrai quand ce chemin est celui du fichier d'origine d'un fichier importé (réimport depuis son chemin).
+        Exigence : NXV_IMPORT_REQ_074."""
+        return bool(path) and self.sql.scalar("SELECT 1 FROM files WHERE source_path = ?", (str(path),)) is not None
 
     def report_path(self, file_id):
         """Chemin du rapport de l'import d'un fichier : <dossier des fichiers>/rapport/<n°>_rapport.html.
@@ -379,8 +453,9 @@ class FileDatabase:
 
         tome : tome d'un fichier d'exigences (créé s'il est nouveau), d'un plan d'acceptation, ou d'un fichier STDHL
         ou de fiches (il doit exister, l'appelant le vérifie ; None : tous les tomes) ; releases : gardé pour les
-        appelants, chaque fichier appartient à la release de la base.
-        Exigence : NXV_IMPORT_REQ_007.
+        appelants, chaque fichier appartient à la release de la base. Le MD5 du contenu est enregistré avec le chemin
+        du fichier d'origine donné par importing_from.
+        Exigences : NXV_IMPORT_REQ_007, NXV_IMPORT_REQ_070.
         """
         if slot not in SLOTS:
             raise ValueError(f"type de fichier inconnu : {slot}")
@@ -394,7 +469,8 @@ class FileDatabase:
             if tome:
                 self.sql.ensure("tomes", [tome], db)
             self._insert(db, {"id": file_id, "slot": slot, "name": name, "stored_name": stored_name,
-                              "tome": tome or None, "releases": releases})
+                              "tome": tome or None, "releases": releases, "md5": self.md5_of(content),
+                              "source_path": self.pending_source})
             self.sql.set_meta("next_file_id", file_id + 1, db)
             # La copie est écrite dans la transaction : en cas d'échec, rien n'est inscrit.
             folder = self.folder(slot)
@@ -403,6 +479,7 @@ class FileDatabase:
             # (NXV_IMPORT_REQ_062).
             self.sql.on_rollback(lambda: self._unlink(folder / stored_name))
             (folder / stored_name).write_bytes(content)
+        self.source_states[file_id] = "ok"   # il vient d'être lu à son chemin
         return self.get(file_id)
 
     @staticmethod
@@ -508,6 +585,7 @@ class FileDatabase:
             return False
         with self.sql.transaction() as db:
             db.execute("DELETE FROM files WHERE id = ?", (file_id,))
+        self.source_states.pop(file_id, None)
         # La copie et le rapport de l'import ne sont effacés qu'une fois la transaction validée : annulée, elle remet
         # l'enregistrement, qui doit retrouver ses fichiers (NXV_IMPORT_REQ_060).
         paths = [self.folder(record["slot"]) / record["stored_name"]] if delete_file else []

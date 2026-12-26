@@ -406,6 +406,69 @@ body {
     display: none;
 }
 
+/* Pastille d'une page dont un fichier est modifié depuis son import (orange) ou introuvable (rouge) ; l'infobulle donne
+   les nombres (NXV_IMPORT_REQ_073, NXV_GEN_REQ_018). */
+.nav-item .count.modified {
+    background: var(--st-partial);
+}
+
+.nav-item .count.missing {
+    background: var(--st-failed);
+}
+
+/* Bandeau de l'accueil : fichiers à mettre à jour (NXV_IMPORT_REQ_074). */
+.sources-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--st-partial-bg);
+    color: var(--st-partial-text);
+}
+
+.sources-banner.missing {
+    background: var(--st-failed-bg);
+    color: var(--st-failed-text);
+}
+
+.sources-banner[hidden] {
+    display: none;
+}
+
+/* Fenêtre de mise à jour et page Fichiers : état d'un fichier comparé à son fichier d'origine. */
+#sources-body h3 {
+    margin: 12px 0 6px;
+    font-size: .95rem;
+}
+
+#sources-body .source-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+#sources-body .source-row > div {
+    flex: 1;
+    min-width: 0;
+}
+
+#sources-body .source-row .hint {
+    overflow-wrap: anywhere;
+}
+
+.source-state.modified {
+    color: var(--st-partial-text);
+    font-weight: 600;
+}
+
+.source-state.missing {
+    color: var(--st-failed-text);
+    font-weight: 600;
+}
+
 /* ================================================================================================================
    5. ONGLETS ET HAUT DES PAGES À ONGLETS
    ================================================================================================================ */
@@ -1016,7 +1079,7 @@ td .hint {
     min-width: 0;
 }
 
-.drop:hover, .drop.over {
+.drop:hover {
     border-color: var(--accent);
 }
 
@@ -1091,8 +1154,8 @@ td .hint {
 }
 
 /* Entre l'étape et la boîte du dessous, une ligne pointillée ; autour, la boîte du dessous a le même bord que l'étape. */
-body:not(.no-faits) .drop[data-slot=requirements]:not(:hover, .over, .rejected, .error),
-body:not(.no-justifs) .drop[data-slot=xml]:not(:hover, .over, .rejected, .error) {
+body:not(.no-faits) .drop[data-slot=requirements]:not(:hover, .rejected, .error),
+body:not(.no-justifs) .drop[data-slot=xml]:not(:hover, .rejected, .error) {
     border-bottom-color: transparent;
 }
 
@@ -1128,7 +1191,7 @@ body:not(.no-faits) .drop[data-slot=requirements] .drop-check, body:not(.no-just
     z-index: 1;
 }
 
-.drop:is(:hover, .over) {
+.drop:hover {
     z-index: 2;
 }
 
@@ -1209,10 +1272,6 @@ body:not(.no-faits) .drop[data-slot=requirements] .drop-check, body:not(.no-just
 
 .drop.error .name {
     color: var(--ko);
-}
-
-.drop input {
-    display: none;
 }
 
 /* Carte dont les fichiers peuvent être vérifiés avant import : le bouton de vérification prend son bord gauche. */
