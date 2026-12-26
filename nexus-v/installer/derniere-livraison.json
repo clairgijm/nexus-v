@@ -1,10 +1,10 @@
 {
-  "version": "1.6.2",
-  "commit": "3bbacf2",
-  "date": "2026-12-23",
+  "version": "1.7.0",
+  "commit": "9c1ad50",
+  "date": "2026-12-26",
   "precedente": {
-    "version": "1.6.1",
-    "commit": "f31526f",
-    "date": "2026-12-22"
+    "version": "1.6.2",
+    "commit": "3bbacf2",
+    "date": "2026-12-23"
   }
 }

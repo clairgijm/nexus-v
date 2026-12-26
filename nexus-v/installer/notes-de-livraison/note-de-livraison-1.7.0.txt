@@ -1,0 +1,95 @@
+NEXUS-V 1.7.0 — note de livraison
+=================================
+
+Version du programme : 1.7.0
+Version de la base : 1.7
+Programme : 9c1ad50 (branche main)
+Date : 26/12/2026
+Livraison précédente : 1.6.2 (3bbacf2)
+Approuvée le 26/12/2026 à 19:15
+
+Résumé
+------
+Les bases sont séparées du programme : chaque base a son dossier et sa release, et le programme se met à jour sans toucher aux bases.
+NEXUS-V garde le chemin des fichiers importés et leur MD5, signale ceux qui ont changé depuis leur import et les réimporte d'un clic.
+Les faits techniques ont une sévérité (Bloquant, Majeur, Mineur)
+
+Nouveautés
+----------
+- Menu des bases dans l'en-tête : choisir, ajouter ou créer une base ; la dernière base ouverte est rouverte au démarrage (NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025)
+- Release donnée à la création de la base (NXV_CONF_REQ_028)
+- Migration d'une base à son ouverture, avec l'accord de l'utilisateur (NXV_CONF_REQ_026)
+- Sauvegardes par base, remise d'une sauvegarde depuis la page Tables de la base (NXV_BASE_REQ_007)
+- Journal du programme et journal de chaque base, réunis dans la page Journal (NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_003, NXV_JOURNAL_REQ_005)
+- Import par un clic qui ouvre la fenêtre de choix des fichiers du système ; le glisser-déposer est retiré (NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_073)
+- Chemin et MD5 de chaque fichier importé (NXV_IMPORT_REQ_070)
+- Contrôle des fichiers d'origine au lancement et à la demande : bandeau et fenêtre Mettre à jour sur l'accueil, état dans Gestion des fichiers, pastilles orange (modifié) ou rouges (introuvable) (NXV_IMPORT_REQ_072, NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075)
+- Faits techniques : description et sévérité obligatoires, étiquette de couleur à côté du fait ; un classeur importé remplace la liste (NXV_FT_REQ_001, NXV_FT_REQ_002, NXV_FT_REQ_008, NXV_FT_REQ_009, NXV_FT_REQ_010)
+- Fiches Robot : exigences déclarées par @requirements: dans *** Settings *** et codées par le paramètre requirements des mots clés ; un écart bloque, sauf avec l'option « Ne pas bloquer sur un écart » (NXV_IMPORT_REQ_066 à NXV_IMPORT_REQ_069)
+- Couverture du code dans le rapport des tests et le journal de la construction, gardée pour chaque livraison (NXV_CONC_REQ_041, NXV_LIVR_REQ_015, NXV_LIVR_REQ_016)
+- Documentation : cahier de test, manuel avec les figures de la 1.7.0, glossaires du manuel et de l'architecture
+
+Corrections
+-----------
+- Règles IADT → MOC : chaque IADT doit avoir au moins un MOC attendu (NXV_IMPORT_REQ_065)
+- Fichier jszip.min.js retiré : il n'était chargé par aucune page
+
+Base et configuration
+---------------------
+- Base en version 1.7. Les bases d'avant la 1.7 ne sont pas reprises : créer une base 1.7 et réimporter les fichiers. Plus ancienne version migrable : 1.7.
+- Table files : chemin et MD5 du fichier d'origine.
+- config.json : réglages Robot robot_requirements_param et robot_skip_gaps ; en-têtes des faits techniques « Description » et « Sévérité ».
+
+Installation
+------------
+- L'installeur n'installe que le programme : une nouvelle installation crée la première base, une mise à jour ne remplace que le programme.
+- Poste en 1.6 : faire une nouvelle installation, créer la base de la release, puis réimporter les fichiers par clic, pour que leur chemin et leur MD5 soient enregistrés.
+- Faits techniques connus : FT-NXV-170-001 (colonne Faits techniques trop large dans la page Exigences) et FT-NXV-170-002 (coupures de connexion pendant la vérification avant import), à corriger dans la 1.7.1.
+
+Commits depuis la livraison 1.6.2 (45)
+--------------------------------------
+- 2026-12-23 dce3ce0 note de livraison préparée (NXV_LIVR_REQ_014) Un brouillon de note déposé avant la construction est montré directement dans la fenêtre de revue, en-tête mis à jour
+- 2026-12-23 9d42ccd Barre de progression de l'installeur (NXV_INSTALL_REQ_030) L'avancement de l'installation est suivi par une barre de progression avec pourcentage, pleine à la fin, arrêtée en rouge sur un échec ; pourcentage en mode console.
+- 2026-12-23 36eaf3f Annexe des formats des fichiers d'entrée complétée : Une section par type de fichier (exigences, plan d'acceptation, STDHL formats 1 et 2, fiche Robot, résultats XML, autres plateformes, justificatifs, faits je techniques), avec ses règles de lecture et un exemple complet. Exigence NXV_IMPORT_REQ_065, règles IADT → MOC : Chaque IADT a au moins un MOC attendu.
+- 2026-12-23 011cfd2 Faits techniques et justificatifs dans la description du processus : Chapitre 3 : données facultatives présentées avec les étapes, nouvelle section « Faits techniques et justificatifs », faits techniques dans le parcours d'une exigence ; figures 1 et 3 redessinées.
+- 2026-12-24 b561c4a NXV_IMPORT_REQ_065 : chaque IADT a au moins un MOC attendu La configuration refuse un IADT sans règle IADT → MOC quand le MOC est utilisé ; l'import et la saisie à la main rejettent une exigence dont l'IADT n'a pas de règle, au lieu d'accepter tout MOC.dans
+- 2026-12-24 fd072c9 couverture du code et son évolution :  - NXV_CONC_REQ_041 couverture Python mesurée, objectif 80 % pour les couches métier et données, rapport HTML local dans tests/coverage,  - NXV_LIVR_REQ_015 résumé en tête du rapport des tests, taux au journal,  - NXV_LIVR_REQ_016 historique par livraison.
+- 2026-12-24 0c7114f NXV_CONC_REQ_042 : JavaScript jusqu'à ECMAScript 2022, fonctions et propriétés prises en charge par Edge 111 ; vérification par inspection. Spécification : chapitre 1 complété
+- 2026-12-24 2d570d0 mesure de la couverture du code, relevé de base de la 1.6.2 coverage 7.10 et pytest-cov 7.0 ajoutés à tests/requirements.txt
+- 2026-12-24 66eeacf couverture du code et évolution des couvertures :  - La suite mesure la couverture du code (coverage, pytest-cov) à chaque exécution  - (NXV_CONC_REQ_041). Le rapport des tests commence par un sommaire, la couverture du code par couche avec l'objectif, puis l'évolution des couvertures depuis la 1.6.2 (NXV_LIVR_REQ_015, NXV_LIVR_REQ_016) ; les exigences y sont couvertes, partiellement couvertes, en échec ou non couvertes. La construction écrit les taux dans son journal et ajoute chaque livraison à installer/couvertures-par-livraison.json.
+- 2026-12-24 5ee3ec2 - Le nom du STDHL n'est plus lu dans le nom du fichier, - Suppression de jszip.min.js, livré sans être utilisé (NXV_CONC_REQ_005),  - La page Configuration montre la version du programme et non celle de la base (NXV_LIVR_REQ_005).
+- 2026-12-24 f0cde4d Libellés de la fenêtre À propos, manuel  - couverture.json et la ligne de fin de suite donnent les libellés definit dans les exigencex (NXV_GEN_REQ_024, NXV_CONC_REQ_036).  - Manuel : fenêtre À propos, contenu du rapport des tests, preuves livrées dans documentation/tests.
+- 2026-12-24 faaace8 Variables CSS inconnues de l'éditeur dans nexus-v.css  - Chaque règle qui emploie une couleur est annotée noinspection
+- 2026-12-24 410bb49 NXV_CONC_REQ_014 : SQL réservé à l'accès aux données - tests/test_sql_reserve.py vérifie qu'aucun SQL n'est écrit hors des classes d'accès aux données.
+- 2026-12-24 313d98d Cahier de test, nouveau document documentation/cahier-de-test-NEXUS-V.docx : - fonctionnement et architecture des tests unitaires, - Description des tests (test cases et phases, avec leurs exigences), - Annexe avec la couverture des exigences par le document
+- 2026-12-24 82a92b8 section Programme et bases : - séparation du programme et des bases - le changement de base, - la migration à l'ouverture - les deux journaux,
+- 2026-12-24 c79ea62 migration d'une base à son ouverture (version 1.7) - étape 1  - Les migrations passent de installer/ à programme/.  - Le journal de la base devient base.log
+- 2026-12-24 3dc6422 NXV_CONC_REQ_024 obsolète
+- 2026-12-24 bc2c9cc Journal du programme et page Journal fusionnée : La page Journal fusionne les deux journeaux, avec une colonne et un filtre « Journal ».
+- 2026-12-24 5365571 Ignorer le fichier nexus-v.log
+- 2026-12-24 c5e2708 Ajout de l"entete S&M Soft
+- 2026-12-24 fe7bd14 Liste des bases et changement de base - étape 3  - bases.json, à la racine de NEXUS-V, garde les bases connues et la dernière ouverte, rouverte au démarrage  - un clic ouvre le menu des bases
+- 2026-12-24 bda2fd1 Sauvegardes par base et remise depuis la page Tables- étape 4  - sauvegardes datées dans le dossier sauvegardes de la base,  - page Tables crée une sauvegarde sans arrêter le serveur,  - Au-delà des cinq dernières, la page propose de supprimer les plus anciennes,
+- 2026-12-24 5305bda Installeur limité au programme- étape 5  - nouvelle installation avec (base-<projet>-<release>,  - sauvegarde du programme seul,  - journal de l'installeur dans nexus-v.log du programme,  - tests de l'installeur
+- 2026-12-24 fd44ec6 Retrait des migrations d'avant la 1.7 pour simplifier la migration entre deux systèmes différents avant et après 1.7.0
+- 2026-12-24 64d075b Introduction de librairies et réorganisation des fichiers
+- 2026-12-25 2238b16 refus des versions d'avant la 1.7 retiré de l'installeur
+- 2026-12-25 bc86fa4 Nettoyage des exigences obsolètes
+- 2026-12-25 453b51b Release donnée à la création de la base, plus demandée au premier import
+- 2026-12-25 5ecf560 Mise à jour de la documentation après la séparation de la base du programme
+- 2026-12-25 982529c Jeu de test : tomes tome1 à tome10, 10 plateformes - fct<n> remplacé par tome<n> - Plateformes : TOP et PLT1_N-1 à PLT9_N-1 - Jeu régénéré
+- 2026-12-25 dfd5f6b Ajout des tests de la séparation des bases et du programme
+- 2026-12-25 78d66e1 fiches Robot, nouveau format et nom du test  - NXV_IMPORT_REQ_044 obsolète, remplacée par NXV_IMPORT_REQ_066 à 069 (exigences de la documentation de *** Settings ***, paramètre des exigences des mots clés, variables, écart bloquant sauf option)  - NXV_CONF_REQ_012 : « Ne pas bloquer sur un écart » étendu aux fiches Robot
+- 2026-12-25 a406cca Fiches Robot : lecture du nouveau format (étape 1) - exigences déclarées : balise @requirements: de la documentation de *** Settings *** (NXV_IMPORT_REQ_066) - exigences codées : paramètre requirements= des mots clés des test cases (NXV_IMPORT_REQ_067) - variables dans les deux (NXV_IMPORT_REQ_068) - traçabilité sur les exigences déclarées ; écarts déclarées/codées signalés (NXV_IMPORT_REQ_069) - nouveau réglage robot_requirements_param (requirements par défaut), page Configuration et règles Robot - tests de lecture réécrits pour le nouveau format
+- 2026-12-25 2aa51f9 Fiches Robot : écart entre exigences déclarées et codées (étape 2) - nouveau réglage robot_skip_gaps (« Ne pas bloquer sur un écart », coché par défaut), page Configuration - import : écart refusé, ou signalé dans les anomalies avec l'option (NXV_IMPORT_REQ_069, NXV_CONF_REQ_012) - vérification avant import : Bloquant, ou Dérogation avec l'option - tests : option ajoutée aux tests des dérogations, test du refus et de l'import avec l'option
+- 2026-12-25 4a5b1e3 Fiches Robot au nouveau format (NXV_IMPORT_REQ_066 à 069) étape 3 - Exigences déclarées par @requirements: dans la documentation de *** Settings *** et codées par requirements= dans les mots clés - Options d'import à décocher - Fichier de test regénérés
+- 2026-12-25 81aded7 Mise à jour de la documentation
+- 2026-12-25 53436b2 Spécification : faits techniques (description, sévérité, liste importée)
+- 2026-12-25 ee4eb1e Faits techniques, étape 1 : description et sévérité, le classeur importé remplace la liste - Base 1.7 (sans migration) : faits_techniques.title devient description (obligatoire), nouvelle colonne severity (bloquant, majeur, mineur) (NXV_FT_REQ_001, 002, 009) - En-têtes du classeur : Numéro, Description, Sévérité, Exigences ; description ou sévérité vide, sévérité inconnue : fichier rejeté - Import : le classeur remplace la liste, quel que soit son nom ; les faits absents partent avec leurs associations ; les faits saisis à la main absents sont supprimés ou gardés au choix de l'utilisateur (fenêtre à l'import) (NXV_FT_REQ_008) - Tests adaptés et ajoutés
+- 2026-12-25 7e2ee2d FFaits techniques, étape 2 : étiquette de sévérité en couleur (NXV_FT_REQ_010) - Page : étiquette Bloquant / Majeur / Mineur à côté de chaque fait technique (Résultats, Exigences, Faits techniques, traçabilité) - Export des exigences par plateforme : faits écrits « numéro (Sévérité) », cellule à la couleur de la plus forte sévérité - faits_db : SEVERITY_STATES, fact_text, strongest - Tests ajoutés
+- 2026-12-25 a5206b6 Jeu de test, étape 3: faits techniques avec description et sévérité, liste revue qui remplace la première - Classeur de faits techniques : en-têtes Numéro, Description, Sévérité, Exigences ; - Nouveau fichiers de test
+- 2026-12-25 ebcdf86 Faits techniques, étape 5 : documents à jour (description, sévérité, liste remplacée) - Cahier de test : tests de TU_DONNEES_009, TU_METIER_004 et TU_DONNEES_004, tableaux 3 et 4,   annexe avec NXV_FT_REQ_008 à 010 (en révision) - État du code : FT_001, 002 mises à jour, FT_008 à 010 faites
+- 2026-12-25 430637b Mise à jour de l'état des tests avant livraison 1.7.0
+- 2026-12-26 379d3f1 Ajout du fichier des faits technique pour le suivi de NEXUS-V
+- 2026-12-26 5d02e5d Fichiers d'origine : MD5 et chemin à l'import, contrôle au lancement et mise à jour (1.7.0) - NXV_IMPORT_REQ_070 : md5 et source_path dans la table files (schéma 1.7, sans migration) - NXV_IMPORT_REQ_001, 071 : import par la fenêtre de choix des fichiers du système, glisser-déposer retiré - NXV_IMPORT_REQ_072 : contrôle des fichiers d'origine à l'ouverture de la base et à la demande - NXV_IMPORT_REQ_073 à 075 : pastilles orange/rouge, bandeau et fenêtre Mettre à jour, colonne État - Tests : TU_DONNEES_003 TC 6, TU_SERVEUR_006, test_page - Documentation : manuel, architecture, cahier de test, présentation, état du code
+- 2026-12-26 ea55b83 Mise à jour des images du manuel Utilisation de cases à cocher pour les fichiers plus récents demandant une relecture

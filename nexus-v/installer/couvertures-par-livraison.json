@@ -56,6 +56,55 @@
           }
         ]
       }
+    },
+    {
+      "version": "1.7.0",
+      "commit": "9c1ad50",
+      "tests_date": "2026-12-26 19:15",
+      "requirements": {
+        "to_verify": 291,
+        "covered": 204,
+        "partially_covered": 4,
+        "failed": 0,
+        "not_covered": 83
+      },
+      "code": {
+        "measured": "2026-12-26",
+        "tool": "coverage 7.10.7, pytest-cov 7.0.0",
+        "files": 26,
+        "statements": 6934,
+        "lines": 82.4,
+        "branches": 77.0,
+        "layers": [
+          {
+            "layer": "business_rules",
+            "label": "Règles métier",
+            "objective": 80,
+            "files": 5,
+            "statements": 1694,
+            "lines": 99.2,
+            "branches": 95.6
+          },
+          {
+            "layer": "data_access",
+            "label": "Accès aux données",
+            "objective": 80,
+            "files": 18,
+            "statements": 3640,
+            "lines": 95.1,
+            "branches": 90.7
+          },
+          {
+            "layer": "server_and_launch",
+            "label": "Serveur et lancement",
+            "objective": null,
+            "files": 3,
+            "statements": 1600,
+            "lines": 35.8,
+            "branches": 18.9
+          }
+        ]
+      }
     }
   ]
 }

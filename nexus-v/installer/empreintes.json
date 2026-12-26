@@ -125,5 +125,46 @@
       "documentation/tests/journal-de-construction.log": "886f6b08c28831b5a638803802164878",
       "documentation/tests/rapport-des-tests-unitaires.html": "21303fb8005a42efa19384861778aeba"
     }
+  },
+  "1.7.0": {
+    "commit": "9c1ad50",
+    "date": "2026-12-26",
+    "empreintes": {
+      "nexus-v.py": "99d8918b609668845ec926c11326f66e",
+      "programme/donnees/__init__.py": "3578ee542665193e6f60c402c72c2a42",
+      "programme/donnees/bases.py": "84e93d536cd9ce5e66bd846c1d7feb66",
+      "programme/donnees/classeur.py": "36f87566fe2746f1103a33e626a3e6dd",
+      "programme/donnees/configuration.py": "b14171b4056726692259a00f3c37be74",
+      "programme/donnees/faits_db.py": "f89a3c0494b4924c5d61c048675dfe07",
+      "programme/donnees/fiches_db.py": "316ffc81b54dee71f4c32981db0fc197",
+      "programme/donnees/file_database.py": "167d931b67029c7d81c52c8dee21332a",
+      "programme/donnees/journal.py": "5ba09b3f38886ffbb69852e881a03c42",
+      "programme/donnees/justifs_db.py": "2706eacb9e091eecb026aaf6de0f9573",
+      "programme/donnees/migrations.py": "e894f91a2259a0c4849ce60f6d79b9b9",
+      "programme/donnees/nexus_db.py": "f36572ced6f957c83f9d8b3b4e30056b",
+      "programme/donnees/ouverture.py": "7df320a04331d896b3e2f8e4452f5118",
+      "programme/donnees/plans_db.py": "f443ac1f3ec41e96a499d9913c5bc2da",
+      "programme/donnees/releves_db.py": "2f0a4401ef4e2c1de5353c0e9f667c7a",
+      "programme/donnees/requirements_db.py": "7d89fb5a9b8e7db2bf9229bde02d75b8",
+      "programme/donnees/robot_db.py": "f62273ce5c8759e0517b3e0be2c14d15",
+      "programme/donnees/sauvegardes.py": "8c0d1181c2c6e90f0729d5b6f3b018ed",
+      "programme/donnees/stdhl_db.py": "a10a435afb9495e0c830dbe24a99fb49",
+      "programme/metier/__init__.py": "9db8643ba8e89ad7c6135b8a421fdc87",
+      "programme/metier/couleurs.py": "f0a531fdc4202507a3d58ffad6211a28",
+      "programme/metier/file_check.py": "d2a84a8ab836dcffeff9b8fa81a84a1f",
+      "programme/metier/regles.py": "8f2f5a8680698d521196bc8ca8b02537",
+      "programme/metier/verification.py": "7637bfc87743c74423a21e369f47be47",
+      "programme/serveur.py": "fada2f7a966ea12627ea052e8f3da314",
+      "programme/verif_coherence.py": "4c62b1276ff43269dea1803d13e98ab3",
+      "documentation/architecture-NEXUS-V.docx": "5bdaa3634c68825fac7264d776c3077d",
+      "documentation/cahier-de-test-NEXUS-V.docx": "44dabe33c059ecb73e4c3a3cd8a9eaa7",
+      "documentation/etat-du-code-par-exigence-NEXUS-V.xlsx": "4034797f5ddb6d4614a4ddea01aceee7",
+      "documentation/exigences-NEXUS-V.docx": "e4b6162f034fd86231beebacfcc90ffe",
+      "documentation/manuel-NEXUS-V.docx": "9585d61c0f5254d0d1bc25ae2be779cf",
+      "documentation/presentation-NEXUS-V.pptx": "e98f1be15db8b04555694bb6e150484f",
+      "documentation/tests/couverture-des-exigences.xlsx": "84265b93af21597951c4320bc24a5e16",
+      "documentation/tests/journal-de-construction.log": "d344cff24ed02d7cd425194beea6aac0",
+      "documentation/tests/rapport-des-tests-unitaires.html": "178425ba4862fae891d94ddfffce3749"
+    }
   }
 }
