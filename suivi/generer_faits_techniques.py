@@ -1,0 +1,88 @@
+#   /\_/\       /\___/\    -----------------------------------------------
+#  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+#   > ^ <       >  ^  <    -----------------------------------------------
+#  /     \     /       \
+# (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+# (__d_b__)   (___d_b___)  All rights reserved.
+
+"""Classeur des faits techniques du suivi de NEXUS-V par lui-même : un fait technique par lot, qui cite les exigences
+encore absentes ou partielles de ce lot dans l'état du code (nexus-v/documentation/etat-du-code-par-exigence-NEXUS-V.xlsx,
+colonnes Statut et Lot). Les exigences « Non vérifiée » ne sont pas citées : elles ne manquent pas.
+
+Le classeur s'importe dans la boîte Faits techniques de la base de suivi : il remplace la liste précédente, un lot
+terminé disparaît donc au prochain import. Ni ce script ni la base de suivi ne sont livrés.
+
+Lancement, depuis ce dossier : python generer_faits_techniques.py
+Exigences : NXV_CONC_REQ_044, NXV_FT_REQ_001, NXV_FT_REQ_008, NXV_FT_REQ_009.
+"""
+from pathlib import Path
+
+import openpyxl
+from openpyxl.styles import Alignment, Font
+
+HERE = Path(__file__).resolve().parent
+STATE = HERE.parent / "nexus-v" / "documentation" / "etat-du-code-par-exigence-NEXUS-V.xlsx"
+OUT = HERE / "faits-techniques-NEXUS-V.xlsx"
+UNMET = ("Absente", "Partielle")
+HEADERS = ["Numéro", "Description", "Sévérité", "Exigences"]   # en-têtes par défaut de headers_faits
+# Lot de l'état du code : (numéro du fait technique, description, sévérité). Aucun n'est Bloquant : aucun manque
+# n'empêche d'utiliser NEXUS-V.
+FACTS = {
+    "3": ("FT-NXV-LOT03", "Option exigences clés et spéciales absente", "Mineur"),
+    "6": ("FT-NXV-LOT06", "Corrections à la main des STDHL et des résultats : renommage, marque, corrections perdues "
+                          "sans être signalées", "Majeur"),
+    "7": ("FT-NXV-LOT07", "Exports incomplets, résultats Excel des autres plateformes non importés", "Majeur"),
+    "8": ("FT-NXV-LOT08", "Configuration et tables de la base : configuration invalide, dossier déplacé, import SQL, "
+                          "sauvegarde à la demande", "Majeur"),
+    "9": ("FT-NXV-LOT09", "Installeur et livraison : purge, désinstallation, contrôles, note de livraison", "Majeur"),
+    "10": ("FT-NXV-LOT10", "Conception du code : une classe par table, SQL hors des classes de données", "Mineur"),
+    "11": ("FT-NXV-LOT11", "Preuves : analyses, inspections et suivi de NEXUS-V par lui-même", "Majeur"),
+    "12": ("FT-NXV-LOT12", "Générateur du jeu de test : paramètres et page avec graphiques", "Mineur"),
+    "13": ("FT-NXV-LOT13", "Aide en ligne absente", "Mineur"),
+    "14": ("FT-NXV-LOT14", "Statistiques du code absentes", "Mineur"),
+    "1.6.0": ("FT-NXV-JUSTIF", "Justificatifs : saisie, conservation et suivi incomplets (zone masquée en 1.6.0)",
+              "Majeur"),
+    "À voir": ("FT-NXV-GEN018", "Information encore portée par la seule couleur à quelques endroits", "Mineur"),
+}
+
+
+def unmet_by_lot(path):
+    """{lot: [ID]} des exigences absentes ou partielles de l'état du code, dans l'ordre du classeur.
+    Exigence : NXV_CONC_REQ_044."""
+    ws = openpyxl.load_workbook(path, read_only=True)["Exigences"]
+    found = {}
+    for row in list(ws.iter_rows(values_only=True))[1:]:
+        if row[0] and row[3] in UNMET:
+            found.setdefault(str(row[6]), []).append(row[0])
+    return found
+
+
+def main():
+    """Écrit le classeur ; un lot de l'état du code sans fait technique prévu arrête le script.
+    Exigence : NXV_CONC_REQ_044."""
+    found = unmet_by_lot(STATE)
+    unknown = sorted(set(found) - set(FACTS))
+    if unknown:
+        raise SystemExit(f"lots sans fait technique prévu : {', '.join(unknown)} — compléter FACTS")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Faits techniques"
+    ws.append(HEADERS)
+    for lot, (number, text, severity) in FACTS.items():
+        if found.get(lot):   # un lot terminé n'a plus de fait technique
+            ws.append([number, text, severity, ", ".join(found[lot])])
+    for col, width in zip("ABCD", (18, 60, 12, 70)):
+        ws.column_dimensions[col].width = width
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for row in ws.iter_rows(min_row=2):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.freeze_panes = "A2"
+    wb.properties.creator = wb.properties.lastModifiedBy = "Simone & Marcel Software"
+    wb.save(OUT)
+    print(f"{OUT.name} : {ws.max_row - 1} faits techniques, {sum(len(v) for v in found.values())} exigences")
+
+
+if __name__ == "__main__":
+    main()
