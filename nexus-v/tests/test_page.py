@@ -52,4 +52,14 @@ def test_the_import_boxes_open_the_system_chooser_without_drag_and_drop():
     boxes = re.findall(r'<div class="drop.*?</div>', PAGE, re.S)
     assert boxes and not any('type="file"' in box for box in boxes)
     assert not re.search(r'addEventListener\("(?:dragover|dragleave|drop)"', script)
+    assert "Déposer" not in script   # aucune boîte n'invite à déposer un fichier
     assert "api/files/choose" in script
+
+
+def test_the_update_window_has_real_checkboxes():
+    """La fenêtre Mettre à jour choisit les fichiers à réimporter avec de vraies cases à cocher, comme la page Gestion
+    des fichiers, et non avec les interrupteurs des options.
+    Exigence : NXV_IMPORT_REQ_074."""
+    style = (INTERFACE / "nexus-v.css").read_text(encoding="utf-8")
+    rule = re.search(r"[^{}]*#sources-body input\[type=checkbox\][^{]*\{([^}]*)\}", style)
+    assert rule and "appearance: auto" in rule[1]

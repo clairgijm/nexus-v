@@ -1596,7 +1596,7 @@ function renderCards() {
         // est en rouge. Exigence : NXV_IMPORT_REQ_057.
         const lot = !error && batch ? (batch.imported ? `${plural(batch.imported, "importé")} · ` : "")
             + plural(batch.rejected, batch.imported ? "rejeté" : "fichier rejeté", batch.imported ? "rejetés" : "fichiers rejetés") : "";
-        const shown = error || (batch && batch.rejected > 1 || batch?.imported ? lot : rejected ? text : count ? files : "") || (MULTI_SLOTS.has(slot) ? "Déposer…" : "Déposer ou cliquer…");
+        const shown = error || (batch && batch.rejected > 1 || batch?.imported ? lot : rejected ? text : count ? files : "") || "Cliquer…";
         const name = card.querySelector(".name");
         // Importés et rejetés : en signes, la boîte n'a pas la place de la phrase, donnée au survol.
         if (lot && batch.imported && shown === lot) {
