@@ -43,7 +43,21 @@ FACTS = {
     "1.6.0": ("FT-NXV-JUSTIF", "Justificatifs : saisie, conservation et suivi incomplets (zone masquée en 1.6.0)",
               "Majeur"),
     "À voir": ("FT-NXV-GEN018", "Information encore portée par la seule couleur à quelques endroits", "Mineur"),
+    "1.7.1": ("FT-NXV-171", "Démarrage : port déjà pris mal traité, avancement du démarrage non affiché",
+              "Mineur"),
 }
+# Anomalies trouvées dans une livraison, sans lien avec l'état du code : (numéro, description, sévérité,
+# exigences). Une anomalie corrigée est retirée de cette liste.
+ANOMALIES = [
+    ("FT-NXV-170-001", "Page Exigences : le numéro et l'étiquette de sévérité d'un fait technique ne passent pas "
+                       "à la ligne ; la colonne Faits techniques s'élargit et les boutons modifier / supprimer "
+                       "sortent de l'écran (défilement horizontal). À corriger dans la 1.7.1.",
+     "Mineur", ["NXV_FT_REQ_010"]),
+    ("FT-NXV-170-002", "Vérification avant import : environ une requête sur vingt est coupée par le serveur "
+                       "(WinError 10054) pendant la lecture de la réponse, alors qu'il a répondu en entier ; "
+                       "refaite, elle passe. Cause à chercher.",
+     "Mineur", ["NXV_VERIF_REQ_001"]),
+]
 
 
 def unmet_by_lot(path):
@@ -71,6 +85,8 @@ def main():
     for lot, (number, text, severity) in FACTS.items():
         if found.get(lot):   # un lot terminé n'a plus de fait technique
             ws.append([number, text, severity, ", ".join(found[lot])])
+    for number, text, severity, ids in ANOMALIES:
+        ws.append([number, text, severity, ", ".join(ids)])
     for col, width in zip("ABCD", (18, 60, 12, 70)):
         ws.column_dimensions[col].width = width
     for cell in ws[1]:
