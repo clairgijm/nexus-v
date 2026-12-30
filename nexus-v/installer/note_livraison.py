@@ -27,7 +27,8 @@ puis Nouveautés, Corrections, Base et configuration, Installation (les parties 
 liste des commits. Le constructeur la met dans le programme livré (programme/note-de-livraison.txt), que la fenêtre
 À propos de NEXUS-V montre. Bibliothèque standard seulement (tkinter pour les fenêtres), Python 3.9 ou plus récent.
 
-Exigences : NXV_CONC_REQ_003, NXV_LIVR_REQ_004, NXV_LIVR_REQ_006.
+Exigences : NXV_CONC_REQ_003, NXV_LIVR_REQ_004, NXV_LIVR_REQ_006 ; fenêtres de rédaction et de revue :
+NXV_LIVR_REQ_019 à NXV_LIVR_REQ_025.
 """
 import datetime
 import os

@@ -29,3 +29,6 @@ nexus-v/tests/coverage/
 
 # Journal du programme (NXV_JOURNAL_REQ_005), écrit par le serveur dans le dossier de NEXUS-V, avec ses tranches
 nexus-v/nexus-v.log*
+
+# base de test
+base-*/
