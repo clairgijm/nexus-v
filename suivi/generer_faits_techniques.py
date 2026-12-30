@@ -37,7 +37,7 @@ FACTS = {
                           "sauvegarde à la demande", "Majeur"),
     "9": ("FT-NXV-LOT09", "Installeur et livraison : purge, désinstallation, contrôles, note de livraison", "Majeur"),
     "10": ("FT-NXV-LOT10", "Conception du code : une classe par table, SQL hors des classes de données", "Mineur"),
-    "11": ("FT-NXV-LOT11", "Preuves : analyses, inspections et suivi de NEXUS-V par lui-même", "Majeur"),
+    "11": ("FT-NXV-LOT11", "Preuves : analyses et inspections", "Majeur"),
     "12": ("FT-NXV-LOT12", "Générateur du jeu de test : paramètres et page avec graphiques", "Mineur"),
     "13": ("FT-NXV-LOT13", "Aide en ligne absente", "Mineur"),
     "14": ("FT-NXV-LOT14", "Statistiques du code absentes", "Mineur"),
