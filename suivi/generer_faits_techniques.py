@@ -6,8 +6,8 @@
 # (__d_b__)   (___d_b___)  All rights reserved.
 
 """Classeur des faits techniques du suivi de NEXUS-V par lui-même : un fait technique par lot, qui cite les exigences
-encore absentes ou partielles de ce lot dans l'état du code (nexus-v/documentation/etat-du-code-par-exigence-NEXUS-V.xlsx,
-colonnes Statut et Lot). Les exigences « Non vérifiée » ne sont pas citées : elles ne manquent pas.
+encore absentes ou partielles de ce lot dans l'état du code
+(nexus-v/documentation/etat-du-code-par-exigence-NEXUS-V.xlsx, colonnes Statut et Lot). Les exigences « Non vérifiée » ne sont pas citées : elles ne manquent pas.
 
 Le classeur s'importe dans la boîte Faits techniques de la base de suivi : il remplace la liste précédente, un lot
 terminé disparaît donc au prochain import. Ni ce script ni la base de suivi ne sont livrés.
@@ -64,18 +64,22 @@ ANOMALIES = [
 def unmet_by_lot(path):
     """{lot: [ID]} des exigences absentes ou partielles de l'état du code, dans l'ordre du classeur.
     Exigence : NXV_CONC_REQ_044."""
-    ws = openpyxl.load_workbook(path, read_only=True)["Exigences"]
+    book = openpyxl.load_workbook(path, read_only=True)
     found = {}
-    for row in list(ws.iter_rows(values_only=True))[1:]:
-        if row[0] and row[3] in UNMET:
-            found.setdefault(str(row[6]), []).append(row[0])
+    try:
+        for row in list(book["Exigences"].iter_rows(values_only=True))[1:]:
+            if row[0] and row[3] in UNMET:
+                found.setdefault(str(row[6]), []).append(row[0])
+    finally:
+        book.close()   # un classeur en lecture seule garde son fichier ouvert jusque-là
     return found
 
 
-def main():
-    """Écrit le classeur ; un lot de l'état du code sans fait technique prévu arrête le script.
+def main(state=STATE, out=OUT):
+    """Écrit le classeur out d'après l'état du code state (par défaut, celui de documentation/ et le classeur de
+    ce dossier) ; un lot de l'état du code sans fait technique prévu arrête le script.
     Exigence : NXV_CONC_REQ_044."""
-    found = unmet_by_lot(STATE)
+    found = unmet_by_lot(state)
     unknown = sorted(set(found) - set(FACTS))
     if unknown:
         raise SystemExit(f"lots sans fait technique prévu : {', '.join(unknown)} — compléter FACTS")
@@ -97,8 +101,8 @@ def main():
             cell.alignment = Alignment(wrap_text=True, vertical="top")
     ws.freeze_panes = "A2"
     wb.properties.creator = wb.properties.lastModifiedBy = "Simone & Marcel Software"
-    wb.save(OUT)
-    print(f"{OUT.name} : {ws.max_row - 1} faits techniques, {sum(len(v) for v in found.values())} exigences")
+    wb.save(out)
+    print(f"{out.name} : {ws.max_row - 1} faits techniques, {sum(len(v) for v in found.values())} exigences")
 
 
 if __name__ == "__main__":

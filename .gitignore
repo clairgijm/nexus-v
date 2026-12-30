@@ -32,3 +32,6 @@ nexus-v/nexus-v.log*
 
 # base de test
 base-*/
+
+# Fichiers à importer dans la base de suivi, produits par suivi/generer_suivi.py à partir de l'installeur
+suivi/import-*/

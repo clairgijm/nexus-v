@@ -38,7 +38,8 @@ COUNTS_NAME = "couverture.json"     # les nombres de la synthèse, pour la fenê
 REPORT_NAME = "rapport-des-tests-unitaires.html"     # le rapport d'exécution, écrit avec l'option --preuves
 
 REQUIREMENT = re.compile(r"NXV_[A-Z]+_REQ_\d+")
-TITLE = re.compile(r"(NXV_[A-Z]+_REQ_\d+) — ([^:]*)")
+# Une exigence clé ou spéciale est précédée de son symbole (🔑, ⚠) : les signes avant l'ID sont sautés.
+TITLE = re.compile(r"[^\w]*(NXV_[A-Z]+_REQ_\d+) — ([^:]*)")
 METHOD = re.compile(r"Vérification\s*:\s*(.*)")
 # Une exigence obsolète garde son ID, son titre est rayé et suivi de cette mention : elle n'est plus à vérifier.
 OBSOLETE = "Exigence obsolète"
