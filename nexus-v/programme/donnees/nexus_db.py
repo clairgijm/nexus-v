@@ -645,6 +645,11 @@ class NexusDatabase:
         with self.transaction() as db:
             db.execute(f"DELETE FROM {table} WHERE rowid = ?", (rowid,))
 
+    def stdhl_count(self) -> int:
+        """Le nombre de STDHL importés : tant qu'il y en a, la plateforme de niveau système ne change pas.
+        Exigence : NXV_CONF_REQ_029."""
+        return self.scalar("SELECT COUNT(*) FROM files WHERE source = 'stdhl'")
+
     def requirement_platforms(self):
         """Les plateformes auxquelles les exigences (non supprimées) sont déléguées, dans l'ordre du référentiel.
         Exigence : NXV_CONF_REQ_006."""

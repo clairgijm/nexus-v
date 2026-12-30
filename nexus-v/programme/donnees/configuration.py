@@ -401,6 +401,9 @@ REGEX_VARIABLES = ("requirement_regex", "fiche_regex",
 
 # Variables gardées dans la base SQL (nexus_db.py) plutôt que dans le fichier JSON.
 REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")
+# Refus d'un changement de la plateforme de niveau système quand un STDHL est importé (NXV_CONF_REQ_029).
+STDHL_LOCK = ("la plateforme de niveau système ne peut changer que si aucun STDHL n'est importé : supprimer d'abord "
+              "les STDHL")
 # Données calculées que to_dict ajoute pour la page : jamais enregistrées.
 COMPUTED_VALUES = ("system_platforms", "header_fields", "chart_colors", "color_choices")
 
@@ -771,7 +774,7 @@ class Configuration:
 
         Une variable fixée à sa valeur par défaut n'est pas écrite dans le fichier, pour qu'un changement ultérieur
         de la valeur par défaut s'applique encore à elle.
-        Exigences : NXV_CONF_REQ_004, NXV_IMPORT_REQ_065.
+        Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_029, NXV_IMPORT_REQ_065.
         """
         values: dict[str, Any] = dict(values)
         # Valeurs que la page envoie en plus des variables : les renommages, les couleurs et les descriptions vont dans
@@ -829,6 +832,11 @@ class Configuration:
         system_platform = moved_platforms.get(system_platform, system_platform)
         if system_platform:
             clean["system_platform"] = system_platform
+        # Le STDHL spécifie les tests de la plateforme de niveau système : dès qu'un STDHL est importé, elle ne change
+        # plus (un renommage n'est pas un changement).
+        if system_platform != moved_platforms.get(self.get("system_platform") or "", self.get("system_platform") or "") \
+                and self.database is not None and self.database.stdhl_count():
+            raise ValueError(STDHL_LOCK)
         # Deux types de fichiers dans le même sous-dossier mélangeraient leurs copies.
         folders: list[str] = [clean.get(name, self.get(name)) for name in FOLDER_VARIABLES]
         same = sorted({f for f in folders if [x.casefold() for x in folders].count(f.casefold()) > 1})

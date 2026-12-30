@@ -43,7 +43,8 @@ FACTS = {
     "1.6.0": ("FT-NXV-JUSTIF", "Justificatifs : saisie, conservation et suivi incomplets (zone masquée en 1.6.0)",
               "Majeur"),
     "À voir": ("FT-NXV-GEN018", "Information encore portée par la seule couleur à quelques endroits", "Mineur"),
-    "1.7.1": ("FT-NXV-171", "Démarrage : port déjà pris mal traité, avancement du démarrage non affiché",
+    "1.7.1": ("FT-NXV-171", "Démarrage (port déjà pris, avancement non affiché, bannière sans couleur) et fenêtre "
+                            "de rédaction de la note de livraison (défilement des parties, texte des commits)",
               "Mineur"),
 }
 # Anomalies trouvées dans une livraison, sans lien avec l'état du code : (numéro, description, sévérité,

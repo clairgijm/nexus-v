@@ -1539,13 +1539,19 @@ function applyUses() {
     document.body.classList.toggle("no-justifs", !justifsUsed());
 }
 
-// Le champ Release est verrouillé dès qu'un fichier est importé.
-// Exigence : NXV_CONF_REQ_028.
+// Le champ Release est verrouillé dès qu'un fichier est importé, celui de la plateforme de niveau système dès qu'un
+// STDHL est importé : le STDHL spécifie les tests de cette plateforme.
+// Exigences : NXV_CONF_REQ_028, NXV_CONF_REQ_029.
 function lockRelease() {
     const $cfgRelease = $("#cfg-release");
     const loaded = state.records.length > 0;
     $cfgRelease.disabled = loaded;
     $cfgRelease.title = loaded ? "Des fichiers sont importés : les supprimer pour changer de release." : "";
+    const $cfgSystem = $("#cfg-system-platform");
+    const specified = state.records.some(r => r.slot === "stdhl");
+    $cfgSystem.disabled = specified;
+    $cfgSystem.title = specified ? "Des STDHL sont importés : les supprimer pour changer de plateforme de niveau système." : "";
+    $("#cfg-system-lock").hidden = !specified;
 }
 
 // Montre la release de la base dans l'en-tête, suivie du nom de la base (boot).

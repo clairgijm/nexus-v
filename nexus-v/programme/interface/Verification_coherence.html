@@ -833,8 +833,11 @@
                             <input type="text" class="mono" data-var="release" id="cfg-release" spellcheck="false"
                                    placeholder="Nom de la release"></label>
                         <label>Plateforme de niveau système : utilisée pour vérifier les exigences dans les STDHL.
-                            À choisir parmi les plateformes des délégations des exigences importées.
+                            À choisir parmi les plateformes des délégations des exigences importées ; elle ne peut être
+                            changée que si aucun STDHL n'est importé.
                             <select data-var="system_platform" id="cfg-system-platform"></select></label>
+                        <p class="hint wide" id="cfg-system-lock" hidden>Des STDHL sont importés : la plateforme de niveau
+                            système ne peut plus changer. Les supprimer pour la changer.</p>
                     </div>
                 </div>
 

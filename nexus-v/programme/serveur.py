@@ -1997,7 +1997,7 @@ class Handler(SimpleHTTPRequestHandler):
     @guarded
     def do_PUT(self):
         """Enregistre la configuration ou une ligne d'une table.
-        Exigences : NXV_PROCESS_REQ_003, NXV_CONF_REQ_004, NXV_JOURNAL_REQ_001."""
+        Exigences : NXV_PROCESS_REQ_003, NXV_CONF_REQ_004, NXV_CONF_REQ_029, NXV_JOURNAL_REQ_001."""
         if self.base_closed():
             return
         if m := re.fullmatch(r"/api/tables/(\w+)/(-?\d+)", urlparse(self.path).path):
@@ -2015,7 +2015,8 @@ class Handler(SimpleHTTPRequestHandler):
             settings = ("requirement_regex", "fiche_regex", "headers_stdhl", "release",
                         "stdhl2_test_regex", "stdhl2_requirements_label", "stdhl2_test_case_regex",
                         "stdhl_skip_other_platform")
-            # Le contenu des fiches Robot dépend de ces réglages, et de la plateforme de niveau système.
+            # Le contenu des fiches Robot dépend de ces réglages, et de la plateforme de niveau système, qui se change
+            # à tout moment, même après des imports (NXV_CONF_REQ_029).
             robot_settings = ("requirement_regex", "robot_test_name_regex", "robot_test_cases_section",
                               "robot_variables_section", "robot_documentation_keyword", "robot_requirements_tag",
                               "robot_requirements_param",
