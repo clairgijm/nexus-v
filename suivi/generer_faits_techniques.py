@@ -7,7 +7,8 @@
 
 """Classeur des faits techniques du suivi de NEXUS-V par lui-même : un fait technique par lot, qui cite les exigences
 encore absentes ou partielles de ce lot dans l'état du code
-(nexus-v/documentation/etat-du-code-par-exigence-NEXUS-V.xlsx, colonnes Statut et Lot). Les exigences « Non vérifiée » ne sont pas citées : elles ne manquent pas.
+(nexus-v/documentation/etat-du-code-par-exigence-NEXUS-V.xlsx, colonnes Statut et Lot).
+Les exigences « Non vérifiée » ne sont pas citées : elles ne manquent pas.
 
 Le classeur s'importe dans la boîte Faits techniques de la base de suivi : il remplace la liste précédente, un lot
 terminé disparaît donc au prochain import. Ni ce script ni la base de suivi ne sont livrés.
@@ -43,8 +44,9 @@ FACTS = {
     "1.6.0": ("FT-NXV-JUSTIF", "Justificatifs : saisie, conservation et suivi incomplets (zone masquée en 1.6.0)",
               "Majeur"),
     "À voir": ("FT-NXV-GEN018", "Information encore portée par la seule couleur à quelques endroits", "Mineur"),
-    "1.7.1": ("FT-NXV-171", "Démarrage (port déjà pris, avancement non affiché, bannière sans couleur) et fenêtre "
-                            "de rédaction de la note de livraison (défilement des parties, texte des commits)",
+    "1.7.1": ("FT-NXV-171", "Démarrage (port déjà pris, avancement non affiché, bannière sans couleur), fenêtre "
+                            "de rédaction de la note de livraison (défilement des parties, texte des commits) et "
+                            "fichiers de référence du suivi ni produits à la construction ni installés",
               "Mineur"),
 }
 # Anomalies trouvées dans une livraison, sans lien avec l'état du code : (numéro, description, sévérité,

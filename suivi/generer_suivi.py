@@ -15,10 +15,12 @@ Les sources sont lues dans l'installeur de la version (installer/livraison/insta
 document d'exigences, le cahier de test, le rapport des tests et l'état du code tels qu'ils ont été livrés. Les
 exigences clés et spéciales viennent de l'annexe de la spécification livrée ou, quand elle n'en a pas encore, de
 celle de documentation/. Les fichiers sont écrits dans suivi/import-<version>/.
-Les réglages à saisir une fois dans la configuration de la base de suivi sont affichés à la fin. Ni ce script ni la base de suivi ne sont livrés (NXV_CONC_REQ_035).
+Les réglages à saisir une fois dans la configuration de la base de suivi sont affichés à la fin. Ce script n'est pas
+livré (NXV_CONC_REQ_035) ; les fichiers qu'il produit ne sont pas enregistrés dans la gestion de configuration
+(NXV_CONC_REQ_046).
 
 Lancement, depuis ce dossier : python generer_suivi.py [version]   (par défaut, la dernière livraison)
-Exigences : NXV_CONC_REQ_044, NXV_CONC_REQ_028, NXV_CONC_REQ_043.
+Exigences : NXV_CONC_REQ_044, NXV_CONC_REQ_045, NXV_CONC_REQ_046, NXV_CONC_REQ_028, NXV_CONC_REQ_043.
 """
 import html
 import json
@@ -53,7 +55,7 @@ PLATFORM = "NEXUS-V"   # la seule plateforme : toutes les exigences lui sont dé
 REQUIREMENT_REGEX = r"\bNXV_[A-Z]+_REQ_\d+\b"
 FICHE_REGEX = r"^\s*(?:[\d.]+\s+)?(TU_[A-Z]+_\d+)(?![A-Za-z0-9_])"
 
-# Les neuf tomes de NXV_CONC_REQ_044 : tome → familles d'exigences.
+# Les neuf tomes de NXV_CONC_REQ_045 : tome → familles d'exigences.
 TOMES = {
     "generalites": ("PROCESS", "GEN"),
     "conception": ("CONC",),
@@ -187,7 +189,8 @@ def read_key_special(specification):
 
 
 def write_requirements(folder, release, specification):
-    """Un classeur d'exigences par tome. Exigences : NXV_CONC_REQ_044, NXV_IMPORT_REQ_024."""
+    """Un classeur d'exigences par tome ; une famille sans tome arrête l'outil.
+    Exigences : NXV_CONC_REQ_044, NXV_CONC_REQ_045, NXV_IMPORT_REQ_024."""
     requirements = read_requirements(specification)
     marked = read_key_special(specification)
     if marked is None:
@@ -331,7 +334,8 @@ def write_results(folder, version, tests_of_file, report):
 # ---------------------------------------------------------------------- #
 
 def main():
-    """Écrit les fichiers à importer, puis affiche les réglages de la base de suivi. Exigence : NXV_CONC_REQ_044."""
+    """Écrit les fichiers de référence du suivi, à partir de l'installeur de la version, puis affiche les réglages
+    de la base de suivi. Exigences : NXV_CONC_REQ_044, NXV_CONC_REQ_046."""
     version = sys.argv[1] if len(sys.argv) > 1 else json.loads(LAST_DELIVERY.read_text(encoding="utf-8"))["version"]
     out = HERE / f"import-{version}"
     folders = {name: out / name for name in ("exigences", "stdhl", "fiches", "faits-techniques")}
