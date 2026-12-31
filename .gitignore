@@ -35,3 +35,6 @@ base-*/
 
 # Fichiers à importer dans la base de suivi, produits par suivi/generer_suivi.py à partir de l'installeur
 suivi/import-*/
+
+# liste des bases en test
+nexus-v/bases.json

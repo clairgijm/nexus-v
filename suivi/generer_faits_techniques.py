@@ -45,8 +45,9 @@ FACTS = {
               "Majeur"),
     "À voir": ("FT-NXV-GEN018", "Information encore portée par la seule couleur à quelques endroits", "Mineur"),
     "1.7.1": ("FT-NXV-171", "Démarrage (port déjà pris, avancement non affiché, bannière sans couleur), fenêtre "
-                            "de rédaction de la note de livraison (défilement des parties, texte des commits) et "
-                            "fichiers de référence du suivi ni produits à la construction ni installés",
+                            "de rédaction de la note de livraison (défilement des parties, texte des commits), "
+                            "fichiers de référence du suivi ni produits à la construction ni installés, et base "
+                            "déplacée sans recherche de dossier ni identifiant de base",
               "Mineur"),
 }
 # Anomalies trouvées dans une livraison, sans lien avec l'état du code : (numéro, description, sévérité,
@@ -60,6 +61,12 @@ ANOMALIES = [
                        "(WinError 10054) pendant la lecture de la réponse, alors qu'il a répondu en entier ; "
                        "refaite, elle passe. Cause à chercher.",
      "Mineur", ["NXV_VERIF_REQ_001"]),
+    ("FT-NXV-170-003", "STDHL au format 1 lu sans qu'aucune fiche ne soit reconnue (format des fiches de la "
+                       "configuration qui ne correspond pas aux noms des tests) : l'import réussit sans message "
+                       "visible, aucune ligne n'a de test demandé, et le contrôle des tests demandés est faussé "
+                       "(test manquant invisible, résultat NOT RUN au lieu de PARTIALLY PASSED). À corriger dans "
+                       "la 1.7.1.",
+     "Majeur", ["NXV_IMPORT_REQ_076", "NXV_TRACE_REQ_011"]),
 ]
 
 
