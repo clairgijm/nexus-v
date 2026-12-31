@@ -44,10 +44,12 @@ FACTS = {
     "1.6.0": ("FT-NXV-JUSTIF", "Justificatifs : saisie, conservation et suivi incomplets (zone masquée en 1.6.0)",
               "Majeur"),
     "À voir": ("FT-NXV-GEN018", "Information encore portée par la seule couleur à quelques endroits", "Mineur"),
-    "1.7.1": ("FT-NXV-171", "Démarrage (port déjà pris, avancement non affiché, bannière sans couleur), fenêtre "
+    "1.8.0": ("FT-NXV-180", "Démarrage (port déjà pris, avancement non affiché, bannière sans couleur), fenêtre "
                             "de rédaction de la note de livraison (défilement des parties, texte des commits), "
-                            "fichiers de référence du suivi ni produits à la construction ni installés, et base "
-                            "déplacée sans recherche de dossier ni identifiant de base",
+                            "fichiers de référence du suivi ni produits à la construction ni installés, base "
+                            "déplacée sans recherche de dossier ni identifiant de base, et faits techniques absents "
+                            "de l'évolution (nombre par sévérité non gardé dans les relevés, ni courbe ni axe à "
+                            "droite)",
               "Mineur"),
 }
 # Anomalies trouvées dans une livraison, sans lien avec l'état du code : (numéro, description, sévérité,
@@ -55,7 +57,7 @@ FACTS = {
 ANOMALIES = [
     ("FT-NXV-170-001", "Page Exigences : le numéro et l'étiquette de sévérité d'un fait technique ne passent pas "
                        "à la ligne ; la colonne Faits techniques s'élargit et les boutons modifier / supprimer "
-                       "sortent de l'écran (défilement horizontal). À corriger dans la 1.7.1.",
+                       "sortent de l'écran (défilement horizontal). À corriger dans la 1.8.0.",
      "Mineur", ["NXV_FT_REQ_010"]),
     ("FT-NXV-170-002", "Vérification avant import : environ une requête sur vingt est coupée par le serveur "
                        "(WinError 10054) pendant la lecture de la réponse, alors qu'il a répondu en entier ; "
@@ -65,7 +67,7 @@ ANOMALIES = [
                        "configuration qui ne correspond pas aux noms des tests) : l'import réussit sans message "
                        "visible, aucune ligne n'a de test demandé, et le contrôle des tests demandés est faussé "
                        "(test manquant invisible, résultat NOT RUN au lieu de PARTIALLY PASSED). À corriger dans "
-                       "la 1.7.1.",
+                       "la 1.8.0.",
      "Majeur", ["NXV_IMPORT_REQ_076", "NXV_TRACE_REQ_011"]),
 ]
 
