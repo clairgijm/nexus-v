@@ -1,0 +1,47 @@
+2026-12-26 19:08:46 | INFO    | Construction de l'installeur de NEXUS-V depuis J:\tools\nexus-v-dev\nexus-v
+2026-12-26 19:08:46 | INFO    | Version de la base : 1.7 (nexus_db.SCHEMA_VERSION, identique à programme/donnees/nexus-v-schema.sql)
+2026-12-26 19:08:46 | INFO    | Version du programme : 1.7.0 (indice de révision : nexus_db.REVISION)
+2026-12-26 19:08:46 | INFO    | Journal de la construction : J:\tools\nexus-v-dev\nexus-v\installer\journaux-de-construction\construction-1.7.0.log
+2026-12-26 19:08:46 | INFO    | Contrôle de programme/donnees/config_default.json…
+2026-12-26 19:08:46 | INFO    |   conforme
+2026-12-26 19:08:46 | INFO    | Contrôle des commits (git status) : programme, installer, nexus-v.py, documentation, ../base-test, tests, pytest.ini…
+2026-12-26 19:08:46 | INFO    |   tout est commité
+2026-12-26 19:08:46 | INFO    | Tests unitaires (suite complète)…
+2026-12-26 19:08:47 | INFO    |   899 tests à exécuter
+2026-12-26 19:08:49 | INFO    |   10 % : 90 tests sur 899, aucun échec, 3 s
+2026-12-26 19:08:51 | INFO    |   20 % : 180 tests sur 899, aucun échec, 4 s
+2026-12-26 19:08:53 | INFO    |   30 % : 270 tests sur 899, aucun échec, 7 s
+2026-12-26 19:08:56 | INFO    |   40 % : 360 tests sur 899, aucun échec, 9 s
+2026-12-26 19:08:59 | INFO    |   50 % : 450 tests sur 899, aucun échec, 12 s
+2026-12-26 19:09:04 | INFO    |   60 % : 540 tests sur 899, aucun échec, 17 s
+2026-12-26 19:09:11 | INFO    |   70 % : 630 tests sur 899, aucun échec, 24 s
+2026-12-26 19:09:14 | INFO    |   80 % : 720 tests sur 899, aucun échec, 27 s
+2026-12-26 19:09:16 | INFO    |   90 % : 810 tests sur 899, aucun échec, 29 s
+2026-12-26 19:09:19 | INFO    |   100 % : 899 tests sur 899, aucun échec, 33 s
+2026-12-26 19:09:23 | INFO    |   894 passed, 5 xfailed, 1 warning in 34.71s
+2026-12-26 19:09:23 | INFO    | commit.txt écrit : 9c1ad50 (branche main) — écrit le 26/12/2026 19:08
+2026-12-26 19:09:23 | INFO    | Couverture du code : 82,4 % des lignes, 77,0 % des branches
+2026-12-26 19:09:23 | INFO    |   Règles métier : 99,2 % des lignes, 95,6 % des branches, objectif 80 %
+2026-12-26 19:09:23 | INFO    |   Accès aux données : 95,1 % des lignes, 90,7 % des branches, objectif 80 %
+2026-12-26 19:09:23 | INFO    |   Serveur et lancement : 35,8 % des lignes, 18,9 % des branches
+2026-12-26 19:09:23 | INFO    | Note de livraison : 50 commits depuis la livraison 1.6.2 (3bbacf2)
+2026-12-26 19:09:23 | INFO    |   note-de-livraison-1.7.0.txt en brouillon : reprise dans la fenêtre de rédaction
+2026-12-26 19:09:23 | INFO    | Ouverture de la fenêtre de rédaction de la note (puis de sa revue)…
+2026-12-26 19:15:00 | INFO    |   note approuvée le 26/12/2026 à 19:15 : J:\tools\nexus-v-dev\nexus-v\installer\notes-de-livraison\note-de-livraison-1.7.0.txt
+2026-12-26 19:15:00 | INFO    | Copie de l'installeur : installeur.py (point d'entrée), images/
+2026-12-26 19:15:00 | INFO    | Copie du programme : programme/ et nexus-v.py (sans __pycache__, *.pyc, _avast_, commit.txt, .*, ~$*)
+2026-12-26 19:15:00 | INFO    |   43 fichiers livrés
+2026-12-26 19:15:00 | INFO    | Copie de la documentation : J:\tools\nexus-v-dev\nexus-v\documentation
+2026-12-26 19:15:00 | INFO    |   8 documents : architecture-NEXUS-V.docx, cahier-de-test-NEXUS-V.docx, etat-du-code-par-exigence-NEXUS-V.xlsx, exigences-NEXUS-V.docx, manuel-NEXUS-V.docx, presentation-NEXUS-V.pptx, couverture-des-exigences.xlsx, rapport-des-tests-unitaires.html
+2026-12-26 19:15:00 | INFO    | Copie des fichiers d'exemple : J:\tools\nexus-v-dev\base-test (installés seulement si on le demande)
+2026-12-26 19:15:04 | INFO    |   217 fichiers d'exemple
+2026-12-26 19:15:04 | INFO    | Journal joint à la livraison, arrêté ici : documentation/tests/journal-de-construction.log (la suite est dans construction-1.7.0.log)
+2026-12-26 19:15:04 | INFO    |   empreintes : 35 fichiers Python et documents (comparées à la livraison suivante)
+2026-12-26 19:15:04 | INFO    |   empreintes.json : livraisons précédentes 1.5, 1.6.0, 1.6.1, 1.6.2
+2026-12-26 19:15:04 | INFO    | Écriture de l'archive : J:\tools\nexus-v-dev\nexus-v\installer\livraison\installeur-nexus-v-1.7.0.pyz
+2026-12-26 19:15:05 | INFO    | derniere-livraison.json mis à jour : livraison 1.7.0 (9c1ad50)
+2026-12-26 19:15:05 | INFO    | empreintes.json mis à jour : 35 empreintes de la livraison 1.7.0
+2026-12-26 19:15:05 | INFO    | rapport des tests gardé : rapports-de-tests/rapport-des-tests-unitaires-1.7.0.html
+2026-12-26 19:15:05 | INFO    | couvertures-par-livraison.json mis à jour : couvertures de la livraison 1.7.0
+2026-12-26 19:15:05 | WARNING | À commiter : derniere-livraison.json, empreintes.json, couvertures-par-livraison.json, rapports-de-tests/rapport-des-tests-unitaires-1.7.0.html, journaux-de-construction/construction-1.7.0.log et notes-de-livraison/note-de-livraison-1.7.0.txt
+2026-12-26 19:15:05 | INFO    | Terminé : installeur-nexus-v-1.7.0.pyz, programme 1.7.0 (9c1ad50 (branche main)), base 1.7, 43 fichiers, 9567 Ko
