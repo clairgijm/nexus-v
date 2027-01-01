@@ -697,7 +697,7 @@ document.addEventListener("keydown", e => {
 });
 
 // Les exigences d'une part d'un camembert (cliquée sur le camembert ou dans la légende), avec leur état dans la chaîne.
-// Exigences : NXV_STAT_REQ_005, NXV_STAT_REQ_012.
+// Exigences : NXV_GEN_REQ_040, NXV_STAT_REQ_012.
 function showPart(at) {
     const [list, chart, index] = at.split(":");
     const c = state.result?.[list]?.[Number(chart)];
@@ -1569,7 +1569,7 @@ const stored = r => ["justif", "ft"].includes(r.slot) || (r.slot === "plan" ? st
 
 // Dessine les boîtes d'import de la page d'accueil : nombre de fichiers et dernier message.
 // Exigences : NXV_PROCESS_REQ_002, NXV_PROCESS_REQ_003, NXV_PROCESS_REQ_009, NXV_PROCESS_REQ_010, NXV_IMPORT_REQ_003,
-// NXV_IMPORT_REQ_004, NXV_ROBOT_REQ_001.
+// NXV_IMPORT_REQ_004, NXV_PROCESS_REQ_011.
 function renderCards() {
     // Étapes du processus retenu : les boîtes Plan d'acceptation, STDHL et Robot (et les pages STDHL et Robot)
     // n'existent que si elles sont retenues.
@@ -1698,7 +1698,7 @@ function showTestResults(rows) {
 // Dessine la page Exigences : un tableau de toutes les exigences (tomes cochés, recherche de chaque colonne, état
 // choisi), avec la ligne en cours de modification. L'en-tête (titres, filtre des tomes, champs de recherche) n'est
 // refait que si les tomes changent : la saisie dans un champ de recherche n'est pas interrompue.
-// Exigences : NXV_GEN_REQ_007, NXV_EXIG_REQ_001, NXV_EXIG_REQ_003, NXV_EXIG_REQ_004.
+// Exigences : NXV_GEN_REQ_007, NXV_EXIG_REQ_001, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
 function renderTomes() {
     const tomes = sortedNames(Object.keys(state.reqDb.tomes));
     // Pastille du menu : le nombre de fichiers d'exigences importés ; l'info-bulle donne les tomes et les exigences.
@@ -1947,7 +1947,7 @@ $("#tome-table").addEventListener("click", e => {
 // se ferme (comme Annuler) par Échap, par un clic ailleurs ou quand la page ou le tableau défile.
 // `table` : sélecteur du tableau ; `popup` : id de la liste (placée dans l'en-tête du tableau) ; `label(colonne)` ;
 // `info()` : {colonne: [{value, count, title}]} ; `hidden` : {colonne: Set des valeurs décochées} ; `render()` redessine.
-// Exigences : NXV_EXIG_REQ_002, NXV_STDHL_REQ_002.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034.
 function columnFilters({table, popup, label, info, hidden, render}) {
     let column = null;   // colonne dont le filtre est ouvert
     let draft = null;    // valeurs cochées dans le filtre ouvert, appliquées par OK
@@ -2335,7 +2335,7 @@ try {
 // 13. PAGES STDHL ET FICHES D'ESSAI : tableaux, recherche, résultats modifiés
 // ==================================================================================================================
 // Dessine la page STDHL : toutes les lignes des STDHL en un tableau, puis les anomalies des documents montrés.
-// Exigences : NXV_STDHL_REQ_001, NXV_STDHL_REQ_002.
+// Exigences : NXV_STDHL_REQ_001, NXV_GEN_REQ_033.
 function renderStdhl() {
     // Documents dans l'ordre alphabétique des noms, les numéros dans l'ordre naturel (FCT2 avant FCT10).
     const docs = state.stdhl.filter(d => inSelection(d.releases)).sort((a, b) => byName(a.name, b.name));
@@ -4638,7 +4638,7 @@ function renderEvolution() {
 }
 
 // La page Évolution pour les relevés de la période choisie (`total` : tous les relevés de la base).
-// Exigences : NXV_EVOL_REQ_003, NXV_EVOL_REQ_005.
+// Exigences : NXV_EVOL_REQ_003, NXV_PROCESS_REQ_011.
 function renderEvolutionOf(releves, total) {
     const $body = $("#evolution-body"), $hint = $("#evolution-hint"), config = state.config ?? {};
     $body.hidden = false;
@@ -4861,7 +4861,7 @@ $("#journal-refresh").addEventListener("click", loadJournal);
 // ==================================================================================================================
 // Traçabilité d'une exigence (calculée par le serveur) : trois colonnes de boîtes, puis les traits entre elles,
 // d'après leur position une fois dessinées.
-// Exigences : NXV_TRACE_REQ_020, NXV_SCHEMA_REQ_002, NXV_SCHEMA_REQ_003, NXV_SCHEMA_REQ_004, NXV_SCHEMA_REQ_005.
+// Exigences : NXV_TRACE_REQ_020, NXV_SCHEMA_REQ_002, NXV_PROCESS_REQ_011, NXV_SCHEMA_REQ_004, NXV_SCHEMA_REQ_005.
 async function openTrace(reqId) {
     let t;
     try {

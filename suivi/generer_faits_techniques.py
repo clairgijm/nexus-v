@@ -49,7 +49,8 @@ FACTS = {
                             "fichiers de référence du suivi ni produits à la construction ni installés, base "
                             "déplacée sans recherche de dossier ni identifiant de base, et faits techniques absents "
                             "de l'évolution (nombre par sévérité non gardé dans les relevés, ni courbe ni axe à "
-                            "droite)",
+                            "droite) ; accueil sans titre ni icône ; tableaux sans filtres par colonne hors des "
+                            "pages Exigences et STDHL",
               "Mineur"),
 }
 # Anomalies trouvées dans une livraison, sans lien avec l'état du code : (numéro, description, sévérité,

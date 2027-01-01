@@ -697,7 +697,7 @@ def test_trace_shows_the_missing_test(chain):
 
 def test_trace_shows_only_the_stages_kept(chain):
     """Le schéma n'a ni STDHL ni Robot pour une exigence d'une autre plateforme, ni les étapes retirées du processus.
-    Exigence : NXV_SCHEMA_REQ_003."""
+    Exigence : NXV_PROCESS_REQ_011."""
     chain.add_requirements(R1)
     chain.add_requirements(R2, delegation="PLT1")
     assert [s["stage"] for s in chain.verification.trace(R2)["statuses"]] == [STAGE_PLAN, STAGE_FICHES]
