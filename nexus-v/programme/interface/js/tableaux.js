@@ -9,16 +9,17 @@
 
 // Tableau commun : filtres par colonne, recherches.
 // Exigence : NXV_CONC_REQ_047.
-import {$, escapeHtml, fold, plural} from "./etat.js";
+import {$, EMPTY_VALUE, escapeHtml, fold, plural, sortedNames} from "./etat.js";
 
 const FUNNEL_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
 
-// Filtre d'une colonne, comme celui d'Excel, pour les tableaux des pages Exigences et STDHL : un champ Rechercher,
+// Filtre d'une colonne, comme celui d'Excel, pour les tableaux de données (TableFilters) : un champ Rechercher,
 // « (Sélectionner tout) », une case par valeur (son nombre de lignes), puis OK et Annuler ; les cases ne s'appliquent
 // qu'à OK. La liste est placée sous le bouton, au-dessus de la page : le cadre défilant du tableau ne la coupe pas ; elle
 // se ferme (comme Annuler) par Échap, par un clic ailleurs ou quand la page ou le tableau défile.
 // `table` : sélecteur du tableau ; `popup` : id de la liste (placée dans l'en-tête du tableau) ; `label(colonne)` ;
-// `info()` : {colonne: [{value, count, title}]} ; `hidden` : {colonne: Set des valeurs décochées} ; `render()` redessine.
+// `info()` : {colonne: [{value, count}]} ; `hidden` : {colonne: Set des valeurs décochées} ; `render()` redessine. Aucune
+// info-bulle : les éléments du filtre n'ont qu'un aria-label.
 // Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034.
 export function columnFilters({table, popup, label, info, hidden, render}) {
     let column = null;   // colonne dont le filtre est ouvert
@@ -53,7 +54,7 @@ export function columnFilters({table, popup, label, info, hidden, render}) {
         const listed = info()[column].filter(v => words.every(w => fold(v.value).includes(w)));
         const picked = listed.filter(v => draft.has(v.value)).length;
         $filter.querySelector(".col-filter-list").innerHTML = listed.length ? `<label class="check all"><input type="checkbox" data-filter-all ${picked && picked === listed.length ? "checked" : ""}> (Sélectionner tout)</label>`
-            + listed.map(v => `<label class="check"${v.title ? ` title="${escapeHtml(v.title)}"` : ""}><input type="checkbox" data-filter-pick="${escapeHtml(v.value)}" ${draft.has(v.value) ? "checked" : ""}> ${escapeHtml(v.value)} <span class="n">(${v.count})</span></label>`).join("")
+            + listed.map(v => `<label class="check"><input type="checkbox" data-filter-pick="${escapeHtml(v.value)}" ${draft.has(v.value) ? "checked" : ""}> ${escapeHtml(v.value)} <span class="n">(${v.count})</span></label>`).join("")
             : `<span class="hint">Aucune valeur ne correspond.</span>`;
         const $all = $filter.querySelector("[data-filter-all]");
         if ($all) $all.indeterminate = picked > 0 && picked < listed.length;
@@ -103,7 +104,7 @@ export function columnFilters({table, popup, label, info, hidden, render}) {
 export function filterButton($open, label, off, n) {
     $open.classList.toggle("active", off > 0);
     $open.innerHTML = `<span>${off ? `${FUNNEL_ICON} ${n - off}/${n}` : "Tous"}</span><span class="arrow">▾</span>`;
-    $open.title = off ? `Filtre ${label} : ${n - off} valeurs montrées sur ${n}` : `Filtrer la colonne ${label}`;
+    $open.setAttribute("aria-label", off ? `Filtre ${label} : ${n - off} valeurs montrées sur ${n}` : `Filtrer la colonne ${label}`);
 }
 
 // Ligne en cours de modification : amenée à l'écran, le curseur dans son premier champ.
@@ -137,4 +138,116 @@ export function searchField(key, render) {
         $(`#${key}-search`).value = "";
         render();
     });
+}
+
+// Filtres d'un tableau de données, les mêmes dans toutes les pages : sous chaque en-tête, un filtre par valeurs
+// (columnFilters) ou une recherche dans la colonne, ou rien ; le nombre de lignes affichées sur le total ; un bouton
+// « Effacer le filtre » qui retire tous les filtres et toutes les recherches. Rien n'est mémorisé.
+// `table` : sélecteur du tableau ; `popup` : id de la liste des valeurs ; `columns` : [{key, label, cls, filter, text,
+// values}] où filter vaut "values", "search" ou "" (aucun filtre), text(ligne) donne le texte de la colonne et
+// values(ligne), pour une colonne à plusieurs valeurs par ligne, la liste de ses valeurs ; `counter` : sélecteur du
+// compteur ; `nouns` : [singulier, pluriel] des lignes affichées ; `render()` redessine la page.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+export class TableFilters {
+    constructor({table, popup, columns, counter, nouns, render}) {
+        Object.assign(this, {table, popup, columns, counter, nouns, render});
+        this.hidden = {};      // colonne -> Set des valeurs décochées
+        this.search = {};      // colonne -> texte recherché
+        this.info = {};        // colonne -> [{value, count}] : les valeurs de chaque filtre
+        this.filtering = false;
+        columnFilters({
+            table, popup, label: key => this.column(key).label, info: () => this.info, hidden: () => this.hidden, render
+        });
+        const $table = $(table);
+        $table.addEventListener("input", e => {
+            if (!e.target.matches("[data-col-search]")) return;
+            this.search[e.target.dataset.colSearch] = e.target.value;
+            render();
+        });
+        $table.addEventListener("click", e => {
+            if (!e.target.closest("[data-filter-clear]")) return;
+            this.clear();
+            render();
+        });
+    }
+
+    column(key) {
+        return this.columns.find(c => c.key === key);
+    }
+
+    // Valeurs d'une ligne dans une colonne à filtre : « (Vides) » quand elle n'en a pas.
+    valuesOf(column, row) {
+        const values = column.values ? column.values(row) : [column.text(row)];
+        const named = values.filter(v => v !== "" && v !== null && v !== undefined);
+        return named.length ? named.map(String) : [EMPTY_VALUE];
+    }
+
+    // Les lignes montrées : celles qui passent les filtres et les recherches des colonnes montrées (`shown(clé)`), et
+    // toujours celles que `keep` retient (ligne en cours d'ajout ou de modification). Les valeurs de chaque filtre
+    // viennent de toutes les lignes, avec leur nombre de lignes comptées (`counted`, les non supprimées) ; `order` donne
+    // pour une colonne ses valeurs dans leur ordre (présentes ou non), les autres sont triées par nom, « (Vides) » à la
+    // fin.
+    apply(rows, {keep = () => false, counted = row => !row.deleted, order = {}, shown = () => true} = {}) {
+        const used = this.columns.filter(c => c.filter && shown(c.key));
+        this.info = {};
+        for (const c of this.columns.filter(c => c.filter === "values")) {
+            const counts = new Map((order[c.key] ?? []).map(v => [v, 0]));
+            for (const row of rows) {
+                for (const v of this.valuesOf(c, row)) counts.set(v, (counts.get(v) ?? 0) + (counted(row) ? 1 : 0));
+            }
+            const named = [...counts.keys()].filter(v => v !== EMPTY_VALUE);
+            const values = (order[c.key] ? named : sortedNames(named)).concat(counts.has(EMPTY_VALUE) ? [EMPTY_VALUE] : []);
+            this.info[c.key] = values.map(v => ({value: v, count: counts.get(v)}));
+        }
+        const words = Object.fromEntries(used.filter(c => c.filter === "search")
+            .map(c => [c.key, fold(this.search[c.key] ?? "").split(" ").filter(Boolean)]).filter(([, w]) => w.length));
+        const hiding = used.filter(c => c.filter === "values" && this.off(c.key));
+        this.filtering = Object.keys(words).length > 0 || hiding.length > 0;
+        this.total = rows.length;
+        this.shown = rows.filter(row => keep(row)
+            || hiding.every(c => this.valuesOf(c, row).some(v => !this.hidden[c.key].has(v)))
+            && Object.entries(words).every(([k, ws]) => ws.every(w => fold(this.column(k).text(row)).includes(w))));
+        return this.shown;
+    }
+
+    // Nombre de valeurs présentes décochées dans le filtre d'une colonne.
+    off(key) {
+        return (this.info[key] ?? []).filter(v => this.hidden[key]?.has(v.value)).length;
+    }
+
+    // Seconde ligne de l'en-tête : le bouton de chaque filtre par valeurs (la liste des valeurs, une pour tout le
+    // tableau, dans la première colonne), le champ de chaque recherche, puis « Effacer le filtre » au-dessus des
+    // boutons des lignes. `actions` : le tableau a une colonne de boutons.
+    headRow(actions = true) {
+        const first = this.columns.find(c => c.filter === "values")?.key;
+        const cells = this.columns.map(c => {
+            const inner = c.filter === "values" ? `<button type="button" class="col-filter-open" data-filter-open="${c.key}"
+          aria-haspopup="true" aria-expanded="false"></button>${c.key === first ? `<div class="col-filter" id="${this.popup}" role="dialog" hidden></div>` : ""}`
+                : c.filter === "search" ? `<input type="search" data-col-search="${c.key}" value="${escapeHtml(this.search[c.key] ?? "")}"
+          aria-label="Rechercher dans la colonne ${escapeHtml(c.label)}" spellcheck="false">` : "";
+            return `<th class="${c.cls ?? ""}">${inner}</th>`;
+        }).join("");
+        const clear = `<button type="button" class="small" data-filter-clear hidden>Effacer le filtre</button>`;
+        return `<tr class="col-search">${cells}${actions ? `<th class="actions">${clear}</th>` : ""}</tr>`
+            + (actions ? "" : `<tr class="col-clear"><th colspan="${this.columns.length}">${clear}</th></tr>`);
+    }
+
+    // Après le dessin du tableau : boutons des filtres (entonnoir quand des valeurs sont décochées), « Effacer le
+    // filtre » montré pendant un filtre ou une recherche, compteur des lignes affichées sur le total.
+    update() {
+        const $table = $(this.table);
+        for (const c of this.columns.filter(c => c.filter === "values")) {
+            const $open = $table.querySelector(`[data-filter-open="${c.key}"]`);
+            if ($open) filterButton($open, c.label, this.off(c.key), this.info[c.key].length);
+        }
+        for (const $clear of $table.querySelectorAll("[data-filter-clear]")) $clear.hidden = !this.filtering;
+        if (this.counter) $(this.counter).textContent = this.filtering ? `${plural(this.shown.length, ...this.nouns)} sur ${this.total}` : "";
+    }
+
+    // Retire tous les filtres et toutes les recherches.
+    clear() {
+        this.hidden = {};
+        for (const key of Object.keys(this.search)) delete this.search[key];
+        for (const input of $(this.table).querySelectorAll("[data-col-search]")) input.value = "";
+    }
 }

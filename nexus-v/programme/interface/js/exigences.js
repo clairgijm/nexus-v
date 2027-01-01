@@ -9,19 +9,17 @@
 
 // Page Exigences : tableau par tome, modifications à la main, faits techniques liés.
 // Exigence : NXV_CONC_REQ_047.
-import {$, byName, EMPTY_VALUE, escapeHtml, FACT_SEVERITIES, faitsUsed, fold, inSelection, on, plural, registerPage,
-    resultKey, resultTag, selectionNote, setTestResults, severityLabel, shownFaits, sortedNames, state, testResultOf,
+import {$, byName, escapeHtml, FACT_SEVERITIES, faitsUsed, inSelection, on, plural, registerPage, resultKey, resultTag,
+    selectionNote, setTestResults, severityLabel, shownFaits, sortedNames, state, testResultOf,
     traceLink} from "./etat.js";
 import {savePageSettings, store} from "./serveur.js";
 import {refresh} from "./chargement.js";
-import {columnFilters, filterButton, showEditedRow} from "./tableaux.js";
+import {showEditedRow, TableFilters} from "./tableaux.js";
 
 // Page « Exigences » : un seul tableau, tous tomes. Les colonnes Tome, IADT, MOC, Délégation, Validation, Clé,
-// Spéciale et Résultat (résultat des tests) ont un filtre comme celui d'une colonne Excel (valeurs à cocher) ; les autres, un champ
-// de recherche. Les filtres et les recherches ne sont pas mémorisés ; les colonnes montrées le sont, dans config.json.
-const REQ_FILTERS = ["tome", "iadt", "moc", "delegation", "validation", "is_key", "is_special", "result"];
-let reqHidden = {};                            // colonne -> valeurs décochées
-const hiddenOf = column => reqHidden[column] ??= new Set();
+// Spéciale, Faits techniques et Résultat (résultat des tests) ont un filtre comme celui d'une colonne Excel (valeurs à
+// cocher) ; Exigence et Titre, un champ de recherche. Les filtres et les recherches ne sont pas mémorisés ; les
+// colonnes montrées le sont, dans config.json.
 // Colonnes IADT, MOC, Clé, Spéciale, Faits techniques et Résultat, montrées ou cachées par un interrupteur
 // chacune dans l'en-tête : colonne -> réglage de config.json (requirements_show_*).
 // Exigence : NXV_EXIG_REQ_005.
@@ -37,20 +35,28 @@ try {
     for (const key of ["nexus-v-req-hidden", "nexus-v-req-hidden-tomes", "nexus-v-req-shown-columns"]) localStorage.removeItem(key);
 } catch { /* stockage indisponible */
 }
-// Filtres appliqués : ceux de ces colonnes seulement quand elles sont montrées.
-const activeFilters = () => REQ_FILTERS.filter(columnShown);
-const reqSearch = {};      // colonne -> texte recherché
 export let reqExport = null;      // [[tome, numéro]] des exigences à exporter (filtre actif), null : toutes
-let filterInfo = {};       // colonne -> [{value, count, title}] : les valeurs de chaque filtre (renderTomes)
 
-// Colonnes du tableau des exigences : [clé, titre, classe, info-bulle du titre] ; la clé nomme aussi le champ de recherche de la colonne.
-// Les colonnes « narrow » (tome, IADT, MOC, clé, spéciale, résultat) ne prennent que la largeur de leur contenu.
-// IADT, MOC, Clé, Spéciale, Faits techniques et Résultat (classes col-…) sont cachées sauf si leur
-// interrupteur, dans l'en-tête, est mis.
-const REQ_COLUMNS = [["tome", "Tome", "narrow"], ["id", "Exigence", ""], ["title", "Titre", ""], ["iadt", "IADT", "col-iadt narrow"],
-    ["moc", "MOC", "col-moc moc-col narrow"], ["delegation", "Délégation", ""], ["validation", "Validation", ""],
-    ["is_key", "Clé", "col-is_key narrow"], ["is_special", "Spéciale", "col-is_special narrow"], ["faits", "Faits techniques", "col-faits"],
-    ["result", "Résultat", "col-result narrow", "Résultat des tests ou des justificatifs"]];
+// Colonnes du tableau des exigences : clé, titre, classe, filtre (valeurs ou recherche), info-bulle du titre ; le texte
+// de chaque colonne est calculé par renderTomes (cells de chaque ligne). Les colonnes « narrow » (tome, IADT, MOC, clé,
+// spéciale, résultat) ne prennent que la largeur de leur contenu. IADT, MOC, Clé, Spéciale, Faits techniques et
+// Résultat (classes col-…) sont cachées sauf si leur interrupteur, dans l'en-tête, est mis ; leur filtre ne compte
+// alors pas.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035.
+const REQ_COLUMNS = [["tome", "Tome", "narrow", "values"], ["id", "Exigence", "", "search"], ["title", "Titre", "", "search"],
+    ["iadt", "IADT", "col-iadt narrow", "values"], ["moc", "MOC", "col-moc moc-col narrow", "values"],
+    ["delegation", "Délégation", "", "values"], ["validation", "Validation", "", "values"],
+    ["is_key", "Clé", "col-is_key narrow", "values"], ["is_special", "Spéciale", "col-is_special narrow", "values"],
+    ["faits", "Faits techniques", "col-faits", "values"],
+    ["result", "Résultat", "col-result narrow", "values", "Résultat des tests ou des justificatifs"]]
+    .map(([key, label, cls, filter, title]) => ({
+        key, label, cls, filter, title, text: r => r.cells[key],
+        values: key === "faits" ? r => r.cells.faits ? r.cells.faits.split(" ") : [] : undefined
+    }));
+const reqFilters = new TableFilters({
+    table: "#tome-table", popup: "req-col-filter", columns: REQ_COLUMNS, counter: "#req-filter-count",
+    nouns: ["exigence affichée", "exigences affichées"], render: () => renderTomes()
+});
 
 // Reprend les lignes d'une vérification dans la page Exigences. Pendant une saisie dans le tableau, seules les cellules
 // du résultat changent : la saisie n'est pas perdue.
@@ -90,38 +96,23 @@ function renderTomes() {
     const shownLabel = r => validationLabel(shownValidation(r)) + (byFact(r) ? " (FT)" : "");
     // Exigence clé, exigence spéciale : « oui », ou rien.
     const yes = v => v ? "oui" : "";
-    // Texte de chaque colonne pour sa recherche : tous les mots saisis doivent s'y trouver.
+    // Texte de chaque colonne, pour ses filtres et ses recherches.
     const columnText = {
         tome: r => r.tome, id: r => r.id, title: r => r.title, iadt: r => r.iadt, moc: r => r.moc,
         delegation: r => r.delegation, validation: shownLabel,
         is_key: r => yes(r.is_key), is_special: r => yes(r.is_special), faits: r => factsOf(r).map(f => f.number).join(" "),
         result: r => testResultOf(r).fiche_result ?? ""
     };
-    // La recherche d'une colonne cachée ne compte pas.
-    const searches = Object.entries(reqSearch).filter(([k]) => columnShown(k)).map(([k, v]) => [k, fold(v).split(" ").filter(Boolean)]).filter(([, w]) => w.length);
-    // Valeur d'une exigence dans un filtre (vide : « (Vides) ») ; valeurs de chaque filtre, avec leur nombre
-    // d'exigences (non supprimées) : les tomes dans leur ordre, les autres par nom, « (Vides) » à la fin.
-    const valueOf = (k, r) => columnText[k](r) || EMPTY_VALUE;
-    filterInfo = Object.fromEntries(REQ_FILTERS.map(k => {
-        const counts = new Map(k === "tome" ? tomes.map(t => [t, 0]) : []);
-        for (const r of all) counts.set(valueOf(k, r), (counts.get(valueOf(k, r)) ?? 0) + (r.deleted ? 0 : 1));
-        const values = k === "tome" ? [...counts.keys()] : sortedNames([...counts.keys()].filter(v => v !== EMPTY_VALUE))
-            .concat(counts.has(EMPTY_VALUE) ? [EMPTY_VALUE] : []);
-        return [k, values.map(v => ({value: v, count: counts.get(v),
-            title: k === "tome" ? state.reqDb.tomes[v].files.map(id => `n° ${id} ${fileName(id)}`).join(", ") : ""}))];
-    }));
-    // Un filtre est actif quand une de ses valeurs présentes est décochée.
-    const active = k => filterInfo[k].filter(v => hiddenOf(k).has(v.value)).length;
+    for (const r of all) r.cells = Object.fromEntries(Object.entries(columnText).map(([k, text]) => [k, text(r) ?? ""]));
     const editing = r => reqEdit && reqEdit.id === r.id && reqEdit.tome === r.tome;
-    const shown = all.filter(r => editing(r) || activeFilters().every(k => !hiddenOf(k).has(valueOf(k, r)))
-        && searches.every(([k, words]) => words.every(w => fold(columnText[k](r)).includes(w))));
-    const filtering = searches.length > 0 || activeFilters().some(active);
+    // Les tomes dans leur ordre, même sans exigence montrée ; les autres valeurs par nom.
+    const shown = reqFilters.apply(all, {keep: editing, order: {tome: tomes}, shown: columnShown});
+    const filtering = reqFilters.filtering;
     for (const k of OPTIONAL_COLUMNS) {
         $("#tome-table").classList.toggle(`show-${k}`, columnShown(k));
         $(`[data-show-column="${k}"]`).checked = state.config?.[COLUMN_SETTINGS[k]] !== false;
     }
     $("#req-filters").hidden = $("#tome-toolbar").hidden = !tomes.length;
-    $("#req-filter-count").textContent = filtering ? `${plural(shown.length, "exigence affichée", "exigences affichées")} sur ${all.length}` : "";
     // L'export suit le filtre : les exigences montrées (non supprimées), ou toutes sans filtre.
     reqExport = filtering ? shown.filter(r => !r.deleted).map(r => [r.tome, r.id]) : null;
     $("#req-export").title = filtering ? `Les ${plural(reqExport.length, "exigence affichée", "exigences affichées")} par le filtre, non supprimées : une feuille par plateforme de délégation` : "Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique";
@@ -187,42 +178,20 @@ ${referenceCells(r)}
         $table.dataset.tomes = tomes.join("\n");
         // Colonnes à filtre (comme Excel) : un bouton à la place du champ de recherche ; la liste des valeurs, une pour
         // tout le tableau, s'ouvre sous le bouton.
-        $table.innerHTML = `<thead><tr>${REQ_COLUMNS.map(([, label, cls, title]) => `<th class="${cls}"${title ? ` title="${title}"` : ""}>${label}</th>`).join("")}<th></th></tr>
-          <tr class="col-search">${REQ_COLUMNS.map(([key, label, cls]) => `<th class="${cls}">${REQ_FILTERS.includes(key) ? `<button type="button" class="col-filter-open" data-filter-open="${key}"
-          aria-haspopup="true" aria-expanded="false"></button>${key === "tome" ? `<div class="col-filter" id="req-col-filter" role="dialog" hidden></div>` : ""}` : `<input type="search" data-col-search="${key}" value="${escapeHtml(reqSearch[key] ?? "")}"
-          title="Rechercher dans la colonne ${label}" aria-label="Rechercher dans la colonne ${label}" spellcheck="false">`}</th>`).join("")}<th class="actions"><button type="button" class="small" id="req-filter-clear" hidden title="Tous les filtres et toutes les recherches du tableau effacés">Effacer</button></th></tr></thead><tbody></tbody>`;
+        $table.innerHTML = `<thead><tr>${REQ_COLUMNS.map(c => `<th class="${c.cls}"${c.title ? ` title="${c.title}"` : ""}>${c.label}</th>`).join("")}<th></th></tr>
+          ${reqFilters.headRow()}</thead><tbody></tbody>`;
     }
-    // « Effacer le filtre », au-dessus des boutons des lignes, quand un filtre ou une recherche est actif.
-    $("#req-filter-clear").hidden = !filtering;
-    for (const k of REQ_FILTERS) filterButton($table.querySelector(`[data-filter-open="${k}"]`), REQ_COLUMNS.find(c => c[0] === k)[1], active(k), filterInfo[k].length);
+    // Boutons des filtres, « Effacer le filtre » et compteur.
+    reqFilters.update();
     $table.tBodies[0].innerHTML = (reqEdit?.id === null ? editRow({}) : "") + shown.map(r => editing(r) ? editRow(r) : viewRow(r)).join("")
         + (shown.length || reqEdit?.id === null ? "" : `<tr><td colspan="${REQ_COLUMNS.length + 1}" class="empty">Aucune exigence ne correspond aux filtres.</td></tr>`);
 }
 
-// Filtres de la page Exigences : la recherche de chaque colonne, appliquée pendant la saisie.
 // Interrupteurs IADT et MOC de l'en-tête : montrent ou cachent leur colonne.
 // Exigences : NXV_GEN_REQ_010, NXV_EXIG_REQ_005.
 for (const box of document.querySelectorAll("[data-show-column]")) box.addEventListener("change", () => {
     void savePageSettings({[COLUMN_SETTINGS[box.dataset.showColumn]]: box.checked}, $("#req-status"));
     renderTomes();
-});
-$("#tome-table").addEventListener("input", e => {
-    if (!e.target.matches("[data-col-search]")) return;
-    reqSearch[e.target.dataset.colSearch] = e.target.value;
-    renderTomes();
-});
-// Effacer le filtre : toutes les valeurs, aucune recherche.
-$("#tome-table").addEventListener("click", e => {
-    if (!e.target.closest("#req-filter-clear")) return;
-    for (const key of Object.keys(reqSearch)) delete reqSearch[key];
-    for (const input of document.querySelectorAll("#tome-table [data-col-search]")) input.value = "";
-    reqHidden = {};
-    renderTomes();
-});
-
-columnFilters({
-    table: "#tome-table", popup: "req-col-filter", label: col => REQ_COLUMNS.find(c => c[0] === col)[1],
-    info: () => filterInfo, hidden: () => reqHidden, render: () => renderTomes()
 });
 
 // Faits techniques d'une exigence, associés ou retirés un à un dans sa ligne ; ftEntry : l'exigence dont le champ

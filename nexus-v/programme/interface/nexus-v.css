@@ -2367,7 +2367,7 @@ tr.req-deleted td.actions .absent {
     color: var(--muted);
 }
 
-#req-add, #req-export, #req-filter-clear {
+#req-add, #req-export, [data-filter-clear] {
     white-space: nowrap;
 }
 
