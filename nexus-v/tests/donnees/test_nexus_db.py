@@ -34,6 +34,36 @@ def test_a_new_base_carries_the_version_of_the_program(chain):
     assert chain.sql.meta("schema_version") == SCHEMA_VERSION
 
 
+def test_the_schema_of_a_base_1_8(chain):
+    """Une base neuve est en version 1.8 : les faits techniques et les justificatifs ont une marque « modifié à la
+    main » (vide) et une marque « supprimé » (non) ; une ligne STDHL a une marque « modifiée à la main » (non) ; un
+    relevé a les nombres de faits techniques bloquants, majeurs et mineurs, vides par défaut.
+    Exigences : NXV_CONC_REQ_023, NXV_GEN_REQ_038, NXV_EVOL_REQ_009."""
+    assert SCHEMA_VERSION == "1.8" == chain.sql.meta("schema_version")
+    db = chain.sql.db
+    with db:
+        tome = db.execute("INSERT INTO list_tomes (name) VALUES ('T1')").lastrowid
+        req = db.execute("INSERT INTO requirements (req_id, tome_id) VALUES (?, ?)", (R1, tome)).lastrowid
+        fait = db.execute("INSERT INTO faits_techniques (number, description, severity) "
+                          "VALUES ('FT-1', 'panne', 'majeur')").lastrowid
+        justif = db.execute("INSERT INTO justificatifs (requirement_id, method, reference, conform, date) "
+                            "VALUES (?, 'A', 'DOC-1', 1, '2027-01-01')", (req,)).lastrowid
+        test = db.execute("INSERT INTO fe_tests (name) VALUES (?)", (T1,)).lastrowid
+        line = db.execute("INSERT INTO stdhl_exi (file_id, requirement_id, test_id) VALUES (?, ?, ?)",
+                          (insert_file(db, "stdhl"), req, test)).lastrowid
+        releve = db.execute("INSERT INTO releves (date, platform) VALUES ('2027-01-01', ?)", (SYSTEM,)).lastrowid
+    assert tuple(db.execute("SELECT manual, deleted FROM faits_techniques WHERE id = ?", (fait,)).fetchone()) \
+        == (None, 0)
+    assert tuple(db.execute("SELECT manual, deleted FROM justificatifs WHERE id = ?", (justif,)).fetchone()) \
+        == (None, 0)
+    assert db.execute("SELECT modified FROM stdhl_exi WHERE id = ?", (line,)).fetchone()[0] == 0
+    assert tuple(db.execute("SELECT ft_bloquant, ft_majeur, ft_mineur FROM releves WHERE id = ?",
+                            (releve,)).fetchone()) == (None, None, None)
+    for table in ("faits_techniques", "justificatifs"):
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(f"UPDATE {table} SET manual = 'autre'")
+
+
 @pytest.mark.parametrize("version, hint", [("1.0", "migrer"), ("99.0", "programme plus récent")])
 def test_a_base_of_another_version_is_refused_untouched(tmp_path, version, hint):
     """Une base d'une autre version est refusée, sans être changée, en disant quoi lancer.

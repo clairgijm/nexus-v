@@ -135,6 +135,15 @@ Variables :
                                   exigence attendue dans un STDHL) ; seulement une plateforme des délégations des
                                   exigences importées
   release                         release unique de la base (ne change que tant qu'aucun fichier n'est importé)
+  base_id                         identifiant unique de la base (partie « general ») : donné quand il est vide, à la
+                                  création de la base et à sa migration vers la 1.8, puis jamais changé ; la page ne
+                                  peut pas le modifier, et la liste des bases le garde avec le dossier
+  stdhl_hide_file                 page STDHL : colonne du fichier masquée (partie « stdhl », hide_file), réglée par la
+                                  page et retrouvée à l'ouverture suivante
+  stdhl_skip_no_fiche             STDHL au format 1 sans aucune fiche reconnue : oui, il est signalé (Dérogation) et
+                                  importé sans tests demandés ; non, il est refusé (« Ignorer les STDHL sans fiche »)
+  evolution_ft_total              page Évolution : une seule courbe, le total des faits techniques ; non, une courbe
+                                  par sévérité (interrupteur « Par sévérité » de la page, à l'envers)
   tomes                           tomes auxquels appartiennent les fichiers d'exigences
   platforms                       plateformes de test (délégations)
   iadt                            codes IADT -> signification
@@ -155,7 +164,7 @@ Variables :
                                   reconnu quand il contient le texte attendu, casse et accents ignorés.
 
 Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_011, NXV_CONF_REQ_012, NXV_CONF_REQ_013,
-NXV_CONF_REQ_019, NXV_CONF_REQ_021.
+NXV_CONF_REQ_019, NXV_CONF_REQ_021, NXV_CONF_REQ_031.
 """
 import copy
 import json
@@ -163,6 +172,7 @@ import os
 import re
 import threading
 import unicodedata
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -214,6 +224,10 @@ DEFAULT_CONFIG = {
     "evolution_show_tests": True,
     "evolution_show_test_cases": True,
     "evolution_show_results": True,
+    # Courbe des faits techniques : le total (oui) ou une courbe par sévérité (non). Nommé à l'envers de l'interrupteur
+    # « Par sévérité » de la page, pour que toutes les options soient à oui par défaut (config_default.json).
+    # Exigence : NXV_EVOL_REQ_009.
+    "evolution_ft_total": True,
     # Deux formes, regroupées pour que \b borne les deux : SSS_[T<n°>_]<fonctionnalités>_REQ_<n°> (la partie T<n°>_
     # facultative), et HQ1/2_WF_<n°>[_REQ_<n°>] (la barre oblique fait partie du nom).
     "requirement_regex": r"\b(?:SSS_(?:T\d+_)?[A-Za-z0-9_-]+?_REQ_\d+|SOL_PREPA_ER_[EN]_\d+|HQ1/2_WF_\d+(?:_REQ_\d+)?)\b",
@@ -234,6 +248,11 @@ DEFAULT_CONFIG = {
     # STDHL des deux formats : coché, une exigence citée déléguée à une autre plateforme que celle de niveau système ne
     # refuse plus le fichier ; elle est signalée (Dérogation) et n'est pas importée.
     "stdhl_skip_other_platform": True,
+    # STDHL au format 1 : coché, un STDHL où aucune fiche n'est reconnue n'est plus refusé ; il est signalé
+    # (Dérogation) et importé sans tests demandés. Exigence : NXV_IMPORT_REQ_076.
+    "stdhl_skip_no_fiche": True,
+    # Page STDHL : colonne du fichier masquée ; nommé ainsi pour être à oui par défaut. Exigence : NXV_STDHL_REQ_003.
+    "stdhl_hide_file": True,
     # Fiches Robot : le nom du test est celui du fichier (une date en tête laissée de côté) ; les exigences sont
     # listées par la balise @requirements: de la documentation de *** Settings ***, et codées par le paramètre
     # requirements= des mots clés des test cases, en clair ou par des variables ${nom} de la section des variables.
@@ -287,6 +306,9 @@ DEFAULT_CONFIG = {
     "skip_non_delegated_req": True,
     # La release sur laquelle travaille la base : chaque exigence importée et chaque fichier importé lui appartient.
     "release": "",
+    # Identifiant unique de la base, donné quand il est vide (une base neuve, ou migrée d'une version qui n'en avait
+    # pas), puis jamais changé. Exigence : NXV_CONF_REQ_031.
+    "base_id": "",
     "tomes": [],
     # Les méthodes de test s'écrivent « V&V [PLATEFORME] : ... ».
     "platforms": [],
@@ -341,7 +363,7 @@ OPTIONAL_HEADER_FIELDS = ("is_key", "is_special")
 # Une partie fait correspondre les noms écrits dans le fichier aux variables : dans une partie, un nom n'a pas besoin de
 # préfixe (« folder »).
 SECTIONS = {
-    "general": {n: n for n in ("release", "system_platform", "process_plan", "process_stdhl", "process_robot",
+    "general": {n: n for n in ("release", "system_platform", "base_id", "process_plan", "process_stdhl", "process_robot",
                                "use_moc", "use_faits", "use_justifs",
                                "slogan", "server_port",
                                "open_browser", "chart_max_parts", "chart_max_parts_platforms",
@@ -363,7 +385,8 @@ SECTIONS = {
               **{n: n for n in ("fiche_regex", "headers_stdhl",
                                 "stdhl2_test_regex", "stdhl2_requirements_label",
                                 "stdhl2_test_case_regex", "stdhl2_skip_gaps", "stdhl_skip_unknown",
-                                "stdhl_skip_other_platform")}},
+                                "stdhl_skip_other_platform", "stdhl_skip_no_fiche")},
+              "hide_file": "stdhl_hide_file"},
     "robot": {"folder": "robot_folder",
               **{n: f"robot_{n}" for n in ("test_name_regex", "test_cases_section", "variables_section",
                                            "documentation_keyword", "requirements_tag", "requirements_param")},
@@ -376,7 +399,7 @@ SECTIONS = {
     "couleurs": {n: n for n in ("color_set", "state_colors_normal", "palette_normal", "state_colors_daltonian",
                                 "palette_daltonian")},
     "evolution": {n: f"evolution_{n}" for n in ("months", "hidden_tomes", "show_stdhl", "show_fiches", "show_tests",
-                                                "show_test_cases", "show_results")},
+                                                "show_test_cases", "show_results", "ft_total")},
 }
 
 # Nom de la courbe de l'ensemble des tomes dans evolution_hidden_tomes (page Évolution) : il ne peut pas être celui
@@ -404,6 +427,8 @@ REFERENTIALS = ("tomes", "platforms", "iadt", "mocs")
 # Refus d'un changement de la plateforme de niveau système quand un STDHL est importé (NXV_CONF_REQ_029).
 STDHL_LOCK = ("la plateforme de niveau système ne peut changer que si aucun STDHL n'est importé : supprimer d'abord "
               "les STDHL")
+# Refus d'un changement de l'identifiant de la base (NXV_CONF_REQ_031).
+BASE_ID_LOCK = "l'identifiant de la base ne peut pas être modifié"
 # Données calculées que to_dict ajoute pour la page : jamais enregistrées.
 COMPUTED_VALUES = ("system_platforms", "header_fields", "chart_colors", "color_choices")
 
@@ -433,9 +458,9 @@ def creation_values(path=CREATION_PATH) -> dict:
 
 def creation_problems(path=CREATION_PATH) -> list:
     """Ce qui ne va pas dans le fichier de création ([] : rien) : réglages en trop ou manquants (par rapport à
-    DEFAULT_CONFIG), type différent, release ou plateforme de niveau système remplie, option à false, courbe masquée
-    dans evolution.hidden_tomes.
-    Exigence : NXV_CONF_REQ_014."""
+    DEFAULT_CONFIG), type différent, release, plateforme de niveau système ou identifiant de base rempli, option à
+    false, courbe masquée dans evolution.hidden_tomes.
+    Exigences : NXV_CONF_REQ_014, NXV_CONF_REQ_031."""
     try:
         values = creation_values(path)
     except ValueError as e:
@@ -455,11 +480,19 @@ def creation_problems(path=CREATION_PATH) -> list:
     for name in ("release", "system_platform"):
         if values.get(name):
             problems.append(f"{name} doit être vide (réglé par l'utilisateur après l'installation)")
+    if values.get("base_id"):
+        problems.append("base_id doit être vide (donné à chaque base à sa création)")
     if values.get("evolution_hidden_tomes"):
         problems.append("evolution.hidden_tomes doit être vide")
     return problems
 
 _MISSING = object()
+
+
+def new_base_id() -> str:
+    """Un nouvel identifiant de base, unique (UUID).
+    Exigence : NXV_CONF_REQ_031."""
+    return str(uuid.uuid4())
 
 
 def fold(text):
@@ -618,8 +651,9 @@ class Configuration:
     # ------------------------------------------------------------------ #
 
     def read(self):
-        """(Re)charge depuis le disque ; un fichier absent veut dire que chaque variable a sa valeur par défaut.
-        Exigence : NXV_CONF_REQ_015."""
+        """(Re)charge depuis le disque ; un fichier absent veut dire que chaque variable a sa valeur par défaut. Une
+        base sans identifiant en reçoit un.
+        Exigences : NXV_CONF_REQ_015, NXV_CONF_REQ_031."""
         with self._lock:
             self._values = {}
             changed = False
@@ -654,6 +688,11 @@ class Configuration:
                 if name in self.defaults and name not in self._values:
                     self._values[name] = copy.deepcopy(self.defaults[name])
                     changed = True
+            # Une base reçoit son identifiant quand elle n'en a pas : à sa création, ou à sa migration depuis une
+            # version qui n'en avait pas (NXV_CONF_REQ_031).
+            if self.database is not None and "base_id" in self.defaults and not self._values.get("base_id"):
+                self._values["base_id"] = new_base_id()
+                changed = True
             if changed:
                 self.write()
             if self.database is not None:
@@ -774,7 +813,7 @@ class Configuration:
 
         Une variable fixée à sa valeur par défaut n'est pas écrite dans le fichier, pour qu'un changement ultérieur
         de la valeur par défaut s'applique encore à elle.
-        Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_029, NXV_IMPORT_REQ_065.
+        Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_029, NXV_CONF_REQ_031, NXV_IMPORT_REQ_065.
         """
         values: dict[str, Any] = dict(values)
         # Valeurs que la page envoie en plus des variables : les renommages, les couleurs et les descriptions vont dans
@@ -797,6 +836,8 @@ class Configuration:
             raise ValueError(f"couleur invalide : {bad[0]}")
         # Chaque valeur est validée avant toute écriture : une valeur invalide refuse toute la mise à jour.
         clean: dict[str, Any] = {name: self._check(name, value) for name, value in values.items()}
+        if "base_id" in clean and clean["base_id"] != self.get("base_id"):
+            raise ValueError(BASE_ID_LOCK)
         if "release" in clean and clean["release"] != self.get("release") and self.database is not None \
                 and self.database.row_count("files"):
             raise ValueError("la release ne peut changer que si aucun fichier n'est importé : supprimer d'abord les "

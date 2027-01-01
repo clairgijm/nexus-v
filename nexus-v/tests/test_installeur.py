@@ -92,7 +92,9 @@ def test_a_new_installation_creates_its_first_base_outside_nexus_v(inst, tmp_pat
     assert (base / DATABASE_NAME).is_file() and (base / CONFIG_NAME).is_file()
     assert json.loads((base / CONFIG_NAME).read_text(encoding="utf-8"))["general"]["release"] == "A"
     known = json.loads((target / "bases.json").read_text(encoding="utf-8"))
-    assert known["bases"] == [str(base.resolve())] and known["derniere"] == str(base.resolve())
+    identifier = json.loads((base / CONFIG_NAME).read_text(encoding="utf-8"))["general"]["base_id"]
+    assert known["format"] == 2 and known["bases"] == [{"dossier": str(base.resolve()), "id": identifier}]
+    assert identifier and known["derniere"] == str(base.resolve())
     assert not (target / "fichiers-references").exists()
     assert (target / "documentation" / "manuel.txt").is_file() and not (target / "base-test").exists()
 

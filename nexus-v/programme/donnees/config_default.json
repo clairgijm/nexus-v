@@ -2,6 +2,7 @@
   "general": {
     "release": "",
     "system_platform": "",
+    "base_id": "",
     "process_plan": true,
     "process_stdhl": true,
     "process_robot": true,
@@ -88,7 +89,9 @@
     "stdhl2_test_case_regex": "(?i)^\\s*TEST CASE\\s*#\\s*\\d+",
     "stdhl2_skip_gaps": true,
     "stdhl_skip_unknown": true,
-    "stdhl_skip_other_platform": true
+    "stdhl_skip_other_platform": true,
+    "stdhl_skip_no_fiche": true,
+    "hide_file": true
   },
   "robot": {
     "folder": "robot",
@@ -201,7 +204,8 @@
     "show_fiches": true,
     "show_tests": true,
     "show_test_cases": true,
-    "show_results": true
+    "show_results": true,
+    "ft_total": true
   },
   "referentiels": {
     "tomes": [],

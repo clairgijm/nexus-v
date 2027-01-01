@@ -7,15 +7,17 @@
 
 """Tests de programme/donnees/ouverture.py et de l'ouverture d'une base par le serveur : une base plus ancienne que le
 programme est migrée à son ouverture, avec l'accord de l'utilisateur (sauvegarde, essai sur une copie, migration) ;
-une migration qui échoue, ou une base refusée, laisse la base telle qu'avant et fermée. NEXUS-V repart de la 1.7 et ne
-livre aucune migration : les tests en déclarent une fictive, de 1.6 à la version du programme. Le serveur n'est pas
-lancé : ses fonctions sont appelées directement.
+une migration qui échoue, ou une base refusée, laisse la base telle qu'avant et fermée. Le mécanisme se teste avec une
+migration fictive, de 1.6 à la version du programme ; la migration livrée 1.7 → 1.8 se teste sur une base faite avec le
+schéma 1.7 (schemas/nexus-v-schema-1.7.sql). Le serveur n'est pas lancé : ses fonctions sont appelées directement.
 Exigence : NXV_CONC_REQ_033.
 """
 import json
+import re
 import sqlite3
 import zipfile
 from contextlib import closing
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -25,7 +27,7 @@ from donnees import migrations
 from donnees import ouverture
 import serveur
 from donnees.configuration import Configuration
-from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_VERSION, NexusDatabase
+from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, SCHEMA_PATH, SCHEMA_VERSION, NexusDatabase
 
 JOURNAL_LINE = "2026-12-01 10:00:00 | INFO   | SERVEUR  | démarrage\n"
 
@@ -215,3 +217,91 @@ def test_the_server_refuses_a_too_recent_base(base, monkeypatch):
     assert refused and "plus récente" in sent[0][1]
     with pytest.raises(ValueError):
         serveur.start_migration()
+
+
+# ------------------------------------------------------------------------------------------ migration 1.7 → 1.8
+
+SCHEMA_1_7 = Path(__file__).resolve().parent / "schemas" / "nexus-v-schema-1.7.sql"
+# Réglages apparus en 1.8 : absents du config.json d'une base 1.7.
+NEW_SETTINGS = {"general": ["base_id"], "stdhl": ["hide_file", "stdhl_skip_no_fiche"], "evolution": ["ft_total"]}
+
+
+@pytest.fixture
+def base_1_7(tmp_path, monkeypatch):
+    """Le dossier d'une base 1.7, faite avec le schéma 1.7 : un fait technique importé et un saisi à la main, un
+    justificatif saisi à la main, une ligne STDHL et un relevé ; son config.json n'a pas les réglages de la 1.8. La
+    migration livrée remplace la migration fictive du module."""
+    monkeypatch.setattr(migrations, "MIGRATIONS", {"1.7": migrations.migrate_1_7})
+    monkeypatch.setattr(migrations, "PLANNED", {"1.7": "1.8"})
+    folder = tmp_path / "base-1.7"
+    folder.mkdir()
+    with closing(sqlite3.connect(folder / DATABASE_NAME)) as db, db:
+        db.executescript(SCHEMA_1_7.read_text(encoding="utf-8"))
+        db.execute("INSERT INTO meta (key, value) VALUES ('schema_version', '1.7')")
+        db.execute("INSERT INTO list_tomes (id, name) VALUES (1, 'T1')")
+        db.execute("INSERT INTO files (id, source, name, stored_name) VALUES (1, 'ft', 'ft.xlsx', '1_ft.xlsx'), "
+                   "(2, 'stdhl', 's.docx', '2_s.docx')")
+        db.execute("INSERT INTO requirements (id, req_id, tome_id) VALUES (1, 'SSS_COM_REQ_1', 1)")
+        db.execute("INSERT INTO faits_techniques (number, description, severity, file_id) VALUES "
+                   "('FT-1', 'importé', 'majeur', 1), ('FT-2', 'saisi', 'mineur', NULL)")
+        db.execute("INSERT INTO justificatifs (requirement_id, method, reference, conform, date) "
+                   "VALUES (1, 'A', 'DOC-1', 1, '2026-12-01')")
+        db.execute("INSERT INTO fe_tests (id, name) VALUES (1, 'SYS_COM_A_1')")
+        db.execute("INSERT INTO stdhl_exi (file_id, requirement_id, test_id) VALUES (2, 1, 1)")
+        db.execute("INSERT INTO releves (date, platform) VALUES ('2026-12-01', 'TOP')")
+    # config.json d'une base 1.7 : celui d'une base neuve, sans les réglages de la 1.8.
+    sql = NexusDatabase(tmp_path / "modele" / DATABASE_NAME)
+    Configuration(tmp_path / "modele" / CONFIG_NAME, database=sql).update({"release": "A", "slogan": "Gardé"})
+    sql.close()
+    config = json.loads((tmp_path / "modele" / CONFIG_NAME).read_text(encoding="utf-8"))
+    for part, names in NEW_SETTINGS.items():
+        for name in names:
+            del config[part][name]
+    (folder / CONFIG_NAME).write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    return folder
+
+
+def columns(db, table):
+    """Les colonnes d'une table : (nom, type, non nul, défaut, clé primaire), dans leur ordre."""
+    return [tuple(r[1:]) for r in db.execute(f"PRAGMA table_info({table})")]
+
+
+def test_a_base_1_7_is_migrated_to_1_8_with_the_same_rows(base_1_7, tmp_path):
+    """Une base 1.7 qui contient des faits techniques, des justificatifs, des lignes STDHL et des relevés passe en 1.8
+    avec les mêmes lignes ; les nouvelles marques ont leur valeur par défaut, les faits et justificatifs saisis à la
+    main sont « ajoutés à la main » ; les relevés anciens n'ont pas de nombres de faits techniques. Ses tables, index et
+    déclencheurs sont ceux d'une base neuve, colonnes dans le même ordre.
+    Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_012."""
+    before = ouverture.table_counts(base_1_7 / DATABASE_NAME)
+    job = ouverture.Migration(base_1_7)
+    assert job.run(), job.error
+    assert job.result["steps"] == [["1.7", "1.8"]] and migrations.stored_version(base_1_7 / DATABASE_NAME) == "1.8"
+    assert ouverture.table_counts(base_1_7 / DATABASE_NAME) == before
+    with closing(sqlite3.connect(base_1_7 / DATABASE_NAME)) as db:
+        assert db.execute("SELECT number, manual, deleted FROM faits_techniques ORDER BY number").fetchall() == \
+            [("FT-1", None, 0), ("FT-2", "added", 0)]
+        assert db.execute("SELECT manual, deleted FROM justificatifs").fetchall() == [("added", 0)]
+        assert db.execute("SELECT manual, modified FROM stdhl_exi").fetchall() == [(0, 0)]
+        assert db.execute("SELECT ft_bloquant, ft_majeur, ft_mineur FROM releves").fetchall() == [(None, None, None)]
+        with closing(sqlite3.connect(":memory:")) as new:
+            new.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+            shape = "SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+            assert db.execute(shape).fetchall() == new.execute(shape).fetchall()
+            for (table,) in new.execute("SELECT name FROM sqlite_master WHERE type = 'table'"):
+                assert columns(db, table) == columns(new, table), table
+    NexusDatabase(base_1_7 / DATABASE_NAME).close()
+
+
+def test_the_configuration_of_a_base_1_7_is_migrated(base_1_7):
+    """La migration donne à config.json un identifiant unique et les réglages nouveaux avec leur valeur par défaut ;
+    les autres réglages sont gardés ; le changement est noté dans le résultat de la migration.
+    Exigences : NXV_CONF_REQ_031, NXV_INSTALL_REQ_023."""
+    job = ouverture.Migration(base_1_7)
+    assert job.run(), job.error
+    config = json.loads((base_1_7 / CONFIG_NAME).read_text(encoding="utf-8"))
+    assert re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                        config["general"]["base_id"])
+    assert config["stdhl"]["hide_file"] is True and config["stdhl"]["stdhl_skip_no_fiche"] is True
+    assert config["evolution"]["ft_total"] is True
+    assert config["general"]["release"] == "A" and config["general"]["slogan"] == "Gardé"
+    assert any("base_id" in line for line in job.result["config_changes"])

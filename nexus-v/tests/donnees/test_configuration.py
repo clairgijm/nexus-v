@@ -10,12 +10,14 @@
 Exigence : NXV_CONC_REQ_033.
 """
 import json
+import re
 
 import pytest
 
-from chain import OTHER_PLATFORMS, SYSTEM, planned_gap
-from donnees.configuration import (DEFAULT_CONFIG, REFERENTIALS, Configuration, creation_problems, fold, header_column,
-                                   match_header, method_platform, plural, storage_path)
+from chain import OTHER_PLATFORMS, SYSTEM, Chain, planned_gap
+from donnees.configuration import (BASE_ID_LOCK, DEFAULT_CONFIG, REFERENTIALS, Configuration, creation_problems,
+                                   creation_values, fold, header_column, match_header, method_platform, plural,
+                                   storage_path)
 
 R1 = "SSS_COM_REQ_1"
 
@@ -64,14 +66,17 @@ def test_the_default_file_matches_the_program():
 
 
 def test_creation_problems_name_what_is_wrong(tmp_path):
-    """Un fichier de création faux est signalé : réglage inconnu, manquants, type, option à false, release remplie.
-    Exigence : NXV_CONF_REQ_014."""
+    """Un fichier de création faux est signalé : réglage inconnu, manquants, type, option à false, release ou
+    identifiant de base rempli.
+    Exigences : NXV_CONF_REQ_014, NXV_CONF_REQ_031."""
     path = tmp_path / "config_default.json"
     path.write_text(json.dumps({"general": {"release": "A", "server_port": "8000", "use_moc": False, "inconnu": 1}}),
                     encoding="utf-8")
     text = "\n".join(creation_problems(path))
     for expected in ("inconnus", "general.inconnu", "manquants", "server_port : str", "use_moc", "release doit être"):
         assert expected in text
+    path.write_text(json.dumps({"general": {"base_id": "0b6f"}}), encoding="utf-8")
+    assert "base_id doit être vide" in "\n".join(creation_problems(path))
 
 
 def test_a_new_install_writes_every_setting(chain):
@@ -311,3 +316,38 @@ def test_find_platform_takes_the_longest_name(chain):
     assert chain.config.find_platform("TOP 2 : essai") == "TOP 2"
     assert chain.config.find_platform("TOPAZE") is None
     assert chain.config.is_platform("top") and not chain.config.is_platform("PLT1")
+
+
+# ------------------------------------------------------------------------------------------- réglages de la 1.8.0
+
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+
+
+def test_a_new_base_gets_its_identifier_and_the_new_settings(chain, tmp_path):
+    """La configuration d'une base neuve reçoit un identifiant unique, écrit dans config.json ; la colonne du fichier
+    STDHL est masquée, la courbe des faits techniques est le total (interrupteur « Par sévérité » sur non), et l'option
+    « Ignorer les STDHL sans fiche » a la valeur du fichier de configuration par défaut.
+    Exigences : NXV_CONF_REQ_031, NXV_STDHL_REQ_003, NXV_EVOL_REQ_009, NXV_IMPORT_REQ_076, NXV_CONF_REQ_014."""
+    identifier = chain.config.get("base_id")
+    assert UUID.fullmatch(identifier) and saved(chain)["general"]["base_id"] == identifier
+    assert saved(chain)["stdhl"]["hide_file"] is True and saved(chain)["evolution"]["ft_total"] is True
+    assert chain.config.get("stdhl_skip_no_fiche") is creation_values()["stdhl_skip_no_fiche"]
+    other = Chain(tmp_path / "autre")
+    try:
+        assert UUID.fullmatch(other.config.get("base_id")) and other.config.get("base_id") != identifier
+    finally:
+        other.close()
+    assert Configuration(chain.config.path, database=chain.sql).get("base_id") == identifier
+
+
+def test_the_identifier_of_a_base_cannot_be_changed(chain):
+    """Modifier l'identifiant de la base par la configuration est refusé avec un message ; l'identifiant ne change
+    pas. Le renvoyer tel quel avec les autres réglages est accepté.
+    Exigence : NXV_CONF_REQ_031."""
+    identifier = chain.config.get("base_id")
+    with pytest.raises(ValueError, match=BASE_ID_LOCK):
+        chain.config.update({"base_id": "autre", "slogan": "Autre"})
+    assert chain.config.get("base_id") == identifier and saved(chain)["general"]["base_id"] == identifier
+    assert chain.config.get("slogan") != "Autre"
+    chain.config.update({"base_id": identifier, "slogan": "Autre"})
+    assert chain.config.get("slogan") == "Autre"

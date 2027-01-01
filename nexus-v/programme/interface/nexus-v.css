@@ -408,15 +408,18 @@ body {
 
 /* Pastille d'une page dont un fichier est modifié depuis son import (orange) ou introuvable (rouge) ; l'infobulle donne
    les nombres (NXV_IMPORT_REQ_073, NXV_GEN_REQ_018). */
+/*noinspection CssUnresolvedCustomProperty*/
 .nav-item .count.modified {
     background: var(--st-partial);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .nav-item .count.missing {
     background: var(--st-failed);
 }
 
 /* Bandeau de l'accueil : fichiers à mettre à jour (NXV_IMPORT_REQ_074). */
+/*noinspection CssUnresolvedCustomProperty*/
 .sources-banner {
     display: flex;
     align-items: center;
@@ -428,6 +431,7 @@ body {
     color: var(--st-partial-text);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .sources-banner.missing {
     background: var(--st-failed-bg);
     color: var(--st-failed-text);
@@ -466,11 +470,13 @@ body {
     border-top: 1px solid var(--border);
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .source-state.modified {
     color: var(--st-partial-text);
     font-weight: 600;
 }
 
+/*noinspection CssUnresolvedCustomProperty*/
 .source-state.missing {
     color: var(--st-failed-text);
     font-weight: 600;

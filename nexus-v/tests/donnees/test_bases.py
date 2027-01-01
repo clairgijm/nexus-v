@@ -7,11 +7,13 @@
 
 """Tests de programme/donnees/bases.py et du changement de base par le serveur : la liste des bases connues (bases.json,
 dans le dossier de NEXUS-V), l'ajout, la création et le retrait d'une base, la base rouverte au démarrage, et le
-changement de base, refusé pendant un import ou une vérification. Le serveur n'est pas lancé : ses fonctions sont
-appelées directement.
-Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_028.
+changement de base, refusé pendant un import ou une vérification ; l'identifiant de chaque base et la version du
+format de bases.json. Le serveur n'est pas lancé : ses fonctions sont appelées directement.
+Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_028, NXV_CONF_REQ_031,
+NXV_CONF_REQ_032.
 """
 import json
+import shutil
 import threading
 from types import SimpleNamespace
 
@@ -20,7 +22,7 @@ import pytest
 from donnees import journal
 from donnees import ouverture
 import serveur
-from donnees.bases import LIST_NAME, UNREADABLE_NAME, BaseList, default_name
+from donnees.bases import LIST_NAME, UNREADABLE_NAME, BaseList, base_id, default_name
 from donnees.configuration import Configuration
 from donnees.nexus_db import CONFIG_NAME, DATABASE_NAME, STORAGE_FOLDER, NexusDatabase
 
@@ -76,13 +78,68 @@ def test_the_list_is_kept_in_bases_json(app):
     assert known.add(bases / "release-A") == a
     known.set_last(b)
     data = json.loads((app_dir / LIST_NAME).read_text(encoding="utf-8"))
-    assert data == {"format": 1, "bases": [a, b], "derniere": b}
+    assert data == {"format": 2, "bases": [{"dossier": a, "id": base_id(a)}, {"dossier": b, "id": base_id(b)}],
+                    "derniere": b}
     again = BaseList(app_dir)
     assert [(e["name"], e["found"]) for e in again.entries()] == [("release-A", True), ("release-B", True)]
     assert again.last == b
     again.remove(b)
     assert BaseList(app_dir).folders == [a] and BaseList(app_dir).last is None
     assert (bases / "release-B" / DATABASE_NAME).is_file()
+
+
+def test_each_base_has_its_own_identifier_kept_in_the_list(app):
+    """Chaque base créée a son propre identifiant, gardé dans la liste avec son dossier.
+    Exigence : NXV_CONF_REQ_031."""
+    app_dir, bases = app
+    known = BaseList(app_dir)
+    a = known.create(bases / "release-A", "A")
+    b = known.create(bases / "release-B", "B")
+    ids = [e["id"] for e in BaseList(app_dir).entries()]
+    assert ids == [base_id(a), base_id(b)] and all(ids) and ids[0] != ids[1]
+
+
+def test_a_copy_of_a_base_of_the_list_is_refused(app):
+    """L'ajout de la copie d'une base de la liste est refusé avec un message : son identifiant est déjà dans la liste ;
+    la liste ne change pas.
+    Exigence : NXV_CONF_REQ_031."""
+    app_dir, bases = app
+    known = BaseList(app_dir)
+    a = known.add(make_base(bases / "release-A"))
+    shutil.copytree(a, bases / "copie-A")
+    before = (app_dir / LIST_NAME).read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="même identifiant qu'une base déjà dans la liste"):
+        known.add(bases / "copie-A")
+    assert known.folders == [a] and (app_dir / LIST_NAME).read_text(encoding="utf-8") == before
+
+
+def test_a_list_in_format_1_is_read_then_rewritten_in_format_2(app):
+    """Une liste en version de format 1 (1.7.x) est lue sans perdre de base, avec l'identifiant de chaque base pris dans
+    son config.json, puis réécrite en version de format 2 au premier changement.
+    Exigences : NXV_CONF_REQ_031, NXV_CONF_REQ_032."""
+    app_dir, bases = app
+    a, b = str(make_base(bases / "release-A")), str(make_base(bases / "release-B"))
+    (app_dir / LIST_NAME).write_text(json.dumps({"format": 1, "bases": [a, b], "derniere": b}), encoding="utf-8")
+    known = BaseList(app_dir)
+    assert not known.error and known.folders == [a, b] and known.last == b
+    assert [e["id"] for e in known.entries()] == [base_id(a), base_id(b)]
+    c = known.add(make_base(bases / "release-C"))
+    data = json.loads((app_dir / LIST_NAME).read_text(encoding="utf-8"))
+    assert data == {"format": 2, "bases": [{"dossier": f, "id": base_id(f)} for f in (a, b, c)], "derniere": b}
+
+
+def test_a_list_of_a_newer_format_is_kept_aside(app):
+    """Une liste d'une version de format plus récente donne une liste vide avec la cause ; elle est gardée sous
+    bases-illisible.json avant d'être remplacée.
+    Exigence : NXV_CONF_REQ_032."""
+    app_dir, bases = app
+    newer = json.dumps({"format": 3, "bases": [{"dossier": "D:\\x", "cle": "y"}], "derniere": None})
+    (app_dir / LIST_NAME).write_text(newer, encoding="utf-8")
+    known = BaseList(app_dir)
+    assert known.folders == [] and "version de format 3, plus récente" in known.error
+    a = known.add(make_base(bases / "release-A"))
+    assert (app_dir / UNREADABLE_NAME).read_text(encoding="utf-8") == newer
+    assert json.loads((app_dir / LIST_NAME).read_text(encoding="utf-8"))["bases"] == [{"dossier": a, "id": base_id(a)}]
 
 
 def test_a_missing_base_is_reported_not_found(app):

@@ -14,10 +14,11 @@ version suivante}, pour annoncer les étapes sans les faire), puis applique le s
 nouvelles tables, index et déclencheurs) et écrit la nouvelle version dans meta. Une base d'une version sans migration
 connue est refusée sans être touchée.
 
-NEXUS-V repart de la version 1.7 : les bases plus anciennes ne sont pas reprises, MIGRATIONS est vide. Pour une
-nouvelle version : écrire migrate_<version d'avant> ici, l'ajouter à MIGRATIONS et à PLANNED, et changer
-SCHEMA_VERSION et le schéma du programme. La plus ancienne version migrable (oldest) est la plus ancienne clé de
-MIGRATIONS.
+NEXUS-V repart de la version 1.7 : les bases plus anciennes ne sont pas reprises. Une migration ajoute les colonnes
+nouvelles en fin de table (ALTER TABLE … ADD COLUMN), là où le schéma du programme les place pour une base neuve :
+une base migrée et une base neuve ont les mêmes colonnes, dans le même ordre. Pour une nouvelle version : écrire
+migrate_<version d'avant> ici, l'ajouter à MIGRATIONS et à PLANNED, et changer SCHEMA_VERSION et le schéma du
+programme. La plus ancienne version migrable (oldest) est la plus ancienne clé de MIGRATIONS.
 
 Bibliothèque standard seulement, compatible Python 3.9.
 
@@ -42,12 +43,32 @@ def version_key(version):
     return tuple(int(n) if n.isdigit() else 0 for n in str(version).split("."))
 
 
+def migrate_1_7(db: sqlite3.Connection, _schema: str, _folder: Path) -> str:
+    """Base 1.7 → 1.8 : corrections à la main des faits techniques et des justificatifs (ajouté ou modifié, supprimé
+    et gardé barré), ligne STDHL modifiée à la main, faits techniques par sévérité dans les relevés (vides pour les
+    relevés d'avant). Les faits techniques et les justificatifs saisis à la main (sans fichier) deviennent « ajoutés à
+    la main ». Aucune ligne n'est supprimée ; tout est fait dans une transaction.
+    Exigences : NXV_CONF_REQ_026, NXV_GEN_REQ_038, NXV_GEN_REQ_041, NXV_EVOL_REQ_009."""
+    # Le module sqlite3 n'ouvre pas de lui-même de transaction avant un ALTER TABLE : elle est ouverte ici, pour qu'une
+    # migration interrompue ne laisse aucune colonne ajoutée.
+    if not db.in_transaction:
+        db.execute("BEGIN")
+    with db:
+        for table in ("faits_techniques", "justificatifs"):
+            db.execute(f"ALTER TABLE {table} ADD COLUMN manual TEXT CHECK (manual IN ('added', 'modified'))")
+            db.execute(f"ALTER TABLE {table} ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+            db.execute(f"UPDATE {table} SET manual = 'added' WHERE file_id IS NULL")
+        db.execute("ALTER TABLE stdhl_exi ADD COLUMN modified INTEGER NOT NULL DEFAULT 0")
+        for severity in ("bloquant", "majeur", "mineur"):
+            db.execute(f"ALTER TABLE releves ADD COLUMN ft_{severity} INTEGER")
+    return "1.8"
+
+
 # Migrations des bases d'une version plus ancienne : {version: fonction(connexion, schéma, dossier de la base) ->
 # version suivante}, appelées pas à pas jusqu'à la version du schéma.
-# Vide : NEXUS-V repart de la version 1.7.
-MIGRATIONS: dict[str, Callable[[sqlite3.Connection, str, Path], str]] = {}
+MIGRATIONS: dict[str, Callable[[sqlite3.Connection, str, Path], str]] = {"1.7": migrate_1_7}
 # Version obtenue par chaque migration, sans la faire : pour annoncer les étapes avant l'accord de l'utilisateur.
-PLANNED: dict[str, str] = {}
+PLANNED: dict[str, str] = {"1.7": "1.8"}
 
 
 def oldest() -> Optional[str]:

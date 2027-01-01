@@ -213,7 +213,7 @@ def clean_config(folder):
 # nexus-v-schema.sql (SCHEMA_PATH, dans le dossier programme, livré avec le code). NexusDatabase refuse une base d'une
 # autre version : le serveur migre une base plus ancienne à son ouverture, avec l'accord de l'utilisateur, après l'avoir
 # sauvegardée et l'avoir essayée sur une copie (ouverture.py, migrations dans migrations.py).
-SCHEMA_VERSION = "1.7"
+SCHEMA_VERSION = "1.8"
 # Version du programme : celle de la base, suivie d'un indice de révision. L'indice augmente de 1 à chaque livraison qui
 # garde la même version de base (1.6.0, puis 1.6.1), et revient à 0 quand la version de la base change. Le constructeur
 # et l'installeur lisent ces deux lignes sans exécuter le programme. Exigence : NXV_LIVR_REQ_005.

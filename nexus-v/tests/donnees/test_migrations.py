@@ -6,8 +6,8 @@
 # (__d_b__)   (___d_b___)  All rights reserved.
 
 """Tests de programme/donnees/migrations.py : le mécanisme des migrations d'une base, pas à pas jusqu'à la version du
-programme, et le refus d'une base sans migration connue. NEXUS-V repart de la 1.7 : aucune migration n'est livrée, les
-tests en déclarent de fictives.
+programme, et le refus d'une base sans migration connue. NEXUS-V repart de la 1.7 et livre la migration 1.7 → 1.8 ; le
+mécanisme se teste aussi avec des migrations fictives.
 Exigence : NXV_CONC_REQ_033.
 """
 import importlib
@@ -64,14 +64,17 @@ def two_steps(migrations, monkeypatch):
     return migrations
 
 
-def test_no_migration_is_delivered_and_an_older_base_is_refused(migrations, base):
-    """NEXUS-V repart de la 1.7 : aucune migration n'est livrée, et une base plus ancienne est refusée, sans être
-    changée, avec le conseil de créer une nouvelle base.
+def test_the_migration_1_7_is_delivered_and_an_older_base_is_refused(migrations, base):
+    """La migration 1.7 → 1.8 est livrée et la plus ancienne version migrable est la 1.7 ; une base plus ancienne est
+    refusée, sans être changée, avec le conseil de créer une nouvelle base.
     Exigences : NXV_CONF_REQ_026, NXV_INSTALL_REQ_025."""
-    assert migrations.MIGRATIONS == {} and migrations.PLANNED == {} and migrations.oldest() is None
+    assert migrations.MIGRATIONS == {"1.7": migrations.migrate_1_7} and migrations.PLANNED == {"1.7": "1.8"}
+    assert migrations.oldest() == "1.7" and SCHEMA_VERSION == "1.8"
+    assert migrations.planned_steps("1.7", SCHEMA_VERSION) == [("1.7", "1.8")]
     set_version(base, "1.6")
     before = base.read_bytes()
-    with pytest.raises(ValueError, match="ne sait migrer aucune version plus ancienne : créer une nouvelle base"):
+    with pytest.raises(ValueError, match=r"antérieure à la plus ancienne version que ce programme sait migrer "
+                                         r"\(1\.7\) : créer une nouvelle base"):
         migrations.upgrade(base, SCHEMA)
     assert base.read_bytes() == before and migrations.planned_steps("1.6", SCHEMA_VERSION) == []
 

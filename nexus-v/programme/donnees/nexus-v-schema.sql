@@ -7,7 +7,7 @@
 
 -- Définition des tables de la base NEXUS-V (nexus-v.db), lue au démarrage par nexus_db.py.
 -- La version ne change que lorsqu'une migration est décidée ; une base d'une autre version est refusée.
--- version : 1.7
+-- version : 1.8
 
 -- Réglages internes : version de la base, prochain numéro de fichier, référentiels initialisés
 CREATE TABLE IF NOT EXISTS meta (
@@ -91,7 +91,11 @@ CREATE TABLE IF NOT EXISTS faits_techniques (
     number TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- Numéro du fait technique
     description TEXT NOT NULL CHECK (description <> ''),
     severity TEXT NOT NULL CHECK (severity IN ('bloquant', 'majeur', 'mineur')),
-    file_id INTEGER REFERENCES files (id) ON DELETE CASCADE   -- Fichier d'où il vient ; vide : saisi à la main
+    file_id INTEGER REFERENCES files (id) ON DELETE CASCADE,  -- Fichier d'où il vient ; vide : saisi à la main
+    -- Corrections à la main (1.8) : ajouté ou modifié à la main depuis le dernier import ; supprimé à la main, gardé
+    -- barré avec Rétablir (NXV_GEN_REQ_038, NXV_GEN_REQ_041)
+    manual TEXT CHECK (manual IN ('added', 'modified')),
+    deleted INTEGER NOT NULL DEFAULT 0
 );
 
 -- Faits techniques associés aux exigences : une ligne par exigence et par fait. L'import d'un tome réécrit ses
@@ -117,6 +121,9 @@ CREATE TABLE IF NOT EXISTS justificatifs (
     date TEXT NOT NULL,                                       -- AAAA-MM-JJ
     title TEXT NOT NULL DEFAULT '',                           -- Titre de l'exigence à l'enregistrement
     iadt TEXT NOT NULL DEFAULT '',                            -- Code IADT de l'exigence à l'enregistrement
+    -- Corrections à la main (1.8), comme les faits techniques
+    manual TEXT CHECK (manual IN ('added', 'modified')),
+    deleted INTEGER NOT NULL DEFAULT 0,
     UNIQUE (requirement_id, reference)
 );
 
@@ -139,6 +146,7 @@ CREATE TABLE IF NOT EXISTS stdhl_exi (
     test_id INTEGER REFERENCES fe_tests (id) ON DELETE CASCADE,          -- Test (fiche SYS_) demandé ; vide hors fiche
     deleted INTEGER NOT NULL DEFAULT 0,   -- 1 : supprimée par l'utilisateur dans la page STDHL (barrée, non vérifiée)
     manual INTEGER NOT NULL DEFAULT 0,    -- 1 : ajoutée à la main dans la page STDHL (gardée quand le fichier est relu)
+    modified INTEGER NOT NULL DEFAULT 0,  -- 1 : modifiée à la main dans la page STDHL (1.8, NXV_GEN_REQ_038)
     UNIQUE (file_id, requirement_id, test_id)
 );
 
@@ -254,7 +262,12 @@ CREATE TABLE IF NOT EXISTS releves (
     robot INTEGER NOT NULL DEFAULT 0,         -- 1 : les fiches Robot étaient retenues dans le processus
     fiches INTEGER NOT NULL DEFAULT 0,        -- fichiers de fiches d'essai de la plateforme
     tests INTEGER NOT NULL DEFAULT 0,         -- tests de ces fichiers (noms distincts)
-    test_cases INTEGER NOT NULL DEFAULT 0     -- test cases de ces fichiers (distincts)
+    test_cases INTEGER NOT NULL DEFAULT 0,    -- test cases de ces fichiers (distincts)
+    -- Faits techniques de la base ce jour-là, par sévérité (1.8, NXV_EVOL_REQ_009) ; NULL : relevé plus ancien, ou
+    -- faits techniques non utilisés
+    ft_bloquant INTEGER,
+    ft_majeur INTEGER,
+    ft_mineur INTEGER
 );
 
 -- Relevés : une ligne par tome qui a des exigences déléguées à la plateforme de niveau système.
