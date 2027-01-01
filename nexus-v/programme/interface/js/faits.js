@@ -35,12 +35,12 @@ const faitsFilters = new TableFilters({
     ]
 });
 
-// Exigences : NXV_FT_REQ_003, NXV_FT_REQ_010.
+// Exigences : NXV_FT_REQ_003, NXV_FT_REQ_010, NXV_GEN_REQ_037, NXV_GEN_REQ_038.
 function renderFaits() {
     const facts = state.faitsDb?.faits ?? [];
     // Pastille du menu : le nombre de fichiers de faits techniques importés (NXV_GEN_REQ_007).
     $("#faits-count").textContent = state.records.filter(r => r.slot === "ft").length || "";
-    document.querySelector('.nav-item[data-tab="faits"]').title = "Faits techniques" + (facts.length ? ` : ${plural(facts.length, "fait technique", "faits techniques")}` : "");
+    document.querySelector('.nav-item[data-tab="faits"]').title = "Faits techniques" + ((n => n ? ` : ${plural(n, "fait technique", "faits techniques")}` : "")(facts.filter(f => !f.deleted).length));
     const shown = faitsFilters.apply(facts, {keep: f => faitEdit === f.id});
     // Les exigences de la base, lues dans state.reqDb : refresh dessine cette page avant de calculer state.requirements.
     const inBase = new Set(Object.values(state.reqDb?.tomes ?? {})
@@ -53,12 +53,16 @@ function renderFaits() {
       <td class="ft-list">${f.id ? requirementsOf(f) : ""}</td><td>${escapeHtml(f.file ?? "")}</td>
       <td class="actions"><button class="small icon ok" data-fait-save title="Enregistrer" aria-label="Enregistrer">✓</button>
         <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
-    const viewRow = f => `<tr data-fait="${f.id}"><td class="id">${escapeHtml(f.number)}</td>
+    // Corrections à la main : ajouté ou modifié en bleu, supprimé barré avec Rétablir, dit au survol de la ligne
+    // (NXV_GEN_REQ_038).
+    const mark = f => f.deleted ? ["req-deleted", "supprimé à la main"] : f.manual === "added" ? ["req-manual", "ajouté à la main"]
+        : f.manual ? ["req-manual", "modifié à la main"] : ["", ""];
+    const viewRow = f => `<tr data-fait="${f.id}" class="${mark(f)[0]}" title="${mark(f)[1]}"><td class="id">${escapeHtml(f.number)}</td>
       <td class="wrap">${escapeHtml(f.description)}</td><td>${severityLabel(f)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
       <td class="wrap">${f.file ? escapeHtml(f.file) : `<span class="hint">saisi à la main</span>`}</td>
-      <td class="actions">${faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+      <td class="actions">${f.deleted ? `<button class="small" data-fait-restore>Rétablir</button>` : faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
            <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
-           <button class="small" data-fait-delete title="Supprimer (ses associations aux exigences aussi)">✕</button>`}</td></tr>`;
+           <button class="small" data-fait-delete title="${f.file_id ? "Supprimer (gardé barré, laissé de côté par la vérification)" : "Supprimer (ses associations aux exigences aussi)"}">✕</button>`}</td></tr>`;
     if (!facts.length && faitEdit !== "new") {
         $("#faits-table").innerHTML = `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
         $("#faits-filter-count").textContent = "";
@@ -108,6 +112,9 @@ $("#faits-table").addEventListener("click", e => {
         renderFaits();
     } else if (e.target.matches("[data-fait-delete-ok]")) void saveFait({
         action: "delete",
+        id
+    }); else if (e.target.matches("[data-fait-restore]")) void saveFait({
+        action: "restore",
         id
     }); else if (e.target.matches("[data-fait-save]")) {
         const value = f => row.querySelector(`[data-field=${f}]`).value;

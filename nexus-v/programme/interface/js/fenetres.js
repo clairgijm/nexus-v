@@ -54,7 +54,8 @@ function renderPart() {
         .sort((a, b) => byName(a.number, b.number));
     const withFacts = rows.some(r => factsOf(r).length);
     // De même, la colonne des justificatifs.
-    const justifsOf = r => (justifsUsed() ? state.justifsDb?.justifs ?? [] : []).filter(j => j.requirement === r.id);
+    const justifsOf = r => (justifsUsed() ? state.justifsDb?.justifs ?? [] : [])
+        .filter(j => j.requirement === r.id && !j.deleted);
     const withJustifs = rows.some(r => justifsOf(r).length);
     const resultOf = r => (platform ? r.results_by?.[platform] : r.fiche_result)?.replace("_", " ") ?? "";
     const names = state.result.names;

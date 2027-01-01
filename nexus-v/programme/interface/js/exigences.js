@@ -164,8 +164,9 @@ ${referenceCells(r)}
       <td class="col-faits ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}${severityLabel(f)}<button
         type="button" data-ft-remove="${escapeHtml(f.number)}" title="Retirer ce fait technique de l'exigence"
         aria-label="Retirer ${escapeHtml(f.number)}">✕</button></span>`).join("")}${ftEntry === r.id ? `<span class="ft-entry">${(() => {
-            // Les faits techniques pas encore associés à l'exigence : le choix d'un fait l'associe aussitôt.
-            const free = facts.filter(f => !factsOf(r).includes(f)).sort((a, b) => byName(a.number, b.number));
+            // Les faits techniques pas encore associés à l'exigence, sauf ceux supprimés à la main : le choix d'un
+            // fait l'associe aussitôt.
+            const free = facts.filter(f => !f.deleted && !factsOf(r).includes(f)).sort((a, b) => byName(a.number, b.number));
             return free.length ? `<select data-ft-input aria-label="Fait technique à associer"><option value="">Choisir un fait technique…</option>${free.map(f => `<option value="${escapeHtml(f.number)}">${escapeHtml(f.number)} (${FACT_SEVERITIES[f.severity] ?? ""})${f.description ? " — " + escapeHtml(f.description) : ""}</option>`).join("")}</select>` : `<span class="hint">${facts.length ? "tous les faits sont déjà associés" : "aucun fait : en créer dans la page Faits techniques"}</span>`;
         })()}<button class="small icon ko" data-ft-cancel title="Fermer" aria-label="Fermer">✕</button></span>` : `<button type="button" class="ft-add" data-ft-add title="Associer un fait technique" aria-label="Associer un fait technique">+</button>`}</td>
       <td class="col-result">${resultTag(testResultOf(r))}</td>

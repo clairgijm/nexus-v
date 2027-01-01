@@ -10,7 +10,7 @@
 // Page STDHL.
 // Exigence : NXV_CONC_REQ_047.
 import {$, byName, escapeHtml, inSelection, plural, registerPage, selectionNote, state, traceLink} from "./etat.js";
-import {jsonOptions, request} from "./serveur.js";
+import {jsonOptions, request, savePageSettings} from "./serveur.js";
 import {refresh} from "./chargement.js";
 import {showEditedRow, TableFilters} from "./tableaux.js";
 
@@ -23,8 +23,10 @@ const STDHL_COLUMNS = [["tome", "Tome", "narrow", "values"], ["doc", "STDHL", "c
     ["id", "Exigence", "", "search"], ["title", "Titre (base des exigences)", "", "search"], ["test", "Test demandé", "", "search"]]
     .map(([key, label, cls, filter]) => ({key, label, cls, filter, text: l => l[key] ?? ""}));
 let stdhlExport = [];        // lignes montrées (non supprimées), pour l'export Excel
+// Colonne STDHL montrée : interrupteur de l'en-tête, mémorisé dans la configuration (réglage à l'envers
+// stdhl_hide_file, colonne masquée par défaut).
 // Exigence : NXV_STDHL_REQ_003.
-let stdhlShowDoc = false;    // colonne STDHL montrée (interrupteur de l'en-tête, non mémorisé)
+let stdhlShowDoc = false;
 const stdhlFilters = new TableFilters({
     table: "#stdhl-table", popup: "stdhl-col-filter", columns: STDHL_COLUMNS, counter: "#stdhl-filter-count",
     nouns: ["ligne affichée", "lignes affichées"], render: () => renderStdhl()
@@ -52,6 +54,7 @@ function renderStdhl() {
         file: d.id, doc: docName(d), id, title: known.get(id)?.title ?? "", tome: known.get(id)?.tome ?? "",
         test: row.test, deleted: row.deleted, manual: row.manual
     }))));
+    stdhlShowDoc = state.config?.stdhl_hide_file === false;
     const key = l => `${l.file}|${l.id}|${l.test}`;
     if (stdhlEdit && stdhlEdit.key !== null && !all.some(l => key(l) === stdhlEdit.key)) stdhlEdit = null;
     const editing = l => stdhlEdit?.key === key(l);
@@ -100,8 +103,10 @@ function renderStdhl() {
     const viewRow = l => `<tr class="${l.deleted ? "req-deleted" : l.manual ? "req-manual" : ""}" data-stdhl-file="${l.file}" data-stdhl-req="${escapeHtml(l.id)}"
           data-stdhl-test="${escapeHtml(l.test)}" title="${l.deleted ? "supprimée à la main" : l.manual ? "ajoutée à la main" : ""}">
         <td>${escapeHtml(l.tome)}</td><td class="col-doc">${escapeHtml(l.doc)}</td><td class="id">${traceLink(l.id)}</td><td class="wrap">${escapeHtml(l.title)}</td><td>${escapeHtml(l.test)}</td>
-        <td class="actions">${l.deleted ? `<button class="small" data-stdhl-action="restore" title="Rétablir la ligne">Rétablir</button>` : `<button class="small" data-stdhl-edit title="Modifier" aria-label="Modifier la ligne ${escapeHtml(l.id)}">✎</button>
-             <button class="small" data-stdhl-action="delete" title="Supprimer la ligne (gardée barrée, non vérifiée)"
+        <td class="actions">${l.deleted ? `<button class="small" data-stdhl-action="restore" title="Rétablir la ligne">Rétablir</button>`
+          : stdhlConfirm === key(l) ? `<button class="small icon ok" data-stdhl-action="delete" title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+             <button class="small icon ko" data-stdhl-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-stdhl-edit title="Modifier" aria-label="Modifier la ligne ${escapeHtml(l.id)}">✎</button>
+             <button class="small" data-stdhl-delete title="${l.manual ? "Supprimer la ligne" : "Supprimer la ligne (gardée barrée, non vérifiée)"}"
                aria-label="Supprimer la ligne ${escapeHtml(l.id)}">✕</button>`}</td></tr>`;
     // En-tête : titres, puis les filtres et les champs de recherche ; refait seulement quand la liste des STDHL change.
     if ($table.dataset.docs !== docs.map(d => d.id).join(",") || !$table.tHead) {
@@ -114,22 +119,24 @@ function renderStdhl() {
         + (shown.length || stdhlEdit?.key === null ? "" : `<tr><td colspan="${STDHL_COLUMNS.length + 1}" class="empty">${all.length ? "Aucune ligne ne correspond aux filtres." : "Aucune exigence de la base dans ces STDHL."}</td></tr>`);
 }
 
-// Interrupteur « Fichier STDHL » : montre ou cache la colonne du nom du fichier.
+// Interrupteur « Fichier STDHL » : montre ou cache la colonne du nom du fichier, choix enregistré aussitôt.
+// Exigence : NXV_STDHL_REQ_003.
 $("#stdhl-show-doc").addEventListener("change", e => {
-    stdhlShowDoc = e.target.checked;
+    void savePageSettings({stdhl_hide_file: !e.target.checked}, $("#stdhl-status"));
     renderStdhl();
 });
 
 // Modifications à la main des lignes des STDHL : ✎ met la ligne en saisie, ✓ l'enregistre, ✕ annule ; ✕ sur une
-// ligne la supprime (gardée barrée), « Rétablir » annule la suppression ; « Ajouter une exigence » ajoute une ligne au
-// STDHL choisi.
-let stdhlEdit = null;   // { key: "n° du STDHL|exigence|test" } de la ligne modifiée ; key null : nouvelle ligne
-// Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005.
+// ligne demande la confirmation dans la ligne, puis la supprime (gardée barrée, sauf une ligne ajoutée à la main),
+// « Rétablir » annule la suppression ; « Ajouter une exigence » ajoute une ligne au STDHL choisi.
+let stdhlEdit = null;      // { key: "n° du STDHL|exigence|test" } de la ligne modifiée ; key null : nouvelle ligne
+let stdhlConfirm = null;   // clé de la ligne dont la suppression attend une confirmation
+// Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005, NXV_GEN_REQ_037, NXV_GEN_REQ_041.
 async function saveStdhlChange(fileId, body) {
     try {
         await request("api/stdhl/edit", jsonOptions("POST", {file_id: fileId, ...body}));
         $("#stdhl-status").textContent = "";
-        stdhlEdit = null;
+        stdhlEdit = stdhlConfirm = null;
         await refresh();
     } catch (err) {
         $("#stdhl-status").textContent = err.message;
@@ -164,13 +171,18 @@ $("#stdhl-table").addEventListener("click", e => {
     const value = f => tr.querySelector(`[data-stdhl-field="${f}"]`)?.value.trim() ?? "";
     const act = e.target.closest("[data-stdhl-action]");
     if (act) return saveStdhlChange(file, {action: act.dataset.stdhlAction, ...old});
-    if (e.target.closest("[data-stdhl-edit]")) {
+    if (e.target.closest("[data-stdhl-delete]")) {
+        stdhlConfirm = `${file}|${old.requirement}|${old.test}`;
+        stdhlEdit = null;
+        renderStdhl();
+    } else if (e.target.closest("[data-stdhl-edit]")) {
         stdhlEdit = {key: `${file}|${old.requirement}|${old.test}`};
+        stdhlConfirm = null;
         $("#stdhl-status").textContent = "";
         renderStdhl();
         showEditedRow(`#stdhl-table tr[data-stdhl-file="${file}"][data-stdhl-req="${CSS.escape(old.requirement)}"][data-stdhl-test="${CSS.escape(old.test)}"]`);
     } else if (e.target.closest("[data-stdhl-cancel]")) {
-        stdhlEdit = null;
+        stdhlEdit = stdhlConfirm = null;
         $("#stdhl-status").textContent = "";
         renderStdhl();
     } else if (e.target.closest("[data-stdhl-save]")) {
