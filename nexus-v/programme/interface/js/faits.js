@@ -1,0 +1,108 @@
+/*
+ *   /\_/\       /\___/\    -----------------------------------------------
+ *  ( o.o )     ( =^.^= )   S i m o n e   &   M a r c e l   S O F T W A R E
+ *   > ^ <       >  ^  <    -----------------------------------------------
+ *  /     \     /       \
+ * (  | |  )   (  |   |  )  Copyright (c) 2026 Simone & Marcel Software.
+ * (__d_b__)   (___d_b___)  All rights reserved.
+ */
+
+// Page Faits techniques.
+// Exigence : NXV_CONC_REQ_047.
+import {$, escapeHtml, FACT_SEVERITIES, fold, plural, registerPage, severityLabel, state, traceLink} from "./etat.js";
+import {store} from "./serveur.js";
+import {refresh} from "./chargement.js";
+
+// Page Faits techniques : la liste, avec les exigences de chaque fait ; ajout, modification et suppression.
+let faitEdit = null;      // id du fait en cours de modification ; "new" : nouveau fait
+let faitConfirm = null;   // id du fait dont la suppression attend une confirmation
+
+// ==================================================================================================================
+// PAGE FAITS TECHNIQUES : liste, ajout, modification
+// ==================================================================================================================
+// Exigences : NXV_FT_REQ_003, NXV_FT_REQ_010.
+function renderFaits() {
+    const facts = state.faitsDb?.faits ?? [];
+    // Pastille du menu : le nombre de fichiers de faits techniques importés (NXV_GEN_REQ_007).
+    $("#faits-count").textContent = state.records.filter(r => r.slot === "ft").length || "";
+    document.querySelector('.nav-item[data-tab="faits"]').title = "Faits techniques" + (facts.length ? ` : ${plural(facts.length, "fait technique", "faits techniques")}` : "");
+    const words = fold($("#faits-search").value).split(" ").filter(Boolean);
+    const text = f => fold([f.number, f.description, FACT_SEVERITIES[f.severity] ?? "", f.file, ...f.requirements].join(" "));
+    const shown = facts.filter(f => words.every(w => text(f).includes(w)) || faitEdit === f.id);
+    $("#faits-filter-count").textContent = words.length ? `${shown.length} sur ${facts.length}` : "";
+    // Les exigences de la base, lues dans state.reqDb : refresh dessine cette page avant de calculer state.requirements.
+    const inBase = new Set(Object.values(state.reqDb?.tomes ?? {})
+        .flatMap(t => t.requirements.filter(r => !r.deleted).map(r => r.id)));
+    const requirementsOf = f => f.requirements.map(i => traceLink(i, "", inBase.has(i))).join(", ") || `<span class="hint">aucune</span>`;
+    const editRow = f => `<tr data-fait="${f.id ?? "new"}">
+      <td><input type="text" class="mono" data-field="number" value="${escapeHtml(f.number ?? "")}" placeholder="Numéro"></td>
+      <td><input type="text" data-field="description" value="${escapeHtml(f.description ?? "")}" placeholder="Description"></td>
+      <td><select data-field="severity" aria-label="Sévérité"><option value="">Sévérité…</option>${Object.entries(FACT_SEVERITIES).map(([value, label]) => `<option value="${value}"${f.severity === value ? " selected" : ""}>${label}</option>`).join("")}</select></td>
+      <td class="ft-list">${f.id ? requirementsOf(f) : ""}</td><td>${escapeHtml(f.file ?? "")}</td>
+      <td class="actions"><button class="small icon ok" data-fait-save title="Enregistrer" aria-label="Enregistrer">✓</button>
+        <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button></td></tr>`;
+    const viewRow = f => `<tr data-fait="${f.id}"><td class="id">${escapeHtml(f.number)}</td>
+      <td class="wrap">${escapeHtml(f.description)}</td><td>${severityLabel(f)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
+      <td class="wrap">${f.file ? escapeHtml(f.file) : `<span class="hint">saisi à la main</span>`}</td>
+      <td class="actions">${faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
+           <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
+           <button class="small" data-fait-delete title="Supprimer (ses associations aux exigences aussi)">✕</button>`}</td></tr>`;
+    $("#faits-table").innerHTML = facts.length || faitEdit === "new" ? `<thead><tr><th>Numéro</th><th>Description</th><th>Sévérité</th><th>Exigences</th><th>Fichier</th><th></th></tr></thead><tbody>` + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("") + "</tbody>" : `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
+}
+
+// Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
+// Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003.
+async function saveFait(body) {
+    try {
+        await store.editFait(body);
+        $("#faits-status").textContent = "";
+        faitEdit = null;
+        faitConfirm = null;
+        await refresh();
+    } catch (e) {
+        $("#faits-status").textContent = (e.message || String(e));
+    }
+}
+
+$("#faits-search").addEventListener("input", () => renderFaits());
+$("#faits-add").addEventListener("click", () => {
+    faitEdit = "new";
+    faitConfirm = null;
+    $("#faits-status").textContent = "";
+    renderFaits();
+    $("#faits-table [data-field=number]")?.focus();
+});
+$("#faits-table").addEventListener("click", e => {
+    const row = e.target.closest("tr[data-fait]");
+    if (!row) return;
+    const id = row.dataset.fait === "new" ? null : Number(row.dataset.fait);
+    if (e.target.matches("[data-fait-edit]")) {
+        faitEdit = id;
+        faitConfirm = null;
+        renderFaits();
+        $(`#faits-table tr[data-fait="${id}"] [data-field=number]`)?.focus();
+    } else if (e.target.matches("[data-fait-cancel]")) {
+        faitEdit = null;
+        faitConfirm = null;
+        $("#faits-status").textContent = "";
+        renderFaits();
+    } else if (e.target.matches("[data-fait-delete]")) {
+        faitConfirm = id;
+        renderFaits();
+    } else if (e.target.matches("[data-fait-delete-ok]")) void saveFait({
+        action: "delete",
+        id
+    }); else if (e.target.matches("[data-fait-save]")) {
+        const value = f => row.querySelector(`[data-field=${f}]`).value;
+        void saveFait({action: id === null ? "add" : "update", id, number: value("number"), description: value("description"), severity: value("severity")});
+    }
+});
+// Entrée enregistre, Échap annule, dans la ligne en cours de modification.
+$("#faits-table").addEventListener("keydown", e => {
+    if (!e.target.matches("input[data-field], select[data-field]")) return;
+    if (e.key === "Enter") e.target.closest("tr").querySelector("[data-fait-save]").click();
+    if (e.key === "Escape") e.target.closest("tr").querySelector("[data-fait-cancel]").click();
+});
+
+// Inscription de la page et abonnements (NXV_CONC_REQ_047).
+registerPage("faits", renderFaits);

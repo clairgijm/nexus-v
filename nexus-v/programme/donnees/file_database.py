@@ -55,7 +55,7 @@ SOURCE_STATES = {"ok": "à jour", "modified": "modifié depuis son import", "mis
                  "nopath": "sans chemin"}
 
 # Le type attendu dans chaque boîte de l'accueil : (libellé de la boîte, ce qu'elle attend, extensions), dit dans le
-# refus d'un fichier d'un autre type. Les extensions sont celles que la page propose (CHECKS dans nexus-v.js).
+# refus d'un fichier d'un autre type. Les extensions sont celles que la page propose (CHECKS dans js/accueil.js).
 # Exigence : NXV_IMPORT_REQ_058.
 EXPECTED_TYPES = {
     "requirements": ("Exigences", "un classeur Excel d'exigences", (".xlsx", ".xlsm")),

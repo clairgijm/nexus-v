@@ -14,6 +14,7 @@ import io
 import itertools
 import os
 import re
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -191,7 +192,8 @@ def test_the_style_has_no_state_colour_of_its_own():
     """Le style de la page ne redéfinit aucune variable d'état, et n'en emploie aucune qui n'existe pas.
     Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020."""
     folder = couleurs.__file__.replace("metier" + os.sep + "couleurs.py", "interface")
-    texts = [open(f"{folder}/{name}", encoding="utf-8").read() for name in ("nexus-v.css", "nexus-v.js")]
+    texts = [open(f"{folder}/nexus-v.css", encoding="utf-8").read()]
+    texts += [path.read_text(encoding="utf-8") for path in sorted(Path(folder, "js").glob("*.js"))]
     known = set(re.findall(r"(--st-[\w-]+):", couleurs.css_variables(None)))
     assert not re.search(r"--st-[\w-]+:", texts[0])
     assert {v for text in texts for v in re.findall(r"var\((--st-[\w-]+)", text)} <= known

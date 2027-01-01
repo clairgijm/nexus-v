@@ -188,7 +188,7 @@ def test_the_server_opens_a_base_only_after_its_migration(base, monkeypatch, clo
     assert serveur.pending["action"] == ouverture.MIGRATE
     refused, sent = closed("/api/files")
     assert refused and sent[0][0] == 409 and "doit d'abord être migrée" in sent[0][1]
-    assert closed("/api/base") == (False, []) and closed("/nexus-v.js") == (False, [])
+    assert closed("/api/base") == (False, []) and closed("/js/main.js") == (False, [])
     assert serveur.ClosedBaseSettings(base).get("server_port") == 8000
     assert serveur.base_info()["migration"] is None
     started = serveur.start_migration()

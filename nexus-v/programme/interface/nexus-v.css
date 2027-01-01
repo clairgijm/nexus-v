@@ -1420,7 +1420,7 @@ body:not(.no-faits) .drop[data-slot=requirements] .drop-check, body:not(.no-just
     padding: 0 3px 0 4px;
     border: none;
     border-radius: 0;
-    /* Couleurs par défaut du chevron ; nexus-v.js donne à chacun les siennes (style --chev et --chev-ink). */
+    /* Couleurs par défaut du chevron ; chargement.js donne à chacun les siennes (style --chev et --chev-ink). */
     --chev: var(--chev-todo);
     --chev-ink: #fff;
     background: var(--chev);
