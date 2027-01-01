@@ -1360,8 +1360,9 @@ class FileCheck:
         justificatif de même exigence et de même référence est remplacé ; les fichiers sont pris à tour de rôle.
         Exigences : NXV_JUSTIF_REQ_002, NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
         base = {r["id"]: r for r in self.requirements.requirements() if not r["deleted"]}
+        # Ceux supprimés à la main comptent : l'import les remplace aussi (NXV_GEN_REQ_038).
         present = {key_of(j["requirement"], j["reference"]): j for j in (self.justifs.justifs() if self.justifs else [])
-                   if not j["deleted"]}
+                   if not j["requirement_deleted"]}
         results = []
         for name, content in files:
             found, rows = self._read_workbook(JustificatifsDatabase.read, name, content,

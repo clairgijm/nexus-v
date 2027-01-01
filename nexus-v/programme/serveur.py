@@ -1440,9 +1440,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_text_error(HTTPStatus.BAD_REQUEST, error_text(e))
                 return
         if url.path in ("/api/faits/edit", "/api/faits/assign", "/api/faits/link"):
-            # Faits techniques : {action: add|update|delete, id, number, description, severity} ; les faits d'une
-            # exigence :
-            # {req_id, faits: [id]} ; un fait associé à une exigence ou retiré : {req_id, number, action: add|remove}.
+            # Faits techniques : {action: add|update|delete|restore, id, number, description, severity} ; les faits
+            # d'une exigence : {req_id, faits: [id]} ; un fait associé à une exigence ou retiré : {req_id, number,
+            # action: add|remove}.
             try:
                 data = json.loads(self.read_body() or b"{}")
                 known = {f["id"]: f for f in faits.to_dict()["faits"]}
@@ -1457,10 +1457,14 @@ class Handler(SimpleHTTPRequestHandler):
                         journal.info("FAIT", f"fait technique créé : {new.get('number')} ({label(new)}) — "
                                              f"{new.get('description')}")
                     elif action == "delete":
+                        # Gardé barré quand il vient d'un fichier, retiré pour de bon quand il a été ajouté à la main.
                         journal.info("FAIT", f"fait technique supprimé : {old.get('number')} ({label(old)}) — "
                                              f"{old.get('description', '')}"
                                              + (f" (associé à {', '.join(old['requirements'])})"
-                                                if old.get("requirements") else ""))
+                                                if old.get("requirements") else "")
+                                             + (" ; gardé barré, il peut être rétabli" if result["id"] else ""))
+                    elif action == "restore":
+                        journal.info("FAIT", f"fait technique rétabli : {old.get('number')} ({label(old)})")
                     else:
                         lines = journal.changes({"numéro": old.get("number"), "description": old.get("description"),
                                                  "sévérité": label(old)},
@@ -1485,8 +1489,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         # Exigence : NXV_JUSTIF_REQ_003.
         if url.path == "/api/justifs/edit":
-            # Justificatif saisi à la main : {action: add|update|delete, id, requirement, method, reference, conclusion,
-            # date}.
+            # Justificatif saisi à la main : {action: add|update|delete|restore, id, requirement, method, reference,
+            # conclusion, date}.
             try:
                 data = json.loads(self.read_body() or b"{}")
                 old = next((j for j in justifs.justifs() if j["id"] == data.get("id")), None)
@@ -1919,13 +1923,17 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def journal_justif(action: str, old, new):
-        """Trace d'un justificatif saisi, modifié (avant → après) ou supprimé à la main.
+        """Trace d'un justificatif saisi, modifié (avant → après), supprimé ou rétabli à la main.
         Exigence : NXV_JOURNAL_REQ_001."""
         fields = lambda j: {"exigence": j["requirement"], "méthode": METHODS[j["method"]], "référence": j["reference"],
                             "conclusion": CONCLUSIONS[j["conform"]], "date": french_date(j["date"])} if j else {}
         name = lambda j: f"{j['requirement']} ({j['reference']})"
         if action == "delete":
-            journal.info("JUSTIFICATIF", f"{name(old)} supprimé")
+            # Gardé barré quand il vient d'un fichier, retiré pour de bon quand il a été ajouté à la main.
+            journal.info("JUSTIFICATIF", f"{name(old)} supprimé"
+                         + (" ; gardé barré, il peut être rétabli" if new else ""))
+        elif action == "restore":
+            journal.info("JUSTIFICATIF", f"{name(old)} rétabli")
         elif action == "add":
             journal.info("JUSTIFICATIF", f"{name(new)} ajouté\n"
                          + "\n".join(f"{k} : {v}" for k, v in fields(new).items()))

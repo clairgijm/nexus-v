@@ -79,20 +79,50 @@ def test_a_fact_is_cited_with_its_severity():
 
 
 def test_a_fact_can_be_changed_and_removed(chain):
-    """Modifier garde les associations, supprimer les retire.
-    Exigence : NXV_FT_REQ_003."""
+    """Modifier garde les associations ; un fait ajouté à la main reste marqué « ajouté », et sa suppression le retire
+    pour de bon avec ses associations.
+    Exigences : NXV_FT_REQ_003, NXV_GEN_REQ_038."""
     chain.add_requirements(R1)
     fact = chain.faits.edit("add", number="ft-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])
     chain.faits.edit("update", fact, "FT-1", "Corrigé", "Bloquant")
     assert chain.faits.to_dict()["faits"] == [{"id": fact, "number": "FT-1", "description": "Corrigé",
                                               "severity": "bloquant", "file_id": None, "file": "",
-                                              "requirements": [R1]}]
+                                              "manual": "added", "deleted": False, "requirements": [R1]}]
     chain.faits.edit("delete", fact)
     assert chain.faits.to_dict() == {"faits": [], "by_requirement": {}}
     assert chain.requirements.requirements()[0]["facts"] == 0
     with pytest.raises(ValueError, match="introuvable"):
         chain.faits.edit("delete", fact)
+
+
+def test_a_fact_from_a_file_is_kept_struck_out(chain):
+    """Un fait venu d'un fichier et modifié est marqué « modifié » ; supprimé, il est gardé barré avec ses
+    associations, laissé de côté par la vérification et les exigences, ne peut être ni modifié ni associé, et se
+    rétablit ; l'import suivant du classeur le remet tel que le fichier le donne.
+    Exigences : NXV_FT_REQ_003, NXV_GEN_REQ_037, NXV_GEN_REQ_038."""
+    chain.add_requirements(R1)
+    load(chain, fait_row("FT-1", "Panne", R1))
+    fact = chain.faits.to_dict()["faits"][0]["id"]
+    chain.faits.edit("update", fact, "FT-1", "Corrigé", "Majeur")
+    assert chain.faits.to_dict()["faits"][0]["manual"] == "modified"
+    assert chain.faits.edit("delete", fact) == fact
+    found = chain.faits.to_dict()
+    assert found["faits"][0]["deleted"] and found["faits"][0]["requirements"] == [R1]
+    assert found["by_requirement"] == {} and chain.requirements.requirements()[0]["facts"] == 0
+    with pytest.raises(ValueError, match="rétablir"):
+        chain.faits.edit("update", fact, "FT-1", "Autre", "Majeur")
+    with pytest.raises(ValueError, match="rétablir"):
+        chain.faits.link(R1, "FT-1", "add")
+    with pytest.raises(ValueError, match="supprimé : le rétablir"):
+        chain.faits.edit("add", number="ft-1", description="Double", severity="Mineur")
+    chain.faits.assign(R1, [])   # la page Exigences ne montre pas le fait supprimé : son association reste
+    chain.faits.edit("restore", fact)
+    assert chain.faits.to_dict()["by_requirement"] == {R1: [fact]}
+    chain.faits.edit("delete", fact)
+    load(chain, fait_row("FT-1", "Panne", R1))
+    assert [(f["description"], f["manual"], f["deleted"]) for f in chain.faits.to_dict()["faits"]] == \
+        [("Panne", None, False)]
 
 
 def test_a_fact_is_linked_by_its_number(chain):

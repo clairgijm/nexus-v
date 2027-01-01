@@ -20,10 +20,16 @@ sont retirés avec les faits et les associations qu'ils donnaient, et un fait sa
 supprimé qu'avec l'accord de l'utilisateur. Le fait et ses associations appartiennent au fichier (file_id) et partent
 avec lui, même modifiés à la main depuis ; un fait ou une association saisis à la main (file_id vide) le restent.
 
+Corrections à la main (edit), comme pour les exigences : un fait ajouté ou modifié est marqué (manual = « added » /
+« modified ») ; un fait venu d'un fichier et supprimé est gardé barré (deleted = 1), avec ses associations, et laissé de
+côté par la vérification jusqu'à ce qu'il soit rétabli ; un fait ajouté à la main et supprimé disparaît. L'import d'un
+classeur qui le contient remet le fait tel que le fichier le donne.
+
 Pour la page (to_dict), les exigences sont données par leur numéro :
 
-    {"faits" : [{"id", "number", "description", "severity", "file_id", "file", "requirements" : [numéro]}],
-     "by_requirement" : {numéro : [id de fait]}}
+    {"faits" : [{"id", "number", "description", "severity", "file_id", "file", "manual", "deleted",
+                 "requirements" : [numéro]}],
+     "by_requirement" : {numéro : [id de fait non supprimé]}}
 """
 import re
 from typing import Any, Optional
@@ -75,17 +81,23 @@ class FaitsTechniquesDatabase:
     # ------------------------------------------------------------------ #
 
     def to_dict(self) -> dict[str, Any]:
-        """Les faits techniques, par numéro, avec leurs exigences, et les faits de chaque exigence."""
-        links = self.sql.query("SELECT q.req_id, x.fait_id FROM exi_ft x JOIN requirements q ON q.id = x.requirement_id "
-                               "ORDER BY q.req_id")
+        """Les faits techniques, par numéro, avec leurs exigences, et les faits de chaque exigence : ceux supprimés à
+        la main n'en font pas partie (la vérification, les exports et les pages les laissent de côté).
+        Exigences : NXV_FT_REQ_003, NXV_GEN_REQ_038."""
+        links = self.sql.query("SELECT q.req_id, x.fait_id, t.deleted FROM exi_ft x "
+                               "JOIN requirements q ON q.id = x.requirement_id "
+                               "JOIN faits_techniques t ON t.id = x.fait_id ORDER BY q.req_id")
         by_fact, by_requirement = {}, {}
         for link in links:
             by_fact.setdefault(link["fait_id"], []).append(link["req_id"])
-            by_requirement.setdefault(link["req_id"], []).append(link["fait_id"])
+            if not link["deleted"]:
+                by_requirement.setdefault(link["req_id"], []).append(link["fait_id"])
         facts = [{"id": f["id"], "number": f["number"], "description": f["description"], "severity": f["severity"],
-                  "file_id": f["file_id"], "file": f["file"] or "", "requirements": by_fact.get(f["id"], [])}
-                 for f in self.sql.query("SELECT t.id, t.number, t.description, t.severity, t.file_id, f.name AS file "
-                                         "FROM faits_techniques t LEFT JOIN files f ON f.id = t.file_id")]
+                  "file_id": f["file_id"], "file": f["file"] or "", "manual": f["manual"],
+                  "deleted": bool(f["deleted"]), "requirements": by_fact.get(f["id"], [])}
+                 for f in self.sql.query("SELECT t.id, t.number, t.description, t.severity, t.file_id, t.manual, "
+                                         "t.deleted, f.name AS file FROM faits_techniques t "
+                                         "LEFT JOIN files f ON f.id = t.file_id")]
         facts.sort(key=lambda f: fold(f["number"]))
         return {"faits": facts, "by_requirement": by_requirement}
 
@@ -103,20 +115,36 @@ class FaitsTechniquesDatabase:
     # ------------------------------------------------------------------ #
 
     def edit(self, action, fact_id=None, number="", description="", severity=""):
-        """Ajoute (action « add »), modifie (« update ») ou supprime (« delete », ses associations avec) un fait
+        """Ajoute (action « add »), modifie (« update »), supprime (« delete ») ou rétablit (« restore ») un fait
         technique. Le numéro est obligatoire et unique (casse et accents ignorés), la description et la sévérité
-        (Bloquant, Majeur ou Mineur) obligatoires. Renvoie l'id du fait (None pour une suppression) ; ValueError quand
-        la saisie est refusée.
-        Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003, NXV_FT_REQ_009, NXV_FT_REQ_010."""
-        if action not in ("add", "update", "delete"):
+        (Bloquant, Majeur ou Mineur) obligatoires. Un fait ajouté est marqué « added », un fait venu d'un fichier et
+        modifié « modified » ; supprimé, un fait venu d'un fichier est gardé barré avec ses associations (deleted), un
+        fait ajouté à la main disparaît avec les siennes. Un fait supprimé doit être rétabli avant d'être modifié.
+        Renvoie l'id du fait (None quand il disparaît) ; ValueError quand la saisie est refusée.
+        Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003, NXV_FT_REQ_009, NXV_FT_REQ_010, NXV_GEN_REQ_037, NXV_GEN_REQ_038."""
+        if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
         with self.sql.lock:
-            if action != "add" and not self.sql.scalar("SELECT 1 FROM faits_techniques WHERE id = ?", (fact_id,)):
-                raise ValueError(f"fait technique introuvable : {fact_id}")
+            old = None
+            if action != "add":
+                found = self.sql.query("SELECT id, number, file_id, deleted FROM faits_techniques WHERE id = ?",
+                                       (fact_id,))
+                if not found:
+                    raise ValueError(f"fait technique introuvable : {fact_id}")
+                old = found[0]
             if action == "delete":
                 with self.sql.transaction() as db:
-                    db.execute("DELETE FROM faits_techniques WHERE id = ?", (fact_id,))   # exi_ft : en cascade
-                return None
+                    if old["file_id"] is None:
+                        db.execute("DELETE FROM faits_techniques WHERE id = ?", (fact_id,))   # exi_ft : en cascade
+                        return None
+                    db.execute("UPDATE faits_techniques SET deleted = 1 WHERE id = ?", (fact_id,))
+                return fact_id
+            if action == "restore":
+                with self.sql.transaction() as db:
+                    db.execute("UPDATE faits_techniques SET deleted = 0 WHERE id = ?", (fact_id,))
+                return fact_id
+            if old is not None and old["deleted"]:
+                raise ValueError(f"le fait technique {old['number']} est supprimé : le rétablir avant de le modifier")
             number, description = str(number or "").strip(), " ".join(str(description or "").split())
             key = severity_of(severity)
             if not number:
@@ -126,15 +154,18 @@ class FaitsTechniquesDatabase:
             if key is None:
                 raise ValueError(f"sévérité du fait technique non reconnue : « {severity or ''} » (Bloquant, Majeur ou "
                                  "Mineur)")
-            same = [f for f in self.sql.query("SELECT id, number FROM faits_techniques")
+            same = [f for f in self.sql.query("SELECT id, number, deleted FROM faits_techniques")
                     if fold(f["number"]) == fold(number) and f["id"] != fact_id]
             if same:
-                raise ValueError(f"le fait technique « {same[0]['number']} » existe déjà")
+                raise ValueError(f"le fait technique « {same[0]['number']} » existe déjà"
+                                 + (" (supprimé : le rétablir)" if same[0]["deleted"] else ""))
             with self.sql.transaction() as db:
                 if action == "add":
-                    return db.execute("INSERT INTO faits_techniques (number, description, severity) VALUES (?, ?, ?)",
-                                      (number, description, key)).lastrowid
-                db.execute("UPDATE faits_techniques SET number = ?, description = ?, severity = ? WHERE id = ?",
+                    return db.execute("INSERT INTO faits_techniques (number, description, severity, manual) "
+                                      "VALUES (?, ?, ?, 'added')", (number, description, key)).lastrowid
+                # Un fait ajouté à la main le reste ; un fait venu d'un fichier devient « modifié à la main ».
+                db.execute("UPDATE faits_techniques SET number = ?, description = ?, severity = ?, manual = CASE WHEN "
+                           "file_id IS NULL THEN manual ELSE 'modified' END WHERE id = ?",
                            (number, description, key, fact_id))
                 return fact_id
 
@@ -154,9 +185,12 @@ class FaitsTechniquesDatabase:
             requirement_id = self.requirement(req_id)
             wanted = self.checked(fact_ids)
             with self.sql.transaction() as db:
-                # Une association gardée n'est pas réécrite : elle garde son fichier d'origine.
+                # Une association gardée n'est pas réécrite : elle garde son fichier d'origine. Celles des faits
+                # supprimés à la main (que la page ne montre pas) restent pour leur rétablissement.
                 db.execute("DELETE FROM exi_ft WHERE requirement_id = ? "
-                           f"AND fait_id NOT IN ({', '.join('?' * len(wanted))})", (requirement_id, *wanted))
+                           f"AND fait_id NOT IN ({', '.join('?' * len(wanted))}) "
+                           "AND fait_id NOT IN (SELECT id FROM faits_techniques WHERE deleted = 1)",
+                           (requirement_id, *wanted))
                 db.executemany("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id) VALUES (?, ?)",
                                [(requirement_id, i) for i in wanted])
 
@@ -169,10 +203,15 @@ class FaitsTechniquesDatabase:
         number = str(number or "").strip()
         with self.sql.lock:
             requirement_id = self.requirement(req_id)
-            fact_id = next((f["id"] for f in self.sql.query("SELECT id, number FROM faits_techniques")
-                            if fold(f["number"]) == fold(number)), None)
-            if fact_id is None:
-                raise ValueError(f"fait technique inconnu : « {number} » (le créer d'abord dans la page Faits techniques)")
+            fact = next((f for f in self.sql.query("SELECT id, number, deleted FROM faits_techniques")
+                         if fold(f["number"]) == fold(number)), None)
+            if fact is None:
+                raise ValueError(f"fait technique inconnu : « {number} » (le créer d'abord dans la page Faits "
+                                 "techniques)")
+            if fact["deleted"] and action == "add":
+                raise ValueError(f"le fait technique {fact['number']} est supprimé : le rétablir d'abord dans la page "
+                                 "Faits techniques")
+            fact_id = fact["id"]
             with self.sql.transaction() as db:
                 if action == "add":
                     db.execute("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id) VALUES (?, ?)",
@@ -181,13 +220,13 @@ class FaitsTechniquesDatabase:
                     db.execute("DELETE FROM exi_ft WHERE requirement_id = ? AND fait_id = ?", (requirement_id, fact_id))
 
     def checked(self, fact_ids):
-        """Les id de `fact_ids`, sans doublon, après contrôle : ValueError pour un id qui n'est pas un fait technique.
-        Appelé avant de modifier une exigence, pour ne rien enregistrer d'une saisie refusée."""
+        """Les id de `fact_ids`, sans doublon, après contrôle : ValueError pour un id qui n'est pas un fait technique
+        non supprimé. Appelé avant de modifier une exigence, pour ne rien enregistrer d'une saisie refusée."""
         try:
             wanted = list(dict.fromkeys(int(i) for i in fact_ids or []))
         except (TypeError, ValueError):
             raise ValueError("faits techniques : liste d'id attendue") from None
-        existing = {r["id"] for r in self.sql.query("SELECT id FROM faits_techniques")}
+        existing = {r["id"] for r in self.sql.query("SELECT id FROM faits_techniques WHERE deleted = 0")}
         unknown = [i for i in wanted if i not in existing]
         if unknown:
             raise ValueError(f"{plural(len(unknown), 'fait technique inconnu', 'faits techniques inconnus')} : "
@@ -297,9 +336,10 @@ class FaitsTechniquesDatabase:
                         fact_id = db.execute("INSERT INTO faits_techniques (number, description, severity, file_id) "
                                              "VALUES (?, ?, ?, ?)", (row["number"], row["description"],
                                                                      row["severity"], record["id"])).lastrowid
-                    else:   # un fait saisi à la main le reste (file_id vide)
-                        db.execute("UPDATE faits_techniques SET description = ?, severity = ?, file_id = CASE WHEN "
-                                   "file_id IS NULL THEN NULL ELSE ? END WHERE id = ?",
+                    else:   # un fait saisi à la main le reste (file_id vide) ; le fichier efface les autres corrections
+                        db.execute("UPDATE faits_techniques SET description = ?, severity = ?, deleted = 0, "
+                                   "file_id = CASE WHEN file_id IS NULL THEN NULL ELSE ? END, "
+                                   "manual = CASE WHEN file_id IS NULL THEN manual END WHERE id = ?",
                                    (row["description"], row["severity"], record["id"], fact_id))
                     for i in row["requirements"]:
                         db.execute("UPDATE exi_ft SET file_id = ? WHERE requirement_id = ? AND fait_id = ? "
@@ -351,7 +391,7 @@ class FaitsTechniquesDatabase:
         gone = own - set(remaining)
         return [{f: fact[f] for f in ("id", "number", "description", "severity", "requirements")}
                 for fact in self.to_dict()["faits"]
-                if fact["requirements"] and gone.issuperset(fact["requirements"])]
+                if not fact["deleted"] and fact["requirements"] and gone.issuperset(fact["requirements"])]
 
     def owned(self, file_id):
         """Ce qu'un fichier emporterait s'il était supprimé : pour un fait, son numéro sans casse ; pour une

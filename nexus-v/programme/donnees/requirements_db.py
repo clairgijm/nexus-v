@@ -219,7 +219,8 @@ class RequirementsDatabase:
             f"""SELECT t.name AS tome, r.id, r.req_id, r.title, r.file_id, r.manual, r.deleted,
                        i.code AS iadt, m.code AS moc, p.name AS delegation, r.validation,
                        r.is_key, r.is_special,
-                       (SELECT COUNT(*) FROM exi_ft x WHERE x.requirement_id = r.id) AS facts
+                       (SELECT COUNT(*) FROM exi_ft x JOIN faits_techniques f ON f.id = x.fait_id
+                        WHERE x.requirement_id = r.id AND f.deleted = 0) AS facts
                 FROM requirements r JOIN list_tomes t ON t.id = r.tome_id
                 LEFT JOIN list_iadt i ON i.id = r.iadt_id LEFT JOIN list_moc m ON m.id = r.moc_id
                 LEFT JOIN list_plateformes p ON p.id = r.delegation_id
@@ -229,8 +230,9 @@ class RequirementsDatabase:
 
         return [{"id": r["req_id"], "title": r["title"], "releases": [self.sql.release] if self.sql.release else [],
                  "iadt": r["iadt"] or "", "moc": r["moc"] or "",
-                 # La validation enregistrée ; « facts » : nombre de faits techniques associés (voir
-                 # effective_validation), 0 quand ils ne sont pas utilisés (NXV_PROCESS_REQ_007).
+                 # La validation enregistrée ; « facts » : nombre de faits techniques associés, sans ceux
+                 # supprimés à la main (voir effective_validation), 0 quand ils ne sont pas utilisés
+                 # (NXV_PROCESS_REQ_007, NXV_GEN_REQ_038).
                  "validation": r["validation"], "facts": r["facts"] if self.sql.use_facts else 0,
                  "delegation": r["delegation"] or "", **{f: bool(r[f]) for f in FLAGS},
                  "file_id": r["file_id"], "manual": r["manual"], "deleted": bool(r["deleted"]),
