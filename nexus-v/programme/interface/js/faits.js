@@ -9,9 +9,10 @@
 
 // Page Faits techniques.
 // Exigence : NXV_CONC_REQ_047.
-import {$, escapeHtml, FACT_SEVERITIES, fold, plural, registerPage, severityLabel, state, traceLink} from "./etat.js";
+import {$, escapeHtml, FACT_SEVERITIES, plural, registerPage, severityLabel, state, traceLink} from "./etat.js";
 import {store} from "./serveur.js";
 import {refresh} from "./chargement.js";
+import {TableFilters} from "./tableaux.js";
 
 // Page Faits techniques : la liste, avec les exigences de chaque fait ; ajout, modification et suppression.
 let faitEdit = null;      // id du fait en cours de modification ; "new" : nouveau fait
@@ -20,16 +21,27 @@ let faitConfirm = null;   // id du fait dont la suppression attend une confirmat
 // ==================================================================================================================
 // PAGE FAITS TECHNIQUES : liste, ajout, modification
 // ==================================================================================================================
+// Filtres du tableau : valeurs sous Sévérité et Fichier, recherche sous Numéro, Description et Exigences.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+const faitsFilters = new TableFilters({
+    table: "#faits-table", popup: "faits-col-filter", counter: "#faits-filter-count",
+    nouns: ["fait technique affiché", "faits techniques affichés"], render: () => renderFaits(),
+    columns: [
+        {key: "number", label: "Numéro", filter: "search", text: f => f.number},
+        {key: "description", label: "Description", filter: "search", text: f => f.description},
+        {key: "severity", label: "Sévérité", filter: "values", text: f => FACT_SEVERITIES[f.severity] ?? ""},
+        {key: "requirements", label: "Exigences", filter: "search", text: f => f.requirements.join(" ")},
+        {key: "file", label: "Fichier", filter: "values", text: f => f.file ?? ""}
+    ]
+});
+
 // Exigences : NXV_FT_REQ_003, NXV_FT_REQ_010.
 function renderFaits() {
     const facts = state.faitsDb?.faits ?? [];
     // Pastille du menu : le nombre de fichiers de faits techniques importés (NXV_GEN_REQ_007).
     $("#faits-count").textContent = state.records.filter(r => r.slot === "ft").length || "";
     document.querySelector('.nav-item[data-tab="faits"]').title = "Faits techniques" + (facts.length ? ` : ${plural(facts.length, "fait technique", "faits techniques")}` : "");
-    const words = fold($("#faits-search").value).split(" ").filter(Boolean);
-    const text = f => fold([f.number, f.description, FACT_SEVERITIES[f.severity] ?? "", f.file, ...f.requirements].join(" "));
-    const shown = facts.filter(f => words.every(w => text(f).includes(w)) || faitEdit === f.id);
-    $("#faits-filter-count").textContent = words.length ? `${shown.length} sur ${facts.length}` : "";
+    const shown = faitsFilters.apply(facts, {keep: f => faitEdit === f.id});
     // Les exigences de la base, lues dans state.reqDb : refresh dessine cette page avant de calculer state.requirements.
     const inBase = new Set(Object.values(state.reqDb?.tomes ?? {})
         .flatMap(t => t.requirements.filter(r => !r.deleted).map(r => r.id)));
@@ -47,7 +59,13 @@ function renderFaits() {
       <td class="actions">${faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
            <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
            <button class="small" data-fait-delete title="Supprimer (ses associations aux exigences aussi)">✕</button>`}</td></tr>`;
-    $("#faits-table").innerHTML = facts.length || faitEdit === "new" ? `<thead><tr><th>Numéro</th><th>Description</th><th>Sévérité</th><th>Exigences</th><th>Fichier</th><th></th></tr></thead><tbody>` + (faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("") + "</tbody>" : `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
+    if (!facts.length && faitEdit !== "new") {
+        $("#faits-table").innerHTML = `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
+        $("#faits-filter-count").textContent = "";
+        return;
+    }
+    faitsFilters.draw((faitEdit === "new" ? editRow({}) : "") + shown.map(f => faitEdit === f.id ? editRow(f) : viewRow(f)).join("")
+        + (shown.length || faitEdit === "new" ? "" : `<tr><td colspan="6" class="empty">Aucun fait technique ne correspond aux filtres.</td></tr>`), {actions: true});
 }
 
 // Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
@@ -64,7 +82,6 @@ async function saveFait(body) {
     }
 }
 
-$("#faits-search").addEventListener("input", () => renderFaits());
 $("#faits-add").addEventListener("click", () => {
     faitEdit = "new";
     faitConfirm = null;

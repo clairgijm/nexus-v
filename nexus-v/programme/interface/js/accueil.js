@@ -9,11 +9,12 @@
 
 // Page Accueil : boîtes d'import, vérification avant import, verdict, tuiles, camemberts, exigences à corriger.
 // Exigence : NXV_CONC_REQ_047.
-import {$, applyUses, byName, chartPalette, emit, escapeHtml, fold, NOT_AWAITED, NOT_IN_TILE, on, plural, prefs,
-    registerPage, resultTag, SLOTS_OF_CARD, sortedNames, STAGE_NAMES, STAGES, state, stored, traceLink,
+import {$, applyUses, byName, chartPalette, emit, escapeHtml, NOT_AWAITED, NOT_IN_TILE, on, plural, prefs, registerPage,
+    resultTag, SLOTS_OF_CARD, sortedNames, STAGE_NAMES, STAGES, state, stored, traceLink,
     visibleParts} from "./etat.js";
 import {request, store} from "./serveur.js";
 import {byFileName, check, JUSTIF_ICON, refresh, showMessage} from "./chargement.js";
+import {TableFilters} from "./tableaux.js";
 import {conclusionOf, ensureSettings, showRequirements, testsTitle} from "./fenetres.js";
 
 // Interrupteurs des camemberts, à droite du titre « 2. Statistiques » : les réglages show_*_chart de la configuration.
@@ -231,11 +232,28 @@ $("#justif-bar").addEventListener("click", e => {
 let justifEdit = null, justifConfirm = null;
 const frenchDay = day => String(day ?? "").split("-").reverse().join("/");   // AAAA-MM-JJ → JJ/MM/AAAA
 
+// Filtres du tableau des justificatifs : valeurs sous Méthode, Conclusion et Fichier, recherche sous Exigence,
+// Référence et Date. Ils sont retirés à chaque ouverture de la fenêtre.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+const justifFilters = new TableFilters({
+    table: "#justif-table", popup: "justif-col-filter", counter: "#justif-count",
+    nouns: ["justificatif affiché", "justificatifs affichés"], render: () => renderJustifs(),
+    columns: [
+        {key: "requirement", label: "Exigence", filter: "search", text: j => j.requirement},
+        {key: "method", label: "Méthode", filter: "values",
+            text: j => (state.justifsDb?.methods ?? {})[j.method] ?? j.method ?? ""},
+        {key: "reference", label: "Référence", filter: "search", text: j => j.reference},
+        {key: "conclusion", label: "Conclusion", filter: "values", text: j => conclusionOf(j)},
+        {key: "date", label: "Date", filter: "search", text: j => frenchDay(j.date)},
+        {key: "file", label: "Fichier", filter: "values", text: j => j.file ?? ""}
+    ]
+});
+
 // Exigence : NXV_JUSTIF_REQ_003.
 function openJustifs() {
     justifEdit = justifConfirm = null;
     $("#justif-status").textContent = "";
-    $("#justif-search").value = "";
+    justifFilters.clear();
     renderJustifs();
     $("#justif-dialog").showModal();
 }
@@ -245,12 +263,8 @@ function renderJustifs() {
     const all = (state.justifsDb?.justifs ?? []).filter(j => !j.deleted);
     const methods = state.justifsDb?.methods ?? {};
     const titles = new Map((state.requirements ?? []).map(r => [r.id, r]));
-    const words = fold($("#justif-search").value).split(" ").filter(Boolean);
-    const text = j => fold([j.requirement, titles.get(j.requirement)?.title, methods[j.method], j.reference, conclusionOf(j),
-        frenchDay(j.date), j.file, j.review.length ? "à revoir" : ""].join(" "));
-    const shown = all.filter(j => justifEdit === j.id || words.every(w => text(j).includes(w)))
+    const shown = justifFilters.apply(all, {keep: j => justifEdit === j.id})
         .sort((a, b) => b.review.length - a.review.length || byName(a.requirement, b.requirement) || byName(a.reference, b.reference));
-    $("#justif-count").textContent = words.length ? `${shown.length} sur ${all.length}` : plural(all.length, "justificatif");
     // Les exigences proposées à la saisie : celles à vérifier par Analyse ou Inspection.
     $("#justif-ids").innerHTML = (state.requirements ?? []).filter(r => r.iadt in methods)
         .map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.title)}</option>`).join("");
@@ -272,9 +286,9 @@ function renderJustifs() {
       <td class="actions">${justifConfirm === j.id ? `<button class="small icon ok" data-justif-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
         <button class="small icon ko" data-justif-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-justif-edit title="${j.review.length ? "Revoir : l'enregistrer de nouveau le confirme" : "Modifier"}">✎</button>
         <button class="small" data-justif-delete title="Supprimer">✕</button>`}</td></tr>`;
-    $("#justif-table").innerHTML = `<thead><tr><th>Exigence</th><th>Méthode</th><th>Référence</th><th>Conclusion</th><th>Date</th><th>Fichier</th><th></th></tr></thead><tbody>`
-        + (justifEdit === "new" ? editRow({}) : "") + shown.map(j => justifEdit === j.id ? editRow(j) : viewRow(j)).join("")
-        + (shown.length || justifEdit === "new" ? "" : `<tr><td colspan="7" class="empty">${all.length ? "Aucun justificatif ne correspond à la recherche." : "Aucun justificatif : en importer depuis la boîte Justificatifs, ou en ajouter un."}</td></tr>`) + "</tbody>";
+    justifFilters.draw((justifEdit === "new" ? editRow({}) : "") + shown.map(j => justifEdit === j.id ? editRow(j) : viewRow(j)).join("")
+        + (shown.length || justifEdit === "new" ? "" : `<tr><td colspan="7" class="empty">${all.length ? "Aucun justificatif ne correspond aux filtres." : "Aucun justificatif : en importer depuis la boîte Justificatifs, ou en ajouter un."}</td></tr>`), {actions: true});
+    if (!justifFilters.filtering) $("#justif-count").textContent = plural(all.length, "justificatif");
 }
 
 // Envoie une saisie d'un justificatif, puis recharge tout : le résultat de son exigence en dépend.
@@ -291,7 +305,6 @@ async function saveJustif(body) {
 }
 
 $("#justif-close").addEventListener("click", () => $("#justif-dialog").close());
-$("#justif-search").addEventListener("input", () => renderJustifs());
 $("#justif-add").addEventListener("click", () => {
     justifEdit = "new";
     justifConfirm = null;

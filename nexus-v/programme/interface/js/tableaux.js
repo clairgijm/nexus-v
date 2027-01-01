@@ -115,42 +115,18 @@ export function showEditedRow(selector) {
     row.querySelector("input, select")?.focus();
 }
 
-// Lignes de la page `key` (robot, fiches) qui contiennent chaque mot de son champ de recherche (casse et accents
-// ignorés), et l'état de sa barre de recherche : montrée quand la page a des lignes, compte et bouton d'effacement
-// pendant une recherche.
-export function searched(lines, key, fields) {
-    const words = fold($(`#${key}-search`).value).split(" ").filter(Boolean);
-    const kept = words.length ? lines.filter(l => {
-        const text = fold(fields(l).join(" "));
-        return words.every(w => text.includes(w));
-    }) : lines;
-    $(`#${key}-filters`).hidden = !lines.length && !words.length;
-    $(`#${key}-filter-clear`).hidden = !words.length;
-    $(`#${key}-filter-count`).textContent = words.length ? `${plural(kept.length, "ligne affichée", "lignes affichées")} sur ${lines.length}` : "";
-    return kept;
-}
-
-// Champ de recherche d'une page (robot, fiches) : chaque saisie redessine la page ; le bouton d'effacement vide le
-// champ.
-export function searchField(key, render) {
-    $(`#${key}-search`).addEventListener("input", render);
-    $(`#${key}-filter-clear`).addEventListener("click", () => {
-        $(`#${key}-search`).value = "";
-        render();
-    });
-}
-
 // Filtres d'un tableau de données, les mêmes dans toutes les pages : sous chaque en-tête, un filtre par valeurs
 // (columnFilters) ou une recherche dans la colonne, ou rien ; le nombre de lignes affichées sur le total ; un bouton
 // « Effacer le filtre » qui retire tous les filtres et toutes les recherches. Rien n'est mémorisé.
 // `table` : sélecteur du tableau ; `popup` : id de la liste des valeurs ; `columns` : [{key, label, cls, filter, text,
 // values}] où filter vaut "values", "search" ou "" (aucun filtre), text(ligne) donne le texte de la colonne et
 // values(ligne), pour une colonne à plusieurs valeurs par ligne, la liste de ses valeurs ; `counter` : sélecteur du
-// compteur ; `nouns` : [singulier, pluriel] des lignes affichées ; `render()` redessine la page.
+// compteur ; `nouns` : [singulier, pluriel] des lignes affichées ; `render()` redessine la page ; `clear` : sélecteur
+// du bouton « Effacer le filtre » d'un tableau sans colonne de boutons (placé près du compteur).
 // Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
 export class TableFilters {
-    constructor({table, popup, columns, counter, nouns, render}) {
-        Object.assign(this, {table, popup, columns, counter, nouns, render});
+    constructor({table, popup, columns, counter, nouns, render, clear = null}) {
+        Object.assign(this, {table, popup, columns, counter, nouns, render, clearButton: clear});
         this.hidden = {};      // colonne -> Set des valeurs décochées
         this.search = {};      // colonne -> texte recherché
         this.info = {};        // colonne -> [{value, count}] : les valeurs de chaque filtre
@@ -159,6 +135,7 @@ export class TableFilters {
             table, popup, label: key => this.column(key).label, info: () => this.info, hidden: () => this.hidden, render
         });
         const $table = $(table);
+        $table.classList.add("filter-table");
         $table.addEventListener("input", e => {
             if (!e.target.matches("[data-col-search]")) return;
             this.search[e.target.dataset.colSearch] = e.target.value;
@@ -166,6 +143,10 @@ export class TableFilters {
         });
         $table.addEventListener("click", e => {
             if (!e.target.closest("[data-filter-clear]")) return;
+            this.clear();
+            render();
+        });
+        if (clear) $(clear).addEventListener("click", () => {
             this.clear();
             render();
         });
@@ -217,7 +198,7 @@ export class TableFilters {
 
     // Seconde ligne de l'en-tête : le bouton de chaque filtre par valeurs (la liste des valeurs, une pour tout le
     // tableau, dans la première colonne), le champ de chaque recherche, puis « Effacer le filtre » au-dessus des
-    // boutons des lignes. `actions` : le tableau a une colonne de boutons.
+    // boutons des lignes. `actions` : le tableau a une colonne de boutons (sinon, le bouton est hors du tableau).
     headRow(actions = true) {
         const first = this.columns.find(c => c.filter === "values")?.key;
         const cells = this.columns.map(c => {
@@ -228,19 +209,38 @@ export class TableFilters {
             return `<th class="${c.cls ?? ""}">${inner}</th>`;
         }).join("");
         const clear = `<button type="button" class="small" data-filter-clear hidden>Effacer le filtre</button>`;
-        return `<tr class="col-search">${cells}${actions ? `<th class="actions">${clear}</th>` : ""}</tr>`
-            + (actions ? "" : `<tr class="col-clear"><th colspan="${this.columns.length}">${clear}</th></tr>`);
+        return `<tr class="col-search">${cells}${actions ? `<th class="actions">${clear}</th>` : ""}</tr>`;
     }
 
-    // Après le dessin du tableau : boutons des filtres (entonnoir quand des valeurs sont décochées), « Effacer le
-    // filtre » montré pendant un filtre ou une recherche, compteur des lignes affichées sur le total.
+    // Dessine le tableau : l'en-tête (titres `head`, puis la ligne des filtres) seulement quand il manque ou que `key`
+    // change, pour garder la saisie en cours d'une recherche et la liste des valeurs ouverte ; puis le corps `body` et
+    // update(). `actions` : le tableau a une colonne de boutons.
+    draw(body, {head = null, actions = false, key = ""} = {}) {
+        const $table = $(this.table);
+        if (!$table.tHead || $table.dataset.head !== key) {
+            $table.dataset.head = key;
+            const titles = head ?? this.columns.map(c => `<th class="${c.cls ?? ""}">${escapeHtml(c.label)}</th>`).join("");
+            $table.innerHTML = `<thead><tr>${titles}${actions ? "<th></th>" : ""}</tr>${this.headRow(actions)}</thead><tbody></tbody>`;
+        }
+        $table.tBodies[0].innerHTML = body;
+        this.update();
+    }
+
+    // Après le dessin du tableau : hauteur de la ligne des titres, boutons des filtres (entonnoir quand des valeurs
+    // sont décochées), « Effacer le filtre » montré pendant un filtre ou une recherche, compteur des lignes affichées
+    // sur le total.
     update() {
         const $table = $(this.table);
+        // La ligne des filtres reste visible au défilement, juste sous celle des titres (une ou deux lignes de texte).
+        // Arrondi vers le bas : les deux lignes se recouvrent d'une fraction de pixel plutôt que de laisser un jour.
+        const titles = Math.floor($table.tHead?.rows[0]?.getBoundingClientRect().height ?? 0);
+        if (titles) $table.style.setProperty("--titles-height", `${titles}px`);
         for (const c of this.columns.filter(c => c.filter === "values")) {
             const $open = $table.querySelector(`[data-filter-open="${c.key}"]`);
             if ($open) filterButton($open, c.label, this.off(c.key), this.info[c.key].length);
         }
         for (const $clear of $table.querySelectorAll("[data-filter-clear]")) $clear.hidden = !this.filtering;
+        if (this.clearButton) $(this.clearButton).hidden = !this.filtering;
         if (this.counter) $(this.counter).textContent = this.filtering ? `${plural(this.shown.length, ...this.nouns)} sur ${this.total}` : "";
     }
 

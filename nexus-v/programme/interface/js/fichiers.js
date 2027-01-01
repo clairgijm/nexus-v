@@ -12,6 +12,7 @@
 import {$, ATTACHED, escapeHtml, inSelection, MULTI_SLOTS, plural, registerPage, SLOT_NAMES, state} from "./etat.js";
 import {store} from "./serveur.js";
 import {loadFiles, openReport, refresh, showMessage, SLOT_STEP, stepIcon} from "./chargement.js";
+import {TableFilters} from "./tableaux.js";
 
 // Page de gestion des fichiers : un onglet par type de fichier, le dernier ouvert étant mémorisé.
 const FILES_TAB_KEY = "nexus-v-files-tab";
@@ -164,21 +165,43 @@ $("#files-check").addEventListener("click", async () => {
     }
 });
 
+// Filtres du tableau des fichiers de l'onglet : valeurs sous Tome, Format et État, recherche sous N° et Fichier ; ses
+// colonnes sont données à chaque dessin (Format selon l'onglet), ils sont retirés au changement d'onglet.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+const filesFilters = new TableFilters({
+    table: "#files-table", popup: "files-col-filter", counter: "#files-filter-count", columns: [],
+    nouns: ["fichier affiché", "fichiers affichés"], render: () => renderFiles()
+});
+
 // Exigence : NXV_IMPORT_REQ_075.
 function renderFiles() {
     $("#files-tabs").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) => `<button class="subtab ${slot === filesTab ? "active" : ""}" role="tab" aria-selected="${slot === filesTab}" data-files-tab="${slot}">` + `${escapeHtml(name)}<span class="n">(${state.records.filter(r => r.slot === slot).length})</span></button>`).join("");
     const all = state.records.filter(r => r.slot === filesTab);
     // Les plans, STDHL et fiches s'appliquent à des releases : seuls ceux de la sélection sont montrés.
     const records = all.filter(r => !ATTACHED.has(r.slot) || inSelection(r.releases)).sort((a, b) => b.id - a.id);
-    filesSelected = new Set(records.map(r => r.id).filter(id => filesSelected.has(id)));   // seulement ce qui est montré
-    filesShown = records.map(r => r.id);
-    $("#files-table").innerHTML = `<thead><tr><th><input type="checkbox" id="files-all" title="Tout sélectionner" aria-label="Tout sélectionner"></th><th>N°</th><th>Fichier</th><th>Tome</th>` + `${filesTab === "stdhl" || filesTab === "xml" ? "<th>Format</th>" : filesTab === "robot" ? "<th>Test cases</th>" : ""}<th>État</th><th>Rapport</th><th></th></tr></thead>` + `<tbody>${records.map(r => `<tr>
+    // Colonne Format (Test cases pour les fiches Robot) des seuls STDHL, fiches Robot et fichiers de résultats.
+    const format = {stdhl: "Format", xml: "Format", robot: "Test cases"}[filesTab];
+    const tomeOf = r => r.tome ?? (["stdhl", "robot", "xml"].includes(filesTab) ? "tous" : "");
+    filesFilters.columns = [
+        {key: "select", label: "", filter: ""}, {key: "id", label: "N°", filter: "search", text: r => String(r.id)},
+        {key: "name", label: "Fichier", filter: "search", text: r => `${r.name} ${r.stored_name}`},
+        {key: "tome", label: "Tome", filter: "values", text: tomeOf},
+        ...format ? [{key: "format", label: format, filter: "values", text: r => r.format ?? ""}] : [],
+        {key: "state", label: "État", filter: "values", text: r => SOURCE_LABELS[r.source_state] ?? ""},
+        {key: "report", label: "Rapport", filter: ""}
+    ];
+    const shown = filesFilters.apply(records);
+    filesShown = shown.map(r => r.id);
+    filesSelected = new Set(filesShown.filter(id => filesSelected.has(id)));   // seulement ce qui est montré
+    const head = `<th><input type="checkbox" id="files-all" aria-label="Tout sélectionner"></th>`
+        + filesFilters.columns.slice(1).map(c => `<th>${escapeHtml(c.label)}</th>`).join("");
+    filesFilters.draw(shown.map(r => `<tr>
         <td><input type="checkbox" data-file-select="${r.id}" ${filesSelected.has(r.id) ? "checked" : ""}
                    aria-label="Sélectionner ${escapeHtml(r.name)}"></td>
         <td>${r.id}</td>
         <td>${escapeHtml(r.name)}<div class="hint">${escapeHtml(r.stored_name)}</div></td>
-        <td>${escapeHtml(r.tome ?? (["stdhl", "robot", "xml"].includes(filesTab) ? "tous" : ""))}</td>
-        ${filesTab === "stdhl" || filesTab === "xml" || filesTab === "robot" ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
+        <td>${escapeHtml(tomeOf(r))}</td>
+        ${format ? `<td>${escapeHtml(r.format ?? "")}</td>` : ""}
         <td><span class="source-state ${r.source_state}"
                   title="${escapeHtml(r.source_path || "chemin du fichier d'origine inconnu")}">${
                       SOURCE_LABELS[r.source_state] ?? ""}</span>
@@ -187,7 +210,9 @@ function renderFiles() {
               <button class="small" data-missing="find" data-id="${r.id}">Chercher…</button>
               <button class="small" data-missing="forget" data-id="${r.id}">Oublier le chemin</button>` : ""}</td>
         <td>${r.report ? `<button class="small" data-report="${r.id}">Ouvrir</button>` : "—"}</td>
-        <td><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("") || `<tr><td colspan="8" class="empty">Aucun fichier de ce type importé.</td></tr>`}</tbody>`;
+        <td class="actions"><button class="small" data-delete="${r.id}">Supprimer</button></td></tr>`).join("")
+        || `<tr><td colspan="${filesFilters.columns.length + 1}" class="empty">${records.length ? "Aucun fichier ne correspond aux filtres." : "Aucun fichier de ce type importé."}</td></tr>`,
+    {head, actions: true, key: filesTab});
     drawFilesSelection();
 }
 
@@ -260,6 +285,7 @@ $("#files-tabs").addEventListener("click", e => {
     if (!tab) return;
     filesTab = tab.dataset.filesTab;
     filesSelected = new Set();
+    filesFilters.clear();
     try {
         localStorage.setItem(FILES_TAB_KEY, filesTab);
     } catch { /* stockage indisponible */

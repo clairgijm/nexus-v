@@ -12,6 +12,7 @@
 import {$, emit, escapeHtml, plural, state} from "./etat.js";
 import {store} from "./serveur.js";
 import {refresh} from "./chargement.js";
+import {TableFilters} from "./tableaux.js";
 
 // ==================================================================================================================
 // PAGE TABLES DE LA BASE : un onglet par table, lignes modifiables
@@ -28,9 +29,16 @@ let dbTab = (() => {
 let dbList = [], dbData = null;
 let dbEdit = null;      // ligne en cours de modification : son rowid, ou « new »
 let dbConfirm = null;   // ligne dont la suppression est en cours de confirmation
-let dbQuery = "";
 
 const dbCell = v => v === null || v === undefined ? "" : String(v);
+
+// Filtres de la table en cours : valeurs sous une colonne liée à une autre table ou à une liste fixe (listed), recherche
+// sous les autres ; ses colonnes sont données à chaque dessin, ils sont retirés au changement de table.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+const dbFilters = new TableFilters({
+    table: "#db-table", popup: "db-col-filter", counter: null, columns: [],
+    nouns: ["ligne", "lignes"], render: () => drawTable()
+});
 
 // Lit la liste des tables et la table en cours, puis les dessine.
 // Exigence : NXV_BASE_REQ_001.
@@ -63,8 +71,10 @@ function drawTable() {
         return;
     }
     const {columns, rows} = dbData;
-    const query = dbQuery.trim().toUpperCase();
-    const shown = rows.filter(r => r.rowid === dbEdit || !query || columns.some(c => dbCell(r.values[c.name]).toUpperCase().includes(query)));
+    dbFilters.columns = columns.map(c => ({
+        key: c.name, label: c.name, filter: c.listed ? "values" : "search", text: r => dbCell(r.values[c.name])
+    }));
+    const shown = dbFilters.apply(rows, {keep: r => r.rowid === dbEdit, counted: () => true});
     $dbHint.textContent = `${plural(shown.length, "ligne")}${shown.length < rows.length ? ` sur ${rows.length}` : ""}.`;
     const editRow = r => `<tr class="req-manual" data-rowid="${r?.rowid ?? "new"}">${columns.map(c => {
         const value = dbCell(r?.values[c.name]);
@@ -81,7 +91,10 @@ function drawTable() {
     }).join("")}<td class="actions">${dbConfirm === r.rowid ? `<button class="small icon ok" data-db-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
          <button class="small icon ko" data-db-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-db-edit title="Modifier">✎</button>
          <button class="small" data-db-delete title="Supprimer">✕</button>`}</td></tr>`;
-    $dbTable.innerHTML = `<thead><tr>${columns.map(c => `<th>${escapeHtml(c.name)}<small>${escapeHtml(c.type.toLowerCase())}${c.key ? ", clé" : ""}</small></th>`).join("")}<th></th></tr></thead>` + `<tbody>${dbEdit === "new" ? editRow(null) : ""}${shown.map(r => r.rowid === dbEdit ? editRow(r) : viewRow(r)).join("")}</tbody>`;
+    const head = columns.map(c => `<th>${escapeHtml(c.name)}<small>${escapeHtml(c.type.toLowerCase())}${c.key ? ", clé" : ""}</small></th>`).join("");
+    dbFilters.draw((dbEdit === "new" ? editRow(null) : "") + shown.map(r => r.rowid === dbEdit ? editRow(r) : viewRow(r)).join("")
+        + (shown.length || dbEdit === "new" ? "" : `<tr><td colspan="${columns.length + 1}" class="empty">${rows.length ? "Aucune ligne ne correspond aux filtres." : "Table vide."}</td></tr>`),
+    {head, actions: true, key: dbTab});
 }
 
 // Après une modification : cette table, puis tout ce qui montre les données de la base.
@@ -115,7 +128,7 @@ $("[data-panel=tables]").addEventListener("click", async e => {
         if (target.dataset.dbTab) {
             dbTab = target.dataset.dbTab;
             dbEdit = dbConfirm = null;
-            dbQuery = $("#db-search").value = "";
+            dbFilters.clear();
             $dbStatus.textContent = "";
             try {
                 localStorage.setItem(DB_TAB_KEY, dbTab);
@@ -148,10 +161,6 @@ $("[data-panel=tables]").addEventListener("click", async e => {
     } catch (err) {
         $dbStatus.textContent = err.message || err;
     }
-});
-$("#db-search").addEventListener("input", e => {
-    dbQuery = e.target.value;
-    drawTable();
 });
 
 // ==================================================================================================================

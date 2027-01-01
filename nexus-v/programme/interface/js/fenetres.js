@@ -14,6 +14,7 @@ import {$, byName, emit, escapeHtml, fold, justifsUsed, plural, resultTag, selec
     SLOT_NAMES, sortedNames, STAGE_NAMES, state, traceLink} from "./etat.js";
 import {store} from "./serveur.js";
 import {isPlatform, refresh, renderReleasePicker} from "./chargement.js";
+import {TableFilters} from "./tableaux.js";
 /** @typedef {import("./serveur.js").FileAnalysis} FileAnalysis */
 
 // Info-bulle d'un statut PARTIEL : les tests demandés par le STDHL et ceux trouvés, dans les fiches Robot (étape
@@ -24,11 +25,28 @@ export const testsTitle = (r, status, stage) => status !== "test" ? "" : stage =
 
 // La fenêtre d'une liste d'exigences (part de camembert, tuile en défaut) : titre, résumé, et une ligne par exigence
 // avec son état dans la chaîne ; avec `platform`, la colonne du résultat des tests ne donne que celui de cette
-// plateforme.
+// plateforme. Les filtres du tableau sont retirés à chaque ouverture.
+let partList = {rows: [], platform: null};
+// Filtres du tableau : valeurs sous Tome, Délégation, IADT, Faits techniques, Couverte par, chaque étape et Résultat,
+// recherche sous Exigence, Titre et Justificatifs ; ses colonnes sont données à chaque dessin.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+const partFilters = new TableFilters({
+    table: "#part-table", popup: "part-col-filter", counter: "#part-count", clear: "#part-filter-clear", columns: [],
+    nouns: ["exigence affichée", "exigences affichées"], render: () => renderPart()
+});
+
 export function showRequirements(title, summary, rows, platform) {
-    const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
     $("#part-title").textContent = title;
     $("#part-summary").textContent = summary;
+    partList = {rows, platform};
+    partFilters.clear();
+    renderPart();
+    $("#part-dialog").showModal();
+}
+
+function renderPart() {
+    const {rows, platform} = partList;
+    const labels = state.result.status_labels, badge = s => `<span class="badge ${s}">${labels[s]}</span>`;
     // Faits techniques de chaque exigence (une exigence à qualifier qui en a est hors scope) : la colonne n'est montrée
     // que si au moins une exigence de la liste en a.
     const facts = new Map((shownFaits()?.faits ?? []).map(f => [f.id, f]));
@@ -38,15 +56,32 @@ export function showRequirements(title, summary, rows, platform) {
     // De même, la colonne des justificatifs.
     const justifsOf = r => (justifsUsed() ? state.justifsDb?.justifs ?? [] : []).filter(j => j.requirement === r.id);
     const withJustifs = rows.some(r => justifsOf(r).length);
-    $("#part-body").innerHTML = `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Tome</th>
-    <th>Délégation</th><th>IADT</th>${withFacts ? "<th>Faits techniques</th>" : ""}${withJustifs ? "<th>Justificatifs</th>" : ""}<th>Couverte par</th>${state.result.names.map(n => `<th>${escapeHtml(n)}</th>`).join("")}<th>${platform ? `Résultat des tests (${escapeHtml(platform)})` : "Résultat des tests"}</th></tr></thead>
-    <tbody>${rows.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
+    const resultOf = r => (platform ? r.results_by?.[platform] : r.fiche_result)?.replace("_", " ") ?? "";
+    const names = state.result.names;
+    partFilters.columns = [
+        {key: "id", label: "Exigence", filter: "search", text: r => r.id},
+        {key: "title", label: "Titre", filter: "search", text: r => r.title},
+        {key: "tome", label: "Tome", filter: "values", text: r => r.tome},
+        {key: "delegation", label: "Délégation", filter: "values", text: r => r.delegation},
+        {key: "iadt", label: "IADT", filter: "values", text: r => r.iadt},
+        ...withFacts ? [{key: "faits", label: "Faits techniques", filter: "values", text: r => factsOf(r).map(f => f.number).join(" "),
+            values: r => factsOf(r).map(f => f.number)}] : [],
+        ...withJustifs ? [{key: "justifs", label: "Justificatifs", filter: "search",
+            text: r => justifsOf(r).map(j => j.reference).join(" ")}] : [],
+        {key: "covered", label: "Couverte par", filter: "values", text: r => (r.covered_by ?? []).join(", "),
+            values: r => r.covered_by ?? []},
+        ...names.map((n, k) => ({key: `stage${k}`, label: n, filter: "values", text: r => labels[r.statuses[k]] ?? ""})),
+        {key: "result", label: platform ? `Résultat des tests (${platform})` : "Résultat des tests", filter: "values", text: resultOf}
+    ];
+    const shown = partFilters.apply(rows, {counted: () => true});
+    partFilters.draw(shown.map(r => `<tr><td class="id">${traceLink(r.id)}</td>
       <td class="wrap">${escapeHtml(r.title)}</td><td>${escapeHtml(r.tome)}</td><td>${escapeHtml(r.delegation)}</td>
       <td>${escapeHtml(r.iadt)}</td>${withFacts ? `<td class="ft-list">${factsOf(r).map(f => `<span class="ft-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.number)}${severityLabel(f)}</span>`).join("")}</td>` : ""}${withJustifs ? `<td class="wrap">${justifsOf(r).map(j => `<div>${escapeHtml(j.reference)} <span class="hint">${conclusionOf(j)}${j.review.length ? ", à revoir" : ""}</span></div>`).join("")}</td>` : ""}
       <td>${escapeHtml((r.covered_by ?? []).join(", "))}</td>
       ${r.statuses.map(s => `<td class="c" ${testsTitle(r, s)}>${badge(s)}</td>`).join("")}
-      <td class="c">${resultTag(r, platform)}</td></tr>`).join("")}</tbody></table></div>`;
-    $("#part-dialog").showModal();
+      <td class="c">${resultTag(r, platform)}</td></tr>`).join("")
+        || `<tr><td colspan="${partFilters.columns.length}" class="empty">Aucune exigence ne correspond aux filtres.</td></tr>`,
+    {key: partFilters.columns.map(c => c.label).join("\n")});
 }
 export const conclusionOf = j => j.conform ? "conforme" : "non conforme";
 

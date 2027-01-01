@@ -306,6 +306,15 @@ def test_rows_can_be_added_changed_and_removed(chain):
     assert chain.sql.table("list_tomes")["rows"] == []
 
 
+def test_linked_and_listed_columns_are_marked(chain):
+    """Une colonne liée à une autre table ou à une liste fixe est marquée listed (filtre par valeurs dans la page),
+    les autres non.
+    Exigences : NXV_BASE_REQ_001, NXV_GEN_REQ_033."""
+    listed = {c["name"]: c["listed"] for c in chain.sql.table("faits_techniques")["columns"]}
+    assert listed["severity"] and listed["file_id"] and listed["manual"]
+    assert not listed["number"] and not listed["description"] and not listed["deleted"]
+
+
 def test_direct_access_refuses_what_would_break_the_base(chain):
     """Une ligne encore utilisée, une ligne vide, un fichier sans copie ou une table inconnue sont refusés.
     Exigence : NXV_BASE_REQ_001."""

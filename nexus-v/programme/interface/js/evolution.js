@@ -11,6 +11,7 @@
 // Exigence : NXV_CONC_REQ_047.
 import {$, chartPalette, escapeHtml, frDate, pctOf, plural, state} from "./etat.js";
 import {savePageSettings, store} from "./serveur.js";
+import {TableFilters} from "./tableaux.js";
 
 // ==================================================================================================================
 // PAGE ÉVOLUTION : relevés, tuiles, courbes, barres des résultats
@@ -189,6 +190,14 @@ function lineChart(dates, series, {percent = false, width = 640} = {}) {
     return `<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img">${svg}</svg>`;
 }
 
+// Filtres du tableau des relevés : valeurs sous Release et Plateforme, recherche sous Date ; ses colonnes sont données
+// à chaque dessin.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+const evolutionFilters = new TableFilters({
+    table: "#evolution-table", popup: "evolution-col-filter", counter: "#evolution-filter-count", columns: [],
+    nouns: ["relevé affiché", "relevés affichés"], render: () => renderEvolution()
+});
+
 // Page Évolution : tuiles du dernier relevé (avec l'écart au précédent), courbes de couverture par tome, courbes des
 // fichiers de résultats (tests) et des test cases, puis la liste des relevés.
 // Exigences : NXV_EVOL_REQ_003, NXV_EVOL_REQ_004.
@@ -334,18 +343,26 @@ function renderEvolutionOf(releves, total) {
         $("#evolution-result-keys").innerHTML = BAR_PARTS.map(([, label, color]) => `<span><i style="background: ${color}"></i>${escapeHtml(label)}</span>`).join("");
     }
 
-    // Les relevés, le plus récent d'abord.
+    // Les relevés, le plus récent d'abord ; les colonnes de couverture et des fiches Robot selon les imports.
     const cell = v => `<td class="num">${v}</td>`;
-    $("#evolution-table").innerHTML = `<thead><tr><th>Date</th><th>Heure</th><th>Release</th><th>Plateforme</th>
-      <th class="num">Exigences</th><th class="num">À qualifier</th>${withStdhl ? `<th class="num">Couverture STDHL</th>` : ""}
-      ${withRobot ? `<th class="num">Couverture Robot</th>` : ""}<th class="num">PASSED</th>${robotKept ? `<th class="num">Fiches Robot (tests)</th><th class="num">Test cases</th>` : ""}<th></th></tr></thead>
-    <tbody>${[...releves].reverse().map(r => {
+    const num = (key, label) => ({key, label, cls: "num", filter: ""});
+    evolutionFilters.columns = [
+        {key: "date", label: "Date", filter: "search", text: r => frDate(r.date)}, {key: "time", label: "Heure", filter: ""},
+        {key: "release", label: "Release", filter: "values", text: r => r.release},
+        {key: "platform", label: "Plateforme", filter: "values", text: r => r.platform},
+        num("requirements", "Exigences"), num("expected", "À qualifier"),
+        ...withStdhl ? [num("stdhl", "Couverture STDHL")] : [], ...withRobot ? [num("robot", "Couverture Robot")] : [],
+        num("passed", "PASSED"), ...robotKept ? [num("tests", "Fiches Robot (tests)"), num("test_cases", "Test cases")] : []
+    ];
+    const rows = evolutionFilters.apply([...releves].reverse());
+    evolutionFilters.draw(rows.map(r => {
         const t = releveTotals(r), s = pctOf(t.stdhl, t.expected), b = pctOf(t.robot, t.expected);
         return `<tr><td>${frDate(r.date)}</td><td>${escapeHtml(r.time)}</td><td>${escapeHtml(r.release)}</td><td>${escapeHtml(r.platform)}</td>
         ${cell(t.requirements)}${cell(t.expected)}${withStdhl ? cell(r.stdhl && s != null ? pctText(s) : "—") : ""}
         ${withRobot ? cell(r.robot && b != null ? pctText(b) : "—") : ""}${cell((v => v ? pctText(100 * v.passed / v.total) : "—")(releveResults(r, null)))}${robotKept ? cell(r.tests) + cell(r.test_cases) : ""}
-        <td><button class="small danger" data-releve-delete="${r.id}" data-date="${escapeHtml(r.date)}">Supprimer</button></td></tr>`;
-    }).join("")}</tbody>`;
+        <td class="actions"><button class="small danger" data-releve-delete="${r.id}" data-date="${escapeHtml(r.date)}">Supprimer</button></td></tr>`;
+    }).join("") || `<tr><td colspan="${evolutionFilters.columns.length + 1}" class="empty">Aucun relevé ne correspond aux filtres.</td></tr>`,
+    {actions: true, key: `${withStdhl} ${withRobot} ${robotKept}`});
 }
 
 // Exigences : NXV_EVOL_REQ_004, NXV_EVOL_REQ_006.

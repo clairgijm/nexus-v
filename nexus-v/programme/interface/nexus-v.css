@@ -932,27 +932,27 @@ td.wrap {
     white-space: normal;
 }
 
-/* Exigences en défaut (#table) et exigences d'une part de camembert (#part-body) : resserrés pour tenir dans la
+/* Exigences en défaut (#table) et exigences d'une part de camembert (#part-table) : resserrés pour tenir dans la
    largeur ; les libellés longs des états et des résultats (« AUTRE PLATEFORME », « PARTIALLY PASSED »…) passent sur
    deux lignes plutôt que d'élargir le tableau. */
-#table, #part-body table {
+#table, #part-table {
     font-size: .82rem;
 }
 
-#table th, #table td, #part-body th, #part-body td {
+#table th, #table td, #part-table th, #part-table td {
     padding: 6px 7px;
 }
 
-#table th, #table td.c, #table td:last-child, #part-body th, #part-body td.c {
+#table th, #table td.c, #table td:last-child, #part-table th, #part-table td.c {
     white-space: normal;
 }
 
 /* Résultat des tests (dernière colonne) : centré, comme les états des étapes. */
-#table th:last-child, #table td:last-child, #part-body th:last-child {
+#table th:last-child, #table td:last-child, #part-table th:last-child {
     text-align: center;
 }
 
-#table .badge, #table .tag, #part-body .badge, #part-body .tag {
+#table .badge, #table .tag, #part-table .badge, #part-table .tag {
     display: inline-block;
     max-width: 8.5em;
     font-size: .72rem;
@@ -1663,15 +1663,12 @@ body:not(.no-faits) .drop[data-slot=requirements] .drop-check, body:not(.no-just
     overflow: hidden;
 }
 
-#part-body {
+#part-dialog .tablewrap {
+    max-height: 64vh;
     margin: 10px 0;
 }
 
-#part-body .tablewrap {
-    max-height: 64vh;
-}
-
-#part-body td.wrap {
+#part-table td.wrap {
     min-width: 320px;
 }
 
@@ -2184,15 +2181,15 @@ tr.req-deleted td.actions .absent {
     white-space: nowrap;
 }
 
-/* Page Exigences : la ligne de recherche sous les titres reste visible au défilement, sous la ligne des titres. */
-:is(#tome-table, #stdhl-table) thead tr.col-search th {
-    top: 34px;
+/* Tableaux à filtres : la ligne de recherche sous les titres reste visible au défilement, sous la ligne des titres. */
+table.filter-table thead tr.col-search th {
+    top: var(--titles-height, 34px);
     padding-top: 0;
     font-weight: normal;
 }
 
 /* Champ de recherche d'une colonne : une loupe tant qu'il est vide. */
-:is(#tome-table, #stdhl-table) thead tr.col-search input[data-col-search] {
+table.filter-table thead tr.col-search input[data-col-search] {
     width: 100%;
     min-width: 50px;
     padding: 3px 6px 3px 22px;
@@ -2222,18 +2219,18 @@ tr.req-deleted td.actions .absent {
 }
 
 /* Colonnes étroites (tome, IADT, MOC, clé, spéciale, statut) : juste la largeur de leur contenu. */
-:is(#tome-table, #stdhl-table) th.narrow {
+table.filter-table th.narrow {
     width: 1%;
 }
 
-:is(#tome-table, #stdhl-table) thead tr.col-search th.narrow input[data-col-search] {
+table.filter-table thead tr.col-search th.narrow input[data-col-search] {
     min-width: 0;
     width: 64px;
 }
 
 /* La ligne des titres passe devant celle des recherches : la liste des tomes, ouverte depuis un titre, n'est pas
    cachée par les champs. */
-:is(#tome-table, #stdhl-table) thead tr:first-child th {
+table.filter-table thead tr:first-child th {
     z-index: 3;
 }
 
@@ -2274,7 +2271,7 @@ tr.req-deleted td.actions .absent {
 }
 
 /* Dans une colonne large (Délégation, Validation), le bouton prend la largeur de la colonne. */
-:is(#tome-table, #stdhl-table) th:not(.narrow) .col-filter-open {
+table.filter-table th:not(.narrow) .col-filter-open {
     width: 100%;
     min-width: 90px;
 }
@@ -2311,9 +2308,9 @@ tr.req-deleted td.actions .absent {
     display: none;
 }
 
-/* Champs de recherche de la page Exigences (colonnes et listes des filtres) : le texte et le fond du thème, lisibles
+/* Champs de recherche des tableaux à filtres (colonnes et listes des filtres) : le texte et le fond du thème, lisibles
    en thème sombre. */
-:is(#tome-table, #stdhl-table) input[type=search] {
+table.filter-table input[type=search] {
     font: inherit;
     color: var(--text);
     background-color: var(--surface);
@@ -2321,11 +2318,11 @@ tr.req-deleted td.actions .absent {
     border-radius: 6px;
 }
 
-:is(#tome-table, #stdhl-table) input[type=search]::placeholder {
+table.filter-table input[type=search]::placeholder {
     color: var(--muted);
 }
 
-:is(#tome-table, #stdhl-table) .col-filter-search {
+table.filter-table .col-filter-search {
     width: 100%;
     padding: 4px 8px;
     font-size: .85rem;
@@ -2477,16 +2474,16 @@ tr.req-deleted td.actions .absent {
     width: auto;
 }
 
-:is(#tome-table, #stdhl-table) thead th.actions {
+table.filter-table thead th.actions {
     text-align: right;
 }
 
-:is(#tome-table, #stdhl-table) td.empty {
+table.filter-table td.empty {
     color: var(--muted);
     text-align: center;
 }
 
-:is(#tome-table, #stdhl-table) td.actions {
+table.filter-table td.actions {
     white-space: nowrap;
     text-align: right;
 }
@@ -2738,23 +2735,6 @@ tr.diff-removed td {
 .fe-dot.not-run {
     background: var(--st-todo);
     color: var(--st-todo-on);
-}
-
-/* Recherche des pages STDHL et Résultats. */
-.search-bar {
-    flex-wrap: wrap;
-}
-
-.search-bar input[type=search] {
-    flex: 1 1 320px;
-    max-width: 480px;
-    min-width: 220px;
-    width: auto;
-    padding: 6px 8px;
-}
-
-.search-bar button, .search-bar .hint {
-    white-space: nowrap;
 }
 
 /* ================================================================================================================

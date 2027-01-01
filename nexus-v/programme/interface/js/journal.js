@@ -9,14 +9,30 @@
 
 // Page Journal.
 // Exigence : NXV_CONC_REQ_047.
-import {$, byName, escapeHtml, fold, frDateTime, plural} from "./etat.js";
+import {$, escapeHtml, frDateTime, plural} from "./etat.js";
 import {store} from "./serveur.js";
+import {TableFilters} from "./tableaux.js";
 /** @typedef {import("./serveur.js").JournalAnswer} JournalAnswer */
 /** @typedef {import("./serveur.js").JournalEntry} JournalEntry */
 
 // Journal des actions : lu sur le serveur à l'ouverture de la page (et par Actualiser), puis filtré ici.
 /** @type {JournalEntry[]} */
 let journalEntries = [];
+let journalTruncated = false;   // le serveur n'a donné que les entrées les plus récentes
+
+// Filtres du tableau : valeurs sous Journal, Niveau et Catégorie, recherche sous Date et Action.
+// Exigences : NXV_GEN_REQ_033, NXV_GEN_REQ_034, NXV_GEN_REQ_035, NXV_GEN_REQ_036.
+const journalFilters = new TableFilters({
+    table: "#journal-table", popup: "journal-col-filter", counter: null, clear: "#journal-filter-clear",
+    nouns: ["entrée", "entrées"], render: () => renderJournal(),
+    columns: [
+        {key: "journal", label: "Journal", filter: "values", text: x => x.journal},
+        {key: "date", label: "Date", filter: "search", text: x => frDateTime(x.date)},
+        {key: "level", label: "Niveau", filter: "values", text: x => x.level},
+        {key: "category", label: "Catégorie", filter: "values", text: x => x.category},
+        {key: "message", label: "Action", filter: "search", text: x => x.message}
+    ]
+});
 
 // ==================================================================================================================
 // PAGE JOURNAL : entrées filtrées
@@ -27,30 +43,20 @@ export async function loadJournal() {
         const data = await store.getJournal();
         journalEntries = data.entries;
         $("#journal-path").textContent = data.files.join(" ; ");
-        const names = [...new Set(journalEntries.map(x => x.journal))].sort(byName);
-        const name = $("#journal-name").value;
-        $("#journal-name").innerHTML = `<option value="">Tous les journaux</option>` + names.map(n => `<option ${n === name ? "selected" : ""}>${escapeHtml(n)}</option>`).join("");
-        const categories = [...new Set(journalEntries.map(x => x.category))].sort(byName);
-        const chosen = $("#journal-category").value;
-        $("#journal-category").innerHTML = `<option value="">Toutes les catégories</option>` + categories.map(c => `<option ${c === chosen ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
-        renderJournal(data.truncated);
+        journalTruncated = data.truncated;
+        renderJournal();
     } catch (e) {
         $("#journal-table").innerHTML = `<tbody><tr><td class="cfg-status ko">Journal indisponible : ${escapeHtml(e.message || String(e))}</td></tr></tbody>`;
     }
 }
 
 // Exigences : NXV_GEN_REQ_017, NXV_JOURNAL_REQ_003.
-function renderJournal(truncated = false) {
-    const words = fold($("#journal-search").value).split(" ").filter(Boolean);
-    const name = $("#journal-name").value, category = $("#journal-category").value, level = $("#journal-level").value;
-    const shown = journalEntries.filter(x => (!name || x.journal === name) && (!category || x.category === category) && (!level || x.level === level) && words.every(w => fold(`${x.journal} ${frDateTime(x.date)} ${x.category} ${x.message}`).includes(w)));
-    $("#journal-count").textContent = `${plural(shown.length, "entrée")}${shown.length < journalEntries.length ? ` sur ${journalEntries.length}` : ""}${truncated ? " (les plus récentes)" : ""}`;
-    $("#journal-table").innerHTML = shown.length ? `<thead><tr><th>Journal</th><th>Date</th><th>Niveau</th><th>Catégorie</th><th>Action</th></tr></thead><tbody>${shown.map(x => `<tr><td class="cat">${escapeHtml(x.journal)}</td><td class="when">${escapeHtml(frDateTime(x.date))}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
-         <td class="cat">${escapeHtml(x.category)}</td><td class="jmsg">${escapeHtml(x.message)}</td></tr>`).join("")}</tbody>` : `<tbody><tr><td class="hint">${journalEntries.length ? "Aucune entrée ne correspond au filtre." : "Le journal est vide."}</td></tr></tbody>`;
+function renderJournal() {
+    const shown = journalFilters.apply(journalEntries, {order: {level: ["INFO", "REFUS", "ERREUR"]}});
+    $("#journal-count").textContent = `${plural(shown.length, "entrée")}${shown.length < journalEntries.length ? ` sur ${journalEntries.length}` : ""}${journalTruncated ? " (les plus récentes)" : ""}`;
+    journalFilters.draw(shown.map(x => `<tr><td class="cat">${escapeHtml(x.journal)}</td><td class="when">${escapeHtml(frDateTime(x.date))}</td><td><span class="lvl ${escapeHtml(x.level)}">${escapeHtml(x.level)}</span></td>
+         <td class="cat">${escapeHtml(x.category)}</td><td class="jmsg">${escapeHtml(x.message)}</td></tr>`).join("")
+        || `<tr><td colspan="5" class="empty">${journalEntries.length ? "Aucune entrée ne correspond aux filtres." : "Le journal est vide."}</td></tr>`);
 }
 
-$("#journal-search").addEventListener("input", () => renderJournal());
-$("#journal-name").addEventListener("change", () => renderJournal());
-$("#journal-category").addEventListener("change", () => renderJournal());
-$("#journal-level").addEventListener("change", () => renderJournal());
 $("#journal-refresh").addEventListener("click", loadJournal);

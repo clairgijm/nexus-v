@@ -515,10 +515,17 @@ class NexusDatabase:
     # ------------------------------------------------------------------ #
 
     def _columns(self, table):
-        """Colonnes d'une table : [{name, type, required, key}]. KeyError pour une table inconnue."""
+        """Colonnes d'une table : [{name, type, required, key, listed}]. listed : la colonne prend ses valeurs dans une
+        autre table (clé étrangère) ou dans une liste fixe (CHECK ... IN) ; la page Tables de la base la filtre par
+        valeurs, les autres par une recherche. KeyError pour une table inconnue.
+        Exigences : NXV_BASE_REQ_001, NXV_GEN_REQ_033."""
         if table not in self.tables:
             raise KeyError(table)
-        return [{"name": c["name"], "type": c["type"].upper(), "required": bool(c["notnull"]), "key": bool(c["pk"])}
+        linked = {f["from"] for f in self.query(f"PRAGMA foreign_key_list({table})")}
+        sql = self.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,))[0]["sql"]
+        linked |= set(re.findall(r"CHECK\s*\(\s*(\w+)\s+IN\s*\(", sql, re.I))
+        return [{"name": c["name"], "type": c["type"].upper(), "required": bool(c["notnull"]), "key": bool(c["pk"]),
+                 "listed": c["name"] in linked}
                 for c in self.query(f"PRAGMA table_info({table})")]
 
     def table_list(self):
