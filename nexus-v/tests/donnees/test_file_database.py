@@ -168,12 +168,14 @@ def test_orphan_reports_are_pruned(chain):
 # ------------------------------------------------------------------------------------------------------ suppression
 
 def test_the_files_of_a_tome_leave_together(chain):
-    """Le premier import d'un tome et ses compléments forment un groupe ; un plan est seul.
-    Exigence : NXV_IMPORT_REQ_054."""
-    load = lambda name, number, tome, mode: chain.requirements.import_file(
-        chain.files, requirements_file(requirement_row(number)), name, tome, mode, config=chain.config)["file_id"]
-    first, more = load("a.xlsx", R1, "tome1", "replace"), load("b.xlsx", R2, "tome1", "complement")
-    load("c.xlsx", "SSS_COM_REQ_3", "tome2", "replace")
+    """Les fichiers d'exigences d'un tome forment un groupe (une base qui a connu le mode complément, supprimé dans la
+    1.8.0, peut en garder plusieurs) ; un plan est seul.
+    Exigence : NXV_IMPORT_REQ_053."""
+    load = lambda name, number, tome: chain.requirements.import_file(
+        chain.files, requirements_file(requirement_row(number)), name, tome, config=chain.config)["file_id"]
+    first = load("a.xlsx", R1, "tome1")
+    more = chain.files.add("requirements", "b.xlsx", b"x", tome="tome1")["id"]   # un ancien complément
+    load("c.xlsx", "SSS_COM_REQ_3", "tome2")
     plan = chain.files.add("plan", "plan.docx", b"x", tome="tome1")["id"]
     assert chain.files.group(first) == chain.files.group(more) == [first, more]
     assert chain.files.group(plan) == [plan]
@@ -269,7 +271,7 @@ def test_the_date_of_the_file_is_not_a_criterion(chain, tmp_path):
 
 def test_a_forgotten_path_is_no_longer_checked(chain, tmp_path):
     """Un fichier introuvable dont on oublie le chemin garde ses données, n'est plus contrôlé et passe « sans chemin ».
-    Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075."""
+    Exigences : NXV_IMPORT_REQ_081, NXV_IMPORT_REQ_075."""
     record, path = imported_from(chain, tmp_path, "plan.docx", b"contenu")
     path.unlink()
     assert chain.files.check_sources()["missing"] == [record["id"]]
@@ -282,7 +284,7 @@ def test_a_forgotten_path_is_no_longer_checked(chain, tmp_path):
 
 def test_only_the_paths_of_imported_files_are_known(chain, tmp_path):
     """Seul le chemin du fichier d'origine d'un fichier importé est connu, pour le réimporter depuis son chemin.
-    Exigence : NXV_IMPORT_REQ_074."""
+    Exigence : NXV_IMPORT_REQ_080."""
     _, path = imported_from(chain, tmp_path, "plan.docx", b"contenu")
     assert chain.files.known_source(path)
     assert not chain.files.known_source(tmp_path / "autre.docx")

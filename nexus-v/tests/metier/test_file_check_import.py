@@ -11,7 +11,7 @@ couverture), sans rien écrire.
 Chaque cas est vérifié sur une base temporaire, puis le même fichier y est réellement importé, et les deux résultats
 sont comparés.
 
-Exigences : NXV_CONC_REQ_033, NXV_VERIF_REQ_001, NXV_VERIF_REQ_005, NXV_VERIF_REQ_009.
+Exigences : NXV_CONC_REQ_033, NXV_VERIF_REQ_001, NXV_VERIF_REQ_005.
 """
 import sqlite3
 
@@ -37,11 +37,11 @@ def reread(chain):
         documents.read_missing(chain.files, chain.config, again=True)
 
 
-def load(chain, kind, content, name=None, mode="replace", tome="tome1"):
+def load(chain, kind, content, name=None, tome="tome1"):
     """Importe un fichier, comme le serveur."""
     name = name or NAMES[kind]
     if kind == "requirements":
-        chain.requirements.import_file(chain.files, content, name, tome, mode, config=chain.config, releases=["A"],
+        chain.requirements.import_file(chain.files, content, name, tome, config=chain.config, releases=["A"],
                                        choices={})
         reread(chain)
         return
@@ -150,8 +150,7 @@ def test_a_refused_file_leaves_the_coverage_unchanged(base, case):
     Exigences : NXV_VERIF_REQ_005, NXV_VERIF_REQ_011, NXV_IMPORT_REQ_011."""
     kind, content, options = REFUSED[case]
     report = check(base, kind, content, **options)
-    for column in (2, 3) if kind == "requirements" else (2,):
-        assert reported(report, column) == coverage(base)
+    assert reported(report, 2) == coverage(base)
 
 
 def test_two_plans_of_a_tome_leave_the_coverage_unchanged(base):
@@ -163,27 +162,25 @@ def test_two_plans_of_a_tome_leave_the_coverage_unchanged(base):
     assert reported(report, 2) == coverage(base)
 
 
-@pytest.mark.parametrize("mode, column", [("replace", 2), ("complement", 3)])
 @pytest.mark.parametrize("rows", [
     [requirement_row(R1)], [requirement_row(R1, "Changé"), requirement_row("SSS_COM_REQ_9")],
     [requirement_row(R2, validation="")]], ids=["partiel", "ajout", "hors scope"])
-def test_both_requirement_imports_give_the_announced_coverage(base, mode, column, rows):
-    """Remplacement et complément : chacun donne la couverture annoncée dans sa colonne.
-    Exigences : NXV_VERIF_REQ_005, NXV_VERIF_REQ_009."""
+def test_a_requirement_import_gives_the_announced_coverage(base, rows):
+    """L'import d'un fichier d'exigences donne la couverture annoncée.
+    Exigences : NXV_VERIF_REQ_005, NXV_IMPORT_REQ_060."""
     content = requirements_file(*rows)
     report = check(base, "requirements", content)
-    load(base, "requirements", content, mode=mode)
-    assert reported(report, column) == coverage(base)
+    load(base, "requirements", content)
+    assert reported(report, 2) == coverage(base)
 
 
-@pytest.mark.parametrize("column", [2, 3], ids=["remplacement", "complément"])
-def test_the_plan_to_import_again_is_announced(base, column):
+def test_the_plan_to_import_again_is_announced(base):
     """Un import d'exigences met le plan du tome à réimporter : la couverture du plan annoncée en tient compte.
     Exigences : NXV_VERIF_REQ_005, NXV_IMPORT_REQ_036."""
     report = check(base, "requirements", requirements_file(requirement_row(R1, "Changé")))
     assert "plan du tome tome1 à réimporter après cet import : plan.docx" in report.part(NAMES["requirements"])
     assert report.coverage(1)["Plan d'acceptation"] == "3 / 4 (75 %)"
-    assert report.coverage(column)["Plan d'acceptation"].startswith("0 / ")
+    assert report.coverage(2)["Plan d'acceptation"].startswith("0 / ")
 
 
 def test_a_refused_requirements_file_does_not_touch_the_tome(base):
@@ -252,15 +249,15 @@ def test_files_are_simulated_in_name_order(base):
 def test_a_file_name_in_conflict_is_announced_like_its_import(base):
     """La loupe annonce le rejet d'un fichier d'exigences au nom d'un fichier d'un autre tome, comme l'import le fait,
     et dans un lot, le second fichier d'un même nom destiné à un autre tome.
-    Exigences : NXV_IMPORT_REQ_061, NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
+    Exigences : NXV_IMPORT_REQ_083, NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
     content = requirements_file(requirement_row("SSS_COM_REQ_7"))
     found = base.file_check.check_requirements([("TOME1.xlsx", content, "", "tome3")])
-    assert Report(found).verdicts() == [("TOME1.xlsx", ["Rejeté à l'import"] * 2)] and "renommer" in found["html"]
+    assert Report(found).verdicts() == [("TOME1.xlsx", ["Rejeté à l'import"])] and "renommer" in found["html"]
     with pytest.raises(ValueError, match="renommer"):
         load(base, "requirements", content, "TOME1.xlsx", tome="tome3")
     lot = [("n.xlsx", content, "", "tome3"), ("n.xlsx", requirements_file(requirement_row("SSS_COM_REQ_8")), "", "tome4")]
     verdicts = [v for _, v in Report(base.file_check.check_requirements(lot)).verdicts()]
-    assert "Rejeté à l'import" not in verdicts[0] and verdicts[1] == ["Rejeté à l'import"] * 2
+    assert "Rejeté à l'import" not in verdicts[0] and verdicts[1] == ["Rejeté à l'import"]
 
 
 def test_the_order_of_the_files_is_their_natural_name_order():
@@ -270,13 +267,21 @@ def test_the_order_of_the_files_is_their_natural_name_order():
     assert sorted(names, key=file_order) == ["a.xml", "B.xml", "FCT1_003.robot", "fct2.robot", "FCT10_002.robot"]
 
 
-def test_the_corrections_by_hand_are_kept_by_a_complement(base):
-    """La vérification suit la règle des corrections à la main : en complément, une exigence supprimée et absente du
-    fichier le reste ; présente dans le fichier, elle revient.
-    Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_007, NXV_VERIF_REQ_009."""
+def test_the_check_follows_the_corrections_by_hand(base):
+    """La vérification suit la règle des corrections à la main : une exigence supprimée à la main que le fichier
+    contient revient ; une exigence ajoutée à la main absente du fichier est gardée. La couverture annoncée est celle
+    de l'import.
+    Exigences : NXV_GEN_REQ_046, NXV_GEN_REQ_053, NXV_VERIF_REQ_005."""
+    rows = [requirement_row(R1), requirement_row(R2), requirement_row(R3, delegation=OTHER)]
+    load(base, "requirements", requirements_file(*rows))
     base.requirements.edit("tome1", "delete", R1)
-    for rows, expected in (([requirement_row(R2)], "3"), ([requirement_row(R1)], "4")):
-        assert check(base, "requirements", requirements_file(*rows)).coverage(3)["Exigences"] == expected
+    base.requirements.edit("tome1", "add", None, {"id": GHOST, "title": "Saisie", "iadt": "T", "moc": "MOC4",
+                                                  "delegation": SYSTEM}, base.config)
+    content = requirements_file(*rows)
+    report = check(base, "requirements", content)
+    load(base, "requirements", content)
+    assert reported(report, 2) == coverage(base)
+    assert {r["id"] for r in base.requirements.requirements() if not r["deleted"]} >= {R1, GHOST}
 
 
 @pytest.mark.parametrize("cases", [ACCEPTED, REFUSED], ids=["acceptés", "rejetés"])

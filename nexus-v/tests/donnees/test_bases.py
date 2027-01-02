@@ -9,7 +9,7 @@
 dans le dossier de NEXUS-V), l'ajout, la création et le retrait d'une base, la base rouverte au démarrage, et le
 changement de base, refusé pendant un import ou une vérification ; l'identifiant de chaque base et la version du
 format de bases.json. Le serveur n'est pas lancé : ses fonctions sont appelées directement.
-Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_028, NXV_CONF_REQ_031,
+Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_035, NXV_CONF_REQ_025, NXV_CONF_REQ_028, NXV_CONF_REQ_031,
 NXV_CONF_REQ_032.
 """
 import json
@@ -69,7 +69,7 @@ def program_journal(app_dir):
 def test_the_list_is_kept_in_bases_json(app):
     """La liste des bases et la dernière ouverte sont gardées dans bases.json, dans le dossier de NEXUS-V ; une base
     déjà dans la liste n'y est pas ajoutée deux fois, et une base retirée garde ses fichiers.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025."""
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_038, NXV_CONF_REQ_025."""
     app_dir, bases = app
     known = BaseList(app_dir)
     assert known.entries() == [] and known.last is None and not known.error
@@ -144,7 +144,7 @@ def test_a_list_of_a_newer_format_is_kept_aside(app):
 
 def test_a_missing_base_is_reported_not_found(app):
     """Une base dont le dossier n'existe plus reste dans la liste, signalée introuvable.
-    Exigence : NXV_CONF_REQ_024."""
+    Exigence : NXV_CONF_REQ_036."""
     app_dir, bases = app
     known = BaseList(app_dir)
     folder = make_base(bases / "release-A")
@@ -172,7 +172,7 @@ def test_a_base_is_created_with_its_release(app):
     """Une base se crée dans un dossier vide ou nouveau, avec la release qu'elle va gérer, le reste de la configuration
     à ses valeurs par défaut ; sans release, avec une release invalide, ou dans un dossier qui n'est pas vide, rien
     n'est créé.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024."""
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_035."""
     app_dir, bases = app
     known = BaseList(app_dir)
     with pytest.raises(ValueError, match="release"):
@@ -197,7 +197,7 @@ def test_a_base_is_created_with_its_release(app):
 
 def test_a_base_must_be_outside_the_program_folder(app):
     """Une base ne peut être ni ajoutée ni créée dans le dossier de NEXUS-V ; un dossier sans base n'est pas ajouté.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024."""
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_034."""
     app_dir, bases = app
     known = BaseList(app_dir)
     with pytest.raises(ValueError, match="hors du dossier de NEXUS-V"):
@@ -215,7 +215,7 @@ def test_a_base_must_be_outside_the_program_folder(app):
 def test_the_server_opens_the_last_base_or_none(server):
     """Au démarrage, le serveur rouvre la dernière base ouverte ; sans base connue, ou quand elle est introuvable, la
     base reste fermée et seules les adresses de la base et de la liste des bases sont servies.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025."""
+    Exigences : NXV_CONF_REQ_036, NXV_CONF_REQ_025."""
     app_dir, bases = server
     assert serveur.pending["action"] == ouverture.NONE and serveur.base_info()["state"]["name"] == ""
     assert serveur.is_base_route("/api/bases") and serveur.is_base_route("/api/bases/open")
@@ -233,7 +233,7 @@ def test_the_server_opens_the_last_base_or_none(server):
 def test_a_new_base_of_the_command_line_needs_its_release(server):
     """Avec --base, une base neuve n'est créée qu'avec sa release (--release) ; sans elle, rien n'est créé. Une base
     existante s'ouvre sans --release.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_028."""
+    Exigences : NXV_CONF_REQ_034, NXV_CONF_REQ_028."""
     _, bases = server
     with pytest.raises(ValueError, match="--release"):
         serveur.open_base(bases / "essai", create=True)
@@ -267,7 +267,7 @@ def test_the_menu_adds_creates_opens_and_removes_bases(server):
     """Le menu des bases ajoute une base existante, en crée une, ouvre une base de la liste et en retire une, sans
     supprimer ses fichiers ; la base ouverte ne peut pas être retirée, une base introuvable ne s'ouvre pas. Chaque
     changement est écrit au journal du programme, et chaque base note sa fermeture et son ouverture.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005."""
+    Exigences : NXV_CONF_REQ_035, NXV_CONF_REQ_025, NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005."""
     app_dir, bases = server
     a = make_base(bases / "release-A")
     answer = serveur.base_request("add", {"folder": str(a)})
@@ -299,7 +299,7 @@ def test_a_new_base_is_proposed_as_base_project_release(server):
     """Sans dossier choisi, la nouvelle base est créée dans base-<projet>-<release>, à côté de la base ouverte ; les
     parties vides sont omises et les caractères interdits dans un nom de dossier remplacés. /api/base donne aussi le
     dossier du programme, par lequel l'installeur reconnaît un NEXUS-V en marche.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_027, NXV_INSTALL_REQ_004."""
+    Exigences : NXV_CONF_REQ_034, NXV_CONF_REQ_027, NXV_INSTALL_REQ_004."""
     app_dir, bases = server
     assert default_name("Projet X", "A") == "base-Projet X-A" and default_name("", " B ") == "base-B"
     assert default_name("a/b", "1:2") == "base-a-b-1-2" and default_name(None, "") == "base"
@@ -312,7 +312,7 @@ def test_a_new_base_is_proposed_as_base_project_release(server):
 
 def test_a_missing_base_of_the_list_does_not_close_the_open_one(server):
     """Une base de la liste devenue introuvable est signalée, et la base ouverte le reste.
-    Exigence : NXV_CONF_REQ_024."""
+    Exigence : NXV_CONF_REQ_036."""
     app_dir, bases = server
     serveur.base_request("add", {"folder": str(make_base(bases / "release-A"))})
     gone = make_base(bases / "release-B")
@@ -326,7 +326,7 @@ def test_a_missing_base_of_the_list_does_not_close_the_open_one(server):
 def test_the_change_is_refused_during_an_import_or_a_verification(server):
     """Le changement de base est refusé pendant un import ou une vérification, avant toute création ; il attend la fin
     d'une autre requête, et une requête arrivée pendant le changement attend qu'il soit fini.
-    Exigence : NXV_CONF_REQ_024."""
+    Exigence : NXV_CONF_REQ_035."""
     app_dir, bases = server
     serveur.base_request("add", {"folder": str(make_base(bases / "release-A"))})
     assert serveur.BaseActivity.kind("POST", "/api/stdhl/import") == "import"

@@ -70,9 +70,6 @@ def company_logo_html() -> str:
             f'alt="Simone &amp; Marcel Software"></footer>')
 
 
-MODE_LABELS = {"replace": "Si le fichier écrase la base (import en remplacement)",
-               "complement": "Si le fichier modifie la base (import en complément)"}
-MODE_SHORT = {"replace": "écrase la base", "complement": "modifie la base"}
 FIELD_LABELS = {"title": "titre", "releases": "release", "validation": "validation", "iadt": "IADT", "moc": "MOC",
                 "delegation": "délégation", "is_key": "champ Clé", "is_special": "champ Spéciale"}
 # Les champs d'une exigence, comme la fenêtre d'import les nomme (différences avec le tome).
@@ -258,57 +255,35 @@ class FileCheck:
 
     @in_name_order
     def check_requirements(self, files):
-        """Vérifie des classeurs d'exigences [(nom, octets)] pour les deux imports : ce qui se passe si chaque
-        fichier écrase la base (remplacement) et s'il la modifie (complément). Les problèmes trouvés dans les deux
-        sont donnés une fois, ceux d'un seul import à part ; les tuiles après import sont calculées pour chacun.
-        Exigence : NXV_VERIF_REQ_009."""
-        runs = {mode: self._requirements_mode(files, mode) for mode in MODE_LABELS}
-        return self._both_modes("requirements", runs)
+        """Vérifie des classeurs d'exigences [(nom, octets)] comme l'import le ferait : chaque fichier remplace le tome
+        où il est importé. Un résultat par fichier, les problèmes entre fichiers, les tuiles avant et après import.
+        Exigence : NXV_VERIF_REQ_001."""
+        run = self._requirements_run(files)
+        return self._result("requirements", run["results"], run["between"], run["requirements"], run["plans"],
+                            "chaque fichier remplace le tome où il est importé ; sans tome choisi, il va dans le tome "
+                            "qui contient le plus de ses exigences ; un numéro répété garde sa première ligne ; une "
+                            "exigence déjà dans un autre tome fait refuser le fichier")
 
-    def _both_modes(self, step, runs):
-        """Rapport d'une vérification lancée pour les deux imports ({mode: {results, between, requirements, plans}}) : les problèmes trouvés dans les deux donnés une fois, ceux d'un seul import à part, les tuiles
-        après chaque import.
-        Exigence : NXV_VERIF_REQ_009."""
-        rep, comp = runs["replace"], runs["complement"]
-        results = []
-        for a, b in zip(rep["results"], comp["results"]):
-            common = [x for x in a["problems"] if x in b["problems"]]
-            results.append({**a, "problems": common, "facts": [f for f in a["facts"] if f in b["facts"]],
-                            "diffs": {"replace": a.get("diff"), "complement": b.get("diff")},
-                            "by_mode": {"replace": [x for x in a["problems"] if x not in common],
-                                        "complement": [x for x in b["problems"] if x not in common]},
-                            "mode_facts": {"replace": [f for f in a["facts"] if f not in b["facts"]],
-                                           "complement": [f for f in b["facts"] if f not in a["facts"]]}})
-        between = [x for x in rep["between"] if x in comp["between"]]
-        between_by_mode = {"replace": [x for x in rep["between"] if x not in between],
-                           "complement": [x for x in comp["between"] if x not in between]}
-        return self._result(step, results, between, None, None, None,
-                            modes={m: (runs[m]["requirements"], runs[m]["plans"], runs[m].get("stdhl", self.stdhl))
-                                   for m in MODE_LABELS},
-                            between_by_mode=between_by_mode)
-
-    def _requirements_mode(self, files, mode="replace"):
-        """Vérifie des classeurs d'exigences [(nom, octets, feuille choisie facultative)] pour un import en `mode` :
-        « replace » (le fichier
-        remplace le tome où il est importé) ou « complement » (ses exigences s'ajoutent ou mettent à jour celles de
-        même numéro, rien n'est retiré). Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence du
+    def _requirements_run(self, files):
+        """Vérifie des classeurs d'exigences [(nom, octets, feuille choisie facultative)] : chaque fichier remplace le
+        tome où il est importé. Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence du
         fichier est cherchée dans toute la base, et les tomes concernés sont ceux qui la contiennent. Un résultat par
         fichier, les problèmes entre fichiers et les tuiles de la Verification avant et après leur import.
         Exigences : NXV_IMPORT_REQ_020, NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_025,
-        NXV_IMPORT_REQ_026, NXV_IMPORT_REQ_027."""
-        mode = mode if mode in MODE_LABELS else "replace"
+        NXV_IMPORT_REQ_026, NXV_IMPORT_REQ_027, NXV_GEN_REQ_046, NXV_GEN_REQ_053."""
         release = self.config.get("release")
         # La base après les fichiers déjà vérifiés, tome par tome : {tome: {numéro: exigence}}, remplie à mesure que
         # chaque fichier est appliqué ; et où se trouve chaque numéro de la base.
-        tomes, deleted = {}, {}
+        tomes, deleted, deleted_rows = {}, {}, {}
         for r in self.requirements.requirements():
             if r["deleted"]:
                 deleted.setdefault(r["tome"], set()).add(r["id"])
+                deleted_rows.setdefault(r["tome"], []).append({k: v for k, v in r.items() if k != "tome"})
             else:
                 tomes.setdefault(r["tome"], {})[r["id"]] = {k: v for k, v in r.items() if k != "tome"}
         results, touched_all = [], set()
         # Les fichiers d'exigences de chaque tome, tenus à jour à mesure : un nom en conflit fait rejeter le fichier
-        # (NXV_IMPORT_REQ_061).
+        # (NXV_IMPORT_REQ_083).
         names = self.requirements.tome_files()
         # Les plans de la base, et les tomes où un fichier est importé : leur plan sera à réimporter (NXV_IMPORT_REQ_036).
         plans, imported = [dict(q) for q in self.plans.plans(config=self.config)], set()
@@ -326,7 +301,7 @@ class FileCheck:
                 # La feuille choisie par l'utilisateur (la page la demande pour un classeur de plusieurs feuilles) ;
                 # la première à défaut.
                 sheet = (chosen[0] if chosen and chosen[0] else sheets[0]) if len(sheets) > 1 else None
-                data = self.requirements.analyse(content, sheet, None, mode, self.config, [release])
+                data = self.requirements.analyse(content, sheet, None, self.config, [release])
             except ValueError as e:
                 # Un en-tête non conforme (les colonnes manquantes) et les erreurs de référence (une par ligne) sont
                 # dits tels quels ; une autre erreur de lecture est précédée de « fichier illisible ou rejeté ».
@@ -419,20 +394,23 @@ class FileCheck:
             else:
                 target = max(touched, key=lambda t: len(touched[t])) if touched else "(nouveau tome)"
             found["target"] = target
-            conflicts = self.requirements.conflicts(reqs, target, mode, existing)
+            conflicts = self.requirements.conflicts(reqs, target, existing)
             elsewhere = {d["id"] for d in conflicts["duplicates"]}
             # Les lignes d'un numéro répété : la première, telle qu'elle est lue.
             repeated = [{**r, "chosen": r["rows"][0]["row"]} for r in data["repeated"]]
             resolved = [r for r in RequirementsDatabase.resolve(reqs, {**conflicts, "repeated": repeated}, True)
                         if r["id"] not in elsewhere]
-            plan = RequirementsDatabase.merge(list(tomes[target].values()) if target in tomes else None, resolved, mode)
+            # Le tome tel qu'il est, lignes supprimées à la main comprises (leur correction est perdue à l'import).
+            current = ([*tomes.get(target, {}).values(), *deleted_rows.get(target, [])]
+                       if target in tomes or target in deleted_rows else None)
+            plan = RequirementsDatabase.merge(current, resolved)
             # Les différences avec le tome, comme la fenêtre d'import les montre (un tome qui a déjà des exigences, un
             # fichier qui n'est pas rejeté pour des exigences d'un autre tome).
             stored = FileDatabase.safe_name(name)
-            clash = RequirementsDatabase.name_conflict(stored, "" if target == "(nouveau tome)" else target, mode, names)
+            clash = RequirementsDatabase.name_conflict(stored, "" if target == "(nouveau tome)" else target, names)
             refused = bool(conflicts["duplicates"]) or not reqs or bool(clash)
             if target in tomes and not refused:
-                found["diff"] = RequirementsDatabase.diff_of(list(tomes[target].values()), resolved, mode)
+                found["diff"] = RequirementsDatabase.diff_of(list(tomes[target].values()), resolved)
                 self._add_reasons(found["diff"], tomes[target], deleted.get(target, set()), resolved, data)
                 found["diff_tome"] = target
             added, removed, changes = plan["added"], plan["removed"] if reqs else [], plan["updated"]
@@ -526,7 +504,8 @@ class FileCheck:
                                  "l'import remplace le tome : elles seront retirées de la base, avec leur "
                                  "couverture ; les ajouter au fichier si elles doivent rester"))
             if not refused:
-                self._check_linked(p, target, plan, mode)
+                self._check_manual(p, current, resolved, plan)
+                self._check_linked(p, target, plan)
 
             # La base en mémoire après ce fichier, telle que l'import la laisse : le tome importé devient la fusion ; un
             # fichier rejeté (exigences d'un autre tome, ou aucune de la release) la laisse telle quelle.
@@ -535,23 +514,41 @@ class FileCheck:
                 waiting: list[str] = [str(q["name"]) for q in plans if q["tome"] == target]
                 if waiting and self.config.get("process_plan"):
                     found["facts"].append(f"plan du tome {target} à réimporter après cet import : {', '.join(waiting)}")
-                tomes[target] = {r["id"]: {"manual": None, "deleted": False, **r} for r in plan["merged"]}
-                # Le fichier rejoint son tome : il en devient le seul fichier après un remplacement (ou un premier
-                # import), le dernier après un complément.
-                kept = names.get(target, []) if mode == "complement" else []
-                names[target] = [*kept, stored]
+                tomes[target] = {r["id"]: {"manual": None, "deleted": False, **r} for r in plan["merged"]
+                                 if not r.get("deleted")}
+                deleted_rows[target] = [r for r in plan["merged"] if r.get("deleted")]
+                # Le fichier rejoint son tome : il en devient le seul fichier.
+                names[target] = [stored]
             touched_all |= set(touched) | {target}
         replaced = {t: list(tomes.get(t, {}).values()) for t in touched_all}
-        between = self._between_requirements(results, files, mode)
+        between = self._between_requirements(results, files)
         plans = [{**q, "stale": q["stale"] or q["tome"] in imported} for q in plans]
         return {"results": results, "between": between, "plans": PlansInMemory(plans),
                 "requirements": RequirementsInMemory(self.requirements, replaced)}
 
-    def _check_linked(self, p, tome, plan, mode):
+    @staticmethod
+    def _check_manual(p, current, resolved, plan):
+        """Ajoute à `p` ce que l'import fait aux corrections à la main du tome : les exigences ajoutées à la main
+        absentes du fichier (gardées, sauf si l'utilisateur les supprime à l'import) et les corrections perdues.
+        Exigences : NXV_GEN_REQ_046, NXV_GEN_REQ_053."""
+        absent = [r["id"] for r in RequirementsDatabase.manual_absent(current, resolved)]
+        if absent:
+            several = len(absent) > 1
+            p.append(problem(SETTLE, f"{plural(len(absent), 'exigence ajoutée', 'exigences ajoutées')} à la main et "
+                                     f"absente{'s' if several else ''} du fichier : " + listed(absent),
+                             f"à l'import, choisir de la{'s' if several else ''} garder (par défaut) ou de "
+                             f"la{'s' if several else ''} supprimer"))
+        if plan["lost"]:
+            p.append(problem(CHECK, f"{plural(len(plan['lost']), 'correction faite', 'corrections faites')} à la main "
+                                    "dans la base, remplacée" + ("s" if len(plan["lost"]) > 1 else "")
+                                    + " par le fichier : " + listed(plan["lost"]),
+                             "refaire la correction dans le fichier, ou de nouveau à la main après l'import"))
+
+    def _check_linked(self, p, tome, plan):
         """Ajoute à `p` ce que l'import d'un tome fait aux justificatifs et aux faits techniques de ses exigences :
         justificatifs à revoir ou perdus, faits techniques sans plus aucune exigence. `plan` : la fusion du fichier et
         du tome (RequirementsDatabase.merge).
-        Exigences : NXV_JUSTIF_REQ_004, NXV_EXIG_REQ_008."""
+        Exigences : NXV_JUSTIF_REQ_007, NXV_EXIG_REQ_008."""
         justified = self.justifs.by_requirement() if self.justifs and self.config.get("use_justifs") else {}
         review = [i for i, fields in plan["updated"].items() if i in justified and {"title", "iadt"} & set(fields)]
         if review:
@@ -564,7 +561,7 @@ class FileCheck:
                                     "justificatifs seront perdus : " + listed(lost),
                              "les ajouter au fichier si elles doivent rester"))
         orphans = []
-        if self.faits and self.config.get("use_faits") and mode == "replace":
+        if self.faits and self.config.get("use_faits"):
             orphans = self.faits.orphans(tome, [r["id"] for r in plan["merged"]])
         if orphans:
             several = len(orphans) > 1
@@ -577,7 +574,7 @@ class FileCheck:
         """Ajoute aux différences d'un fichier avec son tome (RequirementsDatabase.diff_of) leur raison : « reason » de
         chaque champ changé, « reasons » {ID: texte} des exigences ajoutées et retirées. `current` : les exigences du
         tome, `deleted` : ses ID supprimés à la main, `data` : la lecture du fichier.
-        Exigence : NXV_VERIF_REQ_009."""
+        Exigence : NXV_VERIF_REQ_005."""
         read = {r["id"]: r for r in resolved}
         headers = self.config.get("headers_requirements") or {}
         absent = {headers[text]: text for text in data.get("absent_columns") or () if text in headers}
@@ -602,8 +599,8 @@ class FileCheck:
                else "absente du tome" for r in diff["added"]},
             **{r["id"]: ignored.get(r["id"], "absente du fichier") for r in diff["removed"]}}
 
-    def _between_requirements(self, results, files, mode="replace"):
-        """Problèmes entre fichiers d'exigences : en remplacement, un tome de la base concerné par plusieurs fichiers
+    def _between_requirements(self, results, files):
+        """Problèmes entre fichiers d'exigences : un tome de la base concerné par plusieurs fichiers
         (le dernier importé l'emporterait) ; un numéro dans plusieurs fichiers."""
         found = []
         by_tome = {}
@@ -613,10 +610,10 @@ class FileCheck:
                                                        else set()), key=natural_key):
                 by_tome.setdefault(t, []).append(r["name"])
         for tome, names in sorted(by_tome.items(), key=lambda x: natural_key(x[0])):
-            if len(names) > 1 and mode == "replace":
+            if len(names) > 1:
                 found.append(problem(SETTLE, f"tome {tome} concerné par {len(names)} fichiers : {', '.join(names)}",
-                                     "un import en remplacement remplace le tome : seul le dernier importé resterait ; "
-                                     "les réunir en un fichier, ou importer les suivants en complément"))
+                                     "un import remplace le tome : seul le dernier importé resterait ; les réunir en "
+                                     "un fichier"))
         numbers = {}
         for name, content, *chosen in files:
             try:
@@ -1422,12 +1419,13 @@ class FileCheck:
     @in_name_order
     def check_faits(self, files):
         """Vérifie des fichiers de faits techniques [(nom, octets)] comme à leur import (FaitsTechniquesDatabase.read).
-        Chaque classeur remplace la liste précédente : les faits qu'il ne contient plus sont supprimés, ceux saisis à
-        la main seulement avec l'accord de l'utilisateur (À régler ; la vérification les compte comme gardés). Une
+        Chaque classeur remplace la liste précédente : les faits qu'il ne contient plus sont supprimés, ceux ajoutés à
+        la main seulement si l'utilisateur le choisit (À régler ; la vérification les compte comme gardés). Les
+        corrections à la main que le classeur remplace sont à vérifier (NXV_GEN_REQ_046). Une
         exigence à qualifier associée à un fait technique devient hors scope, et redevient à qualifier quand elle n'en
         a plus : la couverture après import en tient compte.
-        Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006, NXV_FT_REQ_008, NXV_FT_REQ_009, NXV_VERIF_REQ_001,
-        NXV_VERIF_REQ_011."""
+        Exigences : NXV_FT_REQ_001, NXV_FT_REQ_006, NXV_FT_REQ_008, NXV_FT_REQ_009, NXV_GEN_REQ_046, NXV_GEN_REQ_053,
+        NXV_VERIF_REQ_001, NXV_VERIF_REQ_011."""
         facts = {fold(f["number"]): dict(f) for f in (self.faits.to_dict()["faits"] if self.faits else [])}
         links = self.faits.links() if self.faits else []
         tomes: dict[str, list[dict[str, Any]]] = {}
@@ -1468,11 +1466,19 @@ class FileCheck:
             if new:
                 p.append(problem(INFO, plural(len(new), "nouveau fait technique", "nouveaux faits techniques") + " : "
                                        + listed(new)))
+            # Les corrections à la main que le classeur remplace (NXV_GEN_REQ_046).
+            words = {"added": "ajouté", "modified": "modifié"}
+            lost = [f"{f['number']} ({'supprimé' if f['deleted'] else words.get(f['manual'], f['manual'])})"
+                    for key, f in facts.items() if key in listed_ and (f["manual"] or f["deleted"])]
+            if lost:
+                p.append(problem(CHECK, f"{plural(len(lost), 'correction faite', 'corrections faites')} à la main, "
+                                        "remplacée" + ("s" if len(lost) > 1 else "") + " par le classeur : "
+                                        + listed(lost), "vérifier que le classeur donne les bonnes valeurs"))
             # La liste précédente est remplacée : les faits absents du classeur partent avec les anciens classeurs ;
-            # ceux saisis à la main, seulement si l'utilisateur le choisit à l'import.
+            # ceux ajoutés à la main restent, sauf si l'utilisateur les supprime à l'import (NXV_GEN_REQ_053).
             absent = [f for key, f in facts.items() if key not in listed_]
-            gone = [f["number"] for f in absent if f["file_id"] is not None]
-            manual = [f["number"] for f in absent if f["file_id"] is None]
+            gone = [f["number"] for f in absent if f["manual"] != "added"]
+            manual = [f["number"] for f in absent if f["manual"] == "added"]
             if gone:
                 p.append(problem(INFO, f"{plural(len(gone), 'fait technique', 'faits techniques')} absent"
                                        f"{'s' if len(gone) > 1 else ''} du classeur, supprimé"
@@ -1480,10 +1486,10 @@ class FileCheck:
                                        f"{'leurs' if len(gone) > 1 else 'ses'} associations : " + listed(gone)))
             if manual:
                 several = len(manual) > 1
-                p.append(problem(SETTLE, f"{plural(len(manual), 'fait technique saisi', 'faits techniques saisis')} à "
+                p.append(problem(SETTLE, f"{plural(len(manual), 'fait technique ajouté', 'faits techniques ajoutés')} à "
                                          f"la main et absent{'s' if several else ''} du classeur : " + listed(manual),
-                                 f"à l'import, choisir de le{'s' if several else ''} supprimer ou de "
-                                 f"le{'s' if several else ''} garder"))
+                                 f"à l'import, le{'s' if several else ''} garder (par défaut) ou "
+                                 f"le{'s' if several else ''} supprimer"))
             older = [r["name"] for r in self.files.list(slot="ft")] if self.files else []
             if older:
                 p.append(problem(INFO, "remplace la liste des faits techniques importée de " + listed(older)))
@@ -1495,7 +1501,7 @@ class FileCheck:
             count = {}
             for link in links:
                 key = fold(link["number"])
-                if (key not in listed_ and link["fact_file"] is None) or (key in listed_ and link["link_file"] is None):
+                if (key not in listed_ and link["added"]) or (key in listed_ and link["link_file"] is None):
                     count.setdefault(link["req_id"], set()).add(key)
             for key, row in by_row.items():
                 for i in row["requirements"]:
@@ -1519,10 +1525,10 @@ class FileCheck:
                                       + plural(len({i for row in rows for i in row["requirements"]}), "exigence"))
             # Le fichier suivant de la sélection remplace celui-ci : la base de comparaison devient ce classeur.
             facts = {key: {"number": row["number"], "description": row["description"], "severity": row["severity"],
-                           "file_id": -1} for key, row in by_row.items()}
-            facts.update({fold(f["number"]): f for f in absent if f["file_id"] is None})
-            links = [link for link in links if fold(link["number"]) not in listed_ and link["fact_file"] is None]
-            links += [{"req_id": i, "number": row["number"], "fact_file": -1, "link_file": -1}
+                           "file_id": -1, "manual": None, "deleted": False} for key, row in by_row.items()}
+            facts.update({fold(f["number"]): f for f in absent if f["manual"] == "added"})
+            links = [link for link in links if fold(link["number"]) not in listed_ and link["added"]]
+            links += [{"req_id": i, "number": row["number"], "fact_file": -1, "added": 0, "link_file": -1}
                       for row in rows for i in row["requirements"]]
         return self._result("faits", results, self._twice(files), RequirementsInMemory(self.requirements, tomes),
                             self.plans, "chaque ligne est un fait technique, avec sa description, sa sévérité et ses "
@@ -1558,10 +1564,9 @@ class FileCheck:
                 f"{loadable} importable{'s' if loadable > 1 else ''}"
                 + (f", dont {waived} avec dérogation" if waived else ""))
 
-    def _result(self, step, results, between, requirements, plans, hypothesis, modes=None, between_by_mode=None,
-                fiches=None, stdhl=None, robot=None, justifs=None):
-        """Verdict de chaque fichier, tuiles avant et après, et le rapport HTML. Avec `modes` ({mode: (exigences,
-        plans) en mémoire}), les fichiers sont jugés pour chaque import : verdict et tuiles par mode. `hypothesis` :
+    def _result(self, step, results, between, requirements, plans, hypothesis, fiches=None, stdhl=None, robot=None,
+                justifs=None):
+        """Verdict de chaque fichier, tuiles avant et après, et le rapport HTML. `hypothesis` :
         comment l'import est simulé, montré dans la Synthèse (None quand la Synthèse le dit déjà). `fiches` : les fiches après import (vérification de fichiers de fiches), celles de
         la base sinon ; `stdhl` : de même, les STDHL après import (vérification de fichiers STDHL) ; `robot` : les
         fiches Robot après import (vérification de fichiers .robot) ; `justifs` : les justificatifs après import.
@@ -1570,11 +1575,9 @@ class FileCheck:
                               self.justifs).run(())
         for r in results:
             r["verdict"], r["counts"] = self._verdict(r["problems"])
-            for m, extra in (r.get("by_mode") or {}).items():
-                r.setdefault("verdicts", {})[m] = self._verdict(r["problems"] + extra)[0]
         afters = {m: Verification(self.config, q, pl, st, fiches or self.fiches, robot or self.robot,
                                   justifs or self.justifs).run(())
-                  for m, (q, pl, st) in (modes or {None: (requirements, plans, stdhl or self.stdhl)}).items()}
+                  for m, (q, pl, st) in {None: (requirements, plans, stdhl or self.stdhl)}.items()}
         labels = [t["label"] for t in next(iter(afters.values())).get("tiles", []) or before.get("tiles", [])]
         tiles = []
         for k, label in enumerate(labels):
@@ -1606,7 +1609,7 @@ class FileCheck:
                         counts[q.get(name) or "vide"] = counts.get(q.get(name) or "vide", 0) + 1
                     counts = dict(sorted(counts.items(), key=lambda c: -c[1]))
                 return " · ".join(f"{key} {v}" for key, v in counts.items() if v) or "—"
-            sources = {m: q for m, (q, _, _) in (modes or {None: (requirements, plans, self.stdhl)}).items()}
+            sources = {None: requirements}
             for field, label in (("iadt", "Exigences par IADT"), ("moc", "Exigences par MOC"),
                                  ("validation", "Exigences par validation")):
                 if field == "moc" and not uses_moc(self.config):   # MOC non utilisé : pas de répartition
@@ -1618,7 +1621,7 @@ class FileCheck:
                                        "trend": {}}   # une répartition : pas de sens de variation
                 tiles.append(row)
         summary: dict[str, Any] = {
-            "files": len(results), "between": len(between) + sum(len(v) for v in (between_by_mode or {}).values()),
+            "files": len(results), "between": len(between),
             # Problèmes bloquants, des fichiers et entre eux : le bandeau d'un rapport de rejet les compte.
             "blocking": (sum((r.get("counts") or {}).get(BLOCKING, 0) for r in results)
                          + sum(x["severity"] == BLOCKING for x in between))}
@@ -1626,23 +1629,13 @@ class FileCheck:
         fields = [(f, label) for f, label in REFERENCE_FIELDS if f != "moc" or uses_moc(self.config)]
         reference_text = ("Référence modifiée : " + ", ".join(f"{label} {changed[f]}" for f, label in fields)
                           + ". " if any(changed.values()) else "")
-        if modes:
-            summary["text"] = (f"{plural(len(results), 'fichier vérifié', 'fichiers vérifiés')}. "
-                               + " ; ".join(f"S'il {MODE_SHORT[m]} : "
-                                            + self._counts_text([{"v": r["verdicts"][m]} for r in results if "verdicts" in r]
-                                                                + [{"v": r["verdict"]} for r in results if "verdicts" not in r], "v")
-                                            for m in modes)
-                               + (f" ; {plural(summary['between'], 'problème')} entre les fichiers" if summary["between"] else "")
-                               + ". " + reference_text + "Rien n'a été importé.")
-        else:
-            summary["text"] = (f"{plural(len(results), 'fichier vérifié', 'fichiers vérifiés')} : "
-                               + self._counts_text(results, "verdict")
-                               + (f" ; {plural(len(between), 'problème')} entre les fichiers" if between else "")
-                               + ". Rien n'a été importé.")
+        summary["text"] = (f"{plural(len(results), 'fichier vérifié', 'fichiers vérifiés')} : "
+                           + self._counts_text(results, "verdict")
+                           + (f" ; {plural(len(between), 'problème')} entre les fichiers" if between else "")
+                           + ". " + reference_text + "Rien n'a été importé.")
         stamp = datetime.now()
         return {"summary": summary, "file_name": f"verification-{FILE_NAMES[step]}-{stamp:%Y-%m-%d-%H%M}.html",
-                "html": self._html(step, results, between, tiles, hypothesis, stamp, list(modes or []),
-                                   between_by_mode or {})}
+                "html": self._html(step, results, between, tiles, hypothesis, stamp)}
 
     @staticmethod
     def _trend(before: Optional[dict], after: Optional[dict]) -> str:
@@ -1675,7 +1668,7 @@ class FileCheck:
             return str(tile["value"])
         return f"{tile['value']} / {tile['expected']} ({tile['percent']} %)"
 
-    def _html(self, step, results, between, tiles, hypothesis, stamp, modes, between_by_mode):
+    def _html(self, step, results, between, tiles, hypothesis, stamp):
         """Le rapport autonome.
         Exigences : NXV_VERIF_REQ_004, NXV_VERIF_REQ_005, NXV_VERIF_REQ_007."""
         e = lambda text: html.escape(str(text))
@@ -1691,7 +1684,6 @@ h1 {{ font-size: 1.6rem; margin: 0 0 4px; color: #0569a3; padding-bottom: 6px; b
 h2 {{ font-size: 1.15rem; margin: 30px 0 8px; padding: 7px 12px; color: #0569a3; background: #e8f4fb;
   border-left: 5px solid #0569a3; border-radius: 4px; }}
 h3 {{ font-size: 1rem; margin: 16px 0 6px; padding: 2px 0 2px 10px; color: #1c2330; border-left: 4px solid #10aed6; }}
-.mode {{ margin-left: 10px; }} .mode:first-child {{ margin-left: 0; }}
 .meta {{ color: var(--muted); margin: 0 0 16px; }}
 table {{ border-collapse: collapse; width: 100%; margin: 8px 0 12px; }}
 th, td {{ border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }}
@@ -1716,20 +1708,9 @@ table.outcome th {{ width: 30%; }} table.outcome td {{ word-break: break-word; }
 <h1>{e(title)}</h1>
 <p class="meta">{stamp:%d/%m/%Y %H:%M} · base en release {e(self.config.get("release"))} · {plural(len(results), "fichier vérifié", "fichiers vérifiés")} ·
 rien n'a été importé</p>"""]
-        mode_head = "".join(f"<th>{e(MODE_SHORT[m].capitalize())}</th>" for m in modes)
         out.append("<h2>Synthèse</h2>")
         if hypothesis:
             out.append(f"<p>Hypothèse : {e(hypothesis)}.</p>")
-        if modes:
-            out.append("<p>Chaque fichier est vérifié pour les deux imports : s'il <b>écrase la base</b> (import en "
-                       + ("remplacement : les exigences des tomes concernés absentes du fichier sont retirées) et s'il "
-                          "<b>modifie la base</b> (import en complément : rien n'est retiré). Le calcul suit le code de "
-                          "l'import, sans rien écrire dans la base : sans tome choisi, le fichier va dans le tome qui "
-                          "contient le plus de ses exigences ; un numéro répété garde sa première ligne ; une "
-                          "exigence déjà dans un autre tome fait refuser le fichier.</p>" if step == "requirements"
-                          else "remplacement : les STDHL des tomes concernés sont remplacés par le fichier) et s'il "
-                          "<b>modifie la base</b> (import en complément : ses lignes remplacent celles des mêmes "
-                          "exigences, les autres restent).</p>"))
         waived = sum(r["counts"][WAIVED] for r in results)
         if waived:
             # Les dérogations sont dites en tête du rapport : sans elles, ces fichiers seraient rejetés
@@ -1738,12 +1719,11 @@ rien n'a été importé</p>"""]
                        f'accordée{"s" if waived > 1 else ""} par la configuration. Sans dérogation, '
                        'le fichier serait rejeté ; les lignes concernées sont en orange clair ci-dessous.</p>')
         out.append("<table><thead><tr><th>Fichier</th><th>Tomes de la base concernés</th>"
-                   + (mode_head if modes else "<th>Résultat</th>")
+                   + "<th>Résultat</th>"
                    + "<th>Bloquants</th><th>Dérogations</th><th>À régler</th><th>Ignorés</th><th>À vérifier</th>"
                    "<th>Informations</th></tr></thead><tbody>")
         for k, r in enumerate(results):
-            cells = ("".join(f"<td>{verdict(r.get('verdicts', {}).get(m, r['verdict']))}</td>" for m in modes)
-                     if modes else f"<td>{verdict(r['verdict'])}</td>")
+            cells = f"<td>{verdict(r['verdict'])}</td>"
             out.append(f'<tr><td><a href="#f{k}">{e(r["name"])}</a></td><td>{e(r["tome"] or "—")}</td>{cells}'
                        f'<td class="n">{r["counts"][BLOCKING]}</td>'
                        f'<td class="n{" waived" if r["counts"][WAIVED] else ""}">{r["counts"][WAIVED]}</td>'
@@ -1752,7 +1732,7 @@ rien n'a été importé</p>"""]
                        f'<td class="n">{r["counts"][INFO]}</td></tr>')
         out.append("</tbody></table>")
         if tiles:
-            after_head = "".join(f"<th>Après import, s'il {e(MODE_SHORT[m])}</th>" for m in modes) or "<th>Après import</th>"
+            after_head = "<th>Après import</th>"
             out.append(f"<h2>Couverture avant et après import</h2><table><thead><tr><th>Étape</th><th>Avant</th>"
                        f"{after_head}</tr></thead><tbody>")
             for t in tiles:
@@ -1762,16 +1742,11 @@ rien n'a été importé</p>"""]
                            + "".join(f'<td class="n {t["trend"].get(m, "")}">{e(v)}</td>'
                                      for m, v in t["after"].items()) + "</tr>")
             out.append("</tbody></table>")
-        if between or any(between_by_mode.values()):
+        if between:
             out.append("<h2>Entre les fichiers</h2>")
-            if between:
-                out.append(self._problem_table(between, e, badge))
-            for m, found in between_by_mode.items():
-                if found:
-                    out.append(f"<h3>{e(MODE_LABELS[m])}</h3>" + self._problem_table(found, e, badge))
+            out.append(self._problem_table(between, e, badge))
         for k, r in enumerate(results):
-            title = (" ".join(f'<span class="mode">s\'il {e(MODE_SHORT[m])} :</span> {verdict(r["verdicts"][m])}'
-                              for m in modes) if "verdicts" in r else verdict(r["verdict"]))
+            title = verdict(r["verdict"])
             out.append(f'<h2 id="f{k}">{e(r["name"])}</h2><p class="facts">{title}</p>')
             facts = r["facts"]
             if facts:
@@ -1789,19 +1764,7 @@ rien n'a été importé</p>"""]
                            + ("<br>".join(f"{e(reason)}" + (f" ({len(ids)}) : {e(listed(ids))}" if ids else "")
                                           for reason, ids in skipped) or "aucune")
                            + "</td></tr></tbody></table>")
-            if modes and "by_mode" in r:
-                out.append("<h3>Dans les deux cas</h3>")
             out.append(self._problem_table(r["problems"], e, badge) if r["problems"] else "<p>Aucun problème.</p>")
-            for m, found in (r.get("by_mode") or {}).items():
-                # Un import qui n'ajoute ni constat ni problème : rien à montrer pour lui.
-                extra = r.get("mode_facts", {}).get(m)
-                if not extra and not found:
-                    continue
-                out.append(f"<h3>{e(MODE_LABELS[m])}</h3>")
-                if extra:
-                    out.append(f'<p class="facts">{e(" · ".join(extra))}</p>')
-                if found:
-                    out.append(self._problem_table(found, e, badge))
             out.append(self._diff_html(r, e))
         out.append(company_logo_html())
         out.append("</body></html>")
@@ -1810,15 +1773,13 @@ rien n'a été importé</p>"""]
     @staticmethod
     def _diff_html(r, e):
         """Les différences d'un fichier d'exigences avec son tome, comme dans la fenêtre d'import : exigences ajoutées,
-        modifiées (champ, avant, après, raison) et retirées (seulement s'il écrase la base) ; "" sans tome existant.
-        Exigence : NXV_VERIF_REQ_009."""
-        diffs = r.get("diffs") or {}
-        replace, complement = diffs.get("replace"), diffs.get("complement")
-        base = replace or complement or {}
+        modifiées (champ, avant, après, raison) et retirées ; "" sans tome existant.
+        Exigence : NXV_IMPORT_REQ_060."""
+        base = r.get("diff") or {}
         if not base:
             return ""
-        removed = (replace or {}).get("removed", [])
-        reasons = {**(complement or {}).get("reasons", {}), **(replace or {}).get("reasons", {})}
+        removed = base.get("removed", [])
+        reasons = base.get("reasons", {})
         rows = lambda reqs: "".join(f'<tr><td>{e(q["id"])}</td><td>{e(q.get("title", ""))}</td>'
                                     f'<td>{e(", ".join(q.get("releases") or []))}</td>'
                                     f'<td>{e(reasons.get(q["id"], ""))}</td></tr>' for q in reqs)
@@ -1826,8 +1787,7 @@ rien n'a été importé</p>"""]
                 "<tbody>")
         out = [f"<h3>Différences avec le tome {e(r.get('diff_tome', ''))}</h3>",
                f'<p class="facts">{plural(len(base["added"]), "exigence ajoutée", "exigences ajoutées")}, '
-               f'{plural(len(base["updated"]), "modifiée")} ; s\'il écrase la base, '
-               f'{plural(len(removed), "retirée")}.</p>']
+               f'{plural(len(base["updated"]), "modifiée")}, {plural(len(removed), "retirée")}.</p>']
         if base["added"]:
             out.append(f'<p><b>Exigences ajoutées ({len(base["added"])})</b></p>{head}{rows(base["added"])}</tbody></table>')
         if base["updated"]:
@@ -1839,7 +1799,7 @@ rien n'a été importé</p>"""]
                        f'<th>Champ</th><th>Avant</th><th>Après</th><th>Raison</th></tr></thead>'
                        f'<tbody>{lines}</tbody></table>')
         if removed:
-            out.append(f'<p><b>Exigences retirées du tome, s\'il écrase la base ({len(removed)})</b></p>'
+            out.append(f'<p><b>Exigences retirées du tome ({len(removed)})</b></p>'
                        f'{head}{rows(removed)}</tbody></table>')
         return "".join(out)
 

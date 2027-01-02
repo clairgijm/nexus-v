@@ -438,7 +438,7 @@ class StdhlDatabase:
         """Les changements faits à la main dans les STDHL (lignes ajoutées, lignes supprimées), par numéro d'exigence
         et nom de test : [(file_id, numéro, test, ajoutée, supprimée)]. Un import d'exigences recrée les exigences (les
         lignes qui les citent partent en cascade) : ces changements sont mis de côté avant, puis remis (restore_marks).
-        Exigence : NXV_STDHL_REQ_004."""
+        Exigence : NXV_STDHL_REQ_007."""
         return [(r["file_id"], r["req_id"], r["test"], r["manual"], r["deleted"]) for r in self.sql.query(
             "SELECT x.file_id, q.req_id, COALESCE(t.name, '') AS test, x.manual, x.deleted FROM stdhl_exi x "
             "JOIN requirements q ON q.id = x.requirement_id LEFT JOIN fe_tests t ON t.id = x.test_id "
@@ -447,7 +447,7 @@ class StdhlDatabase:
     def restore_marks(self, marks):
         """Remet les changements faits à la main mis de côté par marks() : une ligne ajoutée l'est à nouveau quand son
         exigence existe encore, une ligne supprimée l'est à nouveau quand le document la contient encore.
-        Exigence : NXV_STDHL_REQ_004."""
+        Exigence : NXV_STDHL_REQ_007."""
         from donnees.nexus_db import test_id as test_of
         with self.sql.transaction() as db:
             for file_id, number, test, manual, deleted in marks:
@@ -466,14 +466,17 @@ class StdhlDatabase:
                                "VALUES (?, ?, ?, ?, 1)", (file_id, req[0], test_of(db, test) if test else None, deleted))
 
     def edit(self, file_id, action, requirement, test="", new_requirement=None, new_test=None, config=None):
-        """Modification à la main d'une ligne d'un STDHL (une exigence et le test demandé pour elle).
-        « add » : nouvelle ligne `requirement` / `test` (une exigence de la base, du tome du STDHL quand il en a un,
-        déléguée à la plateforme de niveau système de `config` ; test facultatif), marquée ajoutée à la main ; « update » : la ligne `requirement` / `test` devient
-        `new_requirement` / `new_test` ; « delete » : ligne barrée, laissée de côté par la vérification (retirée pour
-        de bon quand elle avait été ajoutée à la main) ; « restore » : suppression annulée. Les lignes ajoutées et les
-        suppressions restent quand le fichier est relu. ValueError quand le changement est refusé.
-        Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005."""
-        if action not in ("add", "update", "delete", "restore"):
+        """Modification à la main d'une ligne d'un STDHL (une exigence et le test demandé pour elle). Une ligne ne
+        s'ajoute pas à la main (« add » refusé, NXV_STDHL_REQ_007). « update » : la ligne `requirement` / `test`
+        devient `new_requirement` / `new_test` (une exigence de la base, du tome du STDHL quand il en a un, déléguée à
+        la plateforme de niveau système de `config`) ; « delete » : ligne barrée, laissée de côté par la vérification
+        (NXV_GEN_REQ_045) ; « restore » : suppression annulée. Les corrections et les suppressions restent quand le
+        fichier est relu. ValueError quand le changement est refusé.
+        Exigences : NXV_STDHL_REQ_007, NXV_GEN_REQ_037, NXV_GEN_REQ_045."""
+        if action == "add":
+            raise ValueError("une ligne ne s'ajoute pas à la main dans un STDHL : la mettre dans le document et le "
+                             "réimporter")
+        if action not in ("update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
         from donnees.nexus_db import test_id as test_of
         system = (config.get("system_platform") if config is not None else "") or ""
@@ -493,7 +496,7 @@ class StdhlDatabase:
                 where, params = ("q.req_id = ?", [number]) if head[0] is None else ("q.req_id = ? AND q.tome_id = ?",
                                                                                    [number, head[0]])
                 # Comme à l'import : une exigence supprimée n'est pas connue, et un STDHL ne spécifie que les exigences
-                # de la plateforme de niveau système (NXV_STDHL_REQ_005, NXV_EXIG_REQ_010). Les options d'import ne
+                # de la plateforme de niveau système (NXV_STDHL_REQ_001, NXV_GEN_REQ_045). Les options d'import ne
                 # donnent pas de dérogation à la saisie.
                 req = db.execute("SELECT q.id, COALESCE(l.name, '') FROM requirements q LEFT JOIN list_plateformes l "
                                  f"ON l.id = q.delegation_id WHERE q.deleted = 0 AND {where}", params).fetchone()
@@ -512,15 +515,9 @@ class StdhlDatabase:
                 db.execute("INSERT INTO stdhl_exi (file_id, requirement_id, test_id, deleted, manual) "
                            "VALUES (?, ?, ?, 0, 1)", (file_id, req[0], test_of(db, name) if name else None))
 
-            def remove(line):
-                if line[1]:   # ajoutée à la main : retirée pour de bon
-                    db.execute("DELETE FROM stdhl_exi WHERE id = ?", (line[0],))
-                else:
-                    db.execute("UPDATE stdhl_exi SET deleted = 1 WHERE id = ?", (line[0],))
+            def remove(line):   # toujours gardée barrée (NXV_GEN_REQ_045)
+                db.execute("UPDATE stdhl_exi SET deleted = 1 WHERE id = ?", (line[0],))
 
-            if action == "add":
-                add(requirement, test)
-                return {"added": True}
             row = find(requirement, test)
             if row is None:
                 raise ValueError(f"ligne inconnue dans ce STDHL : {requirement} / {test or 'sans test'}")

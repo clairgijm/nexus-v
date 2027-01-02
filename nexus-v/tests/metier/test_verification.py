@@ -30,9 +30,8 @@ T1, T2, T3 = "SYS_COM_1", "SYS_COM_2", "SYS_COM_3"
 
 
 def justify(chain, number, conform):
-    """Saisit un justificatif d'une exigence."""
-    chain.justifs.edit("add", values={"requirement": number, "method": "A", "reference": "DOC-1", "date": "2026-12-01",
-                                      "conclusion": "conforme" if conform else "non conforme"})
+    """Enregistre un justificatif d'une exigence."""
+    chain.add_justif(number, conform)
 
 
 def chart(charts, title):

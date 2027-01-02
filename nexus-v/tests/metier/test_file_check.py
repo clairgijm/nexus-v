@@ -22,7 +22,7 @@ from documents import (PLAN_HEADERS, REQUIREMENT_HEADERS, plan_file, plan_row, r
                        results_file, robot_file, single_stdhl_file, stdhl_file, word, workbook)
 from metier.file_check import FileCheck, listed, robot_date
 from donnees.file_database import EXPECTED_TYPES, FileDatabase
-from reports import BETWEEN, COMPLEMENT, COVERAGE, REPLACE, SUMMARY, Report, table_rows, text_of
+from reports import BETWEEN, COVERAGE, SUMMARY, Report, table_rows, text_of
 
 R1, R2, R3, R4, GHOST = "SSS_COM_REQ_1", "SSS_COM_REQ_2", "SSS_COM_REQ_3", "SSS_COM_REQ_4", "SSS_COM_REQ_99"
 T1, T2 = "SYS_COM_A_1", "SYS_COM_A_2"
@@ -130,20 +130,19 @@ def test_a_line_without_id_is_ignored(base):
 
 
 def test_the_balance_of_an_import(base):
-    """Le rapport compte les exigences ajoutées, mises à jour, retirées et ignorées de chacun des deux imports ; rien
-    pour un fichier rejeté.
+    """Le rapport compte les exigences ajoutées, mises à jour, retirées et ignorées ; rien pour un fichier rejeté.
     Exigence : NXV_IMPORT_REQ_027."""
     rows = requirement_row(R1, "Changé"), requirement_row(GHOST), requirement_row("SSS_COM_REQ_98", releases="B")
     text = text_of(requirements_report(base, *rows).part("e.xlsx"))
     assert "bilan de l'import : 1 ajoutée, 1 mise à jour, 2 retirées, 1 ignorée (0 inchangée)" in text
-    assert "bilan de l'import : 1 ajoutée, 1 mise à jour, 0 retirée, 1 ignorée (0 inchangée)" in text
+    assert "0 retirée" not in text
     refused = text_of(requirements_report(base, requirement_row(R1), requirement_row(R4)).part("e.xlsx"))
     assert "fichier rejeté, rien n'est importé" in refused and "bilan de l'import" not in refused
 
 
 def test_the_differences_have_their_reason(base):
     """Chaque différence avec le tome est donnée avec sa raison.
-    Exigence : NXV_VERIF_REQ_009."""
+    Exigence : NXV_VERIF_REQ_005."""
     base.requirements.edit("tome1", "update", R2, {"id": R2, "title": "À la main"}, base.config)
     base.add_requirements("SSS_COM_REQ_5", "SSS_COM_REQ_6", "SSS_COM_REQ_7")
     base.requirements.edit("tome1", "delete", "SSS_COM_REQ_5")
@@ -182,24 +181,37 @@ def test_the_checked_sheet_is_the_chosen_one(base):
     assert report.severities("e.xlsx", GHOST) == [INFO]
 
 
-def test_removed_requirements_only_concern_a_replacement(base):
-    """Les exigences absentes du fichier ne sont retirées qu'en remplacement.
-    Exigences : NXV_VERIF_REQ_009, NXV_IMPORT_REQ_019."""
+def test_removed_requirements_are_announced(base):
+    """Les exigences du tome absentes du fichier sont annoncées retirées : le fichier remplace le tome.
+    Exigence : NXV_IMPORT_REQ_060."""
     report = requirements_report(base, requirement_row(R1))
     words = f"du tome tome1 absentes du fichier : {R2}, {R3}"
-    assert report.severities("e.xlsx", words, mode=REPLACE) == [CHECK]
-    assert not report.severities("e.xlsx", words, mode=COMPLEMENT)
-    assert not report.severities("e.xlsx", words, mode="Dans les deux cas")
+    assert report.severities("e.xlsx", words) == [CHECK]
+
+
+def test_the_corrections_by_hand_are_announced(base):
+    """Une correction faite à la main que le fichier remplace est à vérifier ; une exigence ajoutée à la main absente
+    du fichier est un choix à faire à l'import.
+    Exigences : NXV_GEN_REQ_046, NXV_GEN_REQ_053."""
+    base.requirements.import_file(base.files, requirements_file(requirement_row(R1), requirement_row(R2),
+                                                                requirement_row(R3, delegation=OTHER)),
+                                  "tome1.xlsx", "tome1", config=base.config, releases=["A"], choices={})
+    base.requirements.edit("tome1", "update", R2, {"id": R2, "title": "À la main"}, base.config)
+    base.requirements.edit("tome1", "add", None, {"id": GHOST, "title": "Saisie", "iadt": "T", "moc": "MOC4",
+                                                  "delegation": SYSTEM}, base.config)
+    report = requirements_report(base, requirement_row(R1), requirement_row(R2), requirement_row(R3, delegation=OTHER))
+    assert report.severities("e.xlsx", f"remplacée par le fichier : {R2}") == [CHECK]
+    assert report.severities("e.xlsx", f"ajoutée à la main et absente du fichier : {GHOST}") == [SETTLE]
 
 
 def test_the_differences_are_given_field_by_field(base):
     """Chaque champ modifié est donné avec sa valeur avant et après ; les exigences ajoutées et retirées sont listées.
-    Exigence : NXV_VERIF_REQ_009."""
+    Exigence : NXV_VERIF_REQ_005."""
     part = requirements_report(base, requirement_row(R1, "Changé", iadt="D"), requirement_row(GHOST)).part("e.xlsx")
     assert f'<td>{R1}</td><td>Titre</td><td class="old">Titre</td><td class="new">Changé</td>' in part
     assert '<td>IADT</td><td class="old">T</td><td class="new">D</td>' in part
     assert "1 exigence ajoutée, 1 modifiée" in part and "2 retirées" in part
-    assert "Exigences retirées du tome, s'il écrase la base (2)" in part
+    assert "Exigences retirées du tome (2)" in part
 
 
 def test_the_outcome_lists_imported_and_skipped_requirements(base):
@@ -212,13 +224,12 @@ def test_the_outcome_lists_imported_and_skipped_requirements(base):
 
 
 def test_problems_between_requirements_files(base):
-    """Un tome dans deux fichiers pose un choix en remplacement seulement ; une exigence dans deux fichiers, toujours.
-    Exigences : NXV_VERIF_REQ_005, NXV_VERIF_REQ_009."""
+    """Un tome dans deux fichiers pose un choix ; une exigence dans deux fichiers aussi.
+    Exigence : NXV_VERIF_REQ_005."""
     files = [(name, requirements_file(requirement_row(R1)), "", "tome1") for name in ("a.xlsx", "b.xlsx")]
     report = check(base, "requirements", *files)
     assert report.severities(BETWEEN, f"dans plusieurs fichiers (a.xlsx et b.xlsx) : {R1}") == [SETTLE]
-    assert report.severities(BETWEEN, "tome tome1 concerné par 2 fichiers", mode=REPLACE) == [SETTLE]
-    assert not report.severities(BETWEEN, "tome tome1 concerné", mode=COMPLEMENT)
+    assert report.severities(BETWEEN, "tome tome1 concerné par 2 fichiers") == [SETTLE]
 
 
 # ------------------------------------------------------------------------------------------------------------ plans
@@ -655,7 +666,6 @@ def test_the_spread_of_the_requirements(base):
     report = requirements_report(base, row)
     assert report.coverage(1)["Exigences par IADT"] == "T 4"
     assert sorted(report.coverage(2)["Exigences par IADT"].split(" · ")) == ["D 1", "T 1"]
-    assert report.coverage(3)["Exigences par IADT"] == "T 3 · D 1"
     assert report.coverage(1)["Exigences par validation"] == "à qualifier 3 · qualifiée 1"
     assert "Exigences par MOC" in report.coverage()
     base.requirements.edit("tome1", "delete", R2)     # supprimée à la main, elle ne compte plus

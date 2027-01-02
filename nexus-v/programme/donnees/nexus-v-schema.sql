@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS faits_techniques (
     severity TEXT NOT NULL CHECK (severity IN ('bloquant', 'majeur', 'mineur')),
     file_id INTEGER REFERENCES files (id) ON DELETE CASCADE,  -- Fichier d'où il vient ; vide : saisi à la main
     -- Corrections à la main (1.8) : ajouté ou modifié à la main depuis le dernier import ; supprimé à la main, gardé
-    -- barré avec Rétablir (NXV_GEN_REQ_038, NXV_GEN_REQ_041)
+    -- barré avec Rétablir (NXV_GEN_REQ_038, NXV_BASE_REQ_009)
     manual TEXT CHECK (manual IN ('added', 'modified')),
     deleted INTEGER NOT NULL DEFAULT 0
 );

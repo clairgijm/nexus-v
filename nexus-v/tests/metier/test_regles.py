@@ -119,8 +119,10 @@ def test_the_documents_pages_follow_the_configuration(chain):
 
 
 def test_the_requirements_page_gives_the_rule_of_the_corrections(chain):
-    """La page dit ce que l'import fait des corrections à la main, en remplacement et en complément.
-    Exigences : NXV_VERIF_REQ_010, NXV_EXIG_REQ_006, NXV_EXIG_REQ_007."""
+    """La page dit ce que l'import fait des corrections à la main : remplacées et signalées, sauf les exigences ajoutées
+    à la main absentes du fichier, gardées si l'utilisateur ne les supprime pas.
+    Exigences : NXV_VERIF_REQ_010, NXV_GEN_REQ_046, NXV_GEN_REQ_053."""
     text = plain(page(chain, "requirements"))
-    assert "un remplacement les écrase toutes" in text
-    assert "un complément n'écrase que celles des exigences présentes dans le fichier" in text
+    assert "sont remplacées par le fichier et signalées" in text
+    assert "Les exigences ajoutées à la main absentes du fichier sont gardées" in text
+    assert "complément" not in text

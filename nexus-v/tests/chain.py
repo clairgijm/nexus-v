@@ -66,10 +66,30 @@ class Chain:
         self.sql.close()
 
     def add_requirements(self, *numbers, tome="tome1", **fields):
-        """Ajoute des exigences à un tome : à qualifier par Test sur la plateforme de niveau système, sauf `fields`."""
+        """Ajoute des exigences à un tome : à qualifier par Test sur la plateforme de niveau système, sauf `fields`.
+        Les autres exigences du tome restent telles quelles, avec leurs corrections à la main ; une exigence de même ID
+        est remplacée."""
         values = {"title": "Titre", "iadt": "T", "moc": "MOC4", "delegation": SYSTEM,
                   "validation": "to_qualify", **fields}
-        self.requirements.import_requirements(tome, [{"id": n, **values} for n in numbers], "complement")
+        with self.sql.transaction() as db:
+            self.sql.ensure("tomes", [tome], db)
+            tome_id = db.execute("SELECT id FROM list_tomes WHERE name = ?", (tome,)).fetchone()[0]
+            for n in numbers:
+                r = RequirementsDatabase._clean({"id": n, **values}, None)
+                db.execute("DELETE FROM requirements WHERE tome_id = ? AND req_id = ?", (tome_id, n))
+                db.execute("INSERT INTO requirements (req_id, tome_id, title, iadt_id, moc_id, delegation_id, "
+                           "validation, is_key, is_special) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                           (r["id"], tome_id, r["title"], *RequirementsDatabase._reference_ids(db, r),
+                            r["validation"], int(r["is_key"]), int(r["is_special"])))
+
+    def add_justif(self, number, conform=True, reference="DOC-1", method="A", date="2026-12-01"):
+        """Enregistre un justificatif d'une exigence, comme un import (la page ne permet pas d'en ajouter un à la
+        main : NXV_JUSTIF_REQ_006)."""
+        from donnees.justifs_db import JustificatifsDatabase
+        row = {"reference": reference, "method": method, "conform": conform, "date": date}
+        with self.sql.transaction() as db:
+            requirement_id = db.execute("SELECT id FROM requirements WHERE req_id = ?", (number,)).fetchone()[0]
+            return JustificatifsDatabase._put(db, requirement_id, row, None)
 
     @staticmethod
     def _add_file(db, source, name, tome=None, platform=None):

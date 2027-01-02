@@ -23,7 +23,7 @@ qu'elle va gérer) ou en est retirée sans que ses fichiers soient supprimés.
 Un bases.json illisible, ou d'une version de format plus récente, n'est pas écrasé sans copie : il est gardé sous
 bases-illisible.json à la première modification de la liste.
 
-Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_031, NXV_CONF_REQ_032,
+Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_035, NXV_CONF_REQ_025, NXV_CONF_REQ_031, NXV_CONF_REQ_032,
 NXV_CONF_REQ_033.
 """
 import json
@@ -76,7 +76,7 @@ def base_id(folder) -> str:
 
 class BaseList:
     """Les bases connues (bases.json) : lecture, ajout, création, retrait et dernière base ouverte.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_031, NXV_CONF_REQ_032."""
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_035, NXV_CONF_REQ_025, NXV_CONF_REQ_031, NXV_CONF_REQ_032."""
 
     def __init__(self, app_dir):
         """app_dir : le dossier de NEXUS-V, qui garde bases.json et ne doit contenir aucune base."""
@@ -135,7 +135,7 @@ class BaseList:
 
     def entries(self) -> list[dict]:
         """Les bases de la liste : [{folder, name, found}], found faux pour une base introuvable.
-        Exigence : NXV_CONF_REQ_024."""
+        Exigence : NXV_CONF_REQ_036."""
         return [{"folder": folder, "name": Path(folder).name, "found": is_base(folder), "id": self.ids.get(folder, "")}
                 for folder in self.folders]
 
@@ -158,7 +158,7 @@ class BaseList:
         """Ajoute une base existante à la liste (sans effet si elle y est déjà) et renvoie son dossier ; ValueError
         quand le dossier n'existe pas, ne contient pas de base, est dans le dossier de NEXUS-V, ou que l'identifiant de
         sa base est déjà dans la liste sous un autre dossier (une copie d'une base de la liste).
-        Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_031."""
+        Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_034, NXV_CONF_REQ_031."""
         path = self.check_outside(folder)
         if not path.is_dir():
             raise ValueError(f"dossier introuvable : {path}")
@@ -182,7 +182,7 @@ class BaseList:
         configuration à ses valeurs par défaut, puis l'ajoute à la liste et renvoie son dossier. ValueError sans
         release, avec une release invalide, ou quand le dossier n'est pas vide ou est dans le dossier de NEXUS-V ;
         rien n'est alors créé.
-        Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024."""
+        Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_035."""
         release = str(release or "").strip()
         if not release:
             raise ValueError("donner la release que la base va gérer")
@@ -216,7 +216,7 @@ class BaseList:
     def remove(self, folder) -> str:
         """Retire une base de la liste, sans toucher à ses fichiers, et renvoie son dossier ; ValueError quand elle n'y
         est pas.
-        Exigence : NXV_CONF_REQ_024."""
+        Exigence : NXV_CONF_REQ_034."""
         known = self.find(folder)
         if known is None:
             raise ValueError(f"cette base n'est pas dans la liste : {folder}")

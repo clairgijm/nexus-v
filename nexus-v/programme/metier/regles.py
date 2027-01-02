@@ -136,13 +136,11 @@ la qualification de cette façon :
 
 <h2>L'import</h2>
 <ul>
-<li>Dans un tome qui a déjà des exigences, l'utilisateur choisit le <strong>remplacement</strong> (le tome devient
-  exactement le fichier : ses exigences absentes du fichier sont retirées, avec leur couverture) ou le
-  <strong>complément</strong> (les exigences du fichier sont ajoutées ou mises à jour, rien n'est retiré). Les
-  différences sont montrées avant d'approuver l'import.</li>
-<li>Les corrections faites à la main dans la page Exigences (exigence ajoutée, modifiée ou supprimée) : un remplacement
-  les écrase toutes ; un complément n'écrase que celles des exigences présentes dans le fichier et garde les autres. Les
-  faits techniques associés aux exigences qui restent dans le tome sont gardés.</li>
+<li>Dans un tome qui a déjà des exigences, le fichier <strong>remplace</strong> le tome : ses exigences absentes du
+  fichier sont retirées, avec leur couverture. Les différences sont montrées avant d'approuver l'import.</li>
+<li>Les corrections faites à la main dans la page Exigences (exigence modifiée ou supprimée) sont remplacées par le
+  fichier et signalées. Les exigences ajoutées à la main absentes du fichier sont gardées, sauf si l'utilisateur choisit
+  de les supprimer à l'import. Les faits techniques associés aux exigences qui restent dans le tome sont gardés.</li>
 <li>Après l'import, le plan d'acceptation du tome est à réimporter, et les STDHL et les fichiers de résultats sont
   relus.</li>
 </ul>
@@ -177,17 +175,21 @@ la qualification de cette façon :
         ("Ignoré", "Lignes sans ID ou sans titre.", "Renseigner l'ID et le titre."),
         ("À régler", "Numéro présent sur plusieurs lignes.",
          "Ne garder qu'une ligne dans le fichier, ou choisir la ligne à l'import."),
-        ("À régler", "Plusieurs fichiers vérifiés ensemble : un même tome concerné par plusieurs fichiers (en "
-                     "remplacement, seul le dernier importé resterait) ; une exigence dans plusieurs fichiers.",
-         "Réunir les fichiers d'un tome, ou importer les suivants en complément ; retirer l'exigence de l'un des "
-         "fichiers."),
+        ("À régler", "Plusieurs fichiers vérifiés ensemble : un même tome concerné par plusieurs fichiers (seul le "
+                     "dernier importé resterait) ; une exigence dans plusieurs fichiers.",
+         "Réunir les fichiers d'un tome ; retirer l'exigence de l'un des fichiers."),
+        ("À régler", "Exigences ajoutées à la main dans la base et absentes du fichier.",
+         "À l'import, choisir de les garder (par défaut) ou de les supprimer."),
         ("À vérifier", "Nouvelle plateforme : une délégation absente de la configuration.",
          "Vérifier son nom : elle est ajoutée à la configuration à l'import."),
         ("À vérifier", "Exigences sans titre.", "Renseigner la colonne Titre."),
         ("À vérifier", "Colonne « Clé » ou « Spéciale » absente du fichier.",
          "La valeur est « non » pour toutes ses exigences ; ajouter la colonne si certaines sont clés ou spéciales."),
-        ("À vérifier", "En remplacement : exigences du tome absentes du fichier.",
+        ("À vérifier", "Exigences du tome absentes du fichier.",
          "Elles seront retirées de la base, avec leur couverture ; les ajouter au fichier si elles doivent rester."),
+        ("À vérifier", "Corrections faites à la main dans la base (exigence modifiée, supprimée, ou ajoutée et présente "
+                       "dans le fichier), remplacées par le fichier.",
+         "Refaire la correction dans le fichier, ou de nouveau à la main après l'import."),
         ("Information", "Classeur de plusieurs feuilles : la feuille vérifiée est nommée.",
          "À l'import, choisir la même feuille."),
         ("Information", "Exigences nouvelles (absentes de la base) ; exigences de la base modifiées (titre, release, "
@@ -416,8 +418,8 @@ def stdhl_rules_html(config) -> str:
 <h2>L'import</h2>
 <ul>
 <li>Le STDHL s'ajoute aux STDHL de la base ; un fichier STDHL de même nom est remplacé.</li>
-<li>Dans la page STDHL, une ligne peut être ajoutée, modifiée, supprimée ou rétablie à la main, et un test renommé ;
-  ces changements sont gardés quand le fichier est relu.</li>
+<li>Dans la page STDHL, une ligne peut être modifiée, supprimée (gardée barrée) ou rétablie à la main ; une ligne ne
+  s'ajoute pas à la main. Ces changements sont gardés quand le fichier est relu.</li>
 <li>Quand un STDHL est importé, retiré ou modifié à la main, les fichiers de résultats déjà importés sont relus avec ses
   règles (tests et test cases demandés).</li>
 </ul>
@@ -769,8 +771,8 @@ def columns_rule(config, setting) -> str:
 WORKBOOK_RULE = ("C'est un classeur Excel (<code>.xlsx</code> ou <code>.xlsm</code>). La feuille lue est celle qui a "
                  "toutes les colonnes attendues ; si plusieurs les ont, le fichier est rejeté.")
 KNOWN_RULE = "Les exigences doivent être importées avant : un ID absent de la base fait rejeter le fichier."
-OWNED_RULE = ("Supprimer le fichier supprime ce qui en vient, même modifié à la main depuis ; ce qui a été saisi à la "
-              "main reste, ainsi que ce qu'un autre fichier importé donne aussi.")
+OWNED_RULE = ("Supprimer le fichier supprime ce qui en vient, même modifié à la main depuis, et ce qui y a été rattaché "
+              "en l'ajoutant à la main ; ce qu'un autre fichier importé donne aussi reste.")
 COMMON_CHECKS = (
     ("Bloquant", "Aucune exigence dans la base.", "Importer d'abord les exigences."),
     ("Bloquant", "Classeur illisible, aucune feuille avec toutes les colonnes attendues, ou plusieurs.",
@@ -791,8 +793,8 @@ def justifs_rules_html(config) -> str:
         "La <strong>méthode</strong> s'écrit Analyse ou Inspection, ou A ou I ; la <strong>conclusion</strong>, "
         "conforme ou non conforme ; la <strong>date</strong> est une date Excel ou un texte JJ/MM/AAAA."], [
         KNOWN_RULE,
-        "Un justificatif de même exigence et de même référence est remplacé, même saisi à la main ; un fichier de même "
-        "nom est remplacé.",
+        "Un justificatif de même exigence et de même référence est remplacé, même corrigé à la main ; un fichier de "
+        "même nom est remplacé. Un justificatif ne s'ajoute pas à la main : il s'importe.",
         "Un justificatif conforme donne à l'exigence le résultat <strong>PASSED</strong>, un justificatif non conforme "
         "<strong>FAILED</strong> ; si des tests la couvrent aussi, le résultat le plus défavorable est retenu.",
         "Un réimport du tome garde les justificatifs de ses exigences ; si le titre ou l'IADT d'une exigence a changé, "
@@ -806,7 +808,7 @@ def justifs_rules_html(config) -> str:
                        "couvre pas.", "Le retirer, ou corriger l'IADT dans le fichier d'exigences."),
         ("À vérifier", "Méthode différente du code IADT de l'exigence (Analyse au lieu d'Inspection, ou l'inverse).",
          "Corriger la méthode, ou l'IADT dans le fichier d'exigences."),
-        ("À vérifier", "Justificatif saisi à la main, ou venu d'un autre fichier, remplacé par ce fichier.",
+        ("À vérifier", "Justificatif corrigé à la main, ou venu d'un autre fichier, remplacé par ce fichier.",
          "Vérifier que ce fichier donne la bonne version."),
         ("Information", "Exigences qualifiées ou hors scope citées par ce fichier.",
          "Les retirer, ou corriger leur validation."),
@@ -828,8 +830,9 @@ def faits_rules_html(config) -> str:
         "Le classeur <strong>remplace la liste</strong> des faits techniques, quel que soit son nom : un fait déjà "
         "dans la base prend la description, la sévérité et les exigences du fichier ; les anciens classeurs sont "
         "retirés, et les faits qu'ils donnaient et que celui-ci ne contient plus sont supprimés avec leurs "
-        "associations. Un fait saisi à la main absent du classeur n'est supprimé que si l'import le demande et que "
-        "l'utilisateur l'accepte ; les associations faites à la main restent.",
+        "associations. Un fait que le classeur contient prend ses valeurs, même corrigé à la main (la correction perdue "
+        "est signalée). Un fait ajouté à la main absent du classeur est gardé, rattaché au nouveau classeur, sauf si "
+        "l'utilisateur le supprime à l'import ; les associations faites à la main restent.",
         "Une exigence à qualifier associée à un fait technique est <strong>hors scope</strong> tant qu'elle en a un, "
         "quelle que soit sa sévérité.",
         "Un réimport du tome garde les faits techniques de ses exigences ; si le remplacement d'un tome laisse un fait "
@@ -837,11 +840,13 @@ def faits_rules_html(config) -> str:
         *COMMON_CHECKS,
         ("Bloquant", "Fait technique sans numéro, ou numéro sur plusieurs lignes ; description vide ; sévérité vide "
                      "ou autre que Bloquant, Majeur ou Mineur.", "Corriger les lignes citées."),
-        ("À régler", "Faits techniques saisis à la main et absents du classeur.",
-         "À l'import, choisir de les supprimer ou de les garder."),
+        ("À régler", "Faits techniques ajoutés à la main et absents du classeur.",
+         "À l'import, les garder (par défaut) ou les supprimer."),
         ("À régler", "Le même fichier sélectionné plusieurs fois.", "N'en garder qu'un."),
         ("À vérifier", "Fait technique de la base dont la description ou la sévérité change.",
          "Vérifier que le fichier donne la bonne valeur."),
+        ("À vérifier", "Correction faite à la main (fait modifié, supprimé, ou ajouté et présent dans le classeur) "
+                       "remplacée par le classeur.", "Refaire la correction dans le fichier, ou de nouveau à la main."),
         ("Information", "Nouveaux faits techniques ; faits techniques sans exigence.", "—"),
         ("Information", "Faits techniques absents du classeur, supprimés à l'import avec leurs associations.", "—"),
         ("Information", "Exigences à qualifier qui seront hors scope après l'import ; exigences hors scope par fait "

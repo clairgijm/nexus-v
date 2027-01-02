@@ -275,7 +275,7 @@ class FichesDatabase:
         référentiel fe_tests et le test case dans fe_test_case (ajoutés s'ils sont nouveaux) ; seules les exigences
         de la base (du tome `tome_id` s'il est donné) sont enregistrées. Une ligne pointe toujours vers son test ;
         avec `by_case` (fiches XML), aussi vers son test case.
-        Exigence : NXV_RESULT_REQ_005."""
+        Exigence : NXV_GEN_REQ_046."""
         from donnees.nexus_db import test_id as test_of
         # Les résultats déjà enregistrés pour ce fichier (lus, ou changés à la main dans la page) sont gardés quand il
         # est relu : la ligne de même exigence, test et test case reprend son résultat. Relevés par leurs noms : les
@@ -368,7 +368,7 @@ class FichesDatabase:
         """Les résultats enregistrés, par noms : [(file_id, numéro d'exigence, test, test case, résultat)]. Un import
         d'exigences recrée les exigences (les lignes qui les citent partent en cascade) : les résultats, dont ceux
         changés à la main, sont mis de côté avant, puis remis (restore_marks).
-        Exigence : NXV_RESULT_REQ_005."""
+        Exigence : NXV_GEN_REQ_046."""
         return [(r["file_id"], r["req_id"], r["test"], r["test_case"], r["result"]) for r in self.sql.query(
             "SELECT x.file_id, q.req_id, t.name AS test, COALESCE(c.test_case, '') AS test_case, x.result "
             "FROM fiches_essai x JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
@@ -377,14 +377,14 @@ class FichesDatabase:
     def restore_marks(self, marks):
         """Remet les résultats mis de côté par marks() sur les lignes relues de même fichier, exigence, test et test
         case ; ceux d'une ligne disparue sont perdus.
-        Exigence : NXV_RESULT_REQ_005."""
+        Exigence : NXV_GEN_REQ_046."""
         with self.sql.transaction() as db:
             self._put_results(db, marks)
 
     @staticmethod
     def _put_results(db, marks):
         """Écrit des résultats [(file_id, numéro d'exigence, test, test case, résultat)] (dans une transaction).
-        Exigence : NXV_RESULT_REQ_005."""
+        Exigence : NXV_GEN_REQ_046."""
         db.executemany("UPDATE fiches_essai SET result = ? WHERE id IN (SELECT x.id FROM fiches_essai x "
                        "JOIN requirements q ON q.id = x.requirement_id JOIN fe_tests t ON t.id = x.test_id "
                        "LEFT JOIN fe_test_case c ON c.id = x.test_case_id "
@@ -395,7 +395,7 @@ class FichesDatabase:
         """Lit et enregistre le contenu des fichiers de fiches qui n'ont encore aucune ligne, et de tous avec `again`
         (réglages de lecture ou exigences changés). Renvoie les noms lus ; un fichier illisible garde son contenu
         enregistré.
-        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_064, NXV_RESULT_REQ_005."""
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_064, NXV_GEN_REQ_046."""
         known = {r["file_id"] for r in self.sql.query("SELECT DISTINCT file_id FROM fiches_essai")}   # déjà lus
         done = []
         for record in files.list(slot="xml"):

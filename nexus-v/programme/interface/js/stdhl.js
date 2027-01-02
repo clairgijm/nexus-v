@@ -106,7 +106,7 @@ function renderStdhl() {
         <td class="actions">${l.deleted ? `<button class="small" data-stdhl-action="restore" title="Rétablir la ligne">Rétablir</button>`
           : stdhlConfirm === key(l) ? `<button class="small icon ok" data-stdhl-action="delete" title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
              <button class="small icon ko" data-stdhl-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-stdhl-edit title="Modifier" aria-label="Modifier la ligne ${escapeHtml(l.id)}">✎</button>
-             <button class="small" data-stdhl-delete title="${l.manual ? "Supprimer la ligne" : "Supprimer la ligne (gardée barrée, non vérifiée)"}"
+             <button class="small" data-stdhl-delete title="Supprimer la ligne (gardée barrée, non vérifiée)"
                aria-label="Supprimer la ligne ${escapeHtml(l.id)}">✕</button>`}</td></tr>`;
     // En-tête : titres, puis les filtres et les champs de recherche ; refait seulement quand la liste des STDHL change.
     if ($table.dataset.docs !== docs.map(d => d.id).join(",") || !$table.tHead) {
@@ -127,11 +127,11 @@ $("#stdhl-show-doc").addEventListener("change", e => {
 });
 
 // Modifications à la main des lignes des STDHL : ✎ met la ligne en saisie, ✓ l'enregistre, ✕ annule ; ✕ sur une
-// ligne demande la confirmation dans la ligne, puis la supprime (gardée barrée, sauf une ligne ajoutée à la main),
-// « Rétablir » annule la suppression ; « Ajouter une exigence » ajoute une ligne au STDHL choisi.
-let stdhlEdit = null;      // { key: "n° du STDHL|exigence|test" } de la ligne modifiée ; key null : nouvelle ligne
+// ligne demande la confirmation dans la ligne, puis la supprime (gardée barrée, NXV_GEN_REQ_045), « Rétablir » annule
+// la suppression. Une ligne ne s'ajoute pas à la main (NXV_STDHL_REQ_007).
+let stdhlEdit = null;      // { key: "n° du STDHL|exigence|test" } de la ligne modifiée
 let stdhlConfirm = null;   // clé de la ligne dont la suppression attend une confirmation
-// Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005, NXV_GEN_REQ_037, NXV_GEN_REQ_041.
+// Exigences : NXV_STDHL_REQ_007, NXV_GEN_REQ_051, NXV_GEN_REQ_037, NXV_BASE_REQ_009.
 async function saveStdhlChange(fileId, body) {
     try {
         await request("api/stdhl/edit", jsonOptions("POST", {file_id: fileId, ...body}));
@@ -157,12 +157,6 @@ $("#stdhl-export").addEventListener("click", async () => {
     }
 });
 
-$("#stdhl-add").addEventListener("click", () => {
-    stdhlEdit = {key: null};
-    $("#stdhl-status").textContent = "";
-    renderStdhl();
-    document.querySelector('#stdhl-table input[data-stdhl-field="requirement"]')?.focus();
-});
 $("#stdhl-table").addEventListener("click", e => {
     const tr = e.target.closest("tr[data-stdhl-req]");
     if (!tr) return;
@@ -186,9 +180,7 @@ $("#stdhl-table").addEventListener("click", e => {
         $("#stdhl-status").textContent = "";
         renderStdhl();
     } else if (e.target.closest("[data-stdhl-save]")) {
-        if (stdhlEdit?.key === null) void saveStdhlChange(Number(value("file")), {
-            action: "add", requirement: value("requirement"), test: value("test")
-        }); else void saveStdhlChange(file, {
+        void saveStdhlChange(file, {
             action: "update", ...old, new_requirement: value("requirement"), new_test: value("test")
         });
     }

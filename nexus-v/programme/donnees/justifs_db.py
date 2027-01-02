@@ -90,7 +90,7 @@ class JustificatifsDatabase:
         """Les justificatifs, par exigence puis par référence. « review » : ce qui a changé dans l'exigence depuis
         l'enregistrement ([{field, before, after}], vide : rien à revoir) ; « manual » : ajouté ou modifié à la main ;
         « deleted » : supprimé à la main (gardé barré) ; « requirement_deleted » : son exigence est supprimée à la main.
-        Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_004, NXV_GEN_REQ_038."""
+        Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_007, NXV_GEN_REQ_038."""
         rows = self.sql.query(
             "SELECT j.id, q.req_id, q.title, i.code AS iadt, q.deleted AS requirement_deleted, j.file_id, "
             "f.name AS file, j.method, j.reference, j.conform, j.date, j.title AS old_title, j.iadt AS old_iadt, "
@@ -218,16 +218,18 @@ class JustificatifsDatabase:
                 "replaced": files.remove_older(record)}
 
     def edit(self, action, justif_id=None, values=None):
-        """Ajoute (action « add »), modifie (« update »), supprime (« delete ») ou rétablit (« restore ») un
-        justificatif à la main : `values` {requirement, method, reference, conclusion, date}. Un justificatif importé
-        puis modifié reste attaché à son fichier, marqué « modified » ; un justificatif ajouté est marqué « added ».
-        Supprimé, un justificatif venu d'un fichier est gardé barré (deleted), un justificatif ajouté à la main
-        disparaît ; supprimé, il doit être rétabli avant d'être modifié. L'enregistrer de nouveau, même sans
-        changement, dit qu'il a été revu. Renvoie son id (None quand il disparaît) ; ValueError quand la saisie est
-        refusée.
-        Exigences : NXV_JUSTIF_REQ_003, NXV_JUSTIF_REQ_004, NXV_GEN_REQ_037, NXV_GEN_REQ_038."""
+        """Modifie (action « update »), supprime (« delete ») ou rétablit (« restore ») un justificatif importé :
+        `values` {requirement, method, reference, conclusion, date}. Un justificatif ne s'ajoute pas à la main
+        (« add » est refusé, NXV_JUSTIF_REQ_006). Modifié, il reste attaché à son fichier, marqué « modified » (un
+        justificatif ajouté à la main par une version précédente reste « added ») ; supprimé, il est gardé barré
+        (deleted, NXV_GEN_REQ_045) et doit être rétabli avant d'être modifié. L'enregistrer de nouveau, même sans
+        changement, dit qu'il a été revu. Renvoie son id ; ValueError quand la saisie est refusée.
+        Exigences : NXV_JUSTIF_REQ_006, NXV_JUSTIF_REQ_007, NXV_GEN_REQ_037, NXV_GEN_REQ_038, NXV_GEN_REQ_045."""
         if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
+        if action == "add":
+            raise ValueError("un justificatif ne s'ajoute pas à la main : l'importer depuis un fichier de "
+                             "justificatifs (page Accueil)")
         values = values or {}
         with self.sql.lock:
             old = (self.sql.query("SELECT id, file_id, manual, deleted FROM justificatifs WHERE id = ?",
@@ -236,9 +238,6 @@ class JustificatifsDatabase:
                 raise ValueError("justificatif introuvable : recharger la page")
             if action == "delete":
                 with self.sql.transaction() as db:
-                    if old["file_id"] is None:
-                        db.execute("DELETE FROM justificatifs WHERE id = ?", (justif_id,))
-                        return None
                     db.execute("UPDATE justificatifs SET deleted = 1 WHERE id = ?", (justif_id,))
                 return justif_id
             if action == "restore":
@@ -264,8 +263,8 @@ class JustificatifsDatabase:
             if same:
                 raise ValueError(f"{number} a déjà un justificatif de référence « {same[0]['reference']} »"
                                  + (" (supprimé : le rétablir)" if same[0]["deleted"] else ""))
-            # Ajouté à la main, il le reste ; venu d'un fichier, il devient « modifié à la main ».
-            manual = "added" if old is None or old["file_id"] is None else "modified"
+            # Ajouté à la main (version précédente), il le reste ; venu d'un fichier, il devient « modifié à la main ».
+            manual = "added" if old["manual"] == "added" else "modified"
             with self.sql.transaction() as db:
                 if old is not None:   # l'exigence ou la référence peut avoir changé
                     db.execute("DELETE FROM justificatifs WHERE id = ?", (old["id"],))
@@ -279,7 +278,7 @@ class JustificatifsDatabase:
     def keep(db, tome):
         """Les justificatifs des exigences que l'import va réécrire (celles du tome), avec le titre et l'IADT d'alors
         et leurs marques de correction à la main ; put_back les rattache aux exigences réécrites.
-        Exigences : NXV_JUSTIF_REQ_004, NXV_GEN_REQ_038."""
+        Exigences : NXV_JUSTIF_REQ_007, NXV_GEN_REQ_038."""
         return [tuple(r) for r in db.execute(
             "SELECT j.file_id, j.method, j.reference, j.conform, j.date, j.title, j.iadt, j.manual, j.deleted, "
             "q.req_id "
@@ -291,7 +290,7 @@ class JustificatifsDatabase:
         """Rattache les justificatifs relevés par keep aux exigences de même numéro : leur titre et leur IADT d'origine
         sont gardés, un justificatif dont l'exigence a changé est donc à revoir. Ceux d'une exigence qui n'est plus dans
         la base sont perdus.
-        Exigence : NXV_JUSTIF_REQ_004."""
+        Exigence : NXV_JUSTIF_REQ_007."""
         db.executemany("INSERT INTO justificatifs (requirement_id, file_id, method, reference, conform, date, title, "
                        "iadt, manual, deleted) SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM requirements WHERE req_id = ?",
                        kept)

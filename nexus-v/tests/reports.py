@@ -13,7 +13,6 @@ Exigence : NXV_CONC_REQ_033.
 import html
 import re
 
-REPLACE, COMPLEMENT = "Si le fichier écrase la base", "Si le fichier modifie la base"
 BETWEEN, SUMMARY, COVERAGE = "Entre les fichiers", "Synthèse", "Couverture avant et après import"
 
 
@@ -60,18 +59,9 @@ class Report:
             found += [(cells[0][1], cells[1][1], cells[-1][1]) for _, cells in table_rows(table)]
         return found
 
-    def problems(self, title, mode=None, index=0):
-        """Les problèmes d'un fichier ou d'une partie ; `mode` : ceux d'un seul des deux imports d'exigences."""
-        body = self.part(title, index)
-        if mode is not None:
-            body = next((b for t, b in self._modes(body) if t.startswith(mode)), "")
-        return self._problems(body)
-
-    @staticmethod
-    def _modes(body):
-        """Les sous-parties d'une partie : [(titre, HTML)]."""
-        pieces = re.split(r"<h3>(.*?)</h3>", body)
-        return [(text_of(t), b) for t, b in zip(pieces[1::2], pieces[2::2])]
+    def problems(self, title, index=0):
+        """Les problèmes d'un fichier ou d'une partie."""
+        return self._problems(self.part(title, index))
 
     def severities(self, title, words, **options):
         """Les sévérités des problèmes dont le texte contient `words`."""
@@ -87,7 +77,7 @@ class Report:
         return [[int(text) for _, text in cells[-6:]] for _, cells in table_rows(self.part(SUMMARY))]
 
     def coverage(self, column=2):
-        """La couverture : {étape: valeur} ; colonne 1 : avant import ; 2 : après ; 3 : après un complément."""
+        """La couverture : {étape: valeur} ; colonne 1 : avant import ; 2 : après."""
         return {cells[0][1]: cells[column][1] for _, cells in table_rows(self.part(COVERAGE))}
 
     def trends(self, column=2):

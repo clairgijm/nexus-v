@@ -418,7 +418,7 @@ body {
     background: var(--st-failed);
 }
 
-/* Bandeau de l'accueil : fichiers à mettre à jour (NXV_IMPORT_REQ_074). */
+/* Bandeau de l'accueil : fichiers à mettre à jour (NXV_IMPORT_REQ_079). */
 /*noinspection CssUnresolvedCustomProperty*/
 .sources-banner {
     display: flex;
@@ -694,7 +694,7 @@ input[type=checkbox]:focus-visible {
 }
 
 /* Gestion des fichiers et fenêtre Mettre à jour : la sélection se fait avec de vraies cases à cocher, pas des
-   interrupteurs (cocher n'active rien, cela choisit des fichiers). Exigence : NXV_IMPORT_REQ_074. */
+   interrupteurs (cocher n'active rien, cela choisit des fichiers). Exigence : NXV_IMPORT_REQ_080. */
 #files-table input[type=checkbox],
 #sources-body input[type=checkbox] {
     appearance: auto;
@@ -3908,7 +3908,7 @@ dialog::backdrop {
 }
 
 /* ================================================================================================================
-   25. MENU DES BASES (NXV_CONF_REQ_024)
+   25. MENU DES BASES (NXV_CONF_REQ_034)
    ================================================================================================================ */
 .base-menu {
     position: absolute;

@@ -35,7 +35,7 @@ const faitsFilters = new TableFilters({
     ]
 });
 
-// Exigences : NXV_FT_REQ_003, NXV_FT_REQ_010, NXV_GEN_REQ_037, NXV_GEN_REQ_038.
+// Exigences : NXV_FT_REQ_011, NXV_FT_REQ_010, NXV_GEN_REQ_037, NXV_GEN_REQ_038.
 function renderFaits() {
     const facts = state.faitsDb?.faits ?? [];
     // Pastille du menu : le nombre de fichiers de faits techniques importés (NXV_GEN_REQ_007).
@@ -59,10 +59,10 @@ function renderFaits() {
         : f.manual ? ["req-manual", "modifié à la main"] : ["", ""];
     const viewRow = f => `<tr data-fait="${f.id}" class="${mark(f)[0]}" title="${mark(f)[1]}"><td class="id">${escapeHtml(f.number)}</td>
       <td class="wrap">${escapeHtml(f.description)}</td><td>${severityLabel(f)}</td><td class="ft-list wrap">${requirementsOf(f)}</td>
-      <td class="wrap">${f.file ? escapeHtml(f.file) : `<span class="hint">saisi à la main</span>`}</td>
+      <td class="wrap">${f.file ? escapeHtml(f.file) : `<span class="hint">ajouté à la main, sans classeur</span>`}</td>
       <td class="actions">${f.deleted ? `<button class="small" data-fait-restore>Rétablir</button>` : faitConfirm === f.id ? `<button class="small icon ok" data-fait-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
            <button class="small icon ko" data-fait-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-fait-edit title="Modifier">✎</button>
-           <button class="small" data-fait-delete title="${f.file_id ? "Supprimer (gardé barré, laissé de côté par la vérification)" : "Supprimer (ses associations aux exigences aussi)"}">✕</button>`}</td></tr>`;
+           <button class="small" data-fait-delete title="Supprimer (gardé barré avec ses associations, laissé de côté par la vérification)">✕</button>`}</td></tr>`;
     if (!facts.length && faitEdit !== "new") {
         $("#faits-table").innerHTML = `<tbody><tr><td class="hint">Aucun fait technique : en importer depuis la page Accueil, ou « Ajouter un fait technique ».</td></tr></tbody>`;
         $("#faits-filter-count").textContent = "";
@@ -73,7 +73,7 @@ function renderFaits() {
 }
 
 // Envoie une saisie d'un fait technique, puis recharge tout (la page Exigences montre les faits de chacune).
-// Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003.
+// Exigences : NXV_FT_REQ_002, NXV_FT_REQ_011.
 async function saveFait(body) {
     try {
         await store.editFait(body);

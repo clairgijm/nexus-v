@@ -11,8 +11,7 @@
 Une exigence appartient à un tome (lien vers la table list_tomes) ; elle vient d'un fichier d'exigences importé
 (file_id : elle est retirée avec le fichier, par cascade).
 
-Un import dans un tome qui existe déjà est soit un remplacement (le tome reçoit exactement le nouveau contenu), soit
-un complément (les nouvelles exigences sont ajoutées, celles déjà présentes sont mises à jour).
+Un import dans un tome qui existe déjà le remplace : le tome reçoit exactement le nouveau contenu (NXV_IMPORT_REQ_060).
 
 Lecture d'un fichier d'exigences (read_excel) : une ligne d'en-tête, puis les colonnes repérées par leur en-tête (ID,
 titre, Specification releases, Validation releases, IADT, MOC, délégation, clé, spéciale). Le fichier est la référence de
@@ -36,9 +35,10 @@ Avant l'import, l'utilisateur règle les conflits : la ligne gardée pour un num
 fichier, la version gardée pour un numéro déjà dans un autre tome de la base.
 
 Une exigence peut être modifiée, ajoutée ou supprimée à la main (edit) : elle est alors marquée (manual = « added » /
-« modified », deleted = 1 : montrée barrée et laissée de côté par la vérification, elle peut être rétablie). Un import
-en complément n'écrase que les exigences présentes dans le fichier et garde les autres changements ; un remplacement
-les écrase tous : le tome devient le fichier.
+« modified », deleted = 1 : montrée barrée et laissée de côté par la vérification, elle peut être rétablie). Une
+exigence ajoutée à la main est rattachée au fichier de son tome (NXV_GEN_REQ_052). Un import du tome remplace toutes
+les corrections à la main, sauf les exigences ajoutées à la main absentes du fichier : l'utilisateur les garde ou les
+supprime (NXV_GEN_REQ_046, NXV_GEN_REQ_053).
 
 Pour la page, les exigences sont données par tome (to_dict) :
 
@@ -61,8 +61,6 @@ from metier.couleurs import excel
 from donnees.faits_db import SEVERITY_STATES, FaitsTechniquesDatabase, fact_text, strongest
 from donnees.justifs_db import JustificatifsDatabase
 from donnees.plans_db import natural_key
-
-MODES = ("replace", "complement")
 
 # Champs comparés entre les exigences d'un tome et celles d'un fichier.
 DIFF_FIELDS = ("title", "releases", "validation", "iadt", "moc", "delegation", "is_key", "is_special")
@@ -187,9 +185,9 @@ class RequirementsDatabase:
 
     @staticmethod
     def _write_tome(db, tome, reqs):
-        """Remplace les exigences d'un tome (dans une transaction) ; celles gardées par un complément gardent leur
-        marque de changement à la main (manual, deleted).
-        Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_007."""
+        """Remplace les exigences d'un tome (dans une transaction) ; les exigences ajoutées à la main gardées à l'import
+        gardent leur marque (manual).
+        Exigences : NXV_GEN_REQ_046, NXV_GEN_REQ_053."""
         tome_id = db.execute("SELECT id FROM list_tomes WHERE name = ?", (tome,)).fetchone()[0]
         # Supprimées puis réécrites : les lignes des plans, STDHL et fiches qui pointaient vers elles sont retirées par
         # la cascade et reconstruites par le serveur, qui relit ces documents après un import.
@@ -577,20 +575,20 @@ class RequirementsDatabase:
         return kept, groups
 
     # config : même signature que les autres analyses ; il ne sert pas ici.
-    def diff(self, tome, requirements, mode, config=None):
+    def diff(self, tome, requirements, config=None):
         """Différences entre les exigences d'un tome de la base et celles d'un fichier (voir diff_of).
-        Exigence : NXV_IMPORT_REQ_019."""
+        Exigence : NXV_IMPORT_REQ_060."""
         current = self.get(tome)
-        return self.diff_of(current["requirements"] if current else None, requirements, mode)
+        return self.diff_of(current["requirements"] if current else None, requirements)
 
     @classmethod
-    def diff_of(cls, current, requirements, mode):
+    def diff_of(cls, current, requirements):
         """Différences entre les exigences `current` d'un tome (celles supprimées à la main laissées de côté) et celles
         d'un fichier : {"added" : [exigence], "updated" : [{"id", "changes": [{"field", "before", "after"}]}],
-        "removed" : [exigence] (remplacement seulement)}. Les valeurs sont en texte : les releases jointes, la
+        "removed" : [exigence]}. Les valeurs sont en texte : les releases jointes, la
         validation par son libellé, clé et spéciale par « oui » ou « non ». Utilisé par la fenêtre d'import et par le rapport d'import.
-        Exigences : NXV_IMPORT_REQ_019, NXV_VERIF_REQ_009."""
-        # Comparées champ par champ ; dans un complément, rien n'est retiré.
+        Exigence : NXV_IMPORT_REQ_060."""
+        # Comparées champ par champ.
         old = {r["id"]: r for r in current or () if not r.get("deleted")}
 
         def value(r, f):
@@ -612,14 +610,13 @@ class RequirementsDatabase:
                        for f in cls.changed_fields(old[req_id], r)]
             if changes:
                 updated.append({"id": req_id, "changes": changes})
-        removed = [r for i, r in old.items() if i not in fresh] if mode == "replace" else []
+        removed = [r for i, r in old.items() if i not in fresh]
         return {"added": added, "updated": updated, "removed": removed}
 
-    # mode : les doublons sont les mêmes quel que soit le mode (voir la description).
-    def conflicts(self, requirements, tome, mode, existing=None) -> dict[str, Any]:
-        """Les exigences du fichier déjà dans un autre tome de la base : {"duplicates" : [...]}, quel que soit le mode.
+    def conflicts(self, requirements, tome, existing=None) -> dict[str, Any]:
+        """Les exigences du fichier déjà dans un autre tome de la base : {"duplicates" : [...]}.
         Un fichier d'exigences ne porte qu'un tome : chacune refuse le fichier (refuse_other_tomes). Une exigence déjà
-        dans le tome importé n'est pas un conflit : un remplacement ou un complément la met à jour. `existing` : les
+        dans le tome importé n'est pas un conflit : l'import la met à jour. `existing` : les
         exigences de la base (avec leur tome), lues quand elles ne sont pas données (la vérification avant import
         donne sa base en mémoire).
         Exigences : NXV_IMPORT_REQ_025, NXV_IMPORT_REQ_026."""
@@ -661,14 +658,14 @@ class RequirementsDatabase:
                              "présente plusieurs fois dans le fichier")
         return list(requirements)
 
-    def analyse(self, content, sheet=None, tome=None, mode="replace", config=None, releases=None, choices=None):
+    def analyse(self, content, sheet=None, tome=None, config=None, releases=None, choices=None):
         """Ce que ferait l'import d'un fichier d'exigences, pour les fenêtres d'approbation : feuilles, releases
         trouvées (avec leur nombre d'exigences), exigences gardées pour les `releases` sélectionnées (None : toutes),
         groupes d'exigences hors de celles-ci (« outside », voir filter_releases ; ignorés à l'import), conflits à
         régler et, dans un tome qui a déjà des exigences, les différences une fois les `choices` appliqués.
         Sans feuille, un classeur de plusieurs feuilles ne donne que les noms de ses feuilles (la feuille est choisie
         d'abord).
-        Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_019, NXV_EXIG_REQ_008."""
+        Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_060, NXV_EXIG_REQ_008, NXV_GEN_REQ_053."""
         # Premier appel, sans feuille : un classeur de plusieurs feuilles ne renvoie que les noms de ses feuilles, la
         # page demande laquelle lire.
         if sheet is None:
@@ -684,7 +681,7 @@ class RequirementsDatabase:
         new_platforms = self.check_reference(reqs, config)
         data = {**data, "requirements": reqs, "release_counts": counts, "outside": outside,
                 "new_platforms": new_platforms}
-        found = self.conflicts(reqs, tome, mode) if tome else {"duplicates": []}
+        found = self.conflicts(reqs, tome) if tome else {"duplicates": []}
         # Le tome choisi : une exigence d'un autre tome refuse le fichier (son rapport de rejet s'affiche aussitôt).
         if tome:
             self.refuse_other_tomes(found, tome)
@@ -694,15 +691,17 @@ class RequirementsDatabase:
         # Les faits techniques que ce remplacement laisserait sans exigence : l'utilisateur décide de leur suppression.
         # Non utilisés, ils sont gardés sans rien demander.
         found["orphan_facts"] = (FaitsTechniquesDatabase(self.sql).orphans(tome, [r["id"] for r in resolved])
-                                 if current and mode == "replace" and self.sql.use_facts else [])
+                                 if current and self.sql.use_facts else [])
+        # Les exigences ajoutées à la main absentes du fichier : l'utilisateur les garde ou les supprime.
+        found["manual_absent"] = self.manual_absent(current["requirements"] if current else None, resolved)
         return {**data, **found, "count": len(reqs),
                 "tome_exists": current is not None,
                 "tome_count": len([r for r in current["requirements"] if not r["deleted"]]) if current else 0,
-                "diff": self.diff(tome, resolved, mode, config) if current else None}
+                "diff": self.diff(tome, resolved, config) if current else None}
 
     def tome_files(self) -> dict[str, list[str]]:
-        """{tome: noms de ses fichiers d'exigences dans la base, du premier import au dernier complément}.
-        Exigence : NXV_IMPORT_REQ_061."""
+        """{tome: noms de ses fichiers d'exigences dans la base}.
+        Exigence : NXV_IMPORT_REQ_083."""
         found: dict[str, list[str]] = {}
         for r in self.sql.query("SELECT t.name AS tome, f.name FROM files f JOIN list_tomes t ON t.id = f.tome_id "
                                 "WHERE f.source = 'requirements' ORDER BY f.id"):
@@ -710,37 +709,33 @@ class RequirementsDatabase:
         return found
 
     @staticmethod
-    def name_conflict(name, tome, mode, tome_files) -> str:
-        """Le refus d'un fichier d'exigences au nom en conflit, ou "" : le nom d'un fichier d'exigences d'un autre tome,
-        ou, pour un complément, celui du premier import de son tome. Les majuscules ne comptent pas (comme pour
-        Windows). `name` : le nom tel qu'il sera enregistré (FileDatabase.safe_name) ; `tome_files` : tome_files().
-        Exigence : NXV_IMPORT_REQ_061."""
+    def name_conflict(name, tome, tome_files) -> str:
+        """Le refus d'un fichier d'exigences au nom en conflit, ou "" : le nom d'un fichier d'exigences d'un autre tome.
+        Les majuscules ne comptent pas (comme pour Windows). `name` : le nom tel qu'il sera enregistré
+        (FileDatabase.safe_name) ; `tome_files` : tome_files().
+        Exigence : NXV_IMPORT_REQ_083."""
         key, here = name.casefold(), (tome or "").casefold()
         other = next((t for t, names in tome_files.items()
                       if t.casefold() != here and any(n.casefold() == key for n in names)), None)
         if other is not None:
             return (f"un fichier d'exigences nommé « {name} » est déjà importé dans le tome {other} : renommer le "
                     "fichier, puis recommencer l'import")
-        first = next((names[0] for t, names in tome_files.items() if t.casefold() == here and names), None)
-        if mode == "complement" and first is not None and first.casefold() == key:
-            return (f"« {name} » est le nom du premier import du tome {tome} : renommer le complément, puis "
-                    "recommencer l'import")
         return ""
 
-    def import_file(self, files, content, name, tome, mode="replace", sheet=None, config=None, releases=None,
-                    choices=None):
+    def import_file(self, files, content, name, tome, sheet=None, config=None, releases=None, choices=None):
         """Importe un fichier d'exigences dans un tome : le fichier est enregistré (FileDatabase `files`), puis ses
-        exigences ; si l'import échoue, le fichier enregistré est retiré. Un remplacement retire les fichiers
-        importés auparavant dans le tome. Les exigences hors des `releases` sélectionnées sont ignorées. Les conflits
+        exigences ; si l'import échoue, le fichier enregistré est retiré. L'import remplace le tome et retire les
+        fichiers importés auparavant dans le tome. Les exigences hors des `releases` sélectionnées sont ignorées. Les conflits
         doivent être réglés par `choices` (voir _resolve), sinon ValueError ; avec des `choices`, chaque nouvelle
         plateforme des délégations doit y être acceptée (« platforms »), et le sort des faits techniques que le
-        remplacement laisse sans exigence donné (« orphan_facts » : « delete » ou « keep »), sinon ValueError. Renvoie
+        remplacement laisse sans exigence donné (« orphan_facts » : « delete » ou « keep »), sinon ValueError ; les
+        exigences ajoutées à la main absentes du fichier sont gardées, sauf celles nommées dans « manual_delete ». Renvoie
         le résumé de import_requirements, plus « removed_files », « removed_facts », « rejected » (hors release),
         « rejected_numbers » (hors format), « incomplete » (sans ID ou sans titre),
         « kept » (déjà dans la base, gardées telles quelles) et « releases » (nommées dans le fichier). Un nom de fichier
         en conflit (name_conflict) fait rejeter le fichier.
-        Exigences : NXV_IMPORT_REQ_019, NXV_IMPORT_REQ_061, NXV_EXIG_REQ_007, NXV_EXIG_REQ_008."""
-        conflict = self.name_conflict(files.safe_name(name), tome, mode, self.tome_files())
+        Exigences : NXV_IMPORT_REQ_060, NXV_IMPORT_REQ_083, NXV_GEN_REQ_046, NXV_GEN_REQ_053, NXV_EXIG_REQ_008."""
+        conflict = self.name_conflict(files.safe_name(name), tome, self.tome_files())
         if conflict:
             raise ValueError(conflict)
         data = self.read_excel(content, sheet, config, (choices or {}).get("row"))
@@ -756,16 +751,20 @@ class RequirementsDatabase:
                 what = plural(len(refused), "nouvelle plateforme non acceptée", "nouvelles plateformes non acceptées")
                 raise ValueError(f"{what} ({', '.join(refused)}) : fichier non importé ; accepter chaque nouvelle "
                                  "plateforme ou corriger la délégation dans le fichier")
-        found = {**self.conflicts(selected, tome, mode), "repeated": data["repeated"]}
+        found = {**self.conflicts(selected, tome), "repeated": data["repeated"]}
         self.refuse_other_tomes(found, tome)
         reqs = self.resolve(selected, found, True)
         if not reqs:
             raise ValueError("aucune exigence à importer" + (f" dans la feuille « {data['sheet']} »" if sheet else ""))
-        # Le tome avant l'import : ses fichiers deviennent inutiles après un remplacement.
+        # Le tome avant l'import : ses fichiers deviennent inutiles après l'import.
         previous = self.get(tome)
         facts = FaitsTechniquesDatabase(self.sql)
-        orphans = (facts.orphans(tome, [r["id"] for r in reqs])
-                   if previous and mode == "replace" and self.sql.use_facts else [])
+        # Exigences ajoutées à la main absentes du fichier : gardées, sauf celles que l'utilisateur supprime.
+        drop = {str(i) for i in (choices or {}).get("manual_delete") or ()}
+        kept_manual = [r["id"] for r in self.manual_absent(previous["requirements"] if previous else None, reqs)
+                       if r["id"] not in drop]
+        orphans = (facts.orphans(tome, [r["id"] for r in reqs] + kept_manual)
+                   if previous and self.sql.use_facts else [])
         fate = (choices or {}).get("orphan_facts")
         if orphans and choices is not None and fate not in ("delete", "keep"):
             raise ValueError(f"{plural(len(orphans), 'fait technique', 'faits techniques')} sans exigence après "
@@ -778,15 +777,15 @@ class RequirementsDatabase:
                 with self.sql.transaction() as db:
                     self.sql.ensure("platforms", list(new_platforms), db)
             with self.sql.transaction():
-                summary = self.import_requirements(tome, reqs, mode, record["id"])
-                for fact in orphans if fate == "delete" else []:
-                    facts.edit("delete", fact["id"])
+                summary = self.import_requirements(tome, reqs, record["id"], drop)
+                if fate == "delete":
+                    facts.remove([fact["id"] for fact in orphans])
         except Exception:
             files.remove(record["id"])   # rien d'importé : le fichier n'est pas gardé
             raise
         summary["removed_files"] = []
-        if previous and summary["mode"] == "replace":
-            # Un remplacement rend inutiles les fichiers importés auparavant dans le tome.
+        if previous:
+            # L'import rend inutiles les fichiers importés auparavant dans le tome.
             for file_id in previous["files"]:
                 old = files.get(file_id)
                 if file_id != record["id"] and old and files.remove(file_id):
@@ -801,38 +800,35 @@ class RequirementsDatabase:
     # Enregistrement des exigences
     # ------------------------------------------------------------------ #
 
-    def import_requirements(self, tome, requirements, mode="replace", file_id=None) -> dict[str, Any]:
-        """Enregistre dans un tome les exigences lues dans un fichier. Renvoie un résumé des changements.
-
-        mode « replace » : le tome reçoit exactement ces exigences ;
-        mode « complement » : les nouvelles exigences sont ajoutées, celles déjà dans le tome sont mises à jour.
-        Un nouveau tome est créé (ajouté au référentiel) quel que soit le mode.
-        Exigence : NXV_IMPORT_REQ_027.
+    def import_requirements(self, tome, requirements, file_id=None, drop=()) -> dict[str, Any]:
+        """Enregistre dans un tome les exigences lues dans un fichier : le tome reçoit ces exigences, plus les
+        exigences ajoutées à la main absentes du fichier, sauf celles de `drop` (voir merge). Un nouveau tome est créé
+        (ajouté au référentiel). Renvoie un résumé des changements, avec « lost » : les ID dont la correction faite à
+        la main est perdue.
+        Exigences : NXV_IMPORT_REQ_027, NXV_GEN_REQ_046, NXV_GEN_REQ_053.
         """
         tome = str(tome or "").strip()
         if not tome:
             raise ValueError("nom de tome manquant")
         if not requirements:
             raise ValueError("aucune exigence à importer")
-        if mode not in MODES:
-            raise ValueError(f"mode d'import inconnu : {mode} (attendu : {', '.join(MODES)})")
         with self.sql.lock:
             current = self.get(tome)
-            plan = self.merge(current["requirements"] if current else None, requirements, mode, file_id)
+            plan = self.merge(current["requirements"] if current else None, requirements, file_id, drop)
             merged = plan["merged"]
             with self.sql.transaction() as db:
                 self.sql.ensure("tomes", [tome], db)
                 # Les numéros que l'utilisateur a pris à un autre tome le quittent avant l'écriture du tome (un numéro,
                 # un tome).
-                # Les faits techniques et les justificatifs de ces exigences sont gardés (NXV_EXIG_REQ_007,
-                # NXV_FT_REQ_005, NXV_JUSTIF_REQ_004).
+                # Les faits techniques et les justificatifs de ces exigences sont gardés (NXV_GEN_REQ_046).
                 linked = (FaitsTechniquesDatabase, JustificatifsDatabase)
                 kept = [base.keep(db, tome) for base in linked]
                 self._write_tome(db, tome, merged)
                 for base, values in zip(linked, kept):
                     base.put_back(db, values)
-            return {"tome": tome, "mode": "replace" if current is None else mode, "created": current is None,
+            return {"tome": tome, "created": current is None,
                     "added": len(plan["added"]), "updated": len(plan["updated"]), "removed": len(plan["removed"]),
+                    "lost": plan["lost"], "kept_manual": plan["kept_manual"],
                     "total": sum(not r.get("deleted") for r in merged)}
 
     @staticmethod
@@ -842,46 +838,54 @@ class RequirementsDatabase:
         value = lambda r, f: ", ".join(r.get(f) or []) if isinstance(r.get(f), list) else (r.get(f) or "")
         return [f for f in DIFF_FIELDS if value(old, f) != value(new, f)]
 
+    @staticmethod
+    def manual_absent(current, requirements) -> list[dict[str, Any]]:
+        """Les exigences ajoutées à la main d'un tome (`current`, None : nouveau tome) absentes des `requirements`
+        d'un fichier : l'import les garde, sauf celles que l'utilisateur supprime.
+        Exigence : NXV_GEN_REQ_053."""
+        new = {r["id"] for r in requirements}
+        return [r for r in current or () if r.get("manual") == "added" and r["id"] not in new]
+
     @classmethod
-    def merge(cls, current, requirements, mode, file_id=None):
+    def merge(cls, current, requirements, file_id=None, drop=()):
         """Ce que fait l'import de `requirements` dans un tome, sans la base : `current` les exigences du tome (None
-        : un nouveau tome). Remplacement : le tome devient exactement le fichier ; complément : les exigences du
-        fichier remplacent celles de même ID, même changées ou supprimées à la main, les nouvelles sont ajoutées à la
-        fin ; les exigences absentes du fichier sont gardées telles quelles, avec leur marque de changement à la main
-        ou de suppression. Renvoie {"merged" : les exigences du tome
-        après import, "added", "updated" (même ID, un champ changé : {numéro: [champs]}), "removed" : numéros}.
+        : un nouveau tome). Le tome devient le fichier ; les exigences ajoutées à la main absentes du fichier sont
+        gardées (rattachées au fichier `file_id`), sauf celles de `drop`. Renvoie {"merged" : les exigences du tome
+        après import, "added", "updated" (même ID, un champ changé : {numéro: [champs]}), "removed" : numéros,
+        "lost" : les ID dont la correction à la main est perdue (modifiée, supprimée ou ajoutée à la main puis
+        remplacée par le fichier), "kept_manual" : les ID ajoutés à la main gardés}.
         Utilisé par l'import et par la vérification avant import.
-        Exigences : NXV_IMPORT_REQ_019, NXV_EXIG_REQ_006, NXV_EXIG_REQ_007."""
+        Exigences : NXV_IMPORT_REQ_060, NXV_GEN_REQ_046, NXV_GEN_REQ_053."""
         new = {}
         # Chaque exigence validée ; un ID présent deux fois garde sa première ligne, comme à la lecture du fichier.
         for r in requirements:
             r = cls._clean(r, file_id)
             new.setdefault(r["id"], r)
         old = {r["id"]: r for r in current or () if not r.get("deleted")}
-        if mode == "replace" or current is None:
-            merged = list(new.values())
-            removed = [i for i in old if i not in new]
-        else:
-            kept = {r["id"]: r for r in current}   # celles supprimées à la main comprises
-            merged = [new.get(i, r) for i, r in kept.items()] + [r for i, r in new.items() if i not in kept]
-            removed = []
+        drop = {str(i) for i in drop}
+        kept = [{**r, "file_id": file_id} for r in cls.manual_absent(current, list(new.values()))
+                if r["id"] not in drop]
+        kept_ids = {r["id"] for r in kept}
+        merged = list(new.values()) + kept
+        removed = [i for i in old if i not in new and i not in kept_ids]
+        lost = [r["id"] for r in current or () if r["id"] not in kept_ids
+                and (r.get("manual") or r.get("deleted")) and not (r.get("manual") == "added" and r["id"] not in new)]
         updated = {i: cls.changed_fields(old[i], r) for i, r in new.items() if i in old}
         return {"merged": merged, "added": [i for i in new if i not in old], "removed": removed,
-                "updated": {i: f for i, f in updated.items() if f}}
+                "updated": {i: f for i, f in updated.items() if f}, "lost": lost, "kept_manual": sorted(kept_ids)}
 
     def edit(self, tome, action, old_id=None, requirement=None, config=None):
-        """Modification à la main d'une exigence d'un tome (écrasée par un import du tome en
-        remplacement, ou en complément si le fichier contient l'exigence).
+        """Modification à la main d'une exigence d'un tome (remplacée par le prochain import du tome, voir merge).
 
-        action « add » : nouvelle exigence (file_id None : « saisie manuelle »), à la fin du tome, marquée « added »
-        ;
+        action « add » : nouvelle exigence, rattachée au fichier d'exigences du tome (un tome sans fichier importé
+        refuse l'ajout), marquée « added » ;
         action « update » : l'exigence old_id remplacée par `requirement` (son ID peut changer, son fichier est
         gardé), marquée « modified » (ou reste « added ») ;
-        action « delete » : l'exigence old_id marquée supprimée (barrée, non vérifiée) — retirée pour de bon quand
-        elle avait été ajoutée à la main ;
+        action « delete » : l'exigence old_id marquée supprimée (barrée, non vérifiée), même ajoutée à la main ;
         action « restore » : la marque de suppression est retirée.
         Renvoie l'exigence enregistrée (None pour une suppression). ValueError quand le changement est refusé.
-        Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_009, NXV_EXIG_REQ_010.
+        Exigences : NXV_GEN_REQ_037, NXV_GEN_REQ_045, NXV_GEN_REQ_051, NXV_GEN_REQ_052, NXV_EXIG_REQ_009,
+        NXV_EXIG_REQ_010.
         """
         if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
@@ -899,12 +903,9 @@ class RequirementsDatabase:
                 existing = row
                 if action == "delete":
                     with self.sql.transaction() as db:
-                        # Une exigence ajoutée à la main disparaît ; une exigence venue d'un fichier est seulement
-                        # marquée supprimée, et peut être rétablie.
-                        if row["manual"] == "added":
-                            db.execute("DELETE FROM requirements WHERE id = ?", (row["id"],))
-                        else:
-                            db.execute("UPDATE requirements SET deleted = 1 WHERE id = ?", (row["id"],))
+                        # Gardée barrée, qu'elle vienne d'un fichier ou ait été ajoutée à la main : elle peut être
+                        # rétablie (NXV_GEN_REQ_045).
+                        db.execute("UPDATE requirements SET deleted = 1 WHERE id = ?", (row["id"],))
                     return None
                 if action == "restore":
                     with self.sql.transaction() as db:
@@ -923,7 +924,12 @@ class RequirementsDatabase:
                         req[field] = before[field]
             self._check_input(req, config)
             if existing is None:
-                req["file_id"] = None
+                # Rattachée au fichier d'exigences du tome : sans fichier importé, pas d'ajout (NXV_GEN_REQ_051).
+                req["file_id"] = self.sql.scalar("SELECT id FROM files WHERE source = 'requirements' AND tome_id = ? "
+                                                 "ORDER BY id DESC LIMIT 1", (tome_id,))
+                if req["file_id"] is None:
+                    raise ValueError(f"aucun fichier d'exigences importé dans le tome « {tome} » : importer le tome "
+                                     "avant d'y ajouter une exigence")
             else:
                 # Enregistrée sans aucun changement (releases dans n'importe quel ordre) : rien n'est écrit, pour qu'une
                 # exigence importée ne devienne pas « modified ».
@@ -952,9 +958,9 @@ class RequirementsDatabase:
                 reference = self._reference_ids(db, req)
                 if existing is None:   # action « add »
                     db.execute(
-                        "INSERT INTO requirements (req_id, tome_id, title, iadt_id, moc_id, delegation_id, "
-                        "validation, is_key, is_special, manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'added')",
-                        (req["id"], tome_id, req["title"], *reference, req["validation"],
+                        "INSERT INTO requirements (req_id, file_id, tome_id, title, iadt_id, moc_id, delegation_id, "
+                        "validation, is_key, is_special, manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'added')",
+                        (req["id"], req["file_id"], tome_id, req["title"], *reference, req["validation"],
                          *(int(req[f]) for f in FLAGS)))
                 else:
                     db.execute("UPDATE requirements SET req_id = ?, title = ?, iadt_id = ?, moc_id = ?, "

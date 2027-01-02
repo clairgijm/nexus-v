@@ -205,7 +205,7 @@ document.addEventListener("click", e => {
 
 // Les exigences vérifiées par Analyse ou Inspection, sous les tuiles : combien sont justifiées, à justifier ou à
 // revoir, chaque nombre listant les siennes au clic, et l'accès à leurs justificatifs.
-// Exigences : NXV_JUSTIF_REQ_004, NXV_JUSTIF_REQ_005.
+// Exigences : NXV_JUSTIF_REQ_007, NXV_JUSTIF_REQ_005.
 function renderJustifBar() {
     const {done = [], todo = [], review = []} = state.result?.justifications ?? {};
     const count = (kind, ids, one, several) => `<button type="button" class="small" data-justif-list="${kind}" ${ids.length ? "" : "disabled"}><b>${ids.length}</b> ${ids.length > 1 ? several : one}</button>`;
@@ -226,9 +226,9 @@ $("#justif-bar").addEventListener("click", e => {
         state.result.rows.filter(r => ids.has(r.id)).sort((a, b) => byName(a.id, b.id)));
 });
 
-// Fenêtre Justificatifs : tous les justificatifs, importés ou saisis, avec ajout, modification et suppression ; ceux à
-// revoir (titre ou IADT de l'exigence changé depuis) d'abord. justifEdit : le justificatif en cours de saisie ("new" :
-// un nouveau) ; justifConfirm : celui dont la suppression attend une confirmation.
+// Fenêtre Justificatifs : tous les justificatifs importés, avec modification et suppression, sans ajout
+// (NXV_JUSTIF_REQ_006) ; ceux à revoir (titre ou IADT de l'exigence changé depuis) d'abord. justifEdit : le
+// justificatif en cours de modification ; justifConfirm : celui dont la suppression attend une confirmation.
 let justifEdit = null, justifConfirm = null;
 const frenchDay = day => String(day ?? "").split("-").reverse().join("/");   // AAAA-MM-JJ → JJ/MM/AAAA
 
@@ -249,7 +249,7 @@ const justifFilters = new TableFilters({
     ]
 });
 
-// Exigence : NXV_JUSTIF_REQ_003.
+// Exigence : NXV_JUSTIF_REQ_006.
 function openJustifs() {
     justifEdit = justifConfirm = null;
     $("#justif-status").textContent = "";
@@ -258,7 +258,8 @@ function openJustifs() {
     $("#justif-dialog").showModal();
 }
 
-// Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_003, NXV_JUSTIF_REQ_004, NXV_GEN_REQ_037, NXV_GEN_REQ_038.
+// Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_006, NXV_JUSTIF_REQ_007, NXV_GEN_REQ_037, NXV_GEN_REQ_038,
+// NXV_GEN_REQ_045.
 function renderJustifs() {
     // Ceux des exigences supprimées à la main ne sont pas montrés ; ceux supprimés à la main le sont, barrés.
     const all = (state.justifsDb?.justifs ?? []).filter(j => !j.requirement_deleted);
@@ -290,14 +291,14 @@ function renderJustifs() {
       <td class="wrap">${j.file ? escapeHtml(j.file) : `<span class="hint">saisi à la main</span>`}</td>
       <td class="actions">${j.deleted ? `<button class="small" data-justif-restore>Rétablir</button>` : justifConfirm === j.id ? `<button class="small icon ok" data-justif-delete-ok title="Confirmer la suppression" aria-label="Confirmer la suppression">✓</button>
         <button class="small icon ko" data-justif-cancel title="Annuler" aria-label="Annuler">✕</button>` : `<button class="small" data-justif-edit title="${j.review.length ? "Revoir : l'enregistrer de nouveau le confirme" : "Modifier"}">✎</button>
-        <button class="small" data-justif-delete title="${j.file_id ? "Supprimer (gardé barré, laissé de côté par la vérification)" : "Supprimer"}">✕</button>`}</td></tr>`;
-    justifFilters.draw((justifEdit === "new" ? editRow({}) : "") + shown.map(j => justifEdit === j.id ? editRow(j) : viewRow(j)).join("")
-        + (shown.length || justifEdit === "new" ? "" : `<tr><td colspan="7" class="empty">${all.length ? "Aucun justificatif ne correspond aux filtres." : "Aucun justificatif : en importer depuis la boîte Justificatifs, ou en ajouter un."}</td></tr>`), {actions: true});
+        <button class="small" data-justif-delete title="Supprimer (gardé barré, laissé de côté par la vérification)">✕</button>`}</td></tr>`;
+    justifFilters.draw(shown.map(j => justifEdit === j.id ? editRow(j) : viewRow(j)).join("")
+        + (shown.length ? "" : `<tr><td colspan="7" class="empty">${all.length ? "Aucun justificatif ne correspond aux filtres." : "Aucun justificatif : en importer depuis la boîte Justificatifs."}</td></tr>`), {actions: true});
     if (!justifFilters.filtering) $("#justif-count").textContent = plural(all.filter(j => !j.deleted).length, "justificatif");
 }
 
-// Envoie une saisie d'un justificatif, puis recharge tout : le résultat de son exigence en dépend.
-// Exigences : NXV_JUSTIF_REQ_003, NXV_TRACE_REQ_015.
+// Envoie une correction d'un justificatif, puis recharge tout : le résultat de son exigence en dépend.
+// Exigences : NXV_JUSTIF_REQ_006, NXV_GEN_REQ_042.
 async function saveJustif(body) {
     try {
         await store.editJustif(body);
@@ -310,20 +311,13 @@ async function saveJustif(body) {
 }
 
 $("#justif-close").addEventListener("click", () => $("#justif-dialog").close());
-$("#justif-add").addEventListener("click", () => {
-    justifEdit = "new";
-    justifConfirm = null;
-    $("#justif-status").textContent = "";
-    renderJustifs();
-    $("#justif-table [data-field=requirement]")?.focus();
-});
 $("#justif-table").addEventListener("click", e => {
     const row = e.target.closest("tr[data-justif]");
     if (!row) return;
-    const id = row.dataset.justif === "new" ? null : Number(row.dataset.justif);
+    const id = Number(row.dataset.justif);
     if (e.target.matches("[data-justif-save]")) {
         const values = Object.fromEntries([...row.querySelectorAll("[data-field]")].map(f => [f.dataset.field, f.value]));
-        return void saveJustif({action: id === null ? "add" : "update", id, ...values});
+        return void saveJustif({action: "update", id, ...values});
     }
     if (e.target.matches("[data-justif-delete-ok]")) return void saveJustif({action: "delete", id});
     if (e.target.matches("[data-justif-restore]")) return void saveJustif({action: "restore", id});
@@ -381,7 +375,7 @@ for (const card of document.querySelectorAll(".drop[data-check]")) {
     });
 }
 
-// Fichiers choisis : vérifiés aussitôt (exigences pour les deux imports, remplacement et complément).
+// Fichiers choisis : vérifiés aussitôt.
 // Exigences : NXV_VERIF_REQ_001, NXV_VERIF_REQ_002.
 $("#check-input").addEventListener("change", async e => {
     const files = [...e.target.files].sort(byFileName);   // listés et simulés dans l'ordre de leur nom

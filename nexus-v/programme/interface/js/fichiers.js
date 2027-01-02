@@ -42,7 +42,7 @@ const BADGE_SLOTS = {"requirements-count": ["requirements", "plan"], "stdhl-coun
 
 // Pastilles du menu en orange (un fichier modifié depuis son import) ou en rouge (un fichier introuvable), avec les
 // nombres dans l'infobulle ; bandeau de l'accueil qui compte les fichiers à mettre à jour.
-// Exigences : NXV_IMPORT_REQ_073, NXV_IMPORT_REQ_074, NXV_GEN_REQ_018.
+// Exigences : NXV_IMPORT_REQ_073, NXV_IMPORT_REQ_081, NXV_GEN_REQ_018.
 function renderSources() {
     const records = state.records ?? [];
     const count = (list, s) => list.filter(r => r.source_state === s).length;
@@ -67,7 +67,7 @@ function renderSources() {
 
 // Réimporte des fichiers depuis le chemin de leur fichier d'origine, type par type, par le même import qu'un choix dans
 // la fenêtre de choix des fichiers (vérification et décisions comprises).
-// Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075.
+// Exigences : NXV_IMPORT_REQ_081, NXV_IMPORT_REQ_075.
 async function reimport(records) {
     const slots = [...new Set(records.map(r => r.slot))];
     for (const slot of slots) {
@@ -79,7 +79,7 @@ async function reimport(records) {
 
 // Introuvable : le chercher par la fenêtre de choix des fichiers et le réimporter, oublier son chemin, ou supprimer ses
 // données de la base (après confirmation).
-// Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075.
+// Exigences : NXV_IMPORT_REQ_081, NXV_IMPORT_REQ_075.
 async function settleMissing(action, id) {
     const record = state.records.find(r => r.id === id);
     if (!record) return;
@@ -96,7 +96,7 @@ async function settleMissing(action, id) {
 
 // Fenêtre de mise à jour : les fichiers modifiés, cochés par défaut, à réimporter depuis leur chemin ; pour chaque
 // fichier introuvable, ses trois décisions.
-// Exigence : NXV_IMPORT_REQ_074.
+// Exigence : NXV_IMPORT_REQ_081.
 function openSourcesDialog() {
     const dialog = $("#sources-dialog");
     const row = (r, tail) => `<div class="source-row">${tail}<div><strong>${escapeHtml(r.name)}</strong>
@@ -241,9 +241,9 @@ function drawFilesSelection() {
         .flatMap(t => t.requirements).filter(r => grouped.has(r.file_id)).length;
     const files = plural(n, "fichier sélectionné", "fichiers sélectionnés");
     const owned = ownedData(grouped);
-    const more = extra ? `, avec ${plural(extra, "autre fichier")} du même tome (premier import ou complément)` : "";
+    const more = extra ? `, avec ${plural(extra, "autre fichier")} du même tome (ancien complément)` : "";
     $("#files-selection").textContent = filesConfirm ? `Supprimer ${plural(grouped.size, "fichier")}${linked ? ` et ${plural(linked, "exigence")} de la base` : ""}${owned ? `, avec ${owned} (même modifiés à la main)` : ""} ?` : files + more + (linked ? ` (${plural(linked, "exigence liée", "exigences liées")})` : "");
-    // La confirmation nomme tous les fichiers supprimés (NXV_IMPORT_REQ_054).
+    // La confirmation nomme tous les fichiers supprimés (NXV_IMPORT_REQ_053).
     $("#files-names").hidden = !filesConfirm;
     $("#files-names").innerHTML = state.records.filter(r => grouped.has(r.id)).map(r => `<li>${escapeHtml(r.stored_name)}</li>`).join("");
     $("#files-delete").hidden = filesConfirm;
@@ -298,8 +298,9 @@ $("#files-tabs").addEventListener("click", e => {
 // ==================================================================================================================
 // Supprime un fichier après confirmation, en nommant les exigences qui partent avec lui.
 // Fichiers supprimés ensemble (comme le fait le serveur) : un fichier d'exigences part avec les autres fichiers
-// d'exigences de son tome, le premier import et ses compléments.
-// Exigence : NXV_IMPORT_REQ_054.
+// d'exigences de son tome (une base qui a connu le mode complément, supprimé dans la 1.8.0, peut en garder
+// plusieurs : NXV_IMPORT_REQ_053).
+// Exigence : NXV_IMPORT_REQ_053.
 function fileGroup(id) {
     const record = state.records.find(r => r.id === id);
     if (!record || record.slot !== "requirements" || !record.tome) return [id];
@@ -307,7 +308,7 @@ function fileGroup(id) {
         .map(r => r.id);
 }
 
-// Exigences : NXV_IMPORT_REQ_053, NXV_IMPORT_REQ_054.
+// Exigences : NXV_IMPORT_REQ_053.
 async function deleteFile(id) {
     const record = state.records.find(r => r.id === id);
     const group = new Set(fileGroup(id));
@@ -316,7 +317,7 @@ async function deleteFile(id) {
     const linked = Object.entries(state.reqDb?.tomes ?? {})
         .map(([tome, t]) => [tome, t.requirements.filter(r => group.has(r.file_id)).length]).filter(([, n]) => n);
     const total = linked.reduce((sum, [, n]) => sum + n, 0);
-    const with_ = others.length ? `\n\nLes autres fichiers du tome « ${record.tome} » (premier import et compléments) sont supprimés avec lui :\n` + others.map(r => `  • ${r.stored_name}`).join("\n") : "";
+    const with_ = others.length ? `\n\nLes autres fichiers du tome « ${record.tome} » (anciens compléments) sont supprimés avec lui :\n` + others.map(r => `  • ${r.stored_name}`).join("\n") : "";
     const question = total ? `« ${record.stored_name} » est relié à la base des exigences :\n` + linked.map(([tome, n]) => `  • tome « ${tome} » : ${plural(n, "exigence")}`).join("\n") + with_ + `\n\nSupprimer ${others.length ? "ces fichiers" : "le fichier"} ET ${total > 1 ? `ces ${total} exigences` : "cette exigence"} de la base ?` : `Supprimer « ${record.stored_name} » ?${with_}` + (ownedData(group) ? `\n\nCe qui en vient est supprimé avec lui, même modifié à la main : ${ownedData(group)}. Ce qu'un autre fichier importé donne aussi est gardé.` : "");
     if (!confirm(question)) return;
     await store.remove(id);
@@ -332,7 +333,7 @@ async function pickFiles(slot, multiple = MULTI_SLOTS.has(slot)) {
 }
 
 // Le fichier d'un chemin (choisi, ou d'origine d'un fichier importé), lu par le serveur, avec son chemin.
-// Exigences : NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_074.
+// Exigences : NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_080.
 async function sourceFile(name, path) {
     const file = new File([await store.sourceBytes(path)], name);
     file.sourcePath = path;

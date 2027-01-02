@@ -48,7 +48,7 @@ def migrate_1_7(db: sqlite3.Connection, _schema: str, _folder: Path) -> str:
     et gardé barré), ligne STDHL modifiée à la main, faits techniques par sévérité dans les relevés (vides pour les
     relevés d'avant). Les faits techniques et les justificatifs saisis à la main (sans fichier) deviennent « ajoutés à
     la main ». Aucune ligne n'est supprimée ; tout est fait dans une transaction.
-    Exigences : NXV_CONF_REQ_026, NXV_GEN_REQ_038, NXV_GEN_REQ_041, NXV_EVOL_REQ_009."""
+    Exigences : NXV_CONF_REQ_026, NXV_GEN_REQ_038, NXV_BASE_REQ_009, NXV_EVOL_REQ_009."""
     # Le module sqlite3 n'ouvre pas de lui-même de transaction avant un ALTER TABLE : elle est ouverte ici, pour qu'une
     # migration interrompue ne laisse aucune colonne ajoutée.
     if not db.in_transaction:

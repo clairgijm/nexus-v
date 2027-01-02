@@ -198,7 +198,7 @@
                 <p class="slogan" id="slogan">Le fil d’Ariane de la traçabilité, de la spécification à l'essai</p>
             </div>
         </div>
-        <!-- Release et nom de la base ouverte ; un clic ouvre le menu des bases (NXV_CONF_REQ_024). -->
+        <!-- Release et nom de la base ouverte ; un clic ouvre le menu des bases (NXV_CONF_REQ_034). -->
         <div class="release-picker">
             <button type="button" class="base-button" id="base-button" aria-haspopup="true" aria-expanded="false"
                     title="Base ouverte : cliquer pour changer de base, en ajouter, en créer ou en retirer une de la liste">
@@ -220,7 +220,7 @@
     <div data-panel="check">
         <section>
             <h2>1. Fichiers</h2>
-            <!-- Fichiers modifiés depuis leur import ou introuvables (NXV_IMPORT_REQ_074). -->
+            <!-- Fichiers modifiés depuis leur import ou introuvables (NXV_IMPORT_REQ_081). -->
             <div class="sources-banner" id="sources-banner" role="status" hidden>
                 <span id="sources-text"></span>
                 <button type="button" class="small primary" id="sources-update">Mettre à jour</button>
@@ -385,8 +385,9 @@
             <div class="tome-toolbar" id="tome-toolbar" hidden>
                 <button class="small" id="req-add">Ajouter une exigence</button>
                 <span class="hint"><b class="mark-scope">Hors scope</b> et <b class="mark-qualified">déjà qualifiées</b> : lignes de ces couleurs. En bleu : exigences
-          ajoutées ou modifiées à la main ; barrées : supprimées (ignorées par la vérification). Un import en
-          remplacement écrase ces modifications ; un complément, seulement celles des exigences du fichier.</span>
+          ajoutées ou modifiées à la main ; barrées : supprimées (ignorées par la vérification). Un nouvel import du tome
+          remplace ces corrections et les signale, sauf les exigences ajoutées à la main absentes du fichier, que vous
+          gardez ou supprimez.</span>
                 <span class="cfg-status ko" id="req-status"></span>
                 <button class="small" id="req-export"
                         title="Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique"><svg class="xls-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5l8 9M16 7.5l-8 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg> Exporter par plateforme</button>
@@ -399,7 +400,7 @@
 
     <!-- ==============================================================================================================
          5. PAGE FAITS TECHNIQUES
-         Exigences : NXV_FT_REQ_001, NXV_FT_REQ_002, NXV_FT_REQ_003.
+         Exigences : NXV_FT_REQ_001, NXV_FT_REQ_002, NXV_FT_REQ_011.
          ============================================================================================================== -->
     <div data-panel="faits" hidden>
         <section>
@@ -522,9 +523,9 @@
                 <span class="hint" id="stdhl-filter-count"></span>
             </div>
             <div class="tome-toolbar" id="stdhl-toolbar" hidden>
-                <button class="small" id="stdhl-add">Ajouter une exigence</button>
-                <span class="hint">En bleu : lignes ajoutées ou modifiées à la main ; barrées : supprimées (ignorées par la
-          vérification). Elles restent quand le STDHL est relu.</span>
+                <span class="hint">En bleu : lignes modifiées à la main ; barrées : supprimées (ignorées par la
+          vérification). Elles restent quand le STDHL est relu. Une ligne ne s'ajoute pas ici : la mettre dans le
+          document et le réimporter.</span>
                 <span class="cfg-status ko" id="stdhl-status"></span>
                 <button class="small" id="stdhl-export"><svg class="xls-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5l8 9M16 7.5l-8 9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg> Exporter</button>
             </div>
@@ -1243,7 +1244,7 @@
 
 <!-- ==============================================================================================================
      15. FENÊTRE : DIFFÉRENCES D'UN IMPORT D'EXIGENCES
-     Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_019.
+     Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_060.
      ============================================================================================================== -->
 <dialog id="diff-dialog" aria-labelledby="diff-title">
     <h2 id="diff-title"></h2>
@@ -1424,7 +1425,7 @@
 
 <!-- ==============================================================================================================
      23. FENÊTRE : CHOIX DU TOME ET DE LA FEUILLE D'UN IMPORT
-     Exigences : NXV_IMPORT_REQ_017, NXV_IMPORT_REQ_018, NXV_IMPORT_REQ_019.
+     Exigences : NXV_IMPORT_REQ_017, NXV_IMPORT_REQ_018, NXV_IMPORT_REQ_060.
      ============================================================================================================== -->
 <dialog id="import-dialog" aria-labelledby="import-title">
     <h2 id="import-title">Import de <span id="import-file"></span></h2>
@@ -1437,13 +1438,10 @@
     <div id="import-tomes"></div>
     <label class="release-row"><input type="radio" name="import-tome" value="" id="import-new-tome-choice">
         <strong>Nouveau tome</strong><input type="text" id="import-new-tome" placeholder="Nom du nouveau tome"></label>
-    <div id="import-mode-part" hidden>
-        <h3>Ce tome contient déjà <span id="import-mode-count"></span></h3>
-        <label class="release-row"><input type="radio" name="import-mode" value="complement" checked>
-            <strong>Complément </strong><span class="hint">ajouter les nouvelles exigences et mettre à jour celles déjà présentes</span></label>
-        <label class="release-row"><input type="radio" name="import-mode" value="replace">
-            <strong>Remplacement </strong><span
-                    class="hint">le tome ne contiendra plus que les exigences de ce fichier</span></label>
+    <div id="import-replace-part" hidden>
+        <h3>Ce tome contient déjà <span id="import-replace-count"></span></h3>
+        <p class="hint">Le fichier remplace les exigences du tome : le tome ne contiendra plus que les exigences de ce
+            fichier, et celles ajoutées à la main qu'il ne contient pas et que vous gardez.</p>
     </div>
     <div class="toolbar dialog-actions">
         <button class="primary" id="import-ok">Importer</button>
@@ -1469,7 +1467,7 @@
 
 <!-- ==============================================================================================================
      24 bis. FENÊTRE : MISE À JOUR DES FICHIERS MODIFIÉS OU INTROUVABLES
-     Exigence : NXV_IMPORT_REQ_074.
+     Exigence : NXV_IMPORT_REQ_081.
      ============================================================================================================== -->
 <dialog id="sources-dialog" aria-labelledby="sources-title">
     <h2 id="sources-title">Fichiers à mettre à jour</h2>
@@ -1482,15 +1480,14 @@
 
 <!-- ==============================================================================================================
      25. FENÊTRE : JUSTIFICATIFS
-     Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_003, NXV_JUSTIF_REQ_004.
+     Exigences : NXV_JUSTIF_REQ_001, NXV_JUSTIF_REQ_006, NXV_JUSTIF_REQ_007.
      ============================================================================================================== -->
 <dialog id="justif-dialog" aria-labelledby="justif-title">
     <h2 id="justif-title">Justificatifs</h2>
-    <p class="hint">Les documents qui vérifient une exigence par Analyse ou Inspection, importés (boîte Justificatifs) ou
-        saisis ici. « À revoir » : le titre ou l'IADT de l'exigence a changé depuis ; l'enregistrer de nouveau (✎ puis ✓)
-        le confirme.</p>
+    <p class="hint">Les documents qui vérifient une exigence par Analyse ou Inspection, importés (boîte Justificatifs) ;
+        ils se corrigent ici, mais ne s'y ajoutent pas. « À revoir » : le titre ou l'IADT de l'exigence a changé depuis ;
+        l'enregistrer de nouveau (✎ puis ✓) le confirme.</p>
     <div class="tome-toolbar">
-        <button class="small" id="justif-add">Ajouter un justificatif</button>
         <span class="hint" id="justif-count"></span>
         <span class="cfg-status ko" id="justif-status" role="status"></span>
     </div>

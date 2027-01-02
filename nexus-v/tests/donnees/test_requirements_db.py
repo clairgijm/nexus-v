@@ -24,9 +24,9 @@ from donnees.requirements_db import RequirementsDatabase, effective_validation, 
 R1, R2, R3, R4 = (f"SSS_COM_REQ_{k}" for k in range(1, 5))
 
 
-def load(chain, *rows, tome="tome1", mode="replace", name="exigences.xlsx", **options):
+def load(chain, *rows, tome="tome1", name="exigences.xlsx", **options):
     """Importe un classeur d'exigences fait de ces lignes ; la release de la base est choisie."""
-    return chain.requirements.import_file(chain.files, requirements_file(*rows), name, tome, mode,
+    return chain.requirements.import_file(chain.files, requirements_file(*rows), name, tome,
                                           config=chain.config, **{"releases": ["A"], **options})
 
 
@@ -260,40 +260,33 @@ def test_a_requirement_of_another_tome_refuses_the_file(chain):
     Exigence : NXV_IMPORT_REQ_026."""
     load(chain, requirement_row(R1))
     with pytest.raises(ValueError, match=r"autre tome .*\(tome1\) : " + R1):
-        load(chain, requirement_row(R1), requirement_row(R2), tome="tome2", mode="complement", name="tome2.xlsx")
+        load(chain, requirement_row(R1), requirement_row(R2), tome="tome2", name="tome2.xlsx")
     assert stored(chain, "tome2") == {} and len(chain.files.list()) == 1
 
 
-@pytest.mark.parametrize("name, tome, mode", [
-    ("tome1.xlsx", "tome2", "replace"),          # le nom d'un fichier d'un autre tome
-    ("TOME1.XLSX", "tome2", "complement"),       # sans tenir compte des majuscules
-    ("plus.xlsx", "tome2", "replace"),           # le nom d'un complément d'un autre tome
-    ("tome1.xlsx", "tome1", "complement"),       # un complément au nom du premier import de son tome
-], ids=["autre tome", "majuscules", "complément d'un autre tome", "complément au nom du premier import"])
-def test_a_file_name_in_conflict_is_refused(chain, name, tome, mode):
-    """Un fichier d'exigences au nom d'un fichier d'un autre tome, ou un complément au nom du premier import de son tome,
-    est rejeté avec un message qui demande de le renommer ; rien n'est importé.
-    Exigence : NXV_IMPORT_REQ_061."""
+@pytest.mark.parametrize("name", ["tome1.xlsx", "TOME1.XLSX"], ids=["autre tome", "majuscules"])
+def test_a_file_name_in_conflict_is_refused(chain, name):
+    """Un fichier d'exigences au nom d'un fichier d'un autre tome (sans tenir compte des majuscules) est rejeté avec un
+    message qui demande de le renommer ; rien n'est importé.
+    Exigence : NXV_IMPORT_REQ_083."""
     load(chain, requirement_row(R1), name="tome1.xlsx")
-    load(chain, requirement_row(R2), mode="complement", name="plus.xlsx")
     with pytest.raises(ValueError, match="renommer"):
-        load(chain, requirement_row(R3), tome=tome, mode=mode, name=name)
-    assert len(chain.files.list()) == 2 and R3 not in {r["id"] for r in chain.requirements.requirements()}
+        load(chain, requirement_row(R3), tome="tome2", name=name)
+    assert len(chain.files.list()) == 1 and R3 not in {r["id"] for r in chain.requirements.requirements()}
 
 
 def test_the_names_that_do_not_conflict(chain):
-    """Réimporter un tome sous le même nom, ou compléter un tome sous le nom d'un de ses compléments, reste possible.
-    Exigence : NXV_IMPORT_REQ_061."""
+    """Réimporter un tome sous le même nom, ou sous un autre nom, reste possible : le fichier remplace le précédent.
+    Exigences : NXV_IMPORT_REQ_083, NXV_IMPORT_REQ_060."""
     load(chain, requirement_row(R1), name="tome1.xlsx")
-    load(chain, requirement_row(R2), mode="complement", name="plus.xlsx")
-    load(chain, requirement_row(R2), mode="complement", name="plus.xlsx")
+    load(chain, requirement_row(R2), name="plus.xlsx")
     load(chain, requirement_row(R1), name="tome1.xlsx")
     assert [f["name"] for f in chain.files.list()] == ["tome1.xlsx"]
 
 
 def test_replacing_a_tome(chain):
-    """Un remplacement donne au tome exactement le fichier et retire les anciens fichiers.
-    Exigences : NXV_IMPORT_REQ_019, NXV_IMPORT_REQ_027."""
+    """Un import donne au tome exactement le fichier et retire les anciens fichiers.
+    Exigences : NXV_IMPORT_REQ_060, NXV_IMPORT_REQ_027."""
     load(chain, requirement_row(R1), requirement_row(R2, "Ancien"), name="un.xlsx")
     summary = load(chain, requirement_row(R2, "Nouveau"), requirement_row(R3), name="deux.xlsx")
     assert {i: r["title"] for i, r in stored(chain).items()} == {R2: "Nouveau", R3: "Titre"}
@@ -302,19 +295,9 @@ def test_replacing_a_tome(chain):
     assert [f["name"] for f in chain.files.list()] == ["deux.xlsx"]
 
 
-def test_completing_a_tome(chain):
-    """Un complément ajoute et met à jour, sans rien retirer.
-    Exigences : NXV_IMPORT_REQ_019, NXV_IMPORT_REQ_027."""
-    load(chain, requirement_row(R1), requirement_row(R2, "Ancien"), name="un.xlsx")
-    summary = load(chain, requirement_row(R2, "Nouveau"), requirement_row(R3), name="deux.xlsx", mode="complement")
-    assert {i: r["title"] for i, r in stored(chain).items()} == {R1: "Titre", R2: "Nouveau", R3: "Titre"}
-    assert (summary["added"], summary["updated"], summary["removed"]) == (1, 1, 0)
-    assert len(chain.files.list()) == 2
-
-
 def test_the_differences_are_shown_before_the_import(chain):
     """La liste à approuver donne les ajouts, chaque champ modifié et les retraits, sans rien enregistrer.
-    Exigences : NXV_IMPORT_REQ_019, NXV_IMPORT_REQ_008."""
+    Exigences : NXV_IMPORT_REQ_060, NXV_IMPORT_REQ_008."""
     load(chain, requirement_row(R1), requirement_row(R2))
     content = requirements_file(requirement_row(R2, validation="QUALIFIE", key="oui"), requirement_row(R3))
     diff = chain.requirements.analyse(content, tome="tome1", config=chain.config)["diff"]
@@ -322,16 +305,15 @@ def test_the_differences_are_shown_before_the_import(chain):
     assert diff["updated"] == [{"id": R2, "changes": [
         {"field": "validation", "before": "à qualifier", "after": "qualifiée"},
         {"field": "is_key", "before": "non", "after": "oui"}]}]
-    complement = chain.requirements.analyse(content, tome="tome1", mode="complement", config=chain.config)["diff"]
-    assert complement["removed"] == [] and list(stored(chain)) == [R1, R2]
+    assert list(stored(chain)) == [R1, R2]
 
 
-@pytest.mark.parametrize("tome, rows, mode", [("", [R1], "replace"), ("tome1", [], "replace"), ("tome1", [R1], "x")])
-def test_an_incomplete_import_is_refused(chain, tome, rows, mode):
-    """Sans tome, sans exigence ou avec un mode inconnu, rien n'est enregistré.
+@pytest.mark.parametrize("tome, rows", [("", [R1]), ("tome1", [])])
+def test_an_incomplete_import_is_refused(chain, tome, rows):
+    """Sans tome ou sans exigence, rien n'est enregistré.
     Exigence : NXV_IMPORT_REQ_017."""
     with pytest.raises(ValueError):
-        chain.requirements.import_requirements(tome, [{"id": i} for i in rows], mode)
+        chain.requirements.import_requirements(tome, [{"id": i} for i in rows])
     assert chain.requirements.requirements() == []
 
 
@@ -345,7 +327,7 @@ def values(**fields):
 
 def test_corrections_are_marked(chain):
     """Une exigence ajoutée ou modifiée est marquée ; enregistrée sans changement, elle ne l'est pas.
-    Exigence : NXV_EXIG_REQ_006."""
+    Exigence : NXV_GEN_REQ_037."""
     load(chain, requirement_row(R1))
     edit = lambda *args: chain.requirements.edit("tome1", *args, config=chain.config)
     edit("update", R1, values(id=R1))
@@ -360,7 +342,7 @@ def test_corrections_are_marked(chain):
 
 def test_a_deleted_requirement_can_be_restored(chain):
     """Une exigence importée supprimée reste, barrée, et se rétablit ; entre-temps elle ne se modifie pas.
-    Exigence : NXV_EXIG_REQ_006."""
+    Exigence : NXV_GEN_REQ_037."""
     load(chain, requirement_row(R1))
     chain.requirements.edit("tome1", "delete", R1)
     assert stored(chain)[R1]["deleted"] is True
@@ -386,53 +368,76 @@ def test_manual_input_follows_the_rules_of_the_import(chain, fields, message):
     assert list(stored(chain, "tome2")) == [R3] and stored(chain, "tome2")[R3]["manual"] is None
 
 
-def test_a_replacement_overwrites_the_corrections(chain):
-    """Un remplacement rend les valeurs du fichier ; les faits techniques restent.
-    Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
+def test_an_import_overwrites_the_corrections(chain):
+    """Un import rend les valeurs du fichier aux exigences corrigées à la main ; les faits techniques restent.
+    Exigence : NXV_GEN_REQ_046."""
     load(chain, requirement_row(R1), requirement_row(R3))
     fact = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])
     chain.faits.assign(R3, [fact])
     chain.requirements.edit("tome1", "update", R1, values(id=R1, title="Corrigé"), chain.config)
-    chain.requirements.edit("tome1", "add", None, values(), chain.config)
-    load(chain, requirement_row(R1))
+    summary = load(chain, requirement_row(R1))
     assert {i: (r["title"], r["manual"]) for i, r in stored(chain).items()} == {R1: ("Titre", None)}
-    assert chain.faits.to_dict()["by_requirement"] == {R1: [fact]}
+    assert chain.faits.to_dict()["by_requirement"] == {R1: [fact]} and summary["lost"] == [R1]
 
 
-def test_a_complement_keeps_the_marks_of_the_others(chain):
-    """Un complément qui ne cite pas une exigence corrigée à la main lui laisse sa valeur et sa marque.
-    Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_007."""
-    load(chain, requirement_row(R1))
-    chain.requirements.edit("tome1", "update", R1, values(id=R1, title="Corrigé"), chain.config)
-    load(chain, requirement_row(R3), mode="complement", name="b.xlsx")
-    assert (stored(chain)[R1]["title"], stored(chain)[R1]["manual"]) == ("Corrigé", "modified")
-
-
-def test_a_complement_keeps_a_deleted_requirement(chain):
-    """Un complément qui ne cite pas une exigence supprimée à la main la laisse barrée, rétablissable.
-    Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_010."""
-    load(chain, requirement_row(R1), requirement_row(R2))
-    chain.requirements.edit("tome1", "delete", R1)
-    load(chain, requirement_row(R3), mode="complement", name="b.xlsx")
-    assert R1 in stored(chain) and stored(chain)[R1]["deleted"] is True
-
-
-def test_a_complement_overwrites_the_corrections_it_contains(chain):
-    """Un complément rend les valeurs du fichier aux exigences qu'il contient, corrigées, ajoutées ou supprimées à la
-    main ; il garde celle ajoutée à la main qu'il ne contient pas.
-    Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_007."""
+def test_the_lost_corrections_are_listed(chain):
+    """L'import rend les valeurs du fichier aux exigences qu'il contient, corrigées, supprimées ou ajoutées à la main,
+    et nomme chaque correction ainsi perdue.
+    Exigence : NXV_GEN_REQ_046."""
     load(chain, requirement_row(R1), requirement_row(R4))
     edit = lambda *args: chain.requirements.edit("tome1", *args, config=chain.config)
     edit("update", R1, values(id=R1, title="Corrigé"))
     edit("delete", R4)
-    edit("add", None, values(title="Saisi"))
     edit("add", None, values(id=R3, title="Saisi"))
-    summary = load(chain, *(requirement_row(r) for r in (R1, R2, R4)), mode="complement", name="b.xlsx")
+    summary = load(chain, *(requirement_row(r) for r in (R1, R2, R3, R4)), name="b.xlsx")
     assert {i: (r["title"], r["manual"], r["deleted"]) for i, r in stored(chain).items()} == {
-        R1: ("Titre", None, False), R2: ("Titre", None, False), R4: ("Titre", None, False),
-        R3: ("Saisi", "added", False)}
-    assert summary["total"] == 4
+        R1: ("Titre", None, False), R2: ("Titre", None, False), R3: ("Titre", None, False),
+        R4: ("Titre", None, False)}
+    assert sorted(summary["lost"]) == [R1, R3, R4] and summary["kept_manual"] == []
+
+
+@pytest.mark.parametrize("choices, left", [(None, [R1, R2, R3]), ({"manual_delete": [R2]}, [R1, R3])],
+                         ids=["gardées par défaut", "une supprimée"])
+def test_the_manual_requirements_absent_from_the_file(chain, choices, left):
+    """Les exigences ajoutées à la main que le nouveau fichier ne contient pas sont présentées avant l'import et
+    gardées par défaut, marquées « ajoutée à la main » et rattachées au nouveau fichier ; l'utilisateur peut en
+    supprimer.
+    Exigence : NXV_GEN_REQ_053."""
+    load(chain, requirement_row(R1))
+    chain.requirements.edit("tome1", "add", None, values(id=R2, title="Saisi"), chain.config)
+    chain.requirements.edit("tome1", "add", None, values(id=R3, title="Saisi"), chain.config)
+    content = requirements_file(requirement_row(R1))
+    analysis = chain.requirements.analyse(content, tome="tome1", config=chain.config, releases=["A"])
+    assert [r["id"] for r in analysis["manual_absent"]] == [R2, R3]
+    summary = load(chain, requirement_row(R1), name="b.xlsx", choices=choices)
+    assert list(stored(chain)) == left
+    assert {r["manual"] for i, r in stored(chain).items() if i != R1} == {"added"}
+    assert {r["file_id"] for r in stored(chain).values()} == {summary["file_id"]}
+    assert summary["kept_manual"] == left[1:]
+
+
+def test_a_requirement_added_by_hand_stays_barred(chain):
+    """Une exigence ajoutée à la main puis supprimée est gardée barrée, et peut être rétablie.
+    Exigences : NXV_GEN_REQ_045, NXV_GEN_REQ_038."""
+    load(chain, requirement_row(R1))
+    chain.requirements.edit("tome1", "add", None, values(), chain.config)
+    chain.requirements.edit("tome1", "delete", R2)
+    assert (stored(chain)[R2]["deleted"], stored(chain)[R2]["manual"]) == (True, "added")
+    chain.requirements.edit("tome1", "restore", R2)
+    assert stored(chain)[R2]["deleted"] is False
+
+
+def test_an_added_requirement_is_attached_to_the_file_of_its_tome(chain):
+    """Une exigence ajoutée à la main est rattachée au fichier d'exigences de son tome ; sans fichier importé, l'ajout
+    est refusé.
+    Exigences : NXV_GEN_REQ_051, NXV_GEN_REQ_052."""
+    chain.add_requirements(R1, tome="tome2")   # un tome sans fichier importé
+    with pytest.raises(ValueError, match="aucun fichier d'exigences"):
+        chain.requirements.edit("tome2", "add", None, values(id=R3), chain.config)
+    file_id = load(chain, requirement_row(R4))["file_id"]
+    chain.requirements.edit("tome1", "add", None, values(), chain.config)
+    assert stored(chain)[R2]["file_id"] == file_id
 
 
 def test_a_deleted_requirement_keeps_its_facts(chain):
@@ -540,8 +545,8 @@ def test_removing_a_file_or_a_tome(chain):
     """Les exigences d'un fichier, ou d'un tome, se retirent seules.
     Exigence : NXV_IMPORT_REQ_053."""
     first = load(chain, requirement_row(R1))["file_id"]
-    load(chain, requirement_row(R2), mode="complement", name="b.xlsx")
+    load(chain, requirement_row(R2), tome="tome2", name="b.xlsx")
     assert chain.requirements.linked_to_file(first) == {"tome1": 1}
-    assert chain.requirements.remove_file(first) == {"tome1": 1} and list(stored(chain)) == [R2]
-    assert chain.requirements.remove_tome("tome1") is True
-    assert chain.requirements.remove_tome("tome1") is False and chain.requirements.tomes() == []
+    assert chain.requirements.remove_file(first) == {"tome1": 1} and list(stored(chain)) == []
+    assert chain.requirements.remove_tome("tome2") is True
+    assert chain.requirements.remove_tome("tome2") is False and chain.requirements.tomes() == []

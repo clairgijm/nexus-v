@@ -238,7 +238,7 @@ def storage_info():
 
 # L'état de la base quand elle n'est pas ouverte (aucune, introuvable, à migrer ou refusée : ouverture.base_state et
 # ouverture.closed_state), None quand elle l'est ; la migration en cours ou finie ; la liste des bases connues.
-# Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_026.
+# Exigences : NXV_CONF_REQ_036, NXV_CONF_REQ_025, NXV_CONF_REQ_026.
 pending: Optional[dict] = None
 migration: Optional["ouverture.Migration"] = None
 known_bases: Optional[BaseList] = None
@@ -252,7 +252,7 @@ UNTRACKED = ("/api/backups/restore",)
 
 def is_base_route(path) -> bool:
     """Les adresses de l'API servies quand la base n'est pas ouverte : son état, sa migration et la liste des bases.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_026."""
+    Exigences : NXV_CONF_REQ_034, NXV_CONF_REQ_026."""
     return path in ("/api/base", "/api/base/migrate") or path == "/api/bases" or path.startswith("/api/bases/")
 
 
@@ -260,7 +260,7 @@ class BaseActivity:
     """Les requêtes en cours sur la base ouverte : le changement de base est refusé pendant un import ou une
     vérification, attend la fin des autres requêtes, et les requêtes qui arrivent pendant le changement attendent
     qu'il soit fini, puis vont à la nouvelle base.
-    Exigence : NXV_CONF_REQ_024."""
+    Exigence : NXV_CONF_REQ_037."""
 
     REFUSED = {"import": "un import", "vérification": "une vérification"}   # activités qui empêchent le changement
     WAIT = 10                               # secondes laissées aux autres requêtes pour finir
@@ -349,7 +349,7 @@ def open_base(base, create=False, release=None):
     demande l'accord de l'utilisateur pour la migrer, et propose de choisir, d'ajouter ou de créer une base. Une base
     neuve n'est créée qu'avec `create` (option --base, pour les tests), et avec sa `release` (option --release) :
     ValueError sans release, rien n'étant alors créé.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_026, NXV_CONF_REQ_028, NXV_INSTALL_REQ_025."""
+    Exigences : NXV_CONF_REQ_035, NXV_CONF_REQ_025, NXV_CONF_REQ_026, NXV_CONF_REQ_028, NXV_INSTALL_REQ_025."""
     global pending, base_dir, migration
     migration = None
     if base is None:
@@ -438,7 +438,7 @@ def journal_opening():
 def bases_info() -> dict:
     """GET /api/bases : les bases de la liste [{folder, name, found}], la base ouverte (« » sans base ouverte), le
     dossier de la base montrée (ouverte ou non), la cause d'un bases.json illisible et le dossier de NEXUS-V.
-    Exigence : NXV_CONF_REQ_024."""
+    Exigence : NXV_CONF_REQ_034."""
     return {"bases": known_bases.entries(), "current": str(base_dir) if pending is None else "",
             "folder": str(base_dir or ""), "error": known_bases.error, "app_dir": str(APP_DIR)}
 
@@ -454,7 +454,7 @@ def state_text() -> str:
 def close_base():
     """Ferme la base ouverte, après avoir noté sa fermeture dans son journal ; sans effet quand aucune base n'est
     ouverte. À appeler sous base_lock, pendant ACTIVITY.switching.
-    Exigence : NXV_CONF_REQ_024."""
+    Exigence : NXV_CONF_REQ_036."""
     global pending
     if pending is None:
         journal.info("BASE", "fermeture")
@@ -467,7 +467,7 @@ def switch_base(folder) -> dict:
     """Ferme la base ouverte et ouvre celle de `folder` (ou la laisse fermée : à migrer, refusée), retient la dernière
     base ouverte et écrit le changement au journal du programme ; renvoie base_info. ValueError quand le changement
     est refusé (import, vérification ou migration en cours) ; la base ouverte le reste alors.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_JOURNAL_REQ_005."""
+    Exigences : NXV_CONF_REQ_037, NXV_CONF_REQ_025, NXV_JOURNAL_REQ_005."""
     global base_dir, pending
     with base_lock:
         if migration is not None and not migration.finished:
@@ -493,7 +493,7 @@ def base_request(action, data) -> dict:
     base-<projet>-<release> à côté de la base ouverte), « remove » (retirée de la liste, ses fichiers gardés). Renvoie
     bases_info avec, après une ouverture, base_info dans « base ». ValueError quand l'action est refusée ; rien n'est
     alors changé.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_024, NXV_CONF_REQ_027, NXV_JOURNAL_REQ_005."""
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_037, NXV_CONF_REQ_027, NXV_JOURNAL_REQ_005."""
     folder = str(data.get("folder") or "").strip()
     opening = action in ("open", "add", "create")
     if opening:
@@ -817,7 +817,7 @@ def choose_directory(initial, title="NEXUS-V — dossier de stockage des donnée
 
 # Chemins choisis dans la fenêtre de choix des fichiers depuis le lancement : seuls ceux-là, et les chemins des fichiers
 # d'origine des fichiers importés, peuvent être lus par la page (GET /api/files/source).
-# Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074.
+# Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_080.
 CHOSEN_SOURCES: set = set()
 # Boîte de l'accueil -> type de fichier attendu (EXPECTED_TYPES de file_database).
 SLOT_KINDS = {"requirements": "requirements", "plan": "plans", "stdhl": "stdhl", "robot": "robot", "xml": "fiches",
@@ -849,7 +849,7 @@ def choose_files(slot, multiple=True):
 def readable_source(path) -> bool:
     """Vrai quand la page peut lire ce chemin : choisi dans la fenêtre de choix des fichiers, ou fichier d'origine
     d'un fichier importé.
-    Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074."""
+    Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_080."""
     return bool(path) and (str(path) in CHOSEN_SOURCES or database.known_source(path))
 
 
@@ -868,7 +868,7 @@ def guarded(route):
     message en français. Une page fermée pendant la réponse (ConnectionError) n'a rien à recevoir. Une requête sur la
     base est suivie (ACTIVITY) : un changement de base attend sa fin, ou est refusé pendant un import ou une
     vérification.
-    Exigences : NXV_GEN_REQ_015, NXV_CONF_REQ_024."""
+    Exigences : NXV_GEN_REQ_015, NXV_CONF_REQ_037."""
     @functools.wraps(route)
     def call(self):
         path = urlparse(self.path).path
@@ -965,7 +965,7 @@ class Handler(SimpleHTTPRequestHandler):
         """Quand la base n'est pas ouverte (aucune, introuvable, à migrer ou refusée), seuls la page, ses fichiers et
         les adresses de la base et de la liste des bases (is_base_route) sont servis ; une autre adresse de l'API est
         refusée. Renvoie vrai quand la requête l'est.
-        Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_026."""
+        Exigences : NXV_CONF_REQ_036, NXV_CONF_REQ_026."""
         path = urlparse(self.path).path
         if pending is None or not path.startswith("/api/") or is_base_route(path):
             return False
@@ -1000,7 +1000,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/base":   # état de la base et de sa migration (NXV_CONF_REQ_026)
             self.send_json(base_info())
             return
-        elif path == "/api/bases":   # liste des bases (NXV_CONF_REQ_024)
+        elif path == "/api/bases":   # liste des bases (NXV_CONF_REQ_034)
             self.send_json(bases_info())
             return
         elif path == "/api/backups":   # sauvegardes de la base ouverte (NXV_BASE_REQ_007)
@@ -1012,7 +1012,7 @@ class Handler(SimpleHTTPRequestHandler):
         elif path == "/api/files/source":
             # Octets d'un fichier choisi dans la fenêtre de choix des fichiers, ou du fichier d'origine d'un fichier
             # importé (réimport depuis son chemin) ; tout autre chemin est refusé.
-            # Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074.
+            # Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_080.
             source = parse_qs(urlparse(self.path).query).get("path", [""])[0]
             if not readable_source(source):
                 self.send_text_error(HTTPStatus.FORBIDDEN, "chemin non choisi dans la fenêtre de choix des fichiers")
@@ -1215,7 +1215,7 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as e:
                 self.send_text_error(HTTPStatus.BAD_REQUEST, str(e))
             return
-        if url.path == "/api/bases/choose":   # dossier d'une base à ajouter ou à créer (NXV_CONF_REQ_024)
+        if url.path == "/api/bases/choose":   # dossier d'une base à ajouter ou à créer (NXV_CONF_REQ_035)
             try:
                 title = ("NEXUS-V — dossier vide de la nouvelle base" if parse_qs(url.query).get("for") == ["create"]
                          else "NEXUS-V — dossier d'une base existante")
@@ -1224,7 +1224,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_text_error(HTTPStatus.NOT_IMPLEMENTED,
                                      "sélecteur de dossier indisponible (tkinter absent) : saisir le chemin")
             return
-        if m := re.fullmatch(r"/api/bases/(open|add|create|remove)", url.path):   # NXV_CONF_REQ_024
+        if m := re.fullmatch(r"/api/bases/(open|add|create|remove)", url.path):   # NXV_CONF_REQ_034
             try:
                 data = json.loads(self.read_body() or b"{}")
                 self.send_json(base_request(m[1], data if isinstance(data, dict) else {}))
@@ -1369,7 +1369,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if (file_id := self.file_id("/forget")) is not None:
             # Chemin du fichier d'origine oublié : le fichier reste, il n'est plus contrôlé.
-            # Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075.
+            # Exigences : NXV_IMPORT_REQ_081, NXV_IMPORT_REQ_075.
             record = database.get(file_id)
             if record is None or not database.forget_source(file_id):
                 self.send_text_error(HTTPStatus.NOT_FOUND, "fichier inconnu")
@@ -1388,7 +1388,7 @@ class Handler(SimpleHTTPRequestHandler):
             # Une réponse par fichier retiré, dans l'ordre demandé.
             self.send_json([self.remove_file(i) for i in ids if database.get(i)])
             return
-        # Exigences : NXV_STDHL_REQ_004, NXV_STDHL_REQ_005.
+        # Exigences : NXV_STDHL_REQ_007, NXV_GEN_REQ_051.
         if url.path == "/api/stdhl/edit":
             # Ligne d'un STDHL modifiée à la main : {file_id, action: add|update|delete|restore, requirement, test,
             # new_requirement, new_test}.
@@ -1427,7 +1427,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json({"ok": True})
             return
-        # Exigence : NXV_STDHL_REQ_004.
+        # Exigence : NXV_STDHL_REQ_007.
         if url.path == "/api/tests/rename":
             # Nom d'un test changé dans la page STDHL : {old, new} ; chaque STDHL et chaque fiche qui le cite suit.
             try:
@@ -1487,7 +1487,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(result)
             return
-        # Exigence : NXV_JUSTIF_REQ_003.
+        # Exigence : NXV_JUSTIF_REQ_006.
         if url.path == "/api/justifs/edit":
             # Justificatif saisi à la main : {action: add|update|delete|restore, id, requirement, method, reference,
             # conclusion, date}.
@@ -1552,14 +1552,14 @@ class Handler(SimpleHTTPRequestHandler):
                     # Le tome n'est jamais deviné d'après le nom du fichier : l'utilisateur le choisit.
                     self.send_json(requirements.analyse(content, query.get("sheet") or None,
                                                         (query.get("tome") or "").strip() or None,
-                                                        query.get("mode", "replace"), configuration, selected, choices))
+                                                        configuration, selected, choices))
                     return
                 # Import : le fichier est enregistré et ses exigences écrites, les conflits étant réglés par les choix.
                 if not query.get("name") or not (query.get("tome") or "").strip():
                     raise ValueError("paramètres name / tome manquants")
                 # Les différences avec le tome, calculées avant l'import, pour le journal.
                 diff = requirements.analyse(content, query.get("sheet") or None, query["tome"].strip(),
-                                            query.get("mode", "replace"), configuration, selected, choices).get("diff")
+                                            configuration, selected, choices).get("diff")
                 # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
                 # Calculé avec le tome choisi à l'import : le même rapport que la loupe pour ce tome.
                 report = self.import_report("requirements", query["name"], content, sheet=query.get("sheet") or "",
@@ -1568,14 +1568,14 @@ class Handler(SimpleHTTPRequestHandler):
                 # (NXV_IMPORT_REQ_011, NXV_CONC_REQ_013).
                 with sql.transaction(), database.importing_from(self.source_of(query)):
                     # Les changements faits à la main dans les STDHL sont mis de côté : l'import recrée les exigences.
-                    # De même pour les résultats des fiches (NXV_RESULT_REQ_005).
+                    # De même pour les résultats des fiches (NXV_GEN_REQ_046).
                     stdhl_marks, result_marks = stdhl.marks(), fiches.marks()
                     before = {r["id"] for r in requirements.requirements()}
                     # Choix toujours donnés depuis la page ({} sans choix) : une nouvelle plateforme non acceptée refuse
                     # l'import.
                     summary = requirements.import_file(database, content, query["name"], query["tome"].strip(),
-                                                       query.get("mode", "replace"), query.get("sheet") or None,
-                                                       configuration, selected, choices or {})
+                                                       query.get("sheet") or None, configuration, selected,
+                                                       choices or {})
                     # Les documents ne gardent que des exigences de la base : relus, avec les changements faits à la
                     # main dans les STDHL.
                     self.reread_documents(summary["tome"], stdhl_marks, result_marks)
@@ -1665,8 +1665,8 @@ class Handler(SimpleHTTPRequestHandler):
                     extra = {**extra, "decisions": decisions}
                 if base is fiches:   # la plateforme d'où vient le fichier de fiches
                     extra["platform"] = (query.get("platform") or "").strip()
-                if base is faits:   # les faits saisis à la main absents du classeur : « delete » ou « keep »
-                    extra["manual_facts"] = query.get("manual_facts") or None
+                if base is faits:   # les faits ajoutés à la main absents du classeur à supprimer (NXV_GEN_REQ_053)
+                    extra["manual_delete"] = [int(i) for i in (query.get("manual_delete") or "").split(",") if i]
                 # Le rapport de l'import : celui de la vérification avant import, sur la base d'avant l'import.
                 report = self.import_report(m[1], query["name"], content, str(extra.get("platform") or ""))
                 # Le fichier, son contenu et ceux qu'il remplace : tout, ou rien (NXV_IMPORT_REQ_011).
@@ -1721,7 +1721,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if not files:
                     raise ValueError("aucun fichier à vérifier")
                 refuse_unused(m[1])
-                # Chaque étape vérifiée pour les deux imports : remplacement et complément.
                 check = {"requirements": file_check.check_requirements, "plans": file_check.check_plans,
                          "stdhl": file_check.check_stdhl, "robot": file_check.check_robot,
                          "fiches": file_check.check_fiches, "justifs": file_check.check_justifs,
@@ -1844,7 +1843,7 @@ class Handler(SimpleHTTPRequestHandler):
         les documents enregistrés sont relus depuis leur copie. `stdhl_marks` : les changements faits à la main dans
         les STDHL, à remettre avant de relire les fiches ; `result_marks` : les résultats des fiches, à remettre après.
         Appelé dans la transaction qui change les exigences.
-        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_036, NXV_EXIG_REQ_011, NXV_RESULT_REQ_005."""
+        Exigences : NXV_IMPORT_REQ_012, NXV_IMPORT_REQ_036, NXV_EXIG_REQ_011, NXV_GEN_REQ_046."""
         plans.mark_stale([tome])
         plans.read_missing(database, configuration, again=True)
         stdhl.read_missing(database, configuration, again=True)
@@ -1867,9 +1866,9 @@ class Handler(SimpleHTTPRequestHandler):
     @staticmethod
     def remove_file(file_id):
         """Retire un fichier et ce qui en vient, avec les fichiers de son groupe (un fichier d'exigences part avec
-        les autres fichiers d'exigences de son tome : le premier import et ses compléments). Renvoie ce qui a été
-        retiré.
-        Exigences : NXV_IMPORT_REQ_053, NXV_IMPORT_REQ_054."""
+        les autres fichiers d'exigences de son tome, que peut garder une base qui a connu le mode complément, supprimé
+        dans la 1.8.0). Renvoie ce qui a été retiré.
+        Exigence : NXV_IMPORT_REQ_053."""
         # Les exigences importées de ces fichiers quittent la base avec eux (la cascade SQL les retirerait aussi ; elles
         # sont retirées d'abord pour dire ce qui a été retiré).
         group = database.group(file_id)
@@ -1944,10 +1943,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def journal_import(query, summary, diff):
-        """Trace d'un fichier d'exigences importé : tome, mode, comptes, puis le détail des différences.
+        """Trace d'un fichier d'exigences importé : tome, nouveau ou remplacé, comptes, puis le détail des différences.
         Exigence : NXV_JOURNAL_REQ_001."""
-        mode = "nouveau tome" if summary.get("created") else {"replace": "remplacement",
-                                                               "complement": "complément"}.get(summary.get("mode"), "")
+        mode = "nouveau tome" if summary.get("created") else "remplacement"
         lines = [f"Exigences {query.get('name')} → {summary.get('tome')} ({mode}"
                  + (f", feuille {query['sheet']}" if query.get("sheet") else "") + ") : "
                  + f"{plural(summary.get('added', 0), 'ajoutée')}, {plural(summary.get('updated', 0), 'modifiée')}, "
@@ -1966,6 +1964,11 @@ class Handler(SimpleHTTPRequestHandler):
         if summary.get("removed_facts"):
             lines.append("faits techniques sans plus aucune exigence, supprimés : "
                          + journal.text_of(summary["removed_facts"]))
+        if summary.get("kept_manual"):
+            lines.append("exigences ajoutées à la main, absentes du fichier, gardées : "
+                         + journal.text_of(summary["kept_manual"]))
+        if summary.get("lost"):
+            lines.append("corrections faites à la main remplacées par le fichier : " + journal.text_of(summary["lost"]))
         if diff:
             if diff.get("added"):
                 lines.append("ajoutées : " + ", ".join(r["id"] for r in diff["added"]))

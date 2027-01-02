@@ -12,8 +12,8 @@
 import {$, ATTACHED, byName, CARD_OF, drawPages, emit, escapeHtml, fold, NOT_AWAITED, NOT_IN_TILE, plural, prefs,
     REJECT_KIND, selectedReleases, SLOT_NAMES, STAGE_NAMES, state, writePrefs} from "./etat.js";
 import {jsonOptions, request, store} from "./serveur.js";
-import {approveImport, chooseConflicts, chooseImport, choosePlatform, confirmManualFacts, confirmNewPlatforms,
-    confirmOrphanFacts, confirmPlanRows, ensureSettings, openItemsDialog, showRequirements} from "./fenetres.js";
+import {approveImport, chooseConflicts, chooseImport, choosePlatform, confirmManualFacts, confirmManualRequirements,
+    confirmNewPlatforms, confirmOrphanFacts, confirmPlanRows, ensureSettings, openItemsDialog, showRequirements} from "./fenetres.js";
 
 // ==================================================================================================================
 // VÉRIFICATION : check() et l'avancement des tomes
@@ -183,7 +183,7 @@ export function lockRelease() {
 }
 
 // Montre la release de la base dans l'en-tête, suivie du nom de la base (boot).
-// Exigences : NXV_GEN_REQ_006, NXV_CONF_REQ_024.
+// Exigences : NXV_GEN_REQ_006, NXV_CONF_REQ_034.
 export function renderReleasePicker() {
     const $releaseName = $("#release-name");
     const release = state.config.release ?? "";
@@ -376,7 +376,7 @@ async function importFiles(slot, files) {
                     errors.push(`${file.name} — import annulé`);
                     continue;
                 }
-                const params = {sheet: extra.sheet ?? "", tome: extra.tome, mode: extra.mode};
+                const params = {sheet: extra.sheet ?? "", tome: extra.tome};
                 // Seules les exigences de la release de la base sont importées (le serveur les filtre).
                 let analysis = await store.analyseRequirements(buffer, params);
                 if (!analysis.count && !analysis.outside?.length) {
@@ -390,11 +390,11 @@ async function importFiles(slot, files) {
                     continue;
                 }
                 // Les lignes d'un numéro répété dans le fichier d'abord, puis les conflits avec la base.
-                let picked = await chooseConflicts(file.name, analysis, params.mode);
+                let picked = await chooseConflicts(file.name, analysis);
                 if (picked?.row) {
                     choices.row = picked.row;
                     analysis = await store.analyseRequirements(buffer, params, choices);
-                    picked = await chooseConflicts(file.name, analysis, params.mode);
+                    picked = await chooseConflicts(file.name, analysis);
                 }
                 if (!picked) {
                     errors.push(`${file.name} — import annulé`);
@@ -410,7 +410,14 @@ async function importFiles(slot, files) {
                     continue;
                 }
                 if (platforms.length) choices.platforms = platforms;
-                // Un remplacement qui laisse des faits techniques sans exigence : les supprimer ou les garder.
+                // Exigences ajoutées à la main absentes du fichier : gardées par défaut, ou supprimées (NXV_GEN_REQ_053).
+                const drop = await confirmManualRequirements(file.name, analysis.manual_absent);
+                if (drop === null) {
+                    errors.push(`${file.name} — import annulé`);
+                    continue;
+                }
+                if (drop.length) choices.manual_delete = drop;
+                // Un import qui laisse des faits techniques sans exigence : les supprimer ou les garder.
                 const fate = await confirmOrphanFacts(file.name, analysis.orphan_facts);
                 if (fate === null) {
                     errors.push(`${file.name} — import annulé`);
@@ -425,7 +432,7 @@ async function importFiles(slot, files) {
                 const summary = await store.importRequirementsFile(file, buffer, params, choices);
                 state.config = await store.getConfig();   // un nouveau tome a pu rejoindre la configuration
                 void emit("config:reload");
-                setLastLoad(slot, `${summary.mode === "complement" && !summary.created ? "complément" : "import"} ${summary.tome}`, summary.report ? `api/files/${summary.file_id}/rapport` : null, false, file.name);
+                setLastLoad(slot, `import ${summary.tome}`, summary.report ? `api/files/${summary.file_id}/rapport` : null, false, file.name);
                 imported++;
                 continue;
             }
@@ -449,8 +456,8 @@ async function importFiles(slot, files) {
             const settle = slot === "plan" || fichesFile ? (await store.analyseFile(slot, file, buffer, {releases: release})).to_confirm ?? [] : [];
             const decisions = settle.length ? await confirmPlanRows(file.name, settle, slot) : null;
             if (settle.length && !decisions) continue;   // annulé
-            // Classeur de faits techniques : les faits saisis à la main qu'il ne contient pas, supprimés ou gardés.
-            const manualFacts = slot === "ft" ? await confirmManualFacts(file.name, analysis.manual_absent) : "";
+            // Classeur de faits techniques : les faits ajoutés à la main qu'il ne contient pas, gardés ou supprimés.
+            const manualFacts = slot === "ft" ? await confirmManualFacts(file.name, analysis.manual_absent) : [];
             if (manualFacts === null) {
                 errors.push(`${file.name} — import annulé`);
                 continue;
@@ -460,7 +467,7 @@ async function importFiles(slot, files) {
             const result = await store.loadFile(slot, file, buffer, {
                 releases: release,
                 platform: fichesFile ? platformChoice : "", ...(decisions ? {decisions: JSON.stringify(decisions)} : {}),
-                ...(manualFacts ? {manual_facts: manualFacts} : {})
+                ...(manualFacts.length ? {manual_delete: manualFacts.join(",")} : {})
             });
             setLastLoad(slot, `${slot === "plan" ? "vérifié" : "import"} ${slot === "robot" ? result.test : result.tome || "tous les tomes"}`, result.report ? `api/files/${result.file_id}/rapport` : null, false, file.name);
             imported++;

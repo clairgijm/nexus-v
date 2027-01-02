@@ -67,7 +67,7 @@ def base_state(folder) -> dict:
 def closed_state(folder, action, reason) -> dict:
     """L'état d'une base qui n'est pas ouverte sans être à migrer, de la même forme que base_state : aucune base
     (NONE), base introuvable (MISSING) ou base inutilisable (REFUSE), avec la cause.
-    Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025."""
+    Exigences : NXV_CONF_REQ_036, NXV_CONF_REQ_025."""
     return {"folder": str(folder or ""), "version": None, "program": SCHEMA_VERSION, "action": action,
             "reason": reason, "steps": [], "backups": ""}
 

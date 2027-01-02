@@ -360,7 +360,7 @@ class NexusDatabase:
         """Renomme un test du référentiel fe_tests : chaque STDHL et chaque fiche qui le cite montre le nouveau nom.
         Refusé (ValueError) pour un nom vide, un test inconnu ou un nom déjà pris par un autre test. Les documents ne
         sont pas changés : relus, ils redonnent le nom qu'ils contiennent.
-        Exigence : NXV_STDHL_REQ_004."""
+        Exigence : NXV_STDHL_REQ_007."""
         old, new = str(old or "").strip(), str(new or "").strip()
         if not new:
             raise ValueError("nom de test vide")

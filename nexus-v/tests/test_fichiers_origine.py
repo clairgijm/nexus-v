@@ -9,7 +9,7 @@
 fichiers du système, chemins que la page peut lire, chemin envoyé à l'import. Le serveur n'est pas lancé et la fenêtre
 est remplacée par une fausse. Ce que montre la page (pastilles, bandeau, fenêtre de mise à jour, page Fichiers) est
 vérifié par démonstration.
-Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074."""
+Exigences : NXV_IMPORT_REQ_001, NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_079."""
 import sys
 import types
 
@@ -71,7 +71,7 @@ def test_the_chooser_opens_with_the_type_of_the_box(server_files, dialog, tmp_pa
 
 def test_a_single_file_can_be_chosen_and_cancelling_chooses_nothing(server_files, dialog, tmp_path):
     """Pour retrouver un fichier introuvable, la fenêtre n'en choisit qu'un ; annulée, elle ne choisit rien.
-    Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074."""
+    Exigences : NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_081."""
     path = tmp_path / "fiche.robot"
     path.write_bytes(b"x")
     dialog.answer = (str(path),)
@@ -84,7 +84,7 @@ def test_a_single_file_can_be_chosen_and_cancelling_chooses_nothing(server_files
 def test_the_page_reads_only_chosen_or_imported_paths(server_files, tmp_path):
     """La page ne lit que les chemins choisis dans la fenêtre de choix des fichiers ou ceux des fichiers d'origine des
     fichiers importés ; à l'import, tout autre chemin est ignoré (chemin inconnu).
-    Exigences : NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_074."""
+    Exigences : NXV_IMPORT_REQ_070, NXV_IMPORT_REQ_071, NXV_IMPORT_REQ_080."""
     chosen, imported, other = (str(tmp_path / n) for n in ("choisi.docx", "importe.docx", "autre.docx"))
     serveur.CHOSEN_SOURCES.add(chosen)
     with server_files.importing_from(imported):

@@ -112,7 +112,15 @@ function renderTomes() {
         $("#tome-table").classList.toggle(`show-${k}`, columnShown(k));
         $(`[data-show-column="${k}"]`).checked = state.config?.[COLUMN_SETTINGS[k]] !== false;
     }
-    $("#req-filters").hidden = $("#tome-toolbar").hidden = !tomes.length;
+    $("#req-filters").hidden = !tomes.length;
+    $("#tome-toolbar").hidden = false;
+    // Une exigence ne s'ajoute à la main que dans un tome dont le fichier est importé : sans fichier, le bouton est
+    // désactivé et dit pourquoi (NXV_GEN_REQ_051).
+    const withFile = tomes.filter(t => state.reqDb.tomes[t].files?.length);
+    $("#req-add").disabled = !withFile.length;
+    $("#req-add").title = withFile.length ? "Ajouter une exigence à un des tomes importés"
+        : "Importer d'abord un fichier d'exigences depuis la page Accueil";
+    $("#req-export").disabled = !tomes.length;
     // L'export suit le filtre : les exigences montrées (non supprimées), ou toutes sans filtre.
     reqExport = filtering ? shown.filter(r => !r.deleted).map(r => [r.tome, r.id]) : null;
     $("#req-export").title = filtering ? `Les ${plural(reqExport.length, "exigence affichée", "exigences affichées")} par le filtre, non supprimées : une feuille par plateforme de délégation` : "Toutes les exigences non supprimées : une feuille par plateforme de délégation, dans l'ordre alphabétique";
@@ -138,7 +146,7 @@ function renderTomes() {
     // Ligne en cours de modification (ou d'ajout) : champs de saisie.
     // Nouvelle exigence : son tome est choisi (le premier tome montré par défaut) ; une exigence modifiée garde le sien.
     const editRow = r => `<tr class="req-manual" data-req="${escapeHtml(r.id ?? "")}" data-tome="${escapeHtml(r.tome ?? "")}">
-      <td>${r.id ? escapeHtml(r.tome) : `<select data-field="tome" aria-label="Tome">${tomes.map(t => `<option value="${escapeHtml(t)}" ${t === (tomes.find(x => !hiddenOf("tome").has(x)) ?? tomes[0]) ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>`}</td>
+      <td>${r.id ? escapeHtml(r.tome) : `<select data-field="tome" aria-label="Tome" title="L'exigence est rattachée au fichier importé de ce tome (NXV_GEN_REQ_052)">${withFile.map(t => `<option value="${escapeHtml(t)}" ${t === (withFile.find(x => !reqFilters.hidden.tome?.has(x)) ?? withFile[0]) ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select>`}</td>
       <td><input type="text" class="mono" data-field="id" value="${escapeHtml(r.id ?? "")}" placeholder="ID"></td>
       <td><input type="text" data-field="title" value="${escapeHtml(r.title ?? "")}" placeholder="Titre"></td>
 ${referenceCells(r)}
@@ -217,12 +225,13 @@ async function linkFait(reqId, number, action) {
     }
 }
 
-// Modifications à la main des exigences (un import en remplacement les écrase ; un complément, seulement celles que le fichier contient).
+// Modifications à la main des exigences (un nouvel import du tome les remplace et les signale, sauf les exigences
+// ajoutées à la main absentes du fichier, gardées ou supprimées au choix de l'utilisateur : NXV_GEN_REQ_046, 053).
 let reqEdit = null;      // { tome, id } de la ligne en cours de modification ; id null : nouvelle exigence
 let reqConfirm = null;   // ID dont la suppression attend une confirmation
 
 // Envoie une modification à la main d'une exigence, puis recharge tout.
-// Exigences : NXV_EXIG_REQ_006, NXV_EXIG_REQ_011.
+// Exigences : NXV_GEN_REQ_037, NXV_EXIG_REQ_011.
 async function saveRequirementChange(tome, body) {
     const $reqStatus = $("#req-status");
     try {

@@ -29,9 +29,8 @@ def texts(report, severity, name="f.xlsx"):
 
 
 def justif(chain, number, reference="DOC-1"):
-    """Saisit un justificatif conforme."""
-    return chain.justifs.edit("add", values={"requirement": number, "method": "A", "reference": reference,
-                                             "conclusion": "conforme", "date": "2026-12-01"})
+    """Enregistre un justificatif conforme."""
+    return chain.add_justif(number, reference=reference)
 
 
 def test_a_good_file_of_justifications(chain):
@@ -105,6 +104,23 @@ def test_a_file_of_facts(chain):
     assert chain.requirements.requirements()[0]["facts"] == 0
 
 
+def test_the_corrections_a_file_of_facts_replaces_are_to_check(chain):
+    """Les corrections faites à la main que le classeur remplace (fait modifié, supprimé ou ajouté qu'il contient) sont
+    à vérifier.
+    Exigence : NXV_GEN_REQ_046."""
+    chain.add_requirements(R1)
+    content = faits_file(fait_row("FT-1", "Un"), fait_row("FT-2", "Deux"))
+    chain.faits.load_file(chain.files, chain.requirements, content, "a.xlsx", None, ["A"], chain.config)
+    facts = {f["number"]: f["id"] for f in chain.faits.to_dict()["faits"]}
+    chain.faits.edit("update", facts["FT-1"], "FT-1", "Corrigé", "Majeur")
+    chain.faits.edit("delete", facts["FT-2"])
+    chain.faits.edit("add", number="FT-3", description="Saisi", severity="Mineur")
+    report = check(chain, "faits", ("f.xlsx", faits_file(fait_row("FT-1", "Un"), fait_row("FT-2", "Deux"),
+                                                          fait_row("FT-3", "Trois"))))
+    assert "3 corrections faites à la main, remplacées par le classeur : FT-1 (modifié), FT-2 (supprimé), " \
+           "FT-3 (ajouté)" in texts(report, CHECK)
+
+
 def test_a_file_of_facts_replaces_the_list(chain):
     """Le classeur remplace la liste : les faits importés absents sont supprimés, ceux saisis à la main sont à régler,
     une exigence qui n'a plus de fait redevient à qualifier ; un classeur rejeté ne compte pas.
@@ -120,18 +136,17 @@ def test_a_file_of_facts_replaces_the_list(chain):
     assert "remplace la liste des faits techniques importée de a.xlsx" in information
     assert "hors scope par fait technique, de nouveau à qualifier après l'import (plus aucun fait technique) : " \
            f"{R1}" in information
-    assert "saisi à la main et absent du classeur : FT-9" in texts(report, SETTLE)
+    assert "ajouté à la main et absent du classeur : FT-9" in texts(report, SETTLE)
     assert "description modifiée" not in texts(report, CHECK)
     rejected = check(chain, "faits", ("f.xlsx", faits_file(fait_row("FT-1", severity="Grave"))))
     assert "« Grave »" in texts(rejected, BLOCKING) and "supprimé à l'import" in texts(rejected, INFO)
     assert "de nouveau à qualifier" not in texts(rejected, INFO)
 
 
-@pytest.mark.parametrize("mode", ["replace", "complement"])
-def test_what_the_import_of_a_tome_does_to_its_links(chain, mode):
+def test_what_the_import_of_a_tome_does_to_its_links(chain):
     """Le rapport d'un fichier d'exigences annonce les justificatifs à revoir ou perdus et les faits techniques sans
-    plus aucune exigence ; rien de tel quand les exigences sont gardées.
-    Exigences : NXV_JUSTIF_REQ_004, NXV_EXIG_REQ_008."""
+    plus aucune exigence.
+    Exigences : NXV_JUSTIF_REQ_007, NXV_EXIG_REQ_008."""
     chain.add_requirements(R1, R2, iadt="A", moc="MOC2")
     for number in (R1, R2):
         justif(chain, number)
@@ -140,6 +155,6 @@ def test_what_the_import_of_a_tome_does_to_its_links(chain, mode):
     result = chain.file_check.check_requirements([("f.xlsx", content, "", "tome1")])
     html = result["html"]
     assert "seront à revoir" in html and "seront perdus" in html and "1 fait technique sans plus aucune" in html
-    run = chain.file_check._requirements_mode([("f.xlsx", content, "", "tome1")], mode)
+    run = chain.file_check._requirements_run([("f.xlsx", content, "", "tome1")])
     found = " ".join(p["text"] for p in run["results"][0]["problems"])
-    assert ("FT-1" in found) == (mode == "replace") == ("perdus" in found)
+    assert "FT-1" in found and "perdus" in found

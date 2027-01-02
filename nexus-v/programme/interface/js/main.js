@@ -196,7 +196,7 @@ brandHeight();
 // Menu des bases, ouvert par la release et le nom de la base dans l'en-tête, ou montré quand aucune base n'est ouverte :
 // choisir une base de la liste, en ajouter une existante, en créer une avec sa release, en retirer une de la liste
 // (ses fichiers sont gardés). Après un changement de base, la page et les autres onglets se rechargent sur la nouvelle.
-// Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025.
+// Exigences : NXV_CONF_REQ_035, NXV_CONF_REQ_025.
 // ----------------------------------------------------------------------------------------------------------------
 
 /** Les autres onglets de NEXUS-V ouverts dans ce navigateur, prévenus d'un changement de base. */
@@ -350,7 +350,7 @@ document.addEventListener("keydown", event => {
 // Base à migrer ou refusée à son ouverture : la page ne montre que son état et la cause d'un refus, ou demande l'accord
 // de l'utilisateur pour la migrer, puis montre l'avancement des trois étapes (sauvegarde, essai, migration). Sans
 // base ouverte (aucune, introuvable, refusée ou pas migrée), elle propose aussi le menu des bases.
-// Exigences : NXV_CONF_REQ_024, NXV_CONF_REQ_025, NXV_CONF_REQ_026, NXV_INSTALL_REQ_025.
+// Exigences : NXV_CONF_REQ_036, NXV_CONF_REQ_025, NXV_CONF_REQ_026, NXV_INSTALL_REQ_025.
 // ----------------------------------------------------------------------------------------------------------------
 
 /** La page réduite à un panneau, sans menu ni release : la base n'est pas ouverte. */

@@ -97,9 +97,9 @@ export function exportReport() {
 
 // Demande, à l'import d'un fichier d'exigences, quelle feuille lire (seulement quand il y en a plusieurs) et à quel
 // tome appartiennent les exigences : un tome existant ou un nouveau, ajouté alors à la configuration.
-// Quand le tome a déjà des exigences, demande si le fichier les complète ou les remplace.
-// Résout en { sheet, tome, mode }, ou null en cas d'annulation.
-// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_017, NXV_IMPORT_REQ_018, NXV_IMPORT_REQ_019.
+// Le fichier remplace les exigences du tome (NXV_IMPORT_REQ_060) : aucun autre choix.
+// Résout en { sheet, tome }, ou null en cas d'annulation.
+// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_017, NXV_IMPORT_REQ_018, NXV_IMPORT_REQ_060.
 export function chooseImport(fileName, sheetNames) {
     const $importStatus = $("#import-status");
     const $importNewTomeChoice = $("#import-new-tome-choice");
@@ -120,22 +120,21 @@ export function chooseImport(fileName, sheetNames) {
         $importNewTomeChoice.checked = !tomes.length;
         $importStatus.textContent = "";
         let result = null;
-        // Le complément ou le remplacement n'est demandé que lorsque le tome choisi a déjà des exigences.
-        const showMode = () => {
+        // Quand le tome choisi a déjà des exigences, la fenêtre rappelle que le fichier les remplace.
+        const showReplace = () => {
             const choice = document.querySelector("[name=import-tome]:checked");
             const tome = !choice || choice.id === "import-new-tome-choice" ? $importNewTome.value.trim() : choice.value;
             const existing = state.reqDb.tomes[tome];
-            $("#import-mode-part").hidden = !existing;
-            $("#import-mode-count").textContent = existing ? plural(existing.requirements.length, "exigence") : "";
+            $("#import-replace-part").hidden = !existing;
+            $("#import-replace-count").textContent = existing ? plural(existing.requirements.length, "exigence") : "";
         };
-        document.querySelector("[name=import-mode][value=complement]").checked = true;
-        $importTomes.onchange = showMode;
-        $importNewTomeChoice.onchange = showMode;
+        $importTomes.onchange = showReplace;
+        $importNewTomeChoice.onchange = showReplace;
         $importNewTome.oninput = () => {
             $importNewTomeChoice.checked = true;
-            showMode();
+            showReplace();
         };
-        showMode();
+        showReplace();
         $("#import-ok").onclick = async () => {
             const choice = document.querySelector("[name=import-tome]:checked");
             const isNew = !choice || choice.id === "import-new-tome-choice";
@@ -166,8 +165,7 @@ export function chooseImport(fileName, sheetNames) {
                 return;
             }
             const sheet = sheetNames.length > 1 ? document.querySelector("[name=import-sheet]:checked")?.value : undefined;
-            const mode = state.reqDb.tomes[tome] ? document.querySelector("[name=import-mode]:checked").value : "replace";
-            result = {tome, mode, ...(sheet ? {sheet} : {})};
+            result = {tome, ...(sheet ? {sheet} : {})};
             dialog.close();
         };
         $("#import-cancel").onclick = () => dialog.close();
@@ -331,30 +329,53 @@ export async function confirmOrphanFacts(fileName, facts) {
     return done ? fate : null;
 }
 
-// Faits techniques saisis à la main et absents du classeur de faits techniques importé ([{id, number, description}]) :
-// le classeur remplace la liste, l'utilisateur choisit de les supprimer ou de les garder. Résout en « delete » ou
-// « keep », "" quand il n'y en a pas, ou null en cas d'annulation.
-// Exigence : NXV_FT_REQ_008.
+// Faits techniques ajoutés à la main et absents du classeur de faits techniques importé ([{id, number, description}]) :
+// le classeur remplace la liste ; chacun est gardé (choix par défaut), rattaché au nouveau classeur, ou supprimé avec
+// ses associations. Résout en la liste des ids à supprimer ([] quand il n'y en a pas ou que tous sont gardés), ou null
+// en cas d'annulation.
+// Exigences : NXV_FT_REQ_008, NXV_GEN_REQ_053.
 export async function confirmManualFacts(fileName, facts) {
-    if (!facts?.length) return "";
-    let fate = null;
+    if (!facts?.length) return [];
+    let drop = null;
     const several = facts.length > 1;
     const done = await askSetting({
-        title: `${plural(facts.length, "fait technique saisi", "faits techniques saisis")} à la main, absent${several ? "s" : ""} de ${fileName}`,
-        hint: `Le classeur remplace la liste des faits techniques ; ${several ? "ces faits, saisis" : "ce fait, saisi"} à la main, n'y ${several ? "sont" : "est"} pas : ` +
-            facts.map(f => f.number + (f.description ? ` (${f.description})` : "")).join(", ") + ".",
-        body: [["delete", several ? "Les supprimer, avec leurs associations" : "Le supprimer, avec ses associations"],
-            ["keep", several ? "Les garder" : "Le garder"]]
-            .map(([value, label]) => `<label class="release-row"><input type="radio" name="setting-facts" value="${value}"><strong>${label}</strong></label>`).join(""),
+        title: `${plural(facts.length, "fait technique ajouté", "faits techniques ajoutés")} à la main, absent${several ? "s" : ""} de ${fileName}`,
+        hint: `Le classeur remplace la liste des faits techniques ; ${several ? "ces faits, ajoutés" : "ce fait, ajouté"} à la main, n'y ${several ? "sont" : "est"} pas. ` +
+            "Un fait gardé reste marqué « ajouté à la main » ; cocher ceux à supprimer, avec leurs associations.",
+        body: facts.map(f => `<label class="release-row"><input type="checkbox" name="setting-facts" value="${f.id}">
+            <strong>Supprimer ${escapeHtml(f.number)}</strong><span class="hint">${escapeHtml(f.description ?? "")}</span></label>`).join(""),
         ok: "Continuer",
         cancel: "Annuler l'import",
-        read: fail => document.querySelector("[name=setting-facts]:checked")?.value ?? fail("Choisir ce que deviennent ces faits techniques."),
-        save: value => { fate = value; }
+        read: () => [...document.querySelectorAll("[name=setting-facts]:checked")].map(box => box.value),
+        save: value => { drop = value; }
     });
-    return done ? fate : null;
+    return done ? drop : null;
 }
 
-// Différences entre les exigences d'un tome et celles d'un fichier, pour un import « complement » ou « replace ».
+// Exigences ajoutées à la main dans un tome et absentes du fichier qui le remplace ([{id, title, releases}]) : chacune
+// est gardée (choix par défaut), toujours marquée « ajoutée à la main » et rattachée au nouveau fichier, ou supprimée.
+// Résout en la liste des exigences à supprimer ([] quand il n'y en a pas ou que toutes sont gardées), ou null en cas
+// d'annulation.
+// Exigence : NXV_GEN_REQ_053.
+export async function confirmManualRequirements(fileName, requirements) {
+    if (!requirements?.length) return [];
+    let drop = null;
+    const several = requirements.length > 1;
+    const done = await askSetting({
+        title: `${plural(requirements.length, "exigence ajoutée", "exigences ajoutées")} à la main, absente${several ? "s" : ""} de ${fileName}`,
+        hint: `Le fichier remplace les exigences du tome ; ${several ? "ces exigences, ajoutées" : "cette exigence, ajoutée"} à la main, n'y ${several ? "sont" : "est"} pas. ` +
+            "Une exigence gardée reste marquée « ajoutée à la main » ; cocher celles à supprimer.",
+        body: requirements.map(r => `<label class="release-row"><input type="checkbox" name="setting-manual" value="${escapeHtml(r.id)}">
+            <strong>Supprimer ${escapeHtml(r.id)}</strong><span class="hint">${escapeHtml(r.title ?? "")}</span></label>`).join(""),
+        ok: "Continuer",
+        cancel: "Annuler l'import",
+        read: () => [...document.querySelectorAll("[name=setting-manual]:checked")].map(box => box.value),
+        save: value => { drop = value; }
+    });
+    return done ? drop : null;
+}
+
+// Différences entre les exigences d'un tome et celles du fichier qui le remplace.
 const DIFF_FIELDS = {
     title: "Titre", releases: "Releases", validation: "Validation", iadt: "IADT", moc: "MOC", delegation: "Délégation",
     is_key: "Clé", is_special: "Spéciale"
@@ -365,21 +386,20 @@ const DIFF_FIELDS = {
 // approuve (ou pour un nouveau tome).
 /**
  * @param {string} fileName
- * @param {{tome: string, mode: string}} choice
+ * @param {{tome: string}} choice
  * @param {FileAnalysis} analysis
  */
-// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_019.
-export function approveImport(fileName, {tome, mode}, analysis) {
+// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_060.
+export function approveImport(fileName, {tome}, analysis) {
     const $diffBody = $("#diff-body");
     if (!analysis.tome_exists) return Promise.resolve(true);
     const dialog = $("#diff-dialog");
-    const modeLabel = !analysis.tome_exists ? "nouveau tome" : mode === "replace" ? "remplacement" : "complément";
-    $("#diff-title").textContent = `Import de ${fileName} dans ${tome} (${modeLabel})`;
+    $("#diff-title").textContent = `Import de ${fileName} dans ${tome} (remplacement)`;
     const list = (rows, cls) => `<div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Titre</th><th>Releases</th></tr></thead>
     <tbody>${rows.map(r => `<tr class="${cls}"><td class="id">${escapeHtml(r.id)}</td><td class="wrap">${escapeHtml(r.title)}</td>
       <td>${escapeHtml(r.releases.join(", "))}</td></tr>`).join("")}</tbody></table></div>`;
     const diff = analysis.diff;
-    $("#diff-summary").textContent = (diff ? `${plural(diff.added.length, "exigence ajoutée", "exigences ajoutées")}, ${plural(diff.updated.length, "modifiée")}, ${plural(diff.removed.length, "retirée")}.` + (mode === "replace" ? " Les fichiers précédemment importés dans ce tome seront supprimés." : "") : `${plural(analysis.count, "exigence")} à importer.`);
+    $("#diff-summary").textContent = (diff ? `${plural(diff.added.length, "exigence ajoutée", "exigences ajoutées")}, ${plural(diff.updated.length, "modifiée")}, ${plural(diff.removed.length, "retirée")}. Les fichiers précédemment importés dans ce tome seront supprimés.` : `${plural(analysis.count, "exigence")} à importer.`);
     $diffBody.innerHTML = (!diff ? "" : (diff.added.length ? `<h3>Exigences ajoutées (${diff.added.length})</h3>${list(diff.added, "diff-added")}` : "") + (diff.updated.length ? `<h3>Exigences modifiées (${diff.updated.length})</h3>
         <div class="tablewrap"><table><thead><tr><th>Exigence</th><th>Champ</th><th>Avant</th><th>Après</th></tr></thead>
         <tbody>${diff.updated.flatMap(u => u.changes.map((c, i) => `<tr>${i ? "<td></td>" : `<td class="id">${escapeHtml(u.id)}</td>`}
@@ -401,8 +421,6 @@ export function approveImport(fileName, {tome, mode}, analysis) {
 // Conflits trouvés par le serveur. Un numéro sur plusieurs lignes du fichier est réglé d'abord, seul : les autres
 // conflits dépendent de la ligne gardée. Puis l'utilisateur garde une version d'une exigence déjà dans un autre tome de
 // la base. Renvoie les choix, null en cas d'annulation ; rien n'est demandé sans conflit.
-// Dans un complément d'un tome (`mode` « complement »), la version du nouveau fichier est cochée par défaut ; sinon
-// seule une exigence identique est cochée, sur sa version existante.
 // Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_025.
 export function chooseConflicts(fileName, analysis) {
     // Une exigence déjà dans un autre tome refuse le fichier côté serveur (un fichier ne porte qu'un tome) : seules les

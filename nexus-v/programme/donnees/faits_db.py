@@ -16,14 +16,15 @@ ses faits techniques ; l'import d'un tome, qui réécrit ses exigences, les gard
 
 Import : une ligne par fait, avec ses exigences dans une cellule. Le classeur importé remplace la liste précédente,
 quel que soit son nom : un fait déjà dans la base prend la description et la sévérité du fichier, les anciens classeurs
-sont retirés avec les faits et les associations qu'ils donnaient, et un fait saisi à la main absent du classeur n'est
-supprimé qu'avec l'accord de l'utilisateur. Le fait et ses associations appartiennent au fichier (file_id) et partent
-avec lui, même modifiés à la main depuis ; un fait ou une association saisis à la main (file_id vide) le restent.
+sont retirés avec les faits et les associations qu'ils donnaient, et un fait ajouté à la main absent du classeur est
+gardé, rattaché au nouveau classeur, sauf si l'utilisateur le supprime (NXV_GEN_REQ_053). Le fait et ses associations
+appartiennent au fichier (file_id) et partent avec lui, même modifiés à la main depuis ; une association faite à la main
+(file_id vide) le reste. Un fait ajouté à la main avant tout classeur n'a pas de fichier (NXV_FT_REQ_012).
 
 Corrections à la main (edit), comme pour les exigences : un fait ajouté ou modifié est marqué (manual = « added » /
-« modified ») ; un fait venu d'un fichier et supprimé est gardé barré (deleted = 1), avec ses associations, et laissé de
-côté par la vérification jusqu'à ce qu'il soit rétabli ; un fait ajouté à la main et supprimé disparaît. L'import d'un
-classeur qui le contient remet le fait tel que le fichier le donne.
+« modified ») ; un fait supprimé est gardé barré (deleted = 1), avec ses associations, et laissé de côté par la
+vérification jusqu'à ce qu'il soit rétabli (NXV_GEN_REQ_045). L'import d'un classeur qui le contient remet le fait tel
+que le fichier le donne, et signale la correction perdue (NXV_GEN_REQ_046).
 
 Pour la page (to_dict), les exigences sont données par leur numéro :
 
@@ -83,7 +84,7 @@ class FaitsTechniquesDatabase:
     def to_dict(self) -> dict[str, Any]:
         """Les faits techniques, par numéro, avec leurs exigences, et les faits de chaque exigence : ceux supprimés à
         la main n'en font pas partie (la vérification, les exports et les pages les laissent de côté).
-        Exigences : NXV_FT_REQ_003, NXV_GEN_REQ_038."""
+        Exigences : NXV_FT_REQ_011, NXV_GEN_REQ_038."""
         links = self.sql.query("SELECT q.req_id, x.fait_id, t.deleted FROM exi_ft x "
                                "JOIN requirements q ON q.id = x.requirement_id "
                                "JOIN faits_techniques t ON t.id = x.fait_id ORDER BY q.req_id")
@@ -102,12 +103,13 @@ class FaitsTechniquesDatabase:
         return {"faits": facts, "by_requirement": by_requirement}
 
     def links(self) -> list[dict[str, Any]]:
-        """Les associations : [{req_id, number (du fait), fact_file (fichier du fait, None : saisi à la main),
+        """Les associations : [{req_id, number (du fait), fact_file (fichier du fait), added (fait ajouté à la main),
         link_file (fichier de l'association, None : faite à la main)}]. La vérification avant import d'un classeur en
         déduit ce qui restera.
-        Exigence : NXV_FT_REQ_008."""
+        Exigences : NXV_FT_REQ_008, NXV_GEN_REQ_053."""
         return [dict(r) for r in self.sql.query(
-            "SELECT q.req_id, t.number, t.file_id AS fact_file, x.file_id AS link_file FROM exi_ft x "
+            "SELECT q.req_id, t.number, t.file_id AS fact_file, COALESCE(t.manual = 'added', 0) AS added, "
+            "x.file_id AS link_file FROM exi_ft x "
             "JOIN faits_techniques t ON t.id = x.fait_id JOIN requirements q ON q.id = x.requirement_id")]
 
     # ------------------------------------------------------------------ #
@@ -117,26 +119,23 @@ class FaitsTechniquesDatabase:
     def edit(self, action, fact_id=None, number="", description="", severity=""):
         """Ajoute (action « add »), modifie (« update »), supprime (« delete ») ou rétablit (« restore ») un fait
         technique. Le numéro est obligatoire et unique (casse et accents ignorés), la description et la sévérité
-        (Bloquant, Majeur ou Mineur) obligatoires. Un fait ajouté est marqué « added », un fait venu d'un fichier et
-        modifié « modified » ; supprimé, un fait venu d'un fichier est gardé barré avec ses associations (deleted), un
-        fait ajouté à la main disparaît avec les siennes. Un fait supprimé doit être rétabli avant d'être modifié.
-        Renvoie l'id du fait (None quand il disparaît) ; ValueError quand la saisie est refusée.
-        Exigences : NXV_FT_REQ_002, NXV_FT_REQ_003, NXV_FT_REQ_009, NXV_FT_REQ_010, NXV_GEN_REQ_037, NXV_GEN_REQ_038."""
+        (Bloquant, Majeur ou Mineur) obligatoires. Un fait ajouté est marqué « added », même sans classeur importé
+        (NXV_FT_REQ_012), un fait venu d'un fichier et modifié « modified » ; supprimé, un fait est gardé barré avec
+        ses associations (deleted), qu'il vienne d'un fichier ou ait été ajouté à la main. Un fait supprimé doit être
+        rétabli avant d'être modifié. Renvoie l'id du fait ; ValueError quand la saisie est refusée.
+        Exigences : NXV_FT_REQ_002, NXV_FT_REQ_009, NXV_FT_REQ_010, NXV_FT_REQ_012, NXV_GEN_REQ_037, NXV_GEN_REQ_038,
+        NXV_GEN_REQ_045."""
         if action not in ("add", "update", "delete", "restore"):
             raise ValueError(f"action inconnue : {action}")
         with self.sql.lock:
             old = None
             if action != "add":
-                found = self.sql.query("SELECT id, number, file_id, deleted FROM faits_techniques WHERE id = ?",
-                                       (fact_id,))
+                found = self.sql.query("SELECT id, number, deleted FROM faits_techniques WHERE id = ?", (fact_id,))
                 if not found:
                     raise ValueError(f"fait technique introuvable : {fact_id}")
                 old = found[0]
             if action == "delete":
                 with self.sql.transaction() as db:
-                    if old["file_id"] is None:
-                        db.execute("DELETE FROM faits_techniques WHERE id = ?", (fact_id,))   # exi_ft : en cascade
-                        return None
                     db.execute("UPDATE faits_techniques SET deleted = 1 WHERE id = ?", (fact_id,))
                 return fact_id
             if action == "restore":
@@ -165,7 +164,7 @@ class FaitsTechniquesDatabase:
                                       "VALUES (?, ?, ?, 'added')", (number, description, key)).lastrowid
                 # Un fait ajouté à la main le reste ; un fait venu d'un fichier devient « modifié à la main ».
                 db.execute("UPDATE faits_techniques SET number = ?, description = ?, severity = ?, manual = CASE WHEN "
-                           "file_id IS NULL THEN manual ELSE 'modified' END WHERE id = ?",
+                           "manual = 'added' THEN manual ELSE 'modified' END WHERE id = ?",
                            (number, description, key, fact_id))
                 return fact_id
 
@@ -283,12 +282,12 @@ class FaitsTechniquesDatabase:
         return {"sheet": table["sheet"], "rows": rows, "errors": errors}
 
     def manual_absent(self, rows) -> list[dict[str, Any]]:
-        """Les faits saisis à la main (sans fichier) absents des lignes `rows` d'un classeur : [{id, number,
-        description, severity}]. L'import de ce classeur ne les supprime qu'avec l'accord de l'utilisateur.
-        Exigence : NXV_FT_REQ_008."""
+        """Les faits ajoutés à la main absents des lignes `rows` d'un classeur : [{id, number, description,
+        severity}]. L'import de ce classeur les garde, sauf ceux que l'utilisateur supprime.
+        Exigences : NXV_FT_REQ_008, NXV_GEN_REQ_053."""
         listed = {fold(r["number"]) for r in rows}
         return [{f: fact[f] for f in ("id", "number", "description", "severity")} for fact in self.to_dict()["faits"]
-                if fact["file_id"] is None and fold(fact["number"]) not in listed]
+                if fact["manual"] == "added" and fold(fact["number"]) not in listed]
 
     def analyse(self, content, config=None) -> dict[str, Any]:
         """Ce que l'import d'un classeur demandera : {"rows" : nombre de lignes, "manual_absent" : faits saisis à la
@@ -303,29 +302,32 @@ class FaitsTechniquesDatabase:
         return {r["req_id"]: r["id"] for r in self.sql.query("SELECT id, req_id FROM requirements WHERE deleted = 0")}
 
     # Signature commune aux bases de fichiers : un fichier de faits techniques n'est rattaché à aucun tome.
-    def load_file(self, files, requirements, content, name, tome, releases, config=None, manual_facts=None):
+    def load_file(self, files, requirements, content, name, tome, releases, config=None, manual_delete=()):
         """Importe un fichier de faits techniques, qui remplace la liste précédente : les autres classeurs de faits
-        techniques sont retirés, avec les faits et les associations qu'ils donnaient et que celui-ci ne donne plus. Les
-        faits saisis à la main absents du classeur sont supprimés si `manual_facts` vaut « delete », gardés s'il vaut
-        « keep » ; sans l'un ou l'autre, l'import est refusé. ValueError, rien n'étant enregistré, quand il est
-        rejeté : problème de lecture (read), exigence absente de la base, choix manquant. Renvoie {file_id, rows, ids,
-        replaced, removed_facts}.
-        Exigences : NXV_FT_REQ_001, NXV_FT_REQ_008, NXV_FT_REQ_009, NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_007,
-        NXV_IMPORT_REQ_011."""
+        techniques sont retirés, avec les faits et les associations qu'ils donnaient et que celui-ci ne donne plus. Un
+        fait du classeur prend ses valeurs, même corrigé à la main (NXV_GEN_REQ_046). Les faits ajoutés à la main
+        absents du classeur sont gardés, marqués « ajouté à la main » et rattachés au nouveau classeur, sauf ceux
+        dont l'id est dans `manual_delete`, supprimés avec leurs associations (NXV_GEN_REQ_053). ValueError, rien
+        n'étant enregistré, quand il est rejeté : problème de lecture (read), exigence absente de la base. Renvoie
+        {file_id, rows, ids, replaced, removed_facts, kept_manual, lost}.
+        Exigences : NXV_FT_REQ_001, NXV_FT_REQ_008, NXV_FT_REQ_009, NXV_FT_REQ_012, NXV_GEN_REQ_046,
+        NXV_GEN_REQ_053, NXV_IMPORT_REQ_005, NXV_IMPORT_REQ_007, NXV_IMPORT_REQ_011."""
         files.check_requirements(requirements)
         data, known = self.read(content, config), self._known()
         cited = list(dict.fromkeys(i for r in data["rows"] for i in r["requirements"]))
         message = refusal(data["errors"]) or files.unknown_refusal([i for i in cited if i not in known])
         if message:
             raise ValueError(message)
+        drop = {int(i) for i in manual_delete or ()}
         manual = self.manual_absent(data["rows"])
-        if manual and manual_facts not in ("delete", "keep"):
-            raise ValueError(f"{plural(len(manual), 'fait technique saisi', 'faits techniques saisis')} à la main et "
-                             f"absent{'s' if len(manual) > 1 else ''} du classeur : "
-                             + ", ".join(f["number"] for f in manual) + " — choisir de les supprimer ou de les garder")
+        gone = [f for f in manual if f["id"] in drop]
+        kept = [f for f in manual if f["id"] not in drop]
         listed = {fold(r["number"]) for r in data["rows"]}
-        removed = [f["number"] for f in self.to_dict()["faits"] if fold(f["number"]) not in listed
-                   and (f["file_id"] is not None or manual_facts == "delete")]
+        current = self.to_dict()["faits"]
+        removed = [f["number"] for f in current if fold(f["number"]) not in listed and f["manual"] != "added"]
+        removed += [f["number"] for f in gone]
+        # Les corrections à la main que le classeur remplace : faits modifiés, supprimés ou ajoutés qu'il contient.
+        lost = [f["number"] for f in current if fold(f["number"]) in listed and (f["manual"] or f["deleted"])]
         record = files.add(self.SLOT, name, content, releases=releases)
         try:
             with self.sql.transaction() as db:
@@ -336,19 +338,20 @@ class FaitsTechniquesDatabase:
                         fact_id = db.execute("INSERT INTO faits_techniques (number, description, severity, file_id) "
                                              "VALUES (?, ?, ?, ?)", (row["number"], row["description"],
                                                                      row["severity"], record["id"])).lastrowid
-                    else:   # un fait saisi à la main le reste (file_id vide) ; le fichier efface les autres corrections
+                    else:   # le fichier remplace toutes les corrections à la main du fait (NXV_GEN_REQ_046)
                         db.execute("UPDATE faits_techniques SET description = ?, severity = ?, deleted = 0, "
-                                   "file_id = CASE WHEN file_id IS NULL THEN NULL ELSE ? END, "
-                                   "manual = CASE WHEN file_id IS NULL THEN manual END WHERE id = ?",
+                                   "file_id = ?, manual = NULL WHERE id = ?",
                                    (row["description"], row["severity"], record["id"], fact_id))
                     for i in row["requirements"]:
                         db.execute("UPDATE exi_ft SET file_id = ? WHERE requirement_id = ? AND fait_id = ? "
                                    "AND file_id IS NOT NULL", (record["id"], known[i], fact_id))
                         db.execute("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id, file_id) VALUES (?, ?, ?)",
                                    (known[i], fact_id, record["id"]))
-                if manual_facts == "delete":
-                    db.executemany("DELETE FROM faits_techniques WHERE id = ? AND file_id IS NULL",
-                                   [(f["id"],) for f in manual])   # exi_ft : en cascade
+                # exi_ft : en cascade
+                db.executemany("DELETE FROM faits_techniques WHERE id = ?", [(f["id"],) for f in gone])
+                # Gardés, ils restent ajoutés à la main, rattachés au nouveau classeur (NXV_GEN_REQ_053).
+                db.executemany("UPDATE faits_techniques SET file_id = ? WHERE id = ?",
+                               [(record["id"], f["id"]) for f in kept])
         except Exception:
             files.remove(record["id"])
             raise
@@ -358,7 +361,9 @@ class FaitsTechniquesDatabase:
         for file_id in older:
             files.remove(file_id)
         return {"file_id": record["id"], "rows": len(data["rows"]), "ids": len(cited), "replaced": older,
-                "removed_facts": sorted(removed, key=fold)}
+                "removed_facts": sorted(removed, key=fold),
+                "kept_manual": sorted((f["number"] for f in kept), key=fold),
+                "lost": sorted(lost, key=fold)}
 
     # ------------------------------------------------------------------ #
     # Conservation
@@ -368,7 +373,7 @@ class FaitsTechniquesDatabase:
     def keep(db, tome):
         """Les associations des exigences que l'import va réécrire (celles du tome), avec leur fichier d'origine ;
         put_back les rattache aux exigences réécrites.
-        Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
+        Exigences : NXV_GEN_REQ_046."""
         return [tuple(r) for r in db.execute(
             "SELECT x.fait_id, x.file_id, q.req_id FROM exi_ft x JOIN requirements q ON q.id = x.requirement_id "
             "WHERE q.tome_id = (SELECT id FROM list_tomes WHERE name = ?)", (tome,))]
@@ -377,7 +382,7 @@ class FaitsTechniquesDatabase:
     def put_back(db, kept):
         """Rattache les faits techniques relevés par keep aux exigences de même numéro ; ceux d'une exigence qui n'est
         plus dans la base sont perdus.
-        Exigences : NXV_EXIG_REQ_007, NXV_FT_REQ_005."""
+        Exigences : NXV_GEN_REQ_046."""
         db.executemany("INSERT OR IGNORE INTO exi_ft (requirement_id, fait_id, file_id) "
                        "SELECT id, ?, ? FROM requirements WHERE req_id = ?", kept)
 
@@ -392,6 +397,13 @@ class FaitsTechniquesDatabase:
         return [{f: fact[f] for f in ("id", "number", "description", "severity", "requirements")}
                 for fact in self.to_dict()["faits"]
                 if not fact["deleted"] and fact["requirements"] and gone.issuperset(fact["requirements"])]
+
+    def remove(self, fact_ids):
+        """Supprime de la base, avec leurs associations, les faits que l'utilisateur a choisi de supprimer à l'import
+        d'un tome qui les laisse sans exigence (ce n'est pas une suppression à la main : rien n'est gardé barré).
+        Exigence : NXV_EXIG_REQ_008."""
+        with self.sql.transaction() as db:
+            db.executemany("DELETE FROM faits_techniques WHERE id = ?", [(i,) for i in fact_ids])   # exi_ft : cascade
 
     def owned(self, file_id):
         """Ce qu'un fichier emporterait s'il était supprimé : pour un fait, son numéro sans casse ; pour une

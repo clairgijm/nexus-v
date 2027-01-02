@@ -287,7 +287,7 @@ class FileDatabase:
     def forget_source(self, file_id) -> bool:
         """Oublie le chemin du fichier d'origine : le fichier et ses données restent, il n'est plus contrôlé. False
         quand le fichier est inconnu.
-        Exigences : NXV_IMPORT_REQ_074, NXV_IMPORT_REQ_075."""
+        Exigences : NXV_IMPORT_REQ_081, NXV_IMPORT_REQ_075."""
         with self.sql.transaction() as db:
             done = db.execute("UPDATE files SET source_path = '' WHERE id = ?", (file_id,)).rowcount > 0
         self.source_states.pop(file_id, None)
@@ -295,7 +295,7 @@ class FileDatabase:
 
     def known_source(self, path) -> bool:
         """Vrai quand ce chemin est celui du fichier d'origine d'un fichier importé (réimport depuis son chemin).
-        Exigence : NXV_IMPORT_REQ_074."""
+        Exigence : NXV_IMPORT_REQ_080."""
         return bool(path) and self.sql.scalar("SELECT 1 FROM files WHERE source_path = ?", (str(path),)) is not None
 
     def report_path(self, file_id):
@@ -551,9 +551,9 @@ class FileDatabase:
 
     def group(self, file_id):
         """Numéros des fichiers supprimés ensemble avec `file_id` : pour un fichier d'exigences, tous les fichiers
-        d'exigences de son tome (le premier import et ses compléments, un import en remplacement retirant les
-        précédents) ; pour un autre fichier, lui seul.
-        Exigence : NXV_IMPORT_REQ_054."""
+        d'exigences de son tome (un seul depuis la 1.8.0 ; une base qui a connu le mode complément peut en garder
+        plusieurs) ; pour un autre fichier, lui seul.
+        Exigence : NXV_IMPORT_REQ_053."""
         record = self.get(file_id)
         if not record or record["slot"] != "requirements" or not record["tome"]:
             return [file_id]

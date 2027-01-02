@@ -161,7 +161,7 @@ def test_a_deleted_requirement_is_unknown(chain):
 
 def test_a_restored_requirement_finds_its_results_again(chain):
     """Supprimée puis rétablie, une exigence garde ses résultats, celui changé à la main compris.
-    Exigences : NXV_EXIG_REQ_006, NXV_RESULT_REQ_005."""
+    Exigences : NXV_GEN_REQ_037, NXV_GEN_REQ_046."""
     chain.add_requirements(R1)
     file_id = load(chain, results_file((T1, "cas 1", [R1], ["FAILED"])))["file_id"]
     chain.fiches.set_result(file_id, T1, "cas 1", "PASSED")
@@ -201,7 +201,7 @@ def test_a_result_can_be_changed_by_hand(chain):
 
 def test_a_changed_result_stays_until_the_next_import(chain):
     """Le résultat changé à la main reste à la relecture ; un nouvel import rend celui du fichier.
-    Exigences : NXV_RESULT_REQ_005, NXV_IMPORT_REQ_012."""
+    Exigences : NXV_GEN_REQ_046, NXV_IMPORT_REQ_012."""
     chain.add_requirements(R1)
     content = results_file((T1, "cas 1", [R1], ["FAILED"]))
     chain.fiches.set_result(load(chain, content)["file_id"], T1, "cas 1", "PASSED")
@@ -213,7 +213,7 @@ def test_a_changed_result_stays_until_the_next_import(chain):
 
 def test_a_changed_result_stays_when_the_requirements_change(chain):
     """Les exigences d'un tome réécrites par un import, un résultat changé à la main reste.
-    Exigences : NXV_RESULT_REQ_005, NXV_IMPORT_REQ_012."""
+    Exigences : NXV_GEN_REQ_046, NXV_IMPORT_REQ_012."""
     chain.add_requirements(R1)
     file_id = load(chain, results_file((T1, "cas 1", [R1], ["FAILED"])))["file_id"]
     chain.fiches.set_result(file_id, T1, "cas 1", "PASSED")

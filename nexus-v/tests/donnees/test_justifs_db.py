@@ -104,26 +104,29 @@ def test_a_new_version_replaces_the_file(chain):
     assert content_of(chain) == [(R1, "DOC-1", False)] and len(chain.files.list()) == 1
 
 
-def test_a_justification_is_entered_by_hand(chain):
-    """Ajouter, modifier (exigence et référence comprises) et supprimer un justificatif : ajouté à la main, il reste
-    marqué « ajouté », et sa suppression le retire pour de bon.
-    Exigences : NXV_JUSTIF_REQ_003, NXV_GEN_REQ_038."""
+def test_a_justification_is_corrected_by_hand(chain):
+    """Un justificatif ne s'ajoute pas à la main ; un justificatif importé se modifie (exigence et référence comprises),
+    reste attaché à son fichier, marqué « modifié », et sa suppression le garde barré.
+    Exigences : NXV_JUSTIF_REQ_006, NXV_GEN_REQ_037, NXV_GEN_REQ_045."""
     chain.add_requirements(R1, R2, iadt="A")
-    first = chain.justifs.edit("add", values=values())
+    with pytest.raises(ValueError, match="ne s'ajoute pas à la main"):
+        chain.justifs.edit("add", values=values())
+    file_id = load(chain, justifs_file(justif_row(R1)))["file_id"]
+    first = chain.justifs.justifs()[0]["id"]
     second = chain.justifs.edit("update", first, values(R2, "Inspection", "DOC-2", "non conforme", "02/12/2026"))
     found = chain.justifs.justifs()
     assert [(j["requirement"], j["method"], j["reference"], j["conform"], j["date"], j["file_id"]) for j in found] == \
-        [(R2, "I", "DOC-2", False, "2026-12-02", None)]
-    assert found[0]["manual"] == "added"
-    assert chain.justifs.edit("delete", second) is None
-    assert chain.justifs.justifs() == []
+        [(R2, "I", "DOC-2", False, "2026-12-02", file_id)]
+    assert found[0]["manual"] == "modified"
+    assert chain.justifs.edit("delete", second) == second
+    assert chain.justifs.justifs()[0]["deleted"] and chain.justifs.by_requirement() == {}
 
 
 def test_a_justification_from_a_file_is_kept_struck_out(chain):
     """Un justificatif venu d'un fichier et modifié est marqué « modifié » ; supprimé, il est gardé barré, laissé de
     côté par la vérification, ne peut pas être modifié, et se rétablit ; ses marques survivent au réimport du tome ;
     l'import suivant du fichier le remet tel que le fichier le donne.
-    Exigences : NXV_JUSTIF_REQ_003, NXV_GEN_REQ_037, NXV_GEN_REQ_038."""
+    Exigences : NXV_JUSTIF_REQ_006, NXV_GEN_REQ_037, NXV_GEN_REQ_038, NXV_GEN_REQ_045."""
     fields = {"title": "Titre", "iadt": "A", "moc": "MOC2", "delegation": "TOP", "validation": "to_qualify"}
     chain.add_requirements(R1, iadt="A", moc="MOC2")
     load(chain, justifs_file(justif_row(R1)))
@@ -134,9 +137,7 @@ def test_a_justification_from_a_file_is_kept_struck_out(chain):
     assert chain.justifs.justifs()[0]["deleted"] and chain.justifs.by_requirement() == {}
     with pytest.raises(ValueError, match="rétablir"):
         chain.justifs.edit("update", second, values())
-    with pytest.raises(ValueError, match="supprimé : le rétablir"):
-        chain.justifs.edit("add", values=values(reference="doc-1"))
-    chain.requirements.import_requirements("tome1", [{"id": R1, **fields}], "replace")
+    chain.requirements.import_requirements("tome1", [{"id": R1, **fields}])
     found = chain.justifs.justifs()[0]
     assert (found["manual"], found["deleted"]) == ("modified", True)
     chain.justifs.edit("restore", found["id"])
@@ -150,29 +151,30 @@ def test_a_justification_from_a_file_is_kept_struck_out(chain):
     ({"requirement": "X"}, "exigence inconnue"), ({"method": "T"}, "méthode"), ({"reference": " "}, "référence"),
     ({"conclusion": ""}, "conclusion"), ({"date": ""}, "date"), ({"reference": "doc-1"}, "a déjà un justificatif")])
 def test_a_wrong_entry_is_refused(chain, wrong, message):
-    """Une saisie incomplète, ou en double, est refusée sans rien changer.
-    Exigence : NXV_JUSTIF_REQ_003."""
+    """Une correction incomplète, ou qui fait un double, est refusée sans rien changer.
+    Exigence : NXV_JUSTIF_REQ_006."""
     chain.add_requirements(R1, iadt="A")
-    chain.justifs.edit("add", values=values())
+    load(chain, justifs_file(justif_row(R1), justif_row(R1, reference="DOC-2")))
+    second = [j["id"] for j in chain.justifs.justifs() if j["reference"] == "DOC-2"][0]
     with pytest.raises(ValueError, match=message):
-        chain.justifs.edit("add", values={**values(reference="DOC-2"), **wrong})
+        chain.justifs.edit("update", second, {**values(reference="DOC-2"), **wrong})
     with pytest.raises(ValueError, match="introuvable"):
         chain.justifs.edit("delete", 99)
     with pytest.raises(ValueError, match="action inconnue"):
         chain.justifs.edit("autre")
-    assert len(chain.justifs.justifs()) == 1
+    assert len(chain.justifs.justifs()) == 2 and not any(j["manual"] for j in chain.justifs.justifs())
 
 
 @pytest.mark.parametrize("change, field", [({"title": "Autre"}, "titre"), ({"iadt": "I", "moc": "MOC7"}, "IADT")])
 def test_justifications_survive_a_new_import_of_the_tome(chain, change, field):
     """Le réimport du tome garde les justificatifs ; celui d'une exigence au titre ou à l'IADT changé est à revoir,
     jusqu'à ce qu'il soit enregistré de nouveau ; celui d'une exigence retirée est perdu.
-    Exigence : NXV_JUSTIF_REQ_004."""
+    Exigence : NXV_JUSTIF_REQ_007."""
     fields = {"title": "Titre", "iadt": "A", "moc": "MOC2", "delegation": "TOP", "validation": "to_qualify"}
     chain.add_requirements(R1, R2, R3, iadt="A", moc="MOC2")
     for number in (R1, R2, R3):
-        chain.justifs.edit("add", values=values(number))
-    chain.requirements.import_requirements("tome1", [{"id": R1, **fields}, {"id": R2, **fields, **change}], "replace")
+        chain.add_justif(number)
+    chain.requirements.import_requirements("tome1", [{"id": R1, **fields}, {"id": R2, **fields, **change}])
     found = {j["requirement"]: j for j in chain.justifs.justifs()}
     assert sorted(found) == [R1, R2]
     assert found[R1]["review"] == [] and [c["field"] for c in found[R2]["review"]] == [field]
@@ -189,14 +191,13 @@ def remove(chain, file_id):
 
 
 def test_removing_a_file_removes_its_justifications(chain):
-    """Les justificatifs d'un fichier partent avec lui, même modifiés à la main depuis ; une saisie reste.
+    """Les justificatifs d'un fichier partent avec lui, même modifiés à la main depuis.
     Exigence : NXV_IMPORT_REQ_053."""
     chain.add_requirements(R1, R2, iadt="A")
     file_id = load(chain, justifs_file(justif_row(R1)))["file_id"]
     chain.justifs.edit("update", chain.justifs.justifs()[0]["id"], values(reference="DOC-9"))
-    chain.justifs.edit("add", values=values(R2))
     assert remove(chain, file_id) == 0
-    assert content_of(chain) == [(R2, "DOC-1", True)]
+    assert content_of(chain) == []
 
 
 def test_a_justification_given_by_two_files_stays(chain):

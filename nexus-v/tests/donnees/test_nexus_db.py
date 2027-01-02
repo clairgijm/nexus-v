@@ -266,7 +266,7 @@ def test_labels_and_descriptions_live_in_the_base(chain):
 
 def test_renaming_a_test_changes_every_document(chain):
     """Un test renommé l'est dans le STDHL, la fiche Robot et les résultats ; un nom vide, pris ou inconnu est refusé.
-    Exigence : NXV_STDHL_REQ_004."""
+    Exigence : NXV_STDHL_REQ_007."""
     chain.add_requirements(R1)
     chain.add_stdhl({T1: [R1], T2: [R1]})
     chain.add_robot(T1, R1)
