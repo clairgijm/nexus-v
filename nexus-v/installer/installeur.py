@@ -306,7 +306,7 @@ def checks(target: Path, step: Optional[Callable[[str, list], None]] = None, pau
     base_folder et release : le dossier et la release de la première base (nouvelle installation).
     step(message, résultats déjà obtenus) est appelé avant chaque contrôle (la fenêtre montre ce qui se fait) ;
     pause : secondes d'attente après chacun, pour qu'on ait le temps de le voir.
-    Exigences : NXV_INSTALL_REQ_004, NXV_INSTALL_REQ_005, NXV_INSTALL_REQ_016, NXV_INSTALL_REQ_024."""
+    Exigences : NXV_INSTALL_REQ_004, NXV_INSTALL_REQ_005, NXV_INSTALL_REQ_016, NXV_INSTALL_REQ_032."""
     out = []
 
     def announce(message):

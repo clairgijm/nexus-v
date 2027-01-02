@@ -401,7 +401,7 @@ class RobotDatabase:
         """Importe une fiche Robot, pour la plateforme de niveau système. Le fichier est enregistré, puis son contenu
         (le fichier est retiré en cas d'échec) ; la fiche Robot du même test est remplacée (le
         test est le nom du fichier sans la date). ValueError quand elle est refusée (voir _checked).
-        Exigences : NXV_IMPORT_REQ_043, NXV_IMPORT_REQ_045."""
+        Exigences : NXV_IMPORT_REQ_043, NXV_IMPORT_REQ_060, NXV_IMPORT_REQ_090."""
         files.check_requirements(requirements)
         data, unknown, elsewhere = self._checked(content, name, requirements, config)
         system = (config.get("system_platform") if config is not None else "") or ""

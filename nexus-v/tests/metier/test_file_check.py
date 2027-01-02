@@ -67,7 +67,7 @@ def test_listed_never_cuts_the_list():
     ("", "")])
 def test_the_date_of_a_robot_file(name, expected):
     """La date en tête du nom, sans le dossier.
-    Exigence : NXV_IMPORT_REQ_045."""
+    Exigence : NXV_IMPORT_REQ_090."""
     assert robot_date(name) == expected
 
 
@@ -92,7 +92,7 @@ def requirements_report(chain, *rows, tome="tome1"):
 ])
 def test_the_problems_of_a_requirements_file(base, rows, words, expected):
     """Chaque problème d'un fichier d'exigences a sa sévérité.
-    Exigences : NXV_VERIF_REQ_006, NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_025, NXV_IMPORT_REQ_026."""
+    Exigences : NXV_VERIF_REQ_006, NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_026, NXV_IMPORT_REQ_088."""
     assert requirements_report(base, *rows).severities("e.xlsx", words) == [expected]
 
 
@@ -273,7 +273,7 @@ def test_a_plan_that_cannot_be_compared_is_blocking(base, content, words):
 
 def test_a_plan_replaces_the_plan_of_its_tome(base):
     """Un plan accepté annonce celui qu'il remplace ; deux plans d'un tome sont tous les deux rejetés.
-    Exigence : NXV_IMPORT_REQ_035."""
+    Exigence : NXV_IMPORT_REQ_060."""
     base.add_plan(R1, R2, R3)
     content = plan_file(P1, P2, P3)
     assert check(base, "plans", ("neuf.docx", content)).problems("neuf.docx") == \
@@ -353,7 +353,7 @@ def test_a_robot_file_against_the_stdhl(base):
 @pytest.mark.parametrize("date, expected", [("2026-01-01", CHECK), ("2026-03-01", INFO)])
 def test_an_older_robot_file_is_announced(base, date, expected):
     """La fiche Robot du même test est remplacée ; le rapport prévient quand la fiche importée est plus récente.
-    Exigence : NXV_IMPORT_REQ_045."""
+    Exigence : NXV_IMPORT_REQ_060."""
     base.add_robot(T1, R1)
     with base.sql.transaction() as db:
         db.execute("UPDATE files SET name = ? WHERE source = 'robot'", (f"2026-02-01_{T1}.robot",))
@@ -364,7 +364,7 @@ def test_an_older_robot_file_is_announced(base, date, expected):
 def test_the_requirements_no_robot_file_would_cite(base):
     """Les exigences à qualifier de la plateforme de niveau système non codées sont listées, celles perdues aussi ; deux
     fiches du même test sont signalées.
-    Exigences : NXV_IMPORT_REQ_045, NXV_VERIF_REQ_005."""
+    Exigences : NXV_VERIF_REQ_005, NXV_IMPORT_REQ_060."""
     base.add_robot(T1, R1)
     report = robot_report(base, R4)
     assert report.severities(f"{T1}.robot", f"ni celles déjà importées ni ces fichiers : {R2}") == [CHECK]
@@ -428,7 +428,7 @@ def test_a_known_result_is_not_announced(base, value):
 @pytest.mark.parametrize("platform", ["", "PLT9"])
 def test_a_results_file_needs_a_known_platform(base, platform):
     """Sans plateforme, ou avec une plateforme absente de la configuration, rien n'est vérifié.
-    Exigence : NXV_IMPORT_REQ_047."""
+    Exigences : NXV_IMPORT_REQ_047, NXV_IMPORT_REQ_091."""
     with pytest.raises(ValueError, match="plateforme"):
         base.file_check.check_fiches([("r.xml", results_file((T1, "x", [R1], [])), platform)])
 
@@ -556,7 +556,7 @@ def test_other_blocking_rules_cannot_be_waived(base):
 def test_a_waiver_stands_out_in_the_report(base):
     """La dérogation est sur fond orange clair, juste après les problèmes bloquants, comptée en tête et par fichier ; la
     couleur reste à l'impression.
-    Exigence : NXV_VERIF_REQ_013."""
+    Exigences : NXV_VERIF_REQ_013, NXV_VERIF_REQ_015."""
     base.config.update({"stdhl_skip_unknown": True})
     report = stdhl_report(base, {T1: [R1, R3, GHOST]})
     assert [severity for severity, _, _ in report.problems("s.docx")][:2] == [BLOCKING, WAIVED]
@@ -573,7 +573,7 @@ def test_a_waiver_stands_out_in_the_report(base):
 
 def test_a_waiver_is_counted_among_the_importable_files(base):
     """Le nombre de fichiers avec dérogation est donné parmi ceux qui sont importables.
-    Exigence : NXV_VERIF_REQ_014."""
+    Exigence : NXV_VERIF_REQ_016."""
     base.config.update({"stdhl_skip_unknown": True})
     report = check(base, "stdhl", ("a.docx", stdhl_file({T1: [R1, GHOST]})), ("b.docx", stdhl_file({T1: [R1]})),
                    ("c.docx", b""))

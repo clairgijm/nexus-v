@@ -35,13 +35,13 @@ def cited(content):
                                         (f"C:\\essais\\2026-12-20-{T1}.robot", T1), ("2026_essai.robot", "2026_essai")])
 def test_the_test_is_named_after_the_file(name, test):
     """Le test est le nom du fichier, sans dossier, extension ni date en tête.
-    Exigence : NXV_IMPORT_REQ_043."""
+    Exigence : NXV_IMPORT_REQ_090."""
     assert RobotDatabase.test_name(name) == test
 
 
 def test_a_file_without_name_is_refused():
     """Un nom de fichier dont aucun test ne se déduit est refusé.
-    Exigence : NXV_IMPORT_REQ_043."""
+    Exigence : NXV_IMPORT_REQ_090."""
     with pytest.raises(ValueError, match="nom du test introuvable"):
         RobotDatabase.test_name(".robot")
 
@@ -163,7 +163,7 @@ def test_a_sheet_belongs_to_the_system_platform(chain):
 
 def test_a_sheet_replaces_the_one_of_the_same_test(chain):
     """Une fiche remplace celle du même test, même d'un autre nom de fichier.
-    Exigence : NXV_IMPORT_REQ_045."""
+    Exigences : NXV_IMPORT_REQ_060, NXV_IMPORT_REQ_088."""
     chain.add_requirements(R1, R2)
     load(chain, robot_file({"Cas 1": R1}), f"2026-12-19_{T1}.robot")
     load(chain, robot_file({"Cas 1": R1}), "SYS_COM_A_2.robot")

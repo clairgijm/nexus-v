@@ -619,7 +619,7 @@ class RequirementsDatabase:
         dans le tome importé n'est pas un conflit : l'import la met à jour. `existing` : les
         exigences de la base (avec leur tome), lues quand elles ne sont pas données (la vérification avant import
         donne sa base en mémoire).
-        Exigences : NXV_IMPORT_REQ_025, NXV_IMPORT_REQ_026."""
+        Exigences : NXV_IMPORT_REQ_088, NXV_IMPORT_REQ_026."""
         # Un numéro déjà dans un autre tome de la base est un conflit ; dans le tome importé, le fichier le met à jour.
         existing = {r["id"]: r for r in (self._requirements() if existing is None else existing)}
         names = {r["id"]: r["name"] for r in self.sql.query("SELECT id, name FROM files")}
@@ -651,7 +651,7 @@ class RequirementsDatabase:
         """Les exigences à importer, avec la ligne choisie pour un numéro répété dans le fichier ({"row" : {numéro:
         ligne du fichier}}, appliquée à la lecture par read_excel). Avec `strict`, ValueError quand une ligne reste à
         choisir.
-        Exigence : NXV_IMPORT_REQ_025."""
+        Exigence : NXV_IMPORT_REQ_088."""
         left = sum(r["chosen"] is None for r in found.get("repeated", ()))
         if strict and left:
             raise ValueError(f"{plural(left, 'conflit')} à régler avant l'import : choisir la ligne d'une exigence "

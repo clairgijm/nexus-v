@@ -438,7 +438,7 @@ class StdhlDatabase:
         """Les changements faits à la main dans les STDHL (lignes ajoutées, lignes supprimées), par numéro d'exigence
         et nom de test : [(file_id, numéro, test, ajoutée, supprimée)]. Un import d'exigences recrée les exigences (les
         lignes qui les citent partent en cascade) : ces changements sont mis de côté avant, puis remis (restore_marks).
-        Exigence : NXV_STDHL_REQ_007."""
+        Exigences : NXV_GEN_REQ_037, NXV_IMPORT_REQ_012."""
         return [(r["file_id"], r["req_id"], r["test"], r["manual"], r["deleted"]) for r in self.sql.query(
             "SELECT x.file_id, q.req_id, COALESCE(t.name, '') AS test, x.manual, x.deleted FROM stdhl_exi x "
             "JOIN requirements q ON q.id = x.requirement_id LEFT JOIN fe_tests t ON t.id = x.test_id "
@@ -447,7 +447,7 @@ class StdhlDatabase:
     def restore_marks(self, marks):
         """Remet les changements faits à la main mis de côté par marks() : une ligne ajoutée l'est à nouveau quand son
         exigence existe encore, une ligne supprimée l'est à nouveau quand le document la contient encore.
-        Exigence : NXV_STDHL_REQ_007."""
+        Exigences : NXV_GEN_REQ_037, NXV_IMPORT_REQ_012."""
         from donnees.nexus_db import test_id as test_of
         with self.sql.transaction() as db:
             for file_id, number, test, manual, deleted in marks:
@@ -467,12 +467,12 @@ class StdhlDatabase:
 
     def edit(self, file_id, action, requirement, test="", new_requirement=None, new_test=None, config=None):
         """Modification à la main d'une ligne d'un STDHL (une exigence et le test demandé pour elle). Une ligne ne
-        s'ajoute pas à la main (« add » refusé, NXV_STDHL_REQ_007). « update » : la ligne `requirement` / `test`
+        s'ajoute pas à la main (« add » refusé, NXV_GEN_REQ_051). « update » : la ligne `requirement` / `test`
         devient `new_requirement` / `new_test` (une exigence de la base, du tome du STDHL quand il en a un, déléguée à
         la plateforme de niveau système de `config`) ; « delete » : ligne barrée, laissée de côté par la vérification
         (NXV_GEN_REQ_045) ; « restore » : suppression annulée. Les corrections et les suppressions restent quand le
         fichier est relu. ValueError quand le changement est refusé.
-        Exigences : NXV_STDHL_REQ_007, NXV_GEN_REQ_037, NXV_GEN_REQ_045."""
+        Exigences : NXV_GEN_REQ_037, NXV_GEN_REQ_045, NXV_GEN_REQ_051."""
         if action == "add":
             raise ValueError("une ligne ne s'ajoute pas à la main dans un STDHL : la mettre dans le document et le "
                              "réimporter")

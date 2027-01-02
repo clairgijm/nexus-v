@@ -128,10 +128,10 @@ $("#stdhl-show-doc").addEventListener("change", e => {
 
 // Modifications à la main des lignes des STDHL : ✎ met la ligne en saisie, ✓ l'enregistre, ✕ annule ; ✕ sur une
 // ligne demande la confirmation dans la ligne, puis la supprime (gardée barrée, NXV_GEN_REQ_045), « Rétablir » annule
-// la suppression. Une ligne ne s'ajoute pas à la main (NXV_STDHL_REQ_007).
+// la suppression. Une ligne ne s'ajoute pas à la main (NXV_GEN_REQ_051).
 let stdhlEdit = null;      // { key: "n° du STDHL|exigence|test" } de la ligne modifiée
 let stdhlConfirm = null;   // clé de la ligne dont la suppression attend une confirmation
-// Exigences : NXV_STDHL_REQ_007, NXV_GEN_REQ_051, NXV_GEN_REQ_037, NXV_BASE_REQ_009.
+// Exigences : NXV_GEN_REQ_051, NXV_GEN_REQ_037, NXV_BASE_REQ_009.
 async function saveStdhlChange(fileId, body) {
     try {
         await request("api/stdhl/edit", jsonOptions("POST", {file_id: fileId, ...body}));

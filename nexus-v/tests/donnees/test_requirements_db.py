@@ -81,7 +81,7 @@ def test_a_missing_column_refuses_the_file(chain, missing):
 @planned_gap(3, "NXV_IMPORT_REQ_024", "Clé et Spéciale ne sont jamais obligatoires")
 def test_key_and_special_columns_are_mandatory(chain):
     """Un fichier sans la colonne Clé est refusé.
-    Exigence : NXV_IMPORT_REQ_024."""
+    Exigence : NXV_IMPORT_REQ_089."""
     rows = [line[:7] for line in (REQUIREMENT_HEADERS, requirement_row(R1))]
     refused = False
     try:
@@ -244,7 +244,7 @@ def test_a_new_platform_is_proposed_then_added(chain):
 
 def test_a_repeated_id_asks_for_the_row(chain):
     """Un ID sur deux lignes refuse l'import tant que la ligne n'est pas choisie, puis importe celle-ci.
-    Exigences : NXV_IMPORT_REQ_025, NXV_IMPORT_REQ_008."""
+    Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_088."""
     rows = requirement_row(R1, "Premier"), requirement_row(R1, "Second")
     found = chain.requirements.analyse(requirements_file(*rows), tome="tome1", config=chain.config)["repeated"]
     assert [(r["id"], [line["title"] for line in r["rows"]], r["chosen"]) for r in found] == \

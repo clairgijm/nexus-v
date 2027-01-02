@@ -137,8 +137,8 @@ def test_get_returns_a_copy(chain):
 ])
 def test_an_invalid_setting_refuses_the_whole_save(chain, values, message):
     """Un réglage invalide est refusé avec un message, et les autres réglages envoyés avec lui ne sont pas enregistrés.
-    Exigences : NXV_CONF_REQ_004, NXV_CONF_REQ_008, NXV_CONF_REQ_009, NXV_CONF_REQ_011, NXV_CONF_REQ_013,
-    NXV_CONF_REQ_019, NXV_CONF_REQ_020, NXV_CONF_REQ_021, NXV_CONF_REQ_023, NXV_IMPORT_REQ_016."""
+    Exigences : NXV_CONF_REQ_008, NXV_CONF_REQ_009, NXV_CONF_REQ_011, NXV_CONF_REQ_013, NXV_CONF_REQ_019,
+    NXV_CONF_REQ_020, NXV_CONF_REQ_021, NXV_CONF_REQ_023, NXV_IMPORT_REQ_016, NXV_CONF_REQ_044."""
     before = chain.config.path.read_bytes()
     with pytest.raises(ValueError, match=message):
         chain.config.update({"slogan": "Autre", **values})
@@ -168,7 +168,7 @@ def test_codes_are_kept_in_capitals(chain):
 
 def test_the_release_is_locked_once_a_file_is_loaded(chain):
     """La release se change tant qu'aucun fichier n'est importé, plus ensuite ; elle est celle de chaque fichier.
-    Exigences : NXV_CONF_REQ_028, NXV_GEN_REQ_006."""
+    Exigences : NXV_GEN_REQ_006, NXV_CONF_REQ_060."""
     chain.config.update({"release": "B"})
     record = chain.files.add("plan", "plan.docx", b"x")
     assert record["releases"] == ["B"]

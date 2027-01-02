@@ -69,7 +69,7 @@ def program_journal(app_dir):
 def test_the_list_is_kept_in_bases_json(app):
     """La liste des bases et la dernière ouverte sont gardées dans bases.json, dans le dossier de NEXUS-V ; une base
     déjà dans la liste n'y est pas ajoutée deux fois, et une base retirée garde ses fichiers.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_038, NXV_CONF_REQ_025."""
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_053, NXV_CONF_REQ_034, NXV_CONF_REQ_025."""
     app_dir, bases = app
     known = BaseList(app_dir)
     assert known.entries() == [] and known.last is None and not known.error
@@ -90,7 +90,7 @@ def test_the_list_is_kept_in_bases_json(app):
 
 def test_each_base_has_its_own_identifier_kept_in_the_list(app):
     """Chaque base créée a son propre identifiant, gardé dans la liste avec son dossier.
-    Exigence : NXV_CONF_REQ_031."""
+    Exigences : NXV_CONF_REQ_031, NXV_CONF_REQ_056."""
     app_dir, bases = app
     known = BaseList(app_dir)
     a = known.create(bases / "release-A", "A")
@@ -197,7 +197,7 @@ def test_a_base_is_created_with_its_release(app):
 
 def test_a_base_must_be_outside_the_program_folder(app):
     """Une base ne peut être ni ajoutée ni créée dans le dossier de NEXUS-V ; un dossier sans base n'est pas ajouté.
-    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_034."""
+    Exigences : NXV_CONF_REQ_016, NXV_CONF_REQ_034, NXV_CONF_REQ_053."""
     app_dir, bases = app
     known = BaseList(app_dir)
     with pytest.raises(ValueError, match="hors du dossier de NEXUS-V"):
@@ -248,7 +248,7 @@ def test_a_new_base_of_the_command_line_needs_its_release(server):
 def test_a_base_without_release_refuses_imports_and_checks(monkeypatch):
     """Une base sans release refuse tout import et toute vérification avant import, avec un message qui demande de
     régler la release dans la configuration ; les autres adresses sont servies.
-    Exigence : NXV_CONF_REQ_028."""
+    Exigence : NXV_CONF_REQ_061."""
     def refused(path, release):
         sent = []
         monkeypatch.setattr(serveur, "configuration", SimpleNamespace(get=lambda name, default=None: release))

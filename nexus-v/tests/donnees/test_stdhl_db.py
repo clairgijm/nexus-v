@@ -163,7 +163,7 @@ def loaded(chain):
 def test_a_line_cannot_be_added_but_is_removed_and_restored(chain):
     """Une ligne ne s'ajoute pas à la main dans un STDHL ; une ligne se supprime, gardée barrée, et se rétablit ; une
     ligne issue d'une correction aussi.
-    Exigences : NXV_STDHL_REQ_007, NXV_GEN_REQ_045."""
+    Exigences : NXV_GEN_REQ_045, NXV_GEN_REQ_037, NXV_GEN_REQ_051."""
     file_id = loaded(chain)
     edit = lambda *args, **more: chain.stdhl.edit(file_id, *args, config=chain.config, **more)
     with pytest.raises(ValueError, match="ne s'ajoute pas à la main"):
@@ -177,7 +177,7 @@ def test_a_line_cannot_be_added_but_is_removed_and_restored(chain):
 
 def test_changing_a_line_keeps_the_old_one_crossed_out(chain):
     """Une ligne du document modifiée reste barrée à côté de la nouvelle.
-    Exigence : NXV_STDHL_REQ_007."""
+    Exigence : NXV_GEN_REQ_037."""
     file_id = loaded(chain)
     chain.stdhl.edit(file_id, "update", R1, T1, R1, T2, chain.config)
     assert rows(chain) == [(R1, T2)] and len(rows(chain, with_deleted=True)) == 2
@@ -188,7 +188,7 @@ def test_changing_a_line_keeps_the_old_one_crossed_out(chain):
     ("SSS_COM_REQ_9", T2, "inconnue"), (R3, T2, "déléguée à PLT1"), (R1, T1, "déjà dans ce STDHL")])
 def test_a_wrong_line_is_refused(chain, number, test, message):
     """Une ligne corrigée cite une exigence connue, de la plateforme de niveau système, une seule fois.
-    Exigence : NXV_STDHL_REQ_007."""
+    Exigence : NXV_GEN_REQ_037."""
     file_id = loaded(chain)
     chain.stdhl.edit(file_id, "update", R1, T1, R1, T2, config=chain.config)   # R1 / T1 barrée, R1 / T2 en plus
     chain.stdhl.edit(file_id, "restore", R1, T1, config=chain.config)
@@ -212,7 +212,7 @@ def test_a_refused_change_keeps_the_line(chain):
 
 def test_corrections_stay_when_the_file_is_read_again(chain):
     """La relecture du document garde les lignes corrigées et les lignes supprimées.
-    Exigences : NXV_STDHL_REQ_007, NXV_IMPORT_REQ_012."""
+    Exigences : NXV_IMPORT_REQ_012, NXV_GEN_REQ_037."""
     file_id = loaded(chain)
     chain.stdhl.edit(file_id, "update", R1, T1, R2, T2, config=chain.config)
     assert chain.stdhl.read_missing(chain.files, chain.config, again=True) == ["stdhl.docx"]
@@ -221,7 +221,7 @@ def test_corrections_stay_when_the_file_is_read_again(chain):
 
 def test_corrections_stay_when_the_requirements_change(chain):
     """Les exigences réécrites, les corrections mises de côté sont remises.
-    Exigences : NXV_STDHL_REQ_007, NXV_IMPORT_REQ_012."""
+    Exigences : NXV_IMPORT_REQ_012, NXV_GEN_REQ_037."""
     file_id = loaded(chain)
     chain.stdhl.edit(file_id, "update", R1, T1, R2, T2, config=chain.config)
     marks = chain.stdhl.marks()

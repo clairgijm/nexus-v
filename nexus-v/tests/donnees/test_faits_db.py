@@ -158,7 +158,7 @@ def test_an_unknown_fact_or_requirement_is_refused(chain):
 
 def test_removing_the_last_fact_gives_back_the_validation(chain):
     """La validation enregistrée ne change pas avec un fait technique.
-    Exigence : NXV_FT_REQ_006."""
+    Exigences : NXV_FT_REQ_006, NXV_FT_REQ_013."""
     chain.add_requirements(R1)
     fact = chain.faits.edit("add", number="FT-1", description="Panne", severity="majeur")
     chain.faits.assign(R1, [fact])

@@ -147,7 +147,7 @@ def coverage_report(files):
 def test_the_code_coverage_is_given_by_layer():
     """La couverture du code est donnée en tout et par couche, en lignes et en branches exécutées, avec l'objectif des
     couches des règles métier et de l'accès aux données ; un fichier sans couche est rangé à part.
-    Exigences : NXV_CONC_REQ_041, NXV_LIVR_REQ_015."""
+    Exigences : NXV_CONC_REQ_041, NXV_LIVR_REQ_015, NXV_CONC_REQ_056."""
     code = summarize(coverage_report({"programme\\metier\\regles.py": (100, 90, 20, 15),
                                       "programme/metier/verification.py": (100, 70, 0, 0),
                                       "programme/donnees/nexus_db.py": (50, 50, 10, 10), "nexus-v.py": (50, 0, 10, 0),

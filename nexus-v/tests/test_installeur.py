@@ -115,7 +115,7 @@ def test_the_first_base_is_proposed_next_to_nexus_v(inst, tmp_path):
 def test_a_wrong_first_base_stops_the_installation(inst, tmp_path, where):
     """Une première base dans le dossier de NEXUS-V, dans un dossier qui n'est pas vide, ou sans release, bloque les
     contrôles, et l'installeur refuse sans rien écrire.
-    Exigences : NXV_CONF_REQ_016, NXV_INSTALL_REQ_005, NXV_INSTALL_REQ_016."""
+    Exigences : NXV_CONF_REQ_016, NXV_INSTALL_REQ_005, NXV_INSTALL_REQ_016, NXV_CONF_REQ_053."""
     target = tmp_path / "nexus-v"
     base = target / "base" if where == "dedans" else tmp_path / "base"
     if where == "pas vide":

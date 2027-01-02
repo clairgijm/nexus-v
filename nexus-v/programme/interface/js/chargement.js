@@ -270,7 +270,7 @@ export async function refresh() {
 }
 
 // Importe les fichiers déposés sur une boîte : analyse, demande du rattachement, puis enregistrement de chacun.
-// Exigences : NXV_IMPORT_REQ_002, NXV_IMPORT_REQ_035, NXV_IMPORT_REQ_056.
+// Exigences : NXV_IMPORT_REQ_002, NXV_IMPORT_REQ_060, NXV_IMPORT_REQ_056.
 // Ordre des fichiers d'un lot : leur nom, sans tenir compte des majuscules, les nombres dans l'ordre naturel (FCT2 avant
 // FCT10) ; la même règle que la vérification (file_check.file_order, nexus_db.natural_key), pour le même ordre.
 // Exigences : NXV_IMPORT_REQ_056, NXV_VERIF_REQ_011, NXV_GEN_REQ_008.

@@ -269,7 +269,7 @@ class FileCheck:
         tome où il est importé. Le tome nommé dans le nom du fichier n'est pas utilisé : chaque exigence du
         fichier est cherchée dans toute la base, et les tomes concernés sont ceux qui la contiennent. Un résultat par
         fichier, les problèmes entre fichiers et les tuiles de la Verification avant et après leur import.
-        Exigences : NXV_IMPORT_REQ_020, NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_025,
+        Exigences : NXV_IMPORT_REQ_020, NXV_IMPORT_REQ_021, NXV_IMPORT_REQ_022, NXV_IMPORT_REQ_088,
         NXV_IMPORT_REQ_026, NXV_IMPORT_REQ_027, NXV_GEN_REQ_046, NXV_GEN_REQ_053."""
         release = self.config.get("release")
         # La base après les fichiers déjà vérifiés, tome par tome : {tome: {numéro: exigence}}, remplie à mesure que
@@ -752,7 +752,7 @@ class FileCheck:
     def _between_plans(results, contents):
         """Problèmes entre fichiers de plan : même fichier deux fois ; un tome concerné par plusieurs plans de la même
         sélection est Bloquant pour chacun de ces plans (aucun n'est importé, comme à l'import).
-        Exigence : NXV_IMPORT_REQ_035."""
+        Exigence : NXV_IMPORT_REQ_060."""
         found = []
         names = [n for n, _ in contents]
         for n in sorted({n for n in names if names.count(n) > 1}):
@@ -976,7 +976,7 @@ class FileCheck:
         remplacée (le test est le nom du fichier sans la date). Ses exigences sont comparées à celles que le STDHL demande pour son test (avec le STDHL dans le
         processus). Le point important : après l'import, chaque exigence à qualifier de la plateforme de niveau
         système devrait être citée par une fiche Robot.
-        Exigences : NXV_IMPORT_REQ_045, NXV_IMPORT_REQ_046, NXV_IMPORT_REQ_069, NXV_CONF_REQ_012, NXV_CONF_REQ_018."""
+        Exigences : NXV_IMPORT_REQ_060, NXV_IMPORT_REQ_046, NXV_IMPORT_REQ_069, NXV_CONF_REQ_012, NXV_CONF_REQ_018."""
         release = self.config.get("release")
         default = self.config.get("system_platform")
         skip_unknown = bool(self.config.get("robot_skip_unknown"))

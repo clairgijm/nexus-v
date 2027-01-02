@@ -360,7 +360,7 @@ class NexusDatabase:
         """Renomme un test du référentiel fe_tests : chaque STDHL et chaque fiche qui le cite montre le nouveau nom.
         Refusé (ValueError) pour un nom vide, un test inconnu ou un nom déjà pris par un autre test. Les documents ne
         sont pas changés : relus, ils redonnent le nom qu'ils contiennent.
-        Exigence : NXV_STDHL_REQ_007."""
+        Sans exigence depuis la 1.8.0 : le nom du test n'est pas modifiable (NXV_GEN_REQ_037)."""
         old, new = str(old or "").strip(), str(new or "").strip()
         if not new:
             raise ValueError("nom de test vide")
@@ -435,7 +435,7 @@ class NexusDatabase:
 
     def _check_removal(self, kind, value):
         """ValueError qui nomme les valeurs qui seraient retirées alors qu'elles sont encore utilisées.
-        Exigences : NXV_CONC_REQ_020, NXV_CONF_REQ_010."""
+        Exigence : NXV_CONC_REQ_020."""
         if kind not in USES:
             return
         kept = {str(v).casefold() for v in value}

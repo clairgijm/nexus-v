@@ -79,14 +79,14 @@ def imported(text):
 
 def test_the_page_loads_only_the_main_module():
     """La page ne charge qu'un seul script, js/main.js, de type module ; l'ancien script unique n'existe plus.
-    Exigence : NXV_CONC_REQ_047."""
+    Exigences : NXV_CONC_REQ_047, NXV_CONC_REQ_058."""
     assert re.findall(r"<script\b[^>]*>", PAGE) == ['<script type="module" src="js/main.js">']
     assert not (INTERFACE / "nexus-v.js").exists()
 
 
 def test_every_module_is_imported_from_main():
     """Chaque fichier du dossier js/ est importé, directement ou non, par main.js.
-    Exigence : NXV_CONC_REQ_047."""
+    Exigences : NXV_CONC_REQ_047, NXV_CONC_REQ_058."""
     reached, todo = set(), ["main"]
     while todo:
         module = todo.pop()
@@ -99,7 +99,7 @@ def test_every_module_is_imported_from_main():
 def test_the_dependencies_go_one_way():
     """Aucun module commun n'importe un module de page, et aucun module de page n'en importe un autre : hors main.js,
     un module n'importe que des modules communs ; aucun n'importe main.js.
-    Exigence : NXV_CONC_REQ_047."""
+    Exigences : NXV_CONC_REQ_047, NXV_CONC_REQ_060."""
     for module, text in MODULES.items():
         assert "main" not in imported(text), module
         if module != "main":
@@ -108,7 +108,7 @@ def test_the_dependencies_go_one_way():
 
 def test_no_module_writes_a_global_variable():
     """Aucun module n'écrit dans window (ni globalThis, ni self) : un module n'utilise que ce qu'il importe.
-    Exigences : NXV_CONC_REQ_047, NXV_CONC_REQ_042."""
+    Exigences : NXV_CONC_REQ_047, NXV_CONC_REQ_059, NXV_CONC_REQ_042."""
     for module, text in MODULES.items():
         assert not re.search(r"\b(?:window|globalThis|self)\s*(?:\.\s*[\w$]+|\[[^\]]+\])\s*=(?!=)", text), module
         assert not re.search(r"^\s*var\s", text, re.M), module

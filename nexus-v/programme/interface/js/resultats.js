@@ -41,7 +41,7 @@ const fichesFilters = new TableFilters({
 });
 
 // Dessine la page Résultats : un onglet par fichier, avec ses tests, test cases et exigences.
-// Exigences : NXV_GEN_REQ_018, NXV_RESULT_REQ_001, NXV_RESULT_REQ_002, NXV_RESULT_REQ_003, NXV_RESULT_REQ_006.
+// Exigences : NXV_GEN_REQ_018, NXV_RESULT_REQ_001, NXV_RESULT_REQ_002, NXV_RESULT_REQ_003, NXV_IMPORT_REQ_088.
 function renderFiches() {
     const docs = state.xmls.filter(d => inSelection(d.releases));
     $("#fiches-count").textContent = docs.length || "";

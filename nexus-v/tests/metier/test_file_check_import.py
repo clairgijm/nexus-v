@@ -155,7 +155,7 @@ def test_a_refused_file_leaves_the_coverage_unchanged(base, case):
 
 def test_two_plans_of_a_tome_leave_the_coverage_unchanged(base):
     """Deux plans d'un même tome vérifiés ensemble sont rejetés tous les deux : la couverture ne change pas.
-    Exigences : NXV_IMPORT_REQ_035, NXV_VERIF_REQ_005."""
+    Exigences : NXV_VERIF_REQ_005, NXV_IMPORT_REQ_060."""
     content = plan_file(plan_row(R4))
     report = Report(base.file_check.check_plans([("a.docx", content), ("b.docx", content)]))
     assert report.verdicts() == [("a.docx", ["Rejeté à l'import"]), ("b.docx", ["Rejeté à l'import"])]
@@ -200,7 +200,7 @@ def test_a_file_after_a_refused_one_is_judged_on_the_unchanged_base(base):
 
 def test_a_requirement_lost_between_two_robot_files_is_announced(base):
     """Deux fiches du même test : la dernière remplace la première, et l'exigence perdue est signalée.
-    Exigences : NXV_IMPORT_REQ_045, NXV_VERIF_REQ_005."""
+    Exigences : NXV_VERIF_REQ_005, NXV_IMPORT_REQ_060."""
     names = [f"2026-0{k}-01_{T2}.robot" for k in (1, 2)]
     report = Report(base.file_check.check_robot([(names[0], robot_file({"cas 1": R2})),
                                                  (names[1], robot_file({"cas 1": R4}))]))

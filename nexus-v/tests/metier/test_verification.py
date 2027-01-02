@@ -224,7 +224,7 @@ def add_fact(chain, number):
 def test_fact_puts_a_requirement_out_of_scope_until_removed(chain):
     """Une exigence à qualifier associée à un fait technique est hors scope ; sans son dernier fait, elle est de nouveau
     attendue.
-    Exigence : NXV_FT_REQ_006."""
+    Exigences : NXV_FT_REQ_006, NXV_FT_REQ_013."""
     chain.add_requirements(R1, R2)
     chain.add_results((T1, "cas", [R2], "PASSED"))
     fact = add_fact(chain, R1)

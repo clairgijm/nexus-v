@@ -139,7 +139,7 @@ def test_a_deleted_requirement_is_unknown_to_the_plan(chain):
 
 def test_a_plan_replaces_the_one_of_its_tome(chain):
     """Un plan accepté remplace celui du tome, même d'un autre nom ; un plan refusé laisse l'ancien.
-    Exigences : NXV_IMPORT_REQ_035, NXV_IMPORT_REQ_060."""
+    Exigence : NXV_IMPORT_REQ_060."""
     chain.add_requirements(R1)
     chain.add_requirements(R2, tome="tome2")
     load(chain, plan_file(plan_row(R2)), "autre.docx")

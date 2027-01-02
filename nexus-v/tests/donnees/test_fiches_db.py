@@ -89,7 +89,7 @@ def test_results_are_stored_by_test_case(chain):
 
 def test_the_platform_is_mandatory(chain):
     """La plateforme d'où vient le fichier est demandée, et doit exister.
-    Exigence : NXV_IMPORT_REQ_047."""
+    Exigences : NXV_IMPORT_REQ_047, NXV_IMPORT_REQ_091."""
     chain.add_requirements(R1)
     content = results_file((T1, "cas 1", [R1], ["PASSED"]))
     for platform, message in (("", "indiquer la plateforme"), ("INCONNUE", "absente de la configuration")):
@@ -142,7 +142,7 @@ def test_tests_nobody_asked_for_are_loaded_and_reported(chain):
 
 def test_the_same_test_in_two_files_stays_twice(chain):
     """Un test présent dans deux fichiers est donné pour chacun, avec son résultat.
-    Exigence : NXV_RESULT_REQ_006."""
+    Exigence : NXV_IMPORT_REQ_088."""
     chain.add_requirements(R1)
     load(chain, results_file((T1, "cas 1", [R1], ["PASSED"])), "un.xml")
     load(chain, results_file((T1, "cas 1", [R1], ["FAILED"])), "deux.xml")

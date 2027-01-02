@@ -99,7 +99,7 @@ def steps(builder, monkeypatch):
 
 def test_a_successful_suite_lets_the_construction_go_on(builder, suite, monkeypatch):
     """Suite réussie : elle est lancée en entier, par le Python de .venv-tests, et la construction continue.
-    Exigences : NXV_CONC_REQ_033, NXV_CONC_REQ_034."""
+    Exigences : NXV_CONC_REQ_033, NXV_CONC_REQ_034, NXV_CONC_REQ_054."""
     monkeypatch.setenv("PYTEST_ADDOPTS", "-k rien")
     calls = suite(0, "....\n504 passed, 31 xfailed in 19.11s\n")
     assert list(builder.check_unit_tests("1.6, abc1234", trial=False)) == [*builder.PROOFS, builder.COUNTS,
@@ -150,7 +150,7 @@ def test_the_progress_is_shown_during_the_construction(builder, suite, monkeypat
 @pytest.mark.parametrize("code", [1, 2, 3, 4, 5])
 def test_an_unsuccessful_suite_stops_the_construction(builder, suite, code):
     """Tout autre résultat que la réussite arrête la construction.
-    Exigences : NXV_CONC_REQ_033, NXV_LIVR_REQ_002."""
+    Exigences : NXV_CONC_REQ_033, NXV_LIVR_REQ_002, NXV_CONC_REQ_054."""
     suite(code, FAILING)
     with pytest.raises(SystemExit) as stopped:
         builder.check_unit_tests("1.6", trial=False)
@@ -228,7 +228,7 @@ def test_without_the_tests_environment_the_construction_stops(builder, suite, mo
 
 def test_a_delivery_is_stopped_before_anything_is_written(builder, suite, steps, monkeypatch):
     """Livraison : les commits sont contrôlés, puis les tests ; un échec arrête avant commit.txt et la note.
-    Exigences : NXV_CONC_REQ_033, NXV_LIVR_REQ_002."""
+    Exigences : NXV_CONC_REQ_033, NXV_LIVR_REQ_002, NXV_CONC_REQ_054."""
     monkeypatch.setattr(builder, "commit_text", lambda: "abc1234 (branche main) — écrit le 20/12/2026 15:00")
     before = (builder.PROGRAM / "commit.txt").read_bytes() if (builder.PROGRAM / "commit.txt").exists() else None
     for name in ("release_note", "record_delivery", "record_prints", "record_coverages"):
@@ -278,7 +278,7 @@ def test_the_journals_are_kept_by_version_and_left_out_of_the_commit_check(build
 
 def test_a_stop_before_the_version_is_known_keeps_its_journal(builder, monkeypatch):
     """Une construction arrêtée avant de connaître la version garde aussi son journal.
-    Exigence : NXV_LIVR_REQ_011."""
+    Exigences : NXV_LIVR_REQ_011, NXV_LIVR_REQ_029."""
     monkeypatch.setattr(sys, "argv", ["construire_installeur.py", "--oui"])
     monkeypatch.setattr(builder, "schema_version", lambda: builder.fail("SCHEMA_VERSION introuvable"))
     with pytest.raises(SystemExit):
@@ -354,7 +354,7 @@ def test_a_trial_goes_on_and_contains_no_unit_test(builder, suite, steps, monkey
 def test_the_code_coverage_is_written_in_the_journal(builder, monkeypatch):
     """La construction écrit dans son journal les taux de la couverture du code, en tout et par couche, avec
     l'objectif ; une couverture non mesurée est signalée.
-    Exigence : NXV_LIVR_REQ_015."""
+    Exigence : NXV_LIVR_REQ_031."""
     monkeypatch.setattr(builder.JOURNAL, "lines", [])
     monkeypatch.setattr(builder.JOURNAL, "path", None)
     builder.log_code_coverage(SURVEY)

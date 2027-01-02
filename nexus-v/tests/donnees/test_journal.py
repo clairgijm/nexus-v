@@ -36,7 +36,7 @@ def lines(path):
 def test_each_entry_goes_to_the_journal_of_its_category(folders):
     """Les catégories du programme (INSTALLATION, SERVEUR, BASES) vont à nexus-v.log, jamais au journal de la base ;
     les autres vont à base.log, dans le dossier de la base.
-    Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005."""
+    Exigences : NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005, NXV_JOURNAL_REQ_006."""
     program, base = folders
     journal.info("SERVEUR", "démarrage : programme 1.7.0, port 8001")
     journal.info("BASES", "base ajoutée : release-A")
@@ -52,7 +52,7 @@ def test_without_an_open_base_everything_goes_to_the_program_journal(folders):
     """Une base fermée n'a plus rien dans son journal : une erreur survenue sans base ouverte va au journal du
     programme, sous la catégorie SERVEUR, avec sa trace ; avec une base ouverte, elle va au journal de la base, sous la
     catégorie BASE.
-    Exigences : NXV_GEN_REQ_015, NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_005."""
+    Exigences : NXV_GEN_REQ_015, NXV_JOURNAL_REQ_001, NXV_JOURNAL_REQ_006."""
     program, base = folders
     try:
         raise ZeroDivisionError("division by zero")

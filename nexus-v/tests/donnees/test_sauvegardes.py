@@ -103,7 +103,7 @@ def test_a_backup_holds_the_base_its_configuration_and_on_demand_the_files(base)
 def test_only_backups_older_than_the_five_last_can_be_removed(base):
     """NEXUS-V garde les cinq dernières sauvegardes ; seules les plus anciennes sont proposées à la suppression, et
     jamais une des cinq dernières n'est supprimée.
-    Exigence : NXV_BASE_REQ_007."""
+    Exigence : NXV_BASE_REQ_012."""
     names = [sauvegardes.backup(base, now=NOON.replace(hour=h)).name for h in range(8, 15)]
     assert sauvegardes.old_backups(base) == [names[1], names[0]]
     assert sauvegardes.prune(base, [names[0], names[6]]) == [names[0]]
@@ -202,7 +202,7 @@ def test_a_restore_is_refused_during_an_import(server):
 def test_old_backups_are_removed_only_on_request(server):
     """Au-delà des cinq dernières, les sauvegardes plus anciennes sont proposées à la suppression ; elles ne sont
     supprimées que sur demande, et la suppression est écrite au journal.
-    Exigences : NXV_BASE_REQ_007, NXV_JOURNAL_REQ_001."""
+    Exigences : NXV_JOURNAL_REQ_001, NXV_BASE_REQ_012."""
     base = server
     for hour in range(8, 14):
         sauvegardes.backup(base, now=NOON.replace(hour=hour))

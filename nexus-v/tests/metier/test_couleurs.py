@@ -70,13 +70,13 @@ def test_the_default_colours_are_those_of_the_specification():
 ])
 def test_the_gap_formula(first, second, expected):
     """L'écart CIEDE2000 est celui des valeurs de contrôle publiées (Sharma, Wu et Dalal, 2005).
-    Exigence : NXV_GEN_REQ_025."""
+    Exigence : NXV_GEN_REQ_058."""
     assert ciede2000(first, second) == pytest.approx(expected, abs=1e-4)
 
 
 def test_the_daltonian_states_stay_apart():
     """Deux couleurs d'état du jeu pour daltoniens gardent un écart d'au moins 15 dans les quatre vues.
-    Exigence : NXV_GEN_REQ_025."""
+    Exigence : NXV_GEN_REQ_058."""
     colors = DEFAULT_STATES["daltonian"]
     assert set(couleurs.VIEWS) == {"vue normale", "protanopie", "deutéranopie", "tritanopie"}
     for a, b in itertools.combinations(colors, 2):
@@ -86,7 +86,7 @@ def test_the_daltonian_states_stay_apart():
 
 def test_close_colours_are_reported():
     """Deux couleurs d'état trop proches sont nommées avec leur écart, la plus proche d'abord.
-    Exigence : NXV_CONF_REQ_022."""
+    Exigence : NXV_CONF_REQ_050."""
     found = close_states({**DEFAULT_STATES["daltonian"], "todo": "#0F3962"})
     assert (found[0]["first"], found[0]["second"], found[0]["gap"]) == \
         ("Réussi, couvert, terminé", "À faire, NOT RUN", 0)
@@ -95,7 +95,7 @@ def test_close_colours_are_reported():
 
 def test_close_colours_can_be_saved(chain):
     """Des couleurs trop proches n'empêchent pas l'enregistrement.
-    Exigence : NXV_CONF_REQ_022."""
+    Exigence : NXV_CONF_REQ_050."""
     chain.config.update({"state_colors_daltonian": {"passed": "#112233", "failed": "#112233"}})
     saved = chain.config.get("state_colors_daltonian")
     assert saved == {**DEFAULT_STATES["daltonian"], "passed": "#112233", "failed": "#112233"}
@@ -114,7 +114,7 @@ def test_the_palettes_have_no_result_colour():
 def test_a_derived_text_is_readable(name, dark):
     """Le texte déduit d'une couleur se lit sur le fond qui en est déduit, en thème clair et en thème sombre ; la couleur
     elle-même ne change pas d'un thème à l'autre.
-    Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020."""
+    Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020, NXV_CONF_REQ_048."""
     for state, color in DEFAULT_STATES[name].items():
         made = couleurs.variants(color, dark, name == "daltonian")
         assert made[""] == color.lower()
@@ -163,7 +163,7 @@ def test_the_exports_take_the_colours_of_the_chosen_set(chain):
 def test_the_daltonian_colour_is_the_rank(chain):
     """Dans le jeu pour daltoniens, une valeur a la couleur de son rang, qui reprend à la première après la quinzième ; la
     base garde la couleur du jeu normal.
-    Exigence : NXV_CONF_REQ_023."""
+    Exigence : NXV_CONF_REQ_052."""
     names = [f"P{i}" for i in range(16)]
     chain.config.update({"platforms": names})
     kept = chain.config.get("colors")
@@ -190,7 +190,7 @@ def test_a_chart_takes_the_colour_of_the_chosen_set(chain):
 
 def test_the_style_has_no_state_colour_of_its_own():
     """Le style de la page ne redéfinit aucune variable d'état, et n'en emploie aucune qui n'existe pas.
-    Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020."""
+    Exigences : NXV_GEN_REQ_025, NXV_CONF_REQ_020, NXV_CONF_REQ_048."""
     folder = couleurs.__file__.replace("metier" + os.sep + "couleurs.py", "interface")
     texts = [open(f"{folder}/nexus-v.css", encoding="utf-8").read()]
     texts += [path.read_text(encoding="utf-8") for path in sorted(Path(folder, "js").glob("*.js"))]
@@ -201,8 +201,8 @@ def test_the_style_has_no_state_colour_of_its_own():
 
 def test_the_first_ten_colours_of_a_palette_stay_apart():
     """Les 10 premières couleurs de chaque palette, prises par les premières valeurs d'un référentiel, gardent entre elles
-    l'écart de NXV_GEN_REQ_025 : en vue normale pour le jeu normal, dans les quatre vues pour le jeu pour daltoniens.
-    Exigence : NXV_CONF_REQ_023."""
+    l'écart de NXV_GEN_REQ_058 : en vue normale pour le jeu normal, dans les quatre vues pour le jeu pour daltoniens.
+    Exigences : NXV_CONF_REQ_051, NXV_GEN_REQ_058."""
     from metier.couleurs import VIEWS, _lab, ciede2000
     for name, views in (("normal", ["vue normale"]), ("daltonian", list(VIEWS))):
         first = DEFAULT_PALETTES[name][:10]

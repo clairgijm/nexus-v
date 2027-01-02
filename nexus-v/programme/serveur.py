@@ -1388,7 +1388,7 @@ class Handler(SimpleHTTPRequestHandler):
             # Une réponse par fichier retiré, dans l'ordre demandé.
             self.send_json([self.remove_file(i) for i in ids if database.get(i)])
             return
-        # Exigences : NXV_STDHL_REQ_007, NXV_GEN_REQ_051.
+        # Exigences : NXV_GEN_REQ_037, NXV_GEN_REQ_051.
         if url.path == "/api/stdhl/edit":
             # Ligne d'un STDHL modifiée à la main : {file_id, action: add|update|delete|restore, requirement, test,
             # new_requirement, new_test}.
@@ -1427,7 +1427,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json({"ok": True})
             return
-        # Exigence : NXV_STDHL_REQ_007.
+        # Sans exigence depuis la 1.8.0 : le nom du test n'est pas modifiable (NXV_GEN_REQ_037).
         if url.path == "/api/tests/rename":
             # Nom d'un test changé dans la page STDHL : {old, new} ; chaque STDHL et chaque fiche qui le cite suit.
             try:

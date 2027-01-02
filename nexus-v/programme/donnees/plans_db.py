@@ -408,7 +408,7 @@ class PlansDatabase:
         tome (differences) et refusé (ValueError) à la moindre différence. Accepté, son fichier est enregistré
         (FileDatabase `files`) avec sa traçabilité (plan_exi : chaque exigence et ses lignes), et remplace les autres
         plans du tome.
-        Exigences : NXV_IMPORT_REQ_033, NXV_IMPORT_REQ_034, NXV_IMPORT_REQ_035."""
+        Exigences : NXV_IMPORT_REQ_033, NXV_IMPORT_REQ_034, NXV_IMPORT_REQ_060."""
         files.check_requirements(requirements)
         data = self.readable(content, config)
         # Un tableau de plan incomplet (une colonne attendue manque à son en-tête) refuse le plan.

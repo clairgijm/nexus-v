@@ -197,7 +197,7 @@ def test_a_table_gives_its_rows_and_its_count(chain):
 
 def test_a_used_value_cannot_be_removed(chain):
     """Une valeur utilisée est gardée et le message la nomme ; une valeur libre part.
-    Exigences : NXV_CONC_REQ_020, NXV_CONF_REQ_010."""
+    Exigence : NXV_CONC_REQ_020."""
     chain.add_requirements(R1)
     for kind, value in (("tomes", "tome1"), ("platforms", SYSTEM), ("iadt", "T"), ("mocs", "MOC4")):
         before = chain.sql.get(kind)
@@ -211,7 +211,7 @@ def test_a_used_value_cannot_be_removed(chain):
 
 def test_a_refused_value_blocks_the_whole_update(chain):
     """Plusieurs référentiels changés ensemble : un refus laisse les autres inchangés.
-    Exigence : NXV_CONF_REQ_010."""
+    Exigence : NXV_CONC_REQ_020."""
     chain.add_requirements(R1)
     with pytest.raises(ValueError):
         chain.sql.set_many({"platforms": [SYSTEM, "NEUVE"], "tomes": []})
@@ -232,7 +232,7 @@ def test_renaming_a_value_keeps_its_links(chain):
 
 def test_a_value_without_colour_gets_one_and_keeps_it(chain):
     """Une valeur ajoutée reçoit une couleur, la même à chaque lecture ; une couleur choisie est gardée.
-    Exigences : NXV_CONF_REQ_009, NXV_CONC_REQ_025."""
+    Exigences : NXV_CONF_REQ_009, NXV_CONC_REQ_025, NXV_CONF_REQ_046."""
     first = chain.sql.colors("platforms")
     assert chain.sql.colors("platforms") == first
     assert len(set(first.values())) == 3
@@ -243,7 +243,7 @@ def test_a_value_without_colour_gets_one_and_keeps_it(chain):
 def test_an_added_value_takes_the_first_free_colour(chain):
     """Les valeurs ajoutées prennent les couleurs de la palette dans l'ordre, en comblant d'abord une couleur libérée, et
     en reprenant à la première après la quinzième.
-    Exigences : NXV_CONF_REQ_009, NXV_CONF_REQ_023."""
+    Exigences : NXV_CONF_REQ_009, NXV_CONF_REQ_046."""
     palette = DEFAULT_PALETTES["normal"]
     names = [f"P{i}" for i in range(17)]
     chain.sql.set("platforms", names)
@@ -265,8 +265,8 @@ def test_labels_and_descriptions_live_in_the_base(chain):
 
 
 def test_renaming_a_test_changes_every_document(chain):
-    """Un test renommé l'est dans le STDHL, la fiche Robot et les résultats ; un nom vide, pris ou inconnu est refusé.
-    Exigence : NXV_STDHL_REQ_007."""
+    """Un test renommé l'est dans le STDHL, la fiche Robot et les résultats ;
+    un nom vide, pris ou inconnu est refusé."""
     chain.add_requirements(R1)
     chain.add_stdhl({T1: [R1], T2: [R1]})
     chain.add_robot(T1, R1)
@@ -293,7 +293,7 @@ def test_table_list_counts_the_rows_of_every_table(chain):
 
 def test_rows_can_be_added_changed_and_removed(chain):
     """Une ligne s'ajoute, se change et se retire ; un nombre attendu est contrôlé.
-    Exigence : NXV_BASE_REQ_001."""
+    Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_010."""
     chain.sql.insert_row("list_tomes", {"name": "Neuf"})
     row = chain.sql.table("list_tomes")["rows"][0]
     chain.sql.update_row("list_tomes", row["rowid"], {"description": "Texte"})
@@ -317,7 +317,7 @@ def test_linked_and_listed_columns_are_marked(chain):
 
 def test_direct_access_refuses_what_would_break_the_base(chain):
     """Une ligne encore utilisée, une ligne vide, un fichier sans copie ou une table inconnue sont refusés.
-    Exigence : NXV_BASE_REQ_001."""
+    Exigences : NXV_BASE_REQ_001, NXV_BASE_REQ_010."""
     chain.add_requirements(R1)
     with pytest.raises(ValueError, match="contrainte"):
         chain.sql.delete_row("list_tomes", chain.sql.table("list_tomes")["rows"][0]["rowid"])

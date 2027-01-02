@@ -421,7 +421,7 @@ export function approveImport(fileName, {tome}, analysis) {
 // Conflits trouvés par le serveur. Un numéro sur plusieurs lignes du fichier est réglé d'abord, seul : les autres
 // conflits dépendent de la ligne gardée. Puis l'utilisateur garde une version d'une exigence déjà dans un autre tome de
 // la base. Renvoie les choix, null en cas d'annulation ; rien n'est demandé sans conflit.
-// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_025.
+// Exigences : NXV_IMPORT_REQ_008, NXV_IMPORT_REQ_088.
 export function chooseConflicts(fileName, analysis) {
     // Une exigence déjà dans un autre tome refuse le fichier côté serveur (un fichier ne porte qu'un tome) : seules les
     // lignes d'un numéro répété dans le fichier restent à choisir.

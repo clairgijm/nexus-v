@@ -48,7 +48,7 @@ def test_without_a_delivery_the_coverage_is_not_available(delivery, content):
 
 def test_the_window_gives_both_versions(chain, delivery, monkeypatch):
     """La version du programme et celle de la base sont données ensemble.
-    Exigences : NXV_GEN_REQ_022, NXV_LIVR_REQ_005."""
+    Exigences : NXV_GEN_REQ_022, NXV_LIVR_REQ_005, NXV_LIVR_REQ_027."""
     monkeypatch.setattr(serveur, "sql", chain.sql, raising=False)
     info = serveur.about_info()
     assert (info["program_version"], info["base_version"]) == (PROGRAM_VERSION, SCHEMA_VERSION)
